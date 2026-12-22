@@ -131,6 +131,14 @@ def detect_capabilities(
             f"Target specifies cdp_url={target_window.cdp_url}, but CDP backend is not yet connected."
         )
 
+    if primary_backend.name == BackendTier.NOCA_LITE.value:
+        notes.append(
+            "NOCA Lite backend active: audited desktop control via `noca task view` / "
+            "`noca task send`, 20-action batching per POST /actions call, and 30s state_id "
+            "auto-refresh (cached 25s). Pair with --auto-connect or --cdp-url to layer "
+            "64-cursor parallel CDP swarms alongside the NOCA desktop."
+        )
+
     if not available_tiers:
         notes.append(
             "Primary cua-driver backend is unavailable on PATH/Python env. Install cua-driver "

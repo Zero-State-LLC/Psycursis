@@ -15,6 +15,7 @@ class BackendTier(str, Enum):
     WINDOWS_TOUCH = "windows_touch"
     LINUX_UINPUT_TOUCH = "linux_uinput_touch"
     CDP_BROWSER = "cdp_browser"
+    NOCA_LITE = "noca_lite"
     MOCK = "mock"
 
 
