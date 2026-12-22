@@ -1,0 +1,1071 @@
+"""Multi-cursor coordinator with leases, ref addressing, delta observation, QA harness, and tiered parallel drag."""
+
+from __future__ import annotations
+
+import asyncio
+import time
+from contextlib import asynccontextmanager
+from typing import Any, AsyncIterator
+
+from .backends.base import CursorBackend
+from .backends.cdp import CdpMultiPointerBackend, CdpMultiTabPool, list_cdp_targets
+from .backends.mpx_x11 import LinuxMpxBackend
+from .backends.multitouch import (
+    LinuxUinputTouchBackend,
+    WindowsSyntheticTouchBackend,
+    create_os_multitouch_backend,
+)
+from .capabilities import detect_capabilities
+from .models import (
+    BackendTier,
+    Capabilities,
+    ConflictPolicy,
+    CursorLease,
+    CursorSlot,
+    DragSpec,
+    RegionBounds,
+    TargetWindow,
+)
+
+# High-contrast accessible palette for up to 16 simultaneous cursors.
+DEFAULT_CURSOR_COLORS = [
+    "#E53935",  # red
+    "#1E88E5",  # blue
+    "#43A047",  # green
+    "#FB8C00",  # orange
+    "#8E24AA",  # purple
+    "#00ACC1",  # cyan
+    "#D81B60",  # pink
+    "#6D4C41",  # brown
+    "#FDD835",  # yellow
+    "#3949AB",  # indigo
+    "#00897B",  # teal
+    "#C0CA33",  # lime
+    "#F4511E",  # deep orange
+    "#5E35B1",  # deep purple
+    "#039BE5",  # light blue
+    "#7CB342",  # light green
+]
+
+
+class MultiCursorCoordinator:
+    """Coordinates 1–16 virtual cursors against one or more windows or browser tabs."""
+
+    def __init__(
+        self,
+        primary_backend: CursorBackend,
+        mpx_backend: LinuxMpxBackend | None = None,
+        touch_backend: WindowsSyntheticTouchBackend | LinuxUinputTouchBackend | None = None,
+        cdp_backend: CdpMultiPointerBackend | None = None,
+        max_cursors: int = 16,
+    ) -> None:
+        self.primary_backend = primary_backend
+        self.mpx_backend = mpx_backend if mpx_backend is not None else LinuxMpxBackend()
+        self.touch_backend = touch_backend
+        self.cdp_backend = cdp_backend
+        self.cdp_pool = CdpMultiTabPool()
+        self.max_cursors = max_cursors
+
+        self.slots: dict[str, CursorSlot] = {}
+        self.leases: dict[str, CursorLease] = {}
+        self.enforce_leases: bool = False
+        self.default_target: TargetWindow = TargetWindow()
+        self.conflict_policy: ConflictPolicy = ConflictPolicy.SWITCHED
+        self._window_locks: dict[str, asyncio.Lock] = {}
+        self._last_snapshot_ids: dict[str, str] = {}
+        self._initialized = False
+
+    def _get_lock(self, target: TargetWindow) -> asyncio.Lock:
+        key = target.window_key()
+        lock = self._window_locks.get(key)
+        if lock is None:
+            lock = asyncio.Lock()
+            self._window_locks[key] = lock
+        return lock
+
+    @asynccontextmanager
+    async def _maybe_lock_window(
+        self, target: TargetWindow, force: bool = False
+    ) -> AsyncIterator[None]:
+        needs_lock = force or self.conflict_policy in {
+            ConflictPolicy.SWITCHED,
+            ConflictPolicy.SERIALIZE,
+        }
+        if not needs_lock:
+            yield
+            return
+        async with self._get_lock(target):
+            yield
+
+    def _resolve_target(self, target: TargetWindow | None) -> TargetWindow:
+        return target if target is not None else self.default_target
+
+    def _resolve_slot(self, cursor_id: str) -> CursorSlot:
+        slot = self.slots.get(cursor_id)
+        if slot is None:
+            needle = cursor_id.lower()
+            for candidate in self.slots.values():
+                if candidate.label.lower() == needle:
+                    return candidate
+            available = ", ".join(self.slots.keys()) or "(pool empty — call pool_init first)"
+            raise KeyError(f"Unknown cursor_id {cursor_id!r}. Available: {available}")
+        return slot
+
+    def _cdp_active_for(self, target: TargetWindow) -> bool:
+        if self.cdp_backend is None or not self.cdp_backend.is_available():
+            return False
+        if target.cdp_url and target.cdp_url != self.cdp_backend.cdp_url:
+            return False
+        return True
+
+    def _cdp_for_cursor(
+        self, slot: CursorSlot, target: TargetWindow
+    ) -> CdpMultiPointerBackend | None:
+        pooled = self.cdp_pool.backend_for_cursor(slot.cursor_id)
+        if pooled is not None:
+            return pooled
+        if self._cdp_active_for(target):
+            return self.cdp_backend
+        return None
+
+    def _check_lease_access(
+        self,
+        slot: CursorSlot,
+        target: TargetWindow,
+        x: float | None = None,
+        y: float | None = None,
+        owner: str | None = None,
+    ) -> None:
+        if owner is not None and slot.owner is not None and slot.owner != owner:
+            raise PermissionError(
+                f"Cursor {slot.cursor_id!r} is leased by {slot.owner!r}, not {owner!r}"
+            )
+        if not self.enforce_leases or x is None or y is None:
+            return
+        win_key = target.window_key()
+        caller = owner or slot.owner
+        for cid, lease in self.leases.items():
+            if cid == slot.cursor_id or lease.window_key != win_key:
+                continue
+            if lease.bounds is None:
+                continue
+            if lease.bounds.contains(x, y) and lease.owner != caller:
+                raise PermissionError(
+                    f"Coordinates ({x}, {y}) on {win_key} fall inside region leased by "
+                    f"{lease.owner!r} (cursor {cid!r})"
+                )
+
+    async def init_pool(
+        self,
+        count: int = 5,
+        target: TargetWindow | None = None,
+        conflict_policy: ConflictPolicy | str = ConflictPolicy.SWITCHED,
+        cdp_url: str | None = None,
+        cdp_mode: str = "pointer",
+        enable_multitouch: bool = False,
+        label_prefix: str = "AI-",
+        panes: dict[str, str] | None = None,
+        enforce_leases: bool = False,
+    ) -> dict[str, Any]:
+        """Initialize or resize the cursor pool (1..max_cursors)."""
+        if count < 1 or count > self.max_cursors:
+            raise ValueError(f"count must be between 1 and {self.max_cursors}, got {count}")
+
+        policy = (
+            conflict_policy
+            if isinstance(conflict_policy, ConflictPolicy)
+            else ConflictPolicy(conflict_policy)
+        )
+        self.conflict_policy = policy
+        self.enforce_leases = bool(enforce_leases)
+        if target is not None:
+            self.default_target = target
+        elif cdp_url:
+            self.default_target = TargetWindow(cdp_url=cdp_url)
+
+        await self.primary_backend.start()
+
+        effective_cdp_url = cdp_url or self.default_target.cdp_url
+        if effective_cdp_url:
+            if self.cdp_backend is not None and (
+                self.cdp_backend.cdp_url != effective_cdp_url or self.cdp_backend.mode != cdp_mode
+            ):
+                await self.cdp_backend.close()
+                self.cdp_backend = None
+            if self.cdp_backend is None:
+                self.cdp_backend = CdpMultiPointerBackend(effective_cdp_url, mode=cdp_mode)
+            await self.cdp_backend.start()
+
+        if enable_multitouch and self.touch_backend is None:
+            self.touch_backend = create_os_multitouch_backend(max_contacts=max(count, 10))
+
+        self.slots.clear()
+        self.leases.clear()
+        session_results = []
+        for idx in range(count):
+            cursor_id = f"c{idx + 1}"
+            label = f"{label_prefix}{idx + 1:02d}"
+            pane = None
+            if panes:
+                pane = panes.get(cursor_id) or panes.get(label)
+            slot = CursorSlot(
+                cursor_id=cursor_id,
+                index=idx,
+                session_name=f"psycursis-{cursor_id}",
+                color=DEFAULT_CURSOR_COLORS[idx % len(DEFAULT_CURSOR_COLORS)],
+                label=label,
+                pane=pane,
+            )
+            self.slots[cursor_id] = slot
+            session_results.append(await self.primary_backend.ensure_session(slot))
+
+        self._initialized = True
+        return {
+            "count": len(self.slots),
+            "conflict_policy": self.conflict_policy.value,
+            "enforce_leases": self.enforce_leases,
+            "default_target": self.default_target.to_dict(),
+            "cursors": [s.to_dict() for s in self.slots.values()],
+            "capabilities": self.capabilities(self.default_target).to_dict(),
+            "sessions": session_results,
+        }
+
+    async def close_pool(self) -> dict[str, Any]:
+        """Close active backends and clear all cursors and leases."""
+        closed_count = len(self.slots)
+        self.slots.clear()
+        self.leases.clear()
+        self._last_snapshot_ids.clear()
+        self._initialized = False
+        await self.cdp_pool.close_all()
+        if self.cdp_backend is not None:
+            await self.cdp_backend.close()
+            self.cdp_backend = None
+        if self.touch_backend is not None:
+            self.touch_backend.close()
+            self.touch_backend = None
+        if self.mpx_backend is not None and self.mpx_backend.is_available():
+            try:
+                await self.mpx_backend.cleanup_masters()
+            except Exception:
+                pass
+        await self.primary_backend.close()
+        return {"closed": True, "cursors_released": closed_count}
+
+    def capabilities(self, target: TargetWindow | None = None) -> Capabilities:
+        resolved = self._resolve_target(target)
+        active_cdp = self.cdp_backend
+        if (active_cdp is None or not active_cdp.is_available()) and self.cdp_pool.all_backends():
+            active_cdp = self.cdp_pool.all_backends()[0]
+        return detect_capabilities(
+            primary_backend=self.primary_backend,
+            mpx_backend=self.mpx_backend,
+            touch_backend=self.touch_backend,
+            cdp_backend=active_cdp,
+            target_window=resolved,
+            conflict_policy=self.conflict_policy,
+            max_cursors=self.max_cursors,
+        )
+
+    def status(self) -> dict[str, Any]:
+        return {
+            "initialized": self._initialized,
+            "count": len(self.slots),
+            "conflict_policy": self.conflict_policy.value,
+            "enforce_leases": self.enforce_leases,
+            "default_target": self.default_target.to_dict(),
+            "cursors": [s.to_dict() for s in self.slots.values()],
+            "leases": [lease.to_dict() for lease in self.leases.values()],
+            "capabilities": self.capabilities().to_dict(),
+        }
+
+    # ------------------------------------------------------------------
+    # Region / Pane Leases
+    # ------------------------------------------------------------------
+
+    def lease_cursor(
+        self,
+        cursor_id: str | None = None,
+        owner: str = "agent",
+        pane: str | None = None,
+        bounds: RegionBounds | None = None,
+        target: TargetWindow | None = None,
+    ) -> dict[str, Any]:
+        """Claim exclusive ownership of a cursor, optional pane, and optional region bounds."""
+        resolved = self._resolve_target(target)
+        win_key = resolved.window_key()
+
+        if cursor_id is not None:
+            slot = self._resolve_slot(cursor_id)
+        else:
+            slot = next((s for s in self.slots.values() if s.cursor_id not in self.leases), None)
+            if slot is None:
+                raise ValueError("No unleased cursors available in pool")
+
+        existing = self.leases.get(slot.cursor_id)
+        if existing is not None and existing.owner != owner:
+            raise ValueError(
+                f"Cursor {slot.cursor_id!r} is already leased by {existing.owner!r}"
+            )
+
+        for other_id, other in self.leases.items():
+            if other_id == slot.cursor_id or other.window_key != win_key:
+                continue
+            if other.owner == owner:
+                continue
+            if pane is not None and other.pane == pane:
+                raise ValueError(
+                    f"Pane {pane!r} on {win_key} is already leased by {other.owner!r} "
+                    f"(cursor {other_id!r})"
+                )
+            if bounds is not None and other.bounds is not None and bounds.overlaps(other.bounds):
+                raise ValueError(
+                    f"Bounds {bounds.to_dict()} overlap lease held by {other.owner!r} "
+                    f"(cursor {other_id!r})"
+                )
+
+        lease = CursorLease(
+            cursor_id=slot.cursor_id,
+            owner=owner,
+            window_key=win_key,
+            pane=pane if pane is not None else slot.pane,
+            bounds=bounds,
+            acquired_at=time.time(),
+        )
+        self.leases[slot.cursor_id] = lease
+        slot.owner = owner
+        if pane is not None:
+            slot.pane = pane
+        return lease.to_dict()
+
+    def release_cursor(
+        self,
+        cursor_id: str | None = None,
+        owner: str | None = None,
+    ) -> dict[str, Any]:
+        """Release one lease (by cursor_id) or all leases held by `owner`."""
+        released: list[str] = []
+        if cursor_id is not None:
+            slot = self._resolve_slot(cursor_id)
+            lease = self.leases.get(slot.cursor_id)
+            if lease is None:
+                return {"released": []}
+            if owner is not None and lease.owner != owner:
+                raise PermissionError(
+                    f"Cursor {slot.cursor_id!r} is leased by {lease.owner!r}, not {owner!r}"
+                )
+            self.leases.pop(slot.cursor_id, None)
+            slot.owner = None
+            released.append(slot.cursor_id)
+        elif owner is not None:
+            for cid, lease in list(self.leases.items()):
+                if lease.owner == owner:
+                    self.leases.pop(cid, None)
+                    if cid in self.slots:
+                        self.slots[cid].owner = None
+                    released.append(cid)
+        else:
+            for cid in list(self.leases.keys()):
+                self.leases.pop(cid, None)
+                if cid in self.slots:
+                    self.slots[cid].owner = None
+                released.append(cid)
+        return {"released": released}
+
+    # ------------------------------------------------------------------
+    # CDP DOM Snapshot & Multi-Tab Fan-Out
+    # ------------------------------------------------------------------
+
+    async def cdp_list_tabs(self, cdp_url: str | None = None) -> dict[str, Any]:
+        """List open Chromium/Electron targets at `cdp_url`."""
+        url = cdp_url or self.default_target.cdp_url or (
+            self.cdp_backend.cdp_url if self.cdp_backend else None
+        )
+        if not url:
+            raise ValueError("cdp_url is required (no active CDP endpoint configured)")
+        tabs = await list_cdp_targets(url)
+        return {"cdp_url": url, "count": len(tabs), "tabs": tabs}
+
+    async def cdp_attach_tabs(
+        self,
+        cdp_url: str | None = None,
+        mapping: dict[str, str] | None = None,
+        mode: str = "pointer",
+    ) -> dict[str, Any]:
+        """Attach pool cursors to individual browser tabs (1 cursor = 1 tab)."""
+        if not self.slots:
+            raise RuntimeError("Cursor pool is empty — call pool_init first")
+        url = cdp_url or self.default_target.cdp_url or (
+            self.cdp_backend.cdp_url if self.cdp_backend else None
+        )
+        if not url:
+            raise ValueError("cdp_url is required (no active CDP endpoint configured)")
+
+        resolved_mapping: dict[str, str] | None = None
+        if mapping:
+            resolved_mapping = {
+                self._resolve_slot(k).cursor_id: str(v) for k, v in mapping.items()
+            }
+        cursor_ids = list(self.slots.keys())
+        result = await self.cdp_pool.attach_tabs(
+            cdp_url=url,
+            cursor_ids=cursor_ids,
+            mapping=resolved_mapping,
+            mode=mode,
+        )
+        for item in result["assignments"]:
+            cid = item["cursor_id"]
+            if cid in self.slots:
+                self.slots[cid].cdp_target_id = item["target_id"]
+        return result
+
+    async def cdp_snapshot(
+        self,
+        cursor_id: str | None = None,
+        max_elements: int = 120,
+    ) -> dict[str, Any]:
+        """Return interactive DOM elements stamped with `data-cua-ref='e1..eN'`."""
+        if cursor_id is not None:
+            slot = self._resolve_slot(cursor_id)
+            cdp = self._cdp_for_cursor(slot, self.default_target)
+        elif self.cdp_backend is not None and self.cdp_backend.is_available():
+            cdp = self.cdp_backend
+        elif self.cdp_pool.all_backends():
+            cdp = self.cdp_pool.all_backends()[0]
+        else:
+            cdp = None
+        if cdp is None:
+            raise RuntimeError("No active CDP backend. Pass cdp_url to pool_init or call cdp_attach_tabs.")
+        return await cdp.snapshot_dom(max_elements=max_elements)
+
+    # ------------------------------------------------------------------
+    # Delta Observation helper
+    # ------------------------------------------------------------------
+
+    async def _begin_observation(self, target: TargetWindow) -> dict[str, Any] | None:
+        if self._cdp_active_for(target):
+            assert self.cdp_backend is not None
+            await self.cdp_backend.begin_observe()
+            return {"kind": "cdp"}
+        pooled = self.cdp_pool.all_backends()
+        if pooled:
+            await asyncio.gather(*(b.begin_observe() for b in pooled))
+            return {"kind": "cdp_pool", "backends": pooled}
+        win_key = target.window_key()
+        try:
+            snap = await self.window_state(target=target, include_screenshot=False)
+            snap_id = snap.get("snapshot_id")
+            if isinstance(snap_id, str):
+                self._last_snapshot_ids[win_key] = snap_id
+            return {"kind": "native", "window_key": win_key, "since": snap_id}
+        except Exception:
+            return None
+
+    async def _end_observation(
+        self, target: TargetWindow, token: dict[str, Any] | None
+    ) -> dict[str, Any] | None:
+        if token is None:
+            return None
+        kind = token.get("kind")
+        if kind == "cdp" and self.cdp_backend is not None:
+            return {"source": "cdp_mutation_observer", **(await self.cdp_backend.end_observe())}
+        if kind == "cdp_pool":
+            backends = token.get("backends", [])
+            deltas = await asyncio.gather(*(b.end_observe() for b in backends))
+            return {
+                "source": "cdp_pool_mutation_observer",
+                "tabs": len(deltas),
+                "deltas": list(deltas),
+            }
+        if kind == "native":
+            since = token.get("since")
+            diff = await self.window_state(
+                target=target, include_screenshot=False, since=since
+            )
+            snap_id = diff.get("snapshot_id")
+            if isinstance(snap_id, str):
+                self._last_snapshot_ids[token["window_key"]] = snap_id
+            return {"source": "cua_driver_since_diff", "since": since, "diff": diff}
+        return None
+
+    # ------------------------------------------------------------------
+    # Cursor Actions
+    # ------------------------------------------------------------------
+
+    async def move(
+        self,
+        cursor_id: str,
+        x: float,
+        y: float,
+        steps: int = 1,
+        duration_ms: int = 0,
+        target: TargetWindow | None = None,
+        owner: str | None = None,
+    ) -> dict[str, Any]:
+        """Move a cursor concurrently (no per-window lock required)."""
+        slot = self._resolve_slot(cursor_id)
+        resolved = self._resolve_target(target)
+        self._check_lease_access(slot, resolved, x=x, y=y, owner=owner)
+        cdp = self._cdp_for_cursor(slot, resolved)
+        start_x, start_y = slot.x, slot.y
+        total_steps = max(1, int(steps))
+        step_sleep = (max(0, int(duration_ms)) / 1000.0) / total_steps if total_steps > 1 else 0.0
+
+        last_result: dict[str, Any] = {}
+        for step in range(1, total_steps + 1):
+            t = step / total_steps
+            nx = start_x + (x - start_x) * t
+            ny = start_y + (y - start_y) * t
+            slot.x = nx
+            slot.y = ny
+            if cdp is not None:
+                last_result = await cdp.move_cursor(slot, nx, ny)
+            else:
+                last_result = await self.primary_backend.move_cursor(slot, resolved, nx, ny)
+            if step_sleep > 0 and step < total_steps:
+                await asyncio.sleep(step_sleep)
+        return last_result
+
+    async def click(
+        self,
+        cursor_id: str,
+        x: float | None = None,
+        y: float | None = None,
+        element_token: str | None = None,
+        ref: str | None = None,
+        button: str = "left",
+        clicks: int = 1,
+        target: TargetWindow | None = None,
+        owner: str | None = None,
+    ) -> dict[str, Any]:
+        """Click via AX token (parallel), CDP DOM ref, or pixel coordinates (policy-guarded)."""
+        slot = self._resolve_slot(cursor_id)
+        resolved = self._resolve_target(target)
+        cdp = self._cdp_for_cursor(slot, resolved)
+
+        if ref is not None:
+            if cdp is None:
+                raise RuntimeError(
+                    f"DOM ref {ref!r} requires an active CDP backend (pass cdp_url or attach tabs)"
+                )
+            cx, cy = await cdp.resolve_ref(ref)
+        else:
+            cx = x if x is not None else slot.x
+            cy = y if y is not None else slot.y
+
+        self._check_lease_access(
+            slot,
+            resolved,
+            x=None if element_token is not None else cx,
+            y=None if element_token is not None else cy,
+            owner=owner,
+        )
+        if element_token is None:
+            slot.x = cx
+            slot.y = cy
+
+        # Accessibility invokes never contend on the pointer queue.
+        if element_token is not None:
+            return await self.primary_backend.click(
+                slot,
+                resolved,
+                x=None,
+                y=None,
+                button=button,
+                clicks=clicks,
+                element_token=element_token,
+            )
+
+        # CDP pointer/touch events run concurrently on Chromium/Electron windows.
+        if cdp is not None:
+            return await cdp.click(slot, cx, cy)
+
+        # Native pixel click obeys conflict policy (SWITCHED uses atomic per-window mutex).
+        async with self._maybe_lock_window(resolved):
+            return await self.primary_backend.click(
+                slot,
+                resolved,
+                x=cx,
+                y=cy,
+                button=button,
+                clicks=clicks,
+                element_token=None,
+            )
+
+    async def drag(
+        self,
+        cursor_id: str,
+        from_x: float,
+        from_y: float,
+        to_x: float,
+        to_y: float,
+        steps: int = 12,
+        duration_ms: int = 250,
+        button: str = "left",
+        target: TargetWindow | None = None,
+        owner: str | None = None,
+    ) -> dict[str, Any]:
+        """Execute a single cursor drag."""
+        slot = self._resolve_slot(cursor_id)
+        resolved = self._resolve_target(target)
+        self._check_lease_access(slot, resolved, x=from_x, y=from_y, owner=owner)
+        self._check_lease_access(slot, resolved, x=to_x, y=to_y, owner=owner)
+        cdp = self._cdp_for_cursor(slot, resolved)
+        slot.active_drag = True
+        try:
+            if cdp is not None:
+                res = await cdp.parallel_drag(
+                    [(slot, DragSpec(cursor_id, from_x, from_y, to_x, to_y, steps, duration_ms, button))],
+                    resolved,
+                )
+            else:
+                async with self._maybe_lock_window(resolved):
+                    res = await self.primary_backend.drag(
+                        slot, resolved, from_x, from_y, to_x, to_y, steps, duration_ms, button
+                    )
+            slot.x = to_x
+            slot.y = to_y
+            return res
+        finally:
+            slot.active_drag = False
+
+    async def scroll(
+        self,
+        cursor_id: str,
+        x: float,
+        y: float,
+        dx: float = 0.0,
+        dy: float = 0.0,
+        target: TargetWindow | None = None,
+        owner: str | None = None,
+    ) -> dict[str, Any]:
+        slot = self._resolve_slot(cursor_id)
+        resolved = self._resolve_target(target)
+        self._check_lease_access(slot, resolved, x=x, y=y, owner=owner)
+        slot.x = x
+        slot.y = y
+        cdp = self._cdp_for_cursor(slot, resolved)
+        if cdp is not None:
+            return await cdp.scroll(slot, x, y, dx, dy)
+        async with self._maybe_lock_window(resolved):
+            return await self.primary_backend.scroll(slot, resolved, x, y, dx, dy)
+
+    async def type_text(
+        self,
+        cursor_id: str,
+        text: str,
+        element_token: str | None = None,
+        ref: str | None = None,
+        x: float | None = None,
+        y: float | None = None,
+        target: TargetWindow | None = None,
+        owner: str | None = None,
+    ) -> dict[str, Any]:
+        slot = self._resolve_slot(cursor_id)
+        resolved = self._resolve_target(target)
+        cdp = self._cdp_for_cursor(slot, resolved)
+
+        if ref is not None:
+            if cdp is None:
+                raise RuntimeError(
+                    f"DOM ref {ref!r} requires an active CDP backend (pass cdp_url or attach tabs)"
+                )
+            self._check_lease_access(slot, resolved, owner=owner)
+            return await cdp.type_text(slot, text, ref=ref)
+
+        if cdp is not None and (x is not None or element_token is None):
+            self._check_lease_access(slot, resolved, x=x, y=y, owner=owner)
+            return await cdp.type_text(slot, text, x=x, y=y)
+
+        self._check_lease_access(slot, resolved, owner=owner)
+        if element_token is not None:
+            return await self.primary_backend.type_text(
+                slot, resolved, text, element_token=element_token
+            )
+        async with self._maybe_lock_window(resolved):
+            return await self.primary_backend.type_text(slot, resolved, text, element_token=None)
+
+    async def _dispatch_action(
+        self, action: dict[str, Any], default_target: TargetWindow | None
+    ) -> dict[str, Any]:
+        kind = str(action.get("action") or action.get("type") or "")
+        cursor_id = str(action["cursor_id"])
+        target = TargetWindow.from_dict(action.get("target")) or default_target
+        owner = action.get("owner")
+
+        if kind == "move":
+            return await self.move(
+                cursor_id,
+                float(action["x"]),
+                float(action["y"]),
+                steps=int(action.get("steps", 1)),
+                duration_ms=int(action.get("duration_ms", 0)),
+                target=target,
+                owner=owner,
+            )
+        if kind == "click":
+            return await self.click(
+                cursor_id,
+                x=float(action["x"]) if action.get("x") is not None else None,
+                y=float(action["y"]) if action.get("y") is not None else None,
+                element_token=action.get("element_token"),
+                ref=action.get("ref"),
+                button=str(action.get("button", "left")),
+                clicks=int(action.get("clicks", 1)),
+                target=target,
+                owner=owner,
+            )
+        if kind == "drag":
+            return await self.drag(
+                cursor_id,
+                from_x=float(action["from_x"]),
+                from_y=float(action["from_y"]),
+                to_x=float(action["to_x"]),
+                to_y=float(action["to_y"]),
+                steps=int(action.get("steps", 12)),
+                duration_ms=int(action.get("duration_ms", 250)),
+                button=str(action.get("button", "left")),
+                target=target,
+                owner=owner,
+            )
+        if kind == "scroll":
+            return await self.scroll(
+                cursor_id,
+                x=float(action["x"]),
+                y=float(action["y"]),
+                dx=float(action.get("dx", 0.0)),
+                dy=float(action.get("dy", 0.0)),
+                target=target,
+                owner=owner,
+            )
+        if kind in {"type", "type_text"}:
+            return await self.type_text(
+                cursor_id,
+                text=str(action["text"]),
+                element_token=action.get("element_token"),
+                ref=action.get("ref"),
+                x=float(action["x"]) if action.get("x") is not None else None,
+                y=float(action["y"]) if action.get("y") is not None else None,
+                target=target,
+                owner=owner,
+            )
+        raise ValueError(f"Unsupported batch action: {kind!r}")
+
+    async def batch(
+        self,
+        actions: list[dict[str, Any]],
+        target: TargetWindow | None = None,
+        observe: bool = False,
+    ) -> dict[str, Any]:
+        """Fan out heterogeneous actions across multiple cursors concurrently."""
+        resolved = self._resolve_target(target)
+        obs_token = await self._begin_observation(resolved) if observe else None
+        results = await asyncio.gather(
+            *(self._dispatch_action(act, target) for act in actions),
+            return_exceptions=False,
+        )
+        out: dict[str, Any] = {"count": len(results), "results": list(results)}
+        if observe:
+            out["observation"] = await self._end_observation(resolved, obs_token)
+        return out
+
+    async def fill_form_parallel(
+        self,
+        fields: list[dict[str, Any]],
+        target: TargetWindow | None = None,
+        observe: bool = False,
+    ) -> dict[str, Any]:
+        """Fill/toggle multiple form fields in parallel across cursors (auto round-robin)."""
+        if not self.slots:
+            raise RuntimeError("Cursor pool is empty — call pool_init first")
+        resolved = self._resolve_target(target)
+        cursor_ids = list(self.slots.keys())
+        obs_token = await self._begin_observation(resolved) if observe else None
+
+        async def _fill_one(idx: int, field: dict[str, Any]) -> dict[str, Any]:
+            cid = str(field.get("cursor_id") or cursor_ids[idx % len(cursor_ids)])
+            slot = self._resolve_slot(cid)
+            ref = field.get("ref")
+            el_token = field.get("element_token")
+            fx = float(field["x"]) if field.get("x") is not None else None
+            fy = float(field["y"]) if field.get("y") is not None else None
+            owner = field.get("owner")
+
+            if field.get("click"):
+                return await self.click(
+                    cid, x=fx, y=fy, element_token=el_token, ref=ref, target=resolved, owner=owner
+                )
+
+            val = str(field["value"] if "value" in field else field.get("text", ""))
+            cdp = self._cdp_for_cursor(slot, resolved)
+            if el_token is not None and cdp is None:
+                self._check_lease_access(slot, resolved, owner=owner)
+                return await self.primary_backend.set_value(slot, resolved, el_token, val)
+            return await self.type_text(
+                cid,
+                text=val,
+                element_token=el_token,
+                ref=ref,
+                x=fx,
+                y=fy,
+                target=resolved,
+                owner=owner,
+            )
+
+        results = await asyncio.gather(*(_fill_one(i, f) for i, f in enumerate(fields)))
+        out: dict[str, Any] = {"count": len(results), "results": list(results)}
+        if observe:
+            out["observation"] = await self._end_observation(resolved, obs_token)
+        return out
+
+    async def parallel_drag(
+        self,
+        drags: list[DragSpec],
+        target: TargetWindow | None = None,
+        preferred_tier: str = "auto",
+        observe: bool = False,
+    ) -> dict[str, Any]:
+        """Execute multiple drag gestures using the best available parallel tier."""
+        if not drags:
+            return {"execution_mode": "noop", "count": 0, "results": []}
+
+        resolved = self._resolve_target(target)
+        pairs = [(self._resolve_slot(spec.cursor_id), spec) for spec in drags]
+        for slot, spec in pairs:
+            self._check_lease_access(slot, resolved, x=spec.from_x, y=spec.from_y)
+            self._check_lease_access(slot, resolved, x=spec.to_x, y=spec.to_y)
+
+        obs_token = await self._begin_observation(resolved) if observe else None
+        for slot, _ in pairs:
+            slot.active_drag = True
+        try:
+            outcome: dict[str, Any] | None = None
+
+            # Tier 4: CDP browser / Electron (works across macOS, Windows, Linux)
+            if preferred_tier in {"auto", BackendTier.CDP_BROWSER.value}:
+                if self._cdp_active_for(resolved):
+                    assert self.cdp_backend is not None
+                    res = await self.cdp_backend.parallel_drag(pairs, resolved)
+                    for slot, spec in pairs:
+                        slot.x, slot.y = spec.to_x, spec.to_y
+                    outcome = res
+
+            # Tier 2: Linux X11 MPX via cua-driver's parallel_mouse_drag
+            if outcome is None and preferred_tier in {"auto", BackendTier.LINUX_MPX.value}:
+                if "parallel_mouse_drag" in self.primary_backend.list_tools():
+                    try:
+                        res = await self.primary_backend.parallel_drag(pairs, resolved)
+                        for slot, spec in pairs:
+                            slot.x, slot.y = spec.to_x, spec.to_y
+                        outcome = {"execution_mode": "x11_mpx", **res}
+                    except NotImplementedError:
+                        pass
+
+            # Tier 3: OS multi-touch (Windows InjectSyntheticPointerInput / Linux uinput MT)
+            if outcome is None and preferred_tier in {
+                "auto",
+                BackendTier.WINDOWS_TOUCH.value,
+                BackendTier.LINUX_UINPUT_TOUCH.value,
+                "os_multitouch",
+            }:
+                if self.touch_backend is not None and self.touch_backend.is_available():
+                    res = await self.touch_backend.parallel_drag(pairs, resolved)
+                    for slot, spec in pairs:
+                        slot.x, slot.y = spec.to_x, spec.to_y
+                    outcome = res
+
+            # Fallback: serialize drags under per-window lock and report honestly.
+            if outcome is None:
+                results = []
+                async with self._maybe_lock_window(resolved, force=True):
+                    for slot, spec in pairs:
+                        res = await self.primary_backend.drag(
+                            slot,
+                            resolved,
+                            spec.from_x,
+                            spec.from_y,
+                            spec.to_x,
+                            spec.to_y,
+                            spec.steps,
+                            spec.duration_ms,
+                            spec.button,
+                        )
+                        slot.x, slot.y = spec.to_x, spec.to_y
+                        results.append(res)
+                outcome = {
+                    "tier": self.primary_backend.name,
+                    "execution_mode": "serialized_fallback",
+                    "warning": (
+                        "No true parallel drag backend was active for this target; drags were "
+                        "serialized sequentially under the per-window lock."
+                    ),
+                    "count": len(results),
+                    "results": results,
+                }
+
+            if observe:
+                outcome["observation"] = await self._end_observation(resolved, obs_token)
+            return outcome
+        finally:
+            for slot, _ in pairs:
+                slot.active_drag = False
+
+    # ------------------------------------------------------------------
+    # Concurrent Race-Condition QA Harness
+    # ------------------------------------------------------------------
+
+    async def qa_race_test(
+        self,
+        scenario: str,
+        targets: list[dict[str, Any]],
+        cursor_ids: list[str] | None = None,
+        iterations: int = 1,
+        target: TargetWindow | None = None,
+        observe: bool = True,
+    ) -> dict[str, Any]:
+        """Fire synchronized concurrent clicks, drags, or form submits to surface UI race bugs."""
+        if scenario not in {"simultaneous_click", "competing_drags", "form_storm"}:
+            raise ValueError(f"Unsupported qa_race_test scenario: {scenario!r}")
+        if not self.slots:
+            raise RuntimeError("Cursor pool is empty — call pool_init first")
+        if not targets:
+            raise ValueError("targets must contain at least one item")
+
+        resolved = self._resolve_target(target)
+        cids = (
+            [self._resolve_slot(c).cursor_id for c in cursor_ids]
+            if cursor_ids
+            else list(self.slots.keys())
+        )
+        total_iters = max(1, int(iterations))
+        obs_token = await self._begin_observation(resolved) if observe else None
+        t0 = time.monotonic()
+        all_results: list[dict[str, Any]] = []
+        error_count = 0
+        anomalies: list[str] = []
+
+        for it in range(total_iters):
+            if scenario == "competing_drags":
+                drags = [
+                    DragSpec(
+                        cursor_id=cids[i % len(cids)],
+                        from_x=float(spec["from_x"]),
+                        from_y=float(spec["from_y"]),
+                        to_x=float(spec["to_x"]),
+                        to_y=float(spec["to_y"]),
+                        steps=int(spec.get("steps", 6)),
+                        duration_ms=int(spec.get("duration_ms", 0)),
+                        button=str(spec.get("button", "left")),
+                    )
+                    for i, spec in enumerate(targets)
+                ]
+                try:
+                    res = await self.parallel_drag(drags, target=resolved, observe=False)
+                    all_results.append({"iteration": it, "result": res})
+                    if res.get("execution_mode") == "serialized_fallback":
+                        anomalies.append(
+                            f"iter {it}: parallel drag degraded to serialized_fallback"
+                        )
+                except Exception as exc:
+                    error_count += 1
+                    all_results.append({"iteration": it, "error": str(exc)})
+                continue
+
+            # Synchronized release barrier (never deadlocks if a coroutine fails before firing).
+            release = asyncio.Event()
+            ready_count = 0
+            total_tasks = max(len(cids), len(targets)) if scenario == "simultaneous_click" else len(targets)
+
+            async def _worker(idx: int) -> dict[str, Any]:
+                nonlocal ready_count
+                cid = cids[idx % len(cids)]
+                spec = targets[idx % len(targets)]
+                ready_count += 1
+                if ready_count >= total_tasks:
+                    release.set()
+                await release.wait()
+                if scenario == "simultaneous_click":
+                    return await self.click(
+                        cid,
+                        x=float(spec["x"]) if spec.get("x") is not None else None,
+                        y=float(spec["y"]) if spec.get("y") is not None else None,
+                        element_token=spec.get("element_token"),
+                        ref=spec.get("ref"),
+                        target=resolved,
+                    )
+                # form_storm
+                if spec.get("click"):
+                    return await self.click(
+                        cid,
+                        x=float(spec["x"]) if spec.get("x") is not None else None,
+                        y=float(spec["y"]) if spec.get("y") is not None else None,
+                        element_token=spec.get("element_token"),
+                        ref=spec.get("ref"),
+                        target=resolved,
+                    )
+                return await self.type_text(
+                    cid,
+                    text=str(spec.get("value", spec.get("text", f"race-{it}-{idx}"))),
+                    element_token=spec.get("element_token"),
+                    ref=spec.get("ref"),
+                    x=float(spec["x"]) if spec.get("x") is not None else None,
+                    y=float(spec["y"]) if spec.get("y") is not None else None,
+                    target=resolved,
+                )
+
+            batch_res = await asyncio.gather(
+                *(_worker(i) for i in range(total_tasks)),
+                return_exceptions=True,
+            )
+            iter_items: list[dict[str, Any]] = []
+            for item in batch_res:
+                if isinstance(item, Exception):
+                    error_count += 1
+                    iter_items.append({"error": str(item)})
+                else:
+                    iter_items.append(item)
+            all_results.append({"iteration": it, "results": iter_items})
+
+        duration_ms = round((time.monotonic() - t0) * 1000.0, 2)
+        if error_count > 0:
+            anomalies.append(f"{error_count} concurrent action(s) raised errors during {scenario}")
+        observation = await self._end_observation(resolved, obs_token) if observe else None
+        return {
+            "scenario": scenario,
+            "cursors_used": len(cids),
+            "iterations": total_iters,
+            "duration_ms": duration_ms,
+            "error_count": error_count,
+            "anomalies": anomalies,
+            "observation": observation,
+            "results": all_results,
+        }
+
+    async def window_state(
+        self,
+        cursor_id: str | None = None,
+        target: TargetWindow | None = None,
+        include_screenshot: bool = False,
+        tree_format: str = "elements",
+        since: str | None = None,
+    ) -> dict[str, Any]:
+        resolved = self._resolve_target(target)
+        if cursor_id is not None:
+            slot = self._resolve_slot(cursor_id)
+        elif self.slots:
+            slot = next(iter(self.slots.values()))
+        else:
+            slot = CursorSlot(
+                cursor_id="c1",
+                index=0,
+                session_name="psycursis-c1",
+                color=DEFAULT_CURSOR_COLORS[0],
+                label="AI-01",
+            )
+        return await self.primary_backend.get_window_state(
+            slot,
+            resolved,
+            include_screenshot=include_screenshot,
+            tree_format=tree_format,
+            since=since,
+        )

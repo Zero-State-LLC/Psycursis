@@ -1,0 +1,661 @@
+"""Zero-dependency async JSON-RPC 2.0 MCP server over stdio."""
+
+from __future__ import annotations
+
+import asyncio
+import json
+import sys
+from typing import Any
+
+from .coordinator import MultiCursorCoordinator
+from .models import DragSpec, RegionBounds, TargetWindow
+from .wsl_bridge import get_host_bridge_status
+
+_SUPPORTED_PROTOCOLS = ("2024-11-05", "2025-03-26")
+
+_TARGET_SCHEMA: dict[str, Any] = {
+    "type": "object",
+    "description": "Optional override for the target window.",
+    "properties": {
+        "pid": {"type": "integer"},
+        "window_id": {"type": "integer"},
+        "app": {"type": "string"},
+        "cdp_url": {"type": "string"},
+    },
+}
+
+_BOUNDS_SCHEMA: dict[str, Any] = {
+    "type": "object",
+    "required": ["x", "y", "width", "height"],
+    "properties": {
+        "x": {"type": "number"},
+        "y": {"type": "number"},
+        "width": {"type": "number"},
+        "height": {"type": "number"},
+    },
+}
+
+TOOL_DEFINITIONS: list[dict[str, Any]] = [
+    {
+        "name": "pool_init",
+        "description": (
+            "Initialize or resize the virtual cursor pool (1-16 cursors, e.g. 5-10) "
+            "with colored badges (AI-01, AI-02, ...), optional pane labels, conflict policy, "
+            "lease enforcement, and optional CDP / OS multi-touch backends."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "count": {"type": "integer", "minimum": 1, "maximum": 16, "default": 5},
+                "target": _TARGET_SCHEMA,
+                "conflict_policy": {
+                    "type": "string",
+                    "enum": ["switched", "parallel", "serialize"],
+                    "default": "switched",
+                },
+                "enforce_leases": {"type": "boolean", "default": False},
+                "cdp_url": {"type": "string"},
+                "cdp_mode": {"type": "string", "enum": ["pointer", "touch"], "default": "pointer"},
+                "enable_multitouch": {"type": "boolean", "default": False},
+                "label_prefix": {"type": "string", "default": "AI-"},
+                "panes": {
+                    "type": "object",
+                    "additionalProperties": {"type": "string"},
+                    "description": "Optional map from cursor_id/label (e.g. 'c1' or 'AI-01') to pane name.",
+                },
+            },
+        },
+    },
+    {
+        "name": "pool_status",
+        "description": "Return current cursor pool state, positions, labels, panes, leases, and capabilities.",
+        "inputSchema": {"type": "object", "properties": {}},
+    },
+    {
+        "name": "pool_capabilities",
+        "description": "Report honest host/target multi-cursor capabilities and active parallel drag mode.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {"target": _TARGET_SCHEMA},
+        },
+    },
+    {
+        "name": "pool_close",
+        "description": "Close active backends, clean up virtual pointers/tabs/leases, and clear the cursor pool.",
+        "inputSchema": {"type": "object", "properties": {}},
+    },
+    {
+        "name": "cursor_move",
+        "description": "Move a cursor concurrently to (x, y), optionally interpolating smoothly over steps.",
+        "inputSchema": {
+            "type": "object",
+            "required": ["cursor_id", "x", "y"],
+            "properties": {
+                "cursor_id": {"type": "string", "description": "Cursor ID (e.g. 'c1') or label (e.g. 'AI-01')."},
+                "x": {"type": "number"},
+                "y": {"type": "number"},
+                "steps": {"type": "integer", "minimum": 1, "default": 1},
+                "duration_ms": {"type": "integer", "minimum": 0, "default": 0},
+                "owner": {"type": "string"},
+                "target": _TARGET_SCHEMA,
+            },
+        },
+    },
+    {
+        "name": "cursor_click",
+        "description": (
+            "Click using an accessibility element_token (concurrent), a CDP DOM ref (e.g. 'e1'), "
+            "or pixel coordinates (guarded by conflict_policy on native windows)."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "required": ["cursor_id"],
+            "properties": {
+                "cursor_id": {"type": "string"},
+                "x": {"type": "number"},
+                "y": {"type": "number"},
+                "element_token": {"type": "string"},
+                "ref": {"type": "string", "description": "DOM ref stamped by cdp_snapshot (e.g. 'e3')."},
+                "button": {"type": "string", "enum": ["left", "right", "middle"], "default": "left"},
+                "clicks": {"type": "integer", "minimum": 1, "default": 1},
+                "owner": {"type": "string"},
+                "target": _TARGET_SCHEMA,
+            },
+        },
+    },
+    {
+        "name": "cursor_drag",
+        "description": "Drag a single cursor from (from_x, from_y) to (to_x, to_y).",
+        "inputSchema": {
+            "type": "object",
+            "required": ["cursor_id", "from_x", "from_y", "to_x", "to_y"],
+            "properties": {
+                "cursor_id": {"type": "string"},
+                "from_x": {"type": "number"},
+                "from_y": {"type": "number"},
+                "to_x": {"type": "number"},
+                "to_y": {"type": "number"},
+                "steps": {"type": "integer", "minimum": 1, "default": 12},
+                "duration_ms": {"type": "integer", "minimum": 0, "default": 250},
+                "button": {"type": "string", "enum": ["left", "right", "middle"], "default": "left"},
+                "owner": {"type": "string"},
+                "target": _TARGET_SCHEMA,
+            },
+        },
+    },
+    {
+        "name": "cursor_scroll",
+        "description": "Scroll at (x, y) using the specified cursor.",
+        "inputSchema": {
+            "type": "object",
+            "required": ["cursor_id", "x", "y"],
+            "properties": {
+                "cursor_id": {"type": "string"},
+                "x": {"type": "number"},
+                "y": {"type": "number"},
+                "dx": {"type": "number", "default": 0},
+                "dy": {"type": "number", "default": 0},
+                "owner": {"type": "string"},
+                "target": _TARGET_SCHEMA,
+            },
+        },
+    },
+    {
+        "name": "cursor_type",
+        "description": "Type text into a CDP DOM ref, (x, y), accessibility element_token, or focused window.",
+        "inputSchema": {
+            "type": "object",
+            "required": ["cursor_id", "text"],
+            "properties": {
+                "cursor_id": {"type": "string"},
+                "text": {"type": "string"},
+                "element_token": {"type": "string"},
+                "ref": {"type": "string"},
+                "x": {"type": "number"},
+                "y": {"type": "number"},
+                "owner": {"type": "string"},
+                "target": _TARGET_SCHEMA,
+            },
+        },
+    },
+    {
+        "name": "cursor_batch",
+        "description": (
+            "Dispatch heterogeneous actions (move, click, drag, scroll, type_text) across "
+            "multiple cursors concurrently. Set observe=true to return DOM/AX delta changes."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "required": ["actions"],
+            "properties": {
+                "actions": {
+                    "type": "array",
+                    "items": {
+                        "type": "object",
+                        "required": ["cursor_id", "action"],
+                        "properties": {
+                            "cursor_id": {"type": "string"},
+                            "action": {
+                                "type": "string",
+                                "enum": ["move", "click", "drag", "scroll", "type", "type_text"],
+                            },
+                            "x": {"type": "number"},
+                            "y": {"type": "number"},
+                            "from_x": {"type": "number"},
+                            "from_y": {"type": "number"},
+                            "to_x": {"type": "number"},
+                            "to_y": {"type": "number"},
+                            "dx": {"type": "number"},
+                            "dy": {"type": "number"},
+                            "steps": {"type": "integer"},
+                            "duration_ms": {"type": "integer"},
+                            "button": {"type": "string"},
+                            "clicks": {"type": "integer"},
+                            "element_token": {"type": "string"},
+                            "ref": {"type": "string"},
+                            "text": {"type": "string"},
+                            "owner": {"type": "string"},
+                            "target": _TARGET_SCHEMA,
+                        },
+                    },
+                },
+                "observe": {"type": "boolean", "default": False},
+                "target": _TARGET_SCHEMA,
+            },
+        },
+    },
+    {
+        "name": "cursor_parallel_drag",
+        "description": (
+            "Execute multiple simultaneous drags using the best available tier: "
+            "CDP browser/Electron -> Linux X11 MPX -> OS multi-touch -> serialized fallback."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "required": ["drags"],
+            "properties": {
+                "drags": {
+                    "type": "array",
+                    "items": {
+                        "type": "object",
+                        "required": ["cursor_id", "from_x", "from_y", "to_x", "to_y"],
+                        "properties": {
+                            "cursor_id": {"type": "string"},
+                            "from_x": {"type": "number"},
+                            "from_y": {"type": "number"},
+                            "to_x": {"type": "number"},
+                            "to_y": {"type": "number"},
+                            "steps": {"type": "integer", "minimum": 1, "default": 12},
+                            "duration_ms": {"type": "integer", "minimum": 0, "default": 250},
+                            "button": {"type": "string", "default": "left"},
+                        },
+                    },
+                },
+                "observe": {"type": "boolean", "default": False},
+                "target": _TARGET_SCHEMA,
+                "preferred_tier": {
+                    "type": "string",
+                    "enum": [
+                        "auto",
+                        "cdp_browser",
+                        "linux_mpx",
+                        "windows_touch",
+                        "linux_uinput_touch",
+                        "os_multitouch",
+                    ],
+                    "default": "auto",
+                },
+            },
+        },
+    },
+    {
+        "name": "window_state",
+        "description": "Snapshot the target window's accessibility tree, optional diff (`since`), and optional screenshot.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "cursor_id": {"type": "string"},
+                "target": _TARGET_SCHEMA,
+                "include_screenshot": {"type": "boolean", "default": False},
+                "tree_format": {"type": "string", "default": "elements"},
+                "since": {"type": "string"},
+            },
+        },
+    },
+    {
+        "name": "cdp_snapshot",
+        "description": "Scan interactive DOM elements in the active CDP page, assign refs (e1..eN), and return bounding boxes.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "cursor_id": {"type": "string"},
+                "max_elements": {"type": "integer", "minimum": 1, "maximum": 500, "default": 120},
+            },
+        },
+    },
+    {
+        "name": "cdp_list_tabs",
+        "description": "List open Chromium/Electron page targets exposed by a CDP endpoint.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {"cdp_url": {"type": "string"}},
+        },
+    },
+    {
+        "name": "cdp_attach_tabs",
+        "description": "Attach pool cursors to individual browser tabs (1 cursor = 1 tab, round-robin or explicit map).",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "cdp_url": {"type": "string"},
+                "mapping": {
+                    "type": "object",
+                    "additionalProperties": {"type": "string"},
+                    "description": "Optional map from cursor_id/label to CDP target_id.",
+                },
+                "mode": {"type": "string", "enum": ["pointer", "touch"], "default": "pointer"},
+            },
+        },
+    },
+    {
+        "name": "fill_form_parallel",
+        "description": "Fill or toggle multiple form fields concurrently across cursors in one call (auto round-robin).",
+        "inputSchema": {
+            "type": "object",
+            "required": ["fields"],
+            "properties": {
+                "fields": {
+                    "type": "array",
+                    "items": {
+                        "type": "object",
+                        "properties": {
+                            "cursor_id": {"type": "string"},
+                            "ref": {"type": "string"},
+                            "element_token": {"type": "string"},
+                            "x": {"type": "number"},
+                            "y": {"type": "number"},
+                            "value": {"type": "string"},
+                            "text": {"type": "string"},
+                            "click": {"type": "boolean"},
+                            "owner": {"type": "string"},
+                        },
+                    },
+                },
+                "observe": {"type": "boolean", "default": False},
+                "target": _TARGET_SCHEMA,
+            },
+        },
+    },
+    {
+        "name": "cursor_lease",
+        "description": "Claim exclusive ownership of a cursor and optional pane or bounding box region for a subagent.",
+        "inputSchema": {
+            "type": "object",
+            "required": ["owner"],
+            "properties": {
+                "owner": {"type": "string"},
+                "cursor_id": {"type": "string"},
+                "pane": {"type": "string"},
+                "bounds": _BOUNDS_SCHEMA,
+                "target": _TARGET_SCHEMA,
+            },
+        },
+    },
+    {
+        "name": "cursor_release",
+        "description": "Release a leased cursor (by cursor_id) or all leases held by an owner.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "cursor_id": {"type": "string"},
+                "owner": {"type": "string"},
+            },
+        },
+    },
+    {
+        "name": "qa_race_test",
+        "description": (
+            "Fire synchronized concurrent clicks, competing drags, or a form storm across "
+            "multiple cursors to surface UI race conditions and return anomalies + delta observation."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "required": ["scenario", "targets"],
+            "properties": {
+                "scenario": {
+                    "type": "string",
+                    "enum": ["simultaneous_click", "competing_drags", "form_storm"],
+                },
+                "targets": {"type": "array", "items": {"type": "object"}},
+                "cursor_ids": {"type": "array", "items": {"type": "string"}},
+                "iterations": {"type": "integer", "minimum": 1, "default": 1},
+                "observe": {"type": "boolean", "default": True},
+                "target": _TARGET_SCHEMA,
+            },
+        },
+    },
+    {
+        "name": "host_bridge_status",
+        "description": (
+            "Detect WSL2 networking mode (mirrored vs nat), probe reachable Windows/local CDP "
+            "endpoints, and return PowerShell launch commands for Windows Chrome/Edge/cua-driver."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "probe_ports": {
+                    "type": "array",
+                    "items": {"type": "integer"},
+                    "default": [9222, 9223, 9229],
+                }
+            },
+        },
+    },
+]
+
+
+class MultiCursorMcpServer:
+    """MCP server exposing the MultiCursorCoordinator over JSON-RPC 2.0."""
+
+    def __init__(self, coordinator: MultiCursorCoordinator) -> None:
+        self.coordinator = coordinator
+
+    def _ok(self, req_id: Any, result: dict[str, Any]) -> dict[str, Any]:
+        return {"jsonrpc": "2.0", "id": req_id, "result": result}
+
+    def _err(self, req_id: Any, code: int, message: str) -> dict[str, Any]:
+        return {
+            "jsonrpc": "2.0",
+            "id": req_id,
+            "error": {"code": code, "message": message},
+        }
+
+    async def _call_tool(self, name: str, args: dict[str, Any]) -> dict[str, Any]:
+        target = TargetWindow.from_dict(args.get("target"))
+        if name == "pool_init":
+            return await self.coordinator.init_pool(
+                count=int(args.get("count", 5)),
+                target=target,
+                conflict_policy=str(args.get("conflict_policy", "switched")),
+                cdp_url=args.get("cdp_url"),
+                cdp_mode=str(args.get("cdp_mode", "pointer")),
+                enable_multitouch=bool(args.get("enable_multitouch", False)),
+                label_prefix=str(args.get("label_prefix", "AI-")),
+                panes=args.get("panes"),
+                enforce_leases=bool(args.get("enforce_leases", False)),
+            )
+        if name == "pool_status":
+            return self.coordinator.status()
+        if name == "pool_capabilities":
+            return self.coordinator.capabilities(target=target).to_dict()
+        if name == "pool_close":
+            return await self.coordinator.close_pool()
+        if name == "cursor_move":
+            return await self.coordinator.move(
+                cursor_id=str(args["cursor_id"]),
+                x=float(args["x"]),
+                y=float(args["y"]),
+                steps=int(args.get("steps", 1)),
+                duration_ms=int(args.get("duration_ms", 0)),
+                target=target,
+                owner=args.get("owner"),
+            )
+        if name == "cursor_click":
+            return await self.coordinator.click(
+                cursor_id=str(args["cursor_id"]),
+                x=float(args["x"]) if args.get("x") is not None else None,
+                y=float(args["y"]) if args.get("y") is not None else None,
+                element_token=args.get("element_token"),
+                ref=args.get("ref"),
+                button=str(args.get("button", "left")),
+                clicks=int(args.get("clicks", 1)),
+                target=target,
+                owner=args.get("owner"),
+            )
+        if name == "cursor_drag":
+            return await self.coordinator.drag(
+                cursor_id=str(args["cursor_id"]),
+                from_x=float(args["from_x"]),
+                from_y=float(args["from_y"]),
+                to_x=float(args["to_x"]),
+                to_y=float(args["to_y"]),
+                steps=int(args.get("steps", 12)),
+                duration_ms=int(args.get("duration_ms", 250)),
+                button=str(args.get("button", "left")),
+                target=target,
+                owner=args.get("owner"),
+            )
+        if name == "cursor_scroll":
+            return await self.coordinator.scroll(
+                cursor_id=str(args["cursor_id"]),
+                x=float(args["x"]),
+                y=float(args["y"]),
+                dx=float(args.get("dx", 0.0)),
+                dy=float(args.get("dy", 0.0)),
+                target=target,
+                owner=args.get("owner"),
+            )
+        if name == "cursor_type":
+            return await self.coordinator.type_text(
+                cursor_id=str(args["cursor_id"]),
+                text=str(args["text"]),
+                element_token=args.get("element_token"),
+                ref=args.get("ref"),
+                x=float(args["x"]) if args.get("x") is not None else None,
+                y=float(args["y"]) if args.get("y") is not None else None,
+                target=target,
+                owner=args.get("owner"),
+            )
+        if name == "cursor_batch":
+            return await self.coordinator.batch(
+                actions=list(args.get("actions", [])),
+                target=target,
+                observe=bool(args.get("observe", False)),
+            )
+        if name == "cursor_parallel_drag":
+            specs = [DragSpec.from_dict(item) for item in args.get("drags", [])]
+            return await self.coordinator.parallel_drag(
+                drags=specs,
+                target=target,
+                preferred_tier=str(args.get("preferred_tier", "auto")),
+                observe=bool(args.get("observe", False)),
+            )
+        if name == "window_state":
+            return await self.coordinator.window_state(
+                cursor_id=args.get("cursor_id"),
+                target=target,
+                include_screenshot=bool(args.get("include_screenshot", False)),
+                tree_format=str(args.get("tree_format", "elements")),
+                since=args.get("since"),
+            )
+        if name == "cdp_snapshot":
+            return await self.coordinator.cdp_snapshot(
+                cursor_id=args.get("cursor_id"),
+                max_elements=int(args.get("max_elements", 120)),
+            )
+        if name == "cdp_list_tabs":
+            return await self.coordinator.cdp_list_tabs(cdp_url=args.get("cdp_url"))
+        if name == "cdp_attach_tabs":
+            return await self.coordinator.cdp_attach_tabs(
+                cdp_url=args.get("cdp_url"),
+                mapping=args.get("mapping"),
+                mode=str(args.get("mode", "pointer")),
+            )
+        if name == "fill_form_parallel":
+            return await self.coordinator.fill_form_parallel(
+                fields=list(args.get("fields", [])),
+                target=target,
+                observe=bool(args.get("observe", False)),
+            )
+        if name == "cursor_lease":
+            return self.coordinator.lease_cursor(
+                cursor_id=args.get("cursor_id"),
+                owner=str(args["owner"]),
+                pane=args.get("pane"),
+                bounds=RegionBounds.from_dict(args.get("bounds")),
+                target=target,
+            )
+        if name == "cursor_release":
+            return self.coordinator.release_cursor(
+                cursor_id=args.get("cursor_id"),
+                owner=args.get("owner"),
+            )
+        if name == "qa_race_test":
+            return await self.coordinator.qa_race_test(
+                scenario=str(args["scenario"]),
+                targets=list(args.get("targets", [])),
+                cursor_ids=args.get("cursor_ids"),
+                iterations=int(args.get("iterations", 1)),
+                target=target,
+                observe=bool(args.get("observe", True)),
+            )
+        if name == "host_bridge_status":
+            ports = args.get("probe_ports") or [9222, 9223, 9229]
+            return await get_host_bridge_status(probe_ports=[int(p) for p in ports])
+        raise KeyError(f"Unknown tool: {name!r}")
+
+    async def handle_message(self, msg: dict[str, Any]) -> dict[str, Any] | None:
+        """Process one decoded JSON-RPC 2.0 request or notification."""
+        method = msg.get("method")
+        req_id = msg.get("id")
+        params = msg.get("params") or {}
+
+        # Notifications have no id and produce no response.
+        if method == "notifications/initialized" or req_id is None:
+            return None
+
+        if method == "initialize":
+            requested = str(params.get("protocolVersion", _SUPPORTED_PROTOCOLS[0]))
+            protocol = requested if requested in _SUPPORTED_PROTOCOLS else _SUPPORTED_PROTOCOLS[0]
+            return self._ok(
+                req_id,
+                {
+                    "protocolVersion": protocol,
+                    "capabilities": {"tools": {}},
+                    "serverInfo": {
+                        "name": "psycursis",
+                        "version": "0.2.0",
+                    },
+                },
+            )
+
+        if method == "ping":
+            return self._ok(req_id, {})
+
+        if method == "tools/list":
+            return self._ok(req_id, {"tools": TOOL_DEFINITIONS})
+
+        if method == "tools/call":
+            tool_name = params.get("name")
+            tool_args = params.get("arguments") or {}
+            if not isinstance(tool_name, str):
+                return self._err(req_id, -32602, "tools/call requires string 'name'")
+            try:
+                result = await self._call_tool(tool_name, tool_args)
+                return self._ok(
+                    req_id,
+                    {
+                        "content": [
+                            {"type": "text", "text": json.dumps(result, indent=2)}
+                        ],
+                        "isError": False,
+                    },
+                )
+            except Exception as exc:
+                return self._ok(
+                    req_id,
+                    {
+                        "content": [
+                            {
+                                "type": "text",
+                                "text": json.dumps({"error": str(exc)}, indent=2),
+                            }
+                        ],
+                        "isError": True,
+                    },
+                )
+
+        return self._err(req_id, -32601, f"Method not found: {method!r}")
+
+    async def run_stdio(self) -> None:
+        """Serve newline-delimited JSON-RPC 2.0 messages on stdin/stdout."""
+        loop = asyncio.get_running_loop()
+        while True:
+            line = await loop.run_in_executor(None, sys.stdin.readline)
+            if not line:
+                break
+            raw = line.strip()
+            if not raw:
+                continue
+            try:
+                msg = json.loads(raw)
+            except json.JSONDecodeError as exc:
+                sys.stderr.write(f"[psycursis] invalid JSON: {exc}\n")
+                resp = self._err(None, -32700, f"Parse error: {exc}")
+                sys.stdout.write(json.dumps(resp) + "\n")
+                sys.stdout.flush()
+                continue
+            resp = await self.handle_message(msg)
+            if resp is not None:
+                sys.stdout.write(json.dumps(resp) + "\n")
+                sys.stdout.flush()

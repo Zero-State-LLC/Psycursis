@@ -1,0 +1,180 @@
+"""CLI entrypoint for psycursis."""
+
+from __future__ import annotations
+
+import argparse
+import asyncio
+import json
+import sys
+from collections.abc import Sequence
+from pathlib import Path
+
+from . import __version__
+from .backends.cdp import CdpMultiPointerBackend
+from .backends.cua_driver import CuaDriverBackend
+from .backends.mock import MockMultiCursorBackend
+from .backends.multitouch import create_os_multitouch_backend
+from .coordinator import MultiCursorCoordinator
+from .mcp_server import MultiCursorMcpServer
+from .models import ConflictPolicy, TargetWindow
+from .wsl_bridge import get_host_bridge_status
+
+
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(
+        prog="psycursis",
+        description="Cross-platform multi-cursor MCP server wrapping cua-driver.",
+    )
+    parser.add_argument(
+        "--version",
+        action="version",
+        version=f"%(prog)s {__version__}",
+    )
+    parser.add_argument(
+        "--backend",
+        choices=["auto", "cua-driver", "mock"],
+        default="auto",
+        help="Primary desktop automation backend (default: auto).",
+    )
+    parser.add_argument(
+        "--cua-transport",
+        choices=["auto", "stdio", "sdk", "cli"],
+        default="auto",
+        help="Transport used by cua-driver backend (default: auto).",
+    )
+    parser.add_argument(
+        "--cursors",
+        type=int,
+        default=5,
+        help="Initial cursor count when auto-initializing (default: 5).",
+    )
+    parser.add_argument(
+        "--label-prefix",
+        default="AI-",
+        help="Prefix for cursor badge labels (default: AI- -> AI-01, AI-02, ...).",
+    )
+    parser.add_argument(
+        "--conflict-policy",
+        choices=["switched", "parallel", "serialize"],
+        default="switched",
+        help="Same-window pixel conflict policy (default: switched).",
+    )
+    parser.add_argument(
+        "--enable-multitouch",
+        action="store_true",
+        help="Enable OS multi-touch backend (Windows PT_TOUCH / Linux /dev/uinput MT).",
+    )
+    parser.add_argument(
+        "--cdp-url",
+        default=None,
+        help="Optional Chromium/Electron CDP endpoint (http://127.0.0.1:9222 or ws://...).",
+    )
+    parser.add_argument(
+        "--cdp-mode",
+        choices=["pointer", "touch"],
+        default="pointer",
+        help="CDP injection mode for Chromium/Electron targets (default: pointer).",
+    )
+    parser.add_argument(
+        "--check-capabilities",
+        action="store_true",
+        help="Print detected host capabilities as JSON and exit 0.",
+    )
+    parser.add_argument(
+        "--print-mcp-config",
+        action="store_true",
+        help="Print a ready-to-paste mcpServers JSON block and exit 0.",
+    )
+    parser.add_argument(
+        "--wsl-bridge",
+        action="store_true",
+        help="Detect WSL2 networking, probe CDP endpoints, print Windows launch commands, and exit 0.",
+    )
+    return parser
+
+
+def build_mcp_config(args: argparse.Namespace) -> dict[str, object]:
+    """Generate a ready-to-paste mcpServers configuration dictionary."""
+    src_path = str(Path(__file__).resolve().parent.parent)
+    cli_args: list[str] = ["-m", "psycursis.cli", "--backend", args.backend]
+    if args.cua_transport != "auto":
+        cli_args.extend(["--cua-transport", args.cua_transport])
+    if args.conflict_policy != "switched":
+        cli_args.extend(["--conflict-policy", args.conflict_policy])
+    if args.label_prefix != "AI-":
+        cli_args.extend(["--label-prefix", args.label_prefix])
+    if args.enable_multitouch:
+        cli_args.append("--enable-multitouch")
+    if args.cdp_url:
+        cli_args.extend(["--cdp-url", args.cdp_url, "--cdp-mode", args.cdp_mode])
+    return {
+        "mcpServers": {
+            "psycursis": {
+                "command": sys.executable,
+                "args": cli_args,
+                "env": {"PYTHONPATH": src_path},
+            }
+        }
+    }
+
+
+def _create_coordinator(args: argparse.Namespace) -> MultiCursorCoordinator:
+    if args.backend == "mock":
+        primary = MockMultiCursorBackend()
+    elif args.backend == "cua-driver":
+        primary = CuaDriverBackend(transport=args.cua_transport)
+    else:
+        cua = CuaDriverBackend(transport=args.cua_transport)
+        primary = cua
+
+    touch_backend = (
+        create_os_multitouch_backend(max_contacts=max(args.cursors, 10))
+        if args.enable_multitouch
+        else None
+    )
+    cdp_backend = (
+        CdpMultiPointerBackend(args.cdp_url, mode=args.cdp_mode) if args.cdp_url else None
+    )
+    coordinator = MultiCursorCoordinator(
+        primary_backend=primary,
+        touch_backend=touch_backend,
+        cdp_backend=cdp_backend,
+    )
+    coordinator.conflict_policy = ConflictPolicy(args.conflict_policy)
+    if args.cdp_url:
+        coordinator.default_target = TargetWindow(cdp_url=args.cdp_url)
+    return coordinator
+
+
+async def _run_async(args: argparse.Namespace) -> int:
+    if args.print_mcp_config:
+        sys.stdout.write(json.dumps(build_mcp_config(args), indent=2) + "\n")
+        return 0
+    if args.wsl_bridge:
+        status = await get_host_bridge_status()
+        sys.stdout.write(json.dumps(status, indent=2) + "\n")
+        return 0
+
+    coordinator = _create_coordinator(args)
+
+    if args.check_capabilities:
+        caps = coordinator.capabilities()
+        sys.stdout.write(json.dumps(caps.to_dict(), indent=2) + "\n")
+        return 0
+
+    server = MultiCursorMcpServer(coordinator)
+    try:
+        await server.run_stdio()
+    finally:
+        await coordinator.close_pool()
+    return 0
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+    parser = build_parser()
+    args = parser.parse_args(list(argv) if argv is not None else None)
+    return asyncio.run(_run_async(args))
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

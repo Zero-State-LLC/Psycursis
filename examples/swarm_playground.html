@@ -1,0 +1,614 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<title>Psycursis — 2×2 Multi-Cursor Swarm Playground</title>
+<style>
+  :root {
+    --bg: #0f141c;
+    --panel: #161d28;
+    --panel-head: #1d2635;
+    --border: #2a364a;
+    --text: #e6edf7;
+    --muted: #8ea0ba;
+    --accent: #38bdf8;
+    --grid-line: #232f42;
+  }
+  * { box-sizing: border-box; user-select: none; }
+  body {
+    margin: 0;
+    height: 100vh;
+    display: flex;
+    flex-direction: column;
+    background: var(--bg);
+    color: var(--text);
+    font: 12px/1.35 system-ui, -apple-system, sans-serif;
+    overflow: hidden;
+  }
+  header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 8px 12px;
+    background: #121822;
+    border-bottom: 1px solid var(--border);
+  }
+  .toolbar { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+  .brand { font-weight: 700; color: #f8fafc; margin-right: 10px; letter-spacing: 0.2px; }
+  button.tool {
+    background: #1e293b;
+    color: var(--text);
+    border: 1px solid #334155;
+    border-radius: 6px;
+    padding: 5px 10px;
+    font: 600 11px/1 system-ui, sans-serif;
+    cursor: pointer;
+    transition: background .12s, border-color .12s, transform .08s;
+  }
+  button.tool:hover { background: #26354d; border-color: var(--accent); }
+  button.tool:active, button.tool.flash { background: #0284c7; border-color: #7dd3fc; transform: translateY(1px); }
+  button.tool.primary { background: #0369a1; border-color: #38bdf8; }
+  button.tool.primary:hover { background: #0284c7; }
+  .stats { display: flex; align-items: center; gap: 10px; color: var(--muted); font-size: 11px; }
+  .pill {
+    background: #1e293b;
+    border: 1px solid #334155;
+    border-radius: 999px;
+    padding: 3px 9px;
+    color: #cbd5e1;
+    font-weight: 600;
+  }
+  main {
+    flex: 1;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    grid-template-rows: 1fr 1fr;
+    gap: 8px;
+    padding: 8px;
+    min-height: 0;
+  }
+  .pane {
+    display: flex;
+    flex-direction: column;
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    overflow: hidden;
+    min-height: 0;
+    position: relative;
+  }
+  .pane-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 6px 10px;
+    background: var(--panel-head);
+    border-bottom: 1px solid var(--border);
+    font-weight: 600;
+    font-size: 11px;
+    color: #dbeafe;
+  }
+  .pane-sub { color: var(--muted); font-weight: 400; font-size: 10px; }
+  .pane-body { flex: 1; position: relative; overflow: hidden; padding: 6px; min-height: 0; }
+  table.sheet {
+    width: 100%;
+    height: 100%;
+    border-collapse: collapse;
+    table-layout: fixed;
+    font-variant-numeric: tabular-nums;
+    font-size: 11px;
+  }
+  table.sheet th, table.sheet td {
+    border: 1px solid var(--grid-line);
+    padding: 2px 5px;
+    text-align: right;
+    overflow: hidden;
+    white-space: nowrap;
+  }
+  table.sheet th {
+    background: #1a2332;
+    color: #93c5fd;
+    font-weight: 600;
+    text-align: center;
+  }
+  table.sheet td.row-idx {
+    width: 34px;
+    text-align: center;
+    background: #131a26;
+    color: var(--muted);
+  }
+  table.sheet td.cell {
+    position: relative;
+    cursor: crosshair;
+    color: #cbd5e1;
+  }
+  .graph-wrap {
+    width: 100%;
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .graph-svg {
+    flex: 1;
+    width: 100%;
+    min-height: 0;
+    background: #0d121a;
+    border: 1px solid var(--grid-line);
+    border-radius: 6px;
+    touch-action: none;
+  }
+  .slider-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 10px;
+    color: var(--muted);
+  }
+  .filter-pills { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+  .chip {
+    border: 1px solid #334155;
+    background: #1e293b;
+    color: #cbd5e1;
+    padding: 3px 8px;
+    border-radius: 999px;
+    font-size: 10px;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .chip.active { background: #1d4ed8; border-color: #60a5fa; color: #fff; }
+  footer {
+    height: 54px;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 6px 12px;
+    background: #101620;
+    border-top: 1px solid var(--border);
+    font-size: 11px;
+    color: var(--muted);
+  }
+  #log {
+    flex: 1;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    color: #93c5fd;
+  }
+  .handle { cursor: ew-resize; }
+  .handle-v { cursor: ns-resize; }
+</style>
+</head>
+<body>
+<header>
+  <div class="toolbar">
+    <span class="brand">Psycursis · 2×2 MDI</span>
+    <button class="tool" id="btn-plot">Plot Stacked</button>
+    <button class="tool" id="btn-norm">Normalize</button>
+    <button class="tool" id="btn-palette">Palette</button>
+    <button class="tool" id="btn-peak">Find Peaks</button>
+    <button class="tool" id="btn-clear">Clear Selections</button>
+    <button class="tool primary" id="btn-demo">Run Built-in 8-Cursor Swarm Demo</button>
+  </div>
+  <div class="stats">
+    <span class="pill" id="active-pointers">Active pointers: 0</span>
+    <span class="pill" id="event-count">Pointer events: 0</span>
+  </div>
+</header>
+
+<main>
+  <section class="pane" data-pane="Book1" id="pane-book1">
+    <div class="pane-head"><span>Book1 · XRD Raw Intensities</span><span class="pane-sub">Multi-pointer drag-select grid</span></div>
+    <div class="pane-body"><table class="sheet" id="sheet-book1"></table></div>
+  </section>
+
+  <section class="pane" data-pane="Graph1" id="pane-graph1">
+    <div class="pane-head"><span>Graph1 · Stacked XRD Curves</span><span class="pane-sub">Drag cursors A &amp; B simultaneously</span></div>
+    <div class="pane-body">
+      <div class="graph-wrap">
+        <svg class="graph-svg" id="svg-graph1" viewBox="0 0 500 240" preserveAspectRatio="none">
+          <g id="g1-grid"></g>
+          <g id="g1-curves"></g>
+          <g id="g1-cursor-a" class="handle">
+            <line id="g1-line-a" x1="170" y1="12" x2="170" y2="215" stroke="#E53935" stroke-width="2" stroke-dasharray="4 3"/>
+            <rect id="g1-knob-a" x="158" y="8" width="24" height="14" rx="4" fill="#E53935"/>
+            <text id="g1-txt-a" x="170" y="18" text-anchor="middle" fill="#fff" font-size="9" font-weight="700">A</text>
+          </g>
+          <g id="g1-cursor-b" class="handle">
+            <line id="g1-line-b" x1="330" y1="12" x2="330" y2="215" stroke="#1E88E5" stroke-width="2" stroke-dasharray="4 3"/>
+            <rect id="g1-knob-b" x="318" y="8" width="24" height="14" rx="4" fill="#1E88E5"/>
+            <text id="g1-txt-b" x="330" y="18" text-anchor="middle" fill="#fff" font-size="9" font-weight="700">B</text>
+          </g>
+        </svg>
+        <div class="slider-row">
+          <span id="g1-readout">Cursor A: 2θ = 28.4° · Cursor B: 2θ = 52.8°</span>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="pane" data-pane="Book2" id="pane-book2">
+    <div class="pane-head"><span>Book2 · Normalized Peaks</span><span class="pane-sub">Independent pointer selection boxes</span></div>
+    <div class="pane-body"><table class="sheet" id="sheet-book2"></table></div>
+  </section>
+
+  <section class="pane" data-pane="Graph2" id="pane-graph2">
+    <div class="pane-head"><span>Graph2 · FWHM Comparison (°)</span><span class="pane-sub">Filter pills &amp; draggable threshold</span></div>
+    <div class="pane-body">
+      <div class="graph-wrap">
+        <div class="filter-pills" id="g2-filters">
+          <span class="chip active" data-temp="400">400 °C</span>
+          <span class="chip active" data-temp="500">500 °C</span>
+          <span class="chip active" data-temp="600">600 °C</span>
+          <span class="chip active" data-temp="700">700 °C</span>
+          <span style="margin-left:auto;color:#8ea0ba;font-size:10px" id="g2-readout">Threshold: 1.20°</span>
+        </div>
+        <svg class="graph-svg" id="svg-graph2" viewBox="0 0 500 210" preserveAspectRatio="none">
+          <g id="g2-bars"></g>
+          <g id="g2-threshold" class="handle-v">
+            <line id="g2-thresh-line" x1="25" y1="95" x2="480" y2="95" stroke="#FB8C00" stroke-width="2" stroke-dasharray="5 3"/>
+            <rect id="g2-thresh-knob" x="415" y="86" width="66" height="16" rx="4" fill="#FB8C00"/>
+            <text id="g2-thresh-txt" x="448" y="97" text-anchor="middle" fill="#fff" font-size="9" font-weight="700">FWHM</text>
+          </g>
+        </svg>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <strong>Event log:</strong>
+  <div id="log">Ready. Open via CDP or click “Run Built-in 8-Cursor Swarm Demo”.</div>
+</footer>
+
+<script>
+(() => {
+  const PALETTE = ['#E53935','#1E88E5','#43A047','#FB8C00','#8E24AA','#00ACC1','#D81B60','#3949AB'];
+  const colorFor = (pid) => PALETTE[Math.abs(pid - 101) % PALETTE.length];
+
+  const activePointers = new Set();
+  let totalEvents = 0;
+  const activeEl = document.getElementById('active-pointers');
+  const countEl = document.getElementById('event-count');
+  const logEl = document.getElementById('log');
+
+  function log(msg) {
+    logEl.textContent = msg;
+  }
+  function updateStats() {
+    activeEl.textContent = `Active pointers: ${activePointers.size}`;
+    countEl.textContent = `Pointer events: ${totalEvents}`;
+  }
+  document.addEventListener('pointerdown', (e) => {
+    activePointers.add(e.pointerId);
+    totalEvents++;
+    updateStats();
+  }, true);
+  document.addEventListener('pointermove', () => { totalEvents++; updateStats(); }, true);
+  document.addEventListener('pointerup', (e) => {
+    activePointers.delete(e.pointerId);
+    totalEvents++;
+    updateStats();
+  }, true);
+
+  // Build spreadsheets Book1 & Book2 with per-pointer selection state.
+  const selections = new Map(); // sheetId -> Map<pointerId, {r0,c0,r1,c1,color}>
+  function buildSheet(id, scale) {
+    const table = document.getElementById(id);
+    const cols = ['2θ (°)', '400 °C', '500 °C', '600 °C', '700 °C'];
+    const thead = document.createElement('thead');
+    const htr = document.createElement('tr');
+    htr.innerHTML = '<th>#</th>' + cols.map(c => `<th>${c}</th>`).join('');
+    thead.appendChild(htr);
+    table.appendChild(thead);
+
+    const tbody = document.createElement('tbody');
+    const rows = 10;
+    for (let r = 0; r < rows; r++) {
+      const tr = document.createElement('tr');
+      const idx = document.createElement('td');
+      idx.className = 'row-idx';
+      idx.textContent = String(r + 1);
+      tr.appendChild(idx);
+      for (let c = 0; c < cols.length; c++) {
+        const td = document.createElement('td');
+        td.className = 'cell';
+        td.dataset.sheet = id;
+        td.dataset.row = String(r);
+        td.dataset.col = String(c);
+        const val = c === 0 ? (15 + r * 5.5).toFixed(1) : ((Math.sin(r * 0.7 + c) * 0.4 + 0.6) * scale * (1 + c * 0.18)).toFixed(2);
+        td.textContent = val;
+        tr.appendChild(td);
+      }
+      tbody.appendChild(tr);
+    }
+    table.appendChild(tbody);
+    selections.set(id, new Map());
+
+    const activeDrag = new Map(); // pointerId -> {r0,c0}
+    table.addEventListener('pointerdown', (e) => {
+      const cell = e.target.closest('td.cell');
+      if (!cell) return;
+      const r = Number(cell.dataset.row), c = Number(cell.dataset.col);
+      activeDrag.set(e.pointerId, { r0: r, c0: c });
+      selections.get(id).set(e.pointerId, { r0: r, c0: c, r1: r, c1: c, color: colorFor(e.pointerId) });
+      paintSheet(id);
+      log(`[${id}] pointer ${e.pointerId} started select (${r+1},${c+1})`);
+    });
+    document.addEventListener('pointermove', (e) => {
+      if (!activeDrag.has(e.pointerId)) return;
+      const el = document.elementFromPoint(e.clientX, e.clientY);
+      const cell = el && el.closest ? el.closest(`#${id} td.cell`) : null;
+      if (!cell) return;
+      const start = activeDrag.get(e.pointerId);
+      selections.get(id).set(e.pointerId, {
+        r0: start.r0, c0: start.c0,
+        r1: Number(cell.dataset.row), c1: Number(cell.dataset.col),
+        color: colorFor(e.pointerId),
+      });
+      paintSheet(id);
+    });
+    document.addEventListener('pointerup', (e) => {
+      if (activeDrag.has(e.pointerId)) {
+        activeDrag.delete(e.pointerId);
+        const sel = selections.get(id).get(e.pointerId);
+        if (sel) log(`[${id}] pointer ${e.pointerId} selected R${Math.min(sel.r0,sel.r1)+1}:R${Math.max(sel.r0,sel.r1)+1} C${Math.min(sel.c0,sel.c1)+1}:C${Math.max(sel.c0,sel.c1)+1}`);
+      }
+    });
+  }
+
+  function paintSheet(id) {
+    const table = document.getElementById(id);
+    const map = selections.get(id);
+    for (const td of table.querySelectorAll('td.cell')) {
+      const r = Number(td.dataset.row), c = Number(td.dataset.col);
+      let bg = '';
+      let outline = '';
+      for (const sel of map.values()) {
+        if (r >= Math.min(sel.r0, sel.r1) && r <= Math.max(sel.r0, sel.r1) &&
+            c >= Math.min(sel.c0, sel.c1) && c <= Math.max(sel.c0, sel.c1)) {
+          bg = `${sel.color}33`;
+          outline = `inset 0 0 0 1px ${sel.color}`;
+        }
+      }
+      td.style.background = bg;
+      td.style.boxShadow = outline;
+    }
+  }
+
+  buildSheet('sheet-book1', 120);
+  buildSheet('sheet-book2', 1.0);
+
+  // Graph1: Stacked XRD curves + two independent draggable peak cursors
+  const g1Grid = document.getElementById('g1-grid');
+  for (let x = 40; x < 500; x += 60) {
+    g1Grid.innerHTML += `<line x1="${x}" y1="12" x2="${x}" y2="215" stroke="#1e293b" stroke-width="1"/>`;
+  }
+  const g1Curves = document.getElementById('g1-curves');
+  const curveColors = ['#38bdf8', '#a78bfa', '#34d399', '#fbbf24'];
+  let offsetScale = 1.0;
+  function drawGraph1() {
+    g1Curves.innerHTML = '';
+    for (let k = 0; k < 4; k++) {
+      const pts = [];
+      for (let i = 0; i <= 100; i++) {
+        const x = 15 + i * 4.7;
+        const p1 = Math.exp(-Math.pow((i - 32 - k * 1.2) / 5, 2)) * 42;
+        const p2 = Math.exp(-Math.pow((i - 67 + k * 0.8) / 4.5, 2)) * 30;
+        const y = 200 - k * 34 * offsetScale - (p1 + p2);
+        pts.push(`${x.toFixed(1)},${y.toFixed(1)}`);
+      }
+      g1Curves.innerHTML += `<polyline fill="none" stroke="${curveColors[k]}" stroke-width="2" points="${pts.join(' ')}"/>`;
+    }
+  }
+  drawGraph1();
+
+  let curAX = 170, curBX = 330;
+  const dragGraph1 = new Map();
+  const svg1 = document.getElementById('svg-graph1');
+  function updateG1Cursors() {
+    const setX = (suffix, x) => {
+      document.getElementById(`g1-line-${suffix}`).setAttribute('x1', x);
+      document.getElementById(`g1-line-${suffix}`).setAttribute('x2', x);
+      document.getElementById(`g1-knob-${suffix}`).setAttribute('x', x - 12);
+      document.getElementById(`g1-txt-${suffix}`).setAttribute('x', x);
+    };
+    setX('a', curAX); setX('b', curBX);
+    const tA = (10 + (curAX - 15) / 470 * 70).toFixed(1);
+    const tB = (10 + (curBX - 15) / 470 * 70).toFixed(1);
+    document.getElementById('g1-readout').textContent = `Cursor A: 2θ = ${tA}° · Cursor B: 2θ = ${tB}°`;
+  }
+  svg1.addEventListener('pointerdown', (e) => {
+    const rect = svg1.getBoundingClientRect();
+    const sx = (e.clientX - rect.left) / rect.width * 500;
+    const which = Math.abs(sx - curAX) <= Math.abs(sx - curBX) ? 'a' : 'b';
+    dragGraph1.set(e.pointerId, which);
+    log(`[Graph1] pointer ${e.pointerId} grabbed cursor ${which.toUpperCase()}`);
+  });
+  document.addEventListener('pointermove', (e) => {
+    if (!dragGraph1.has(e.pointerId)) return;
+    const rect = svg1.getBoundingClientRect();
+    const sx = Math.max(20, Math.min(480, (e.clientX - rect.left) / rect.width * 500));
+    if (dragGraph1.get(e.pointerId) === 'a') curAX = sx; else curBX = sx;
+    updateG1Cursors();
+  });
+  document.addEventListener('pointerup', (e) => dragGraph1.delete(e.pointerId));
+  updateG1Cursors();
+
+  // Graph2: FWHM bar chart + filter pills + draggable threshold
+  const fwhmData = [
+    { temp: '400', val: 1.89, color: '#3b82f6' },
+    { temp: '500', val: 1.42, color: '#06b6d4' },
+    { temp: '600', val: 0.96, color: '#10b981' },
+    { temp: '700', val: 0.68, color: '#f59e0b' },
+  ];
+  const activeTemps = new Set(['400', '500', '600', '700']);
+  let threshY = 95;
+  function drawGraph2() {
+    const g = document.getElementById('g2-bars');
+    g.innerHTML = '';
+    const visible = fwhmData.filter(d => activeTemps.has(d.temp));
+    const slotW = 420 / Math.max(visible.length, 1);
+    visible.forEach((d, i) => {
+      const h = (d.val / 2.2) * 165;
+      const x = 45 + i * slotW + slotW * 0.2;
+      const w = slotW * 0.6;
+      const y = 185 - h;
+      g.innerHTML += `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="4" fill="${d.color}" opacity="0.9"/>`;
+      g.innerHTML += `<text x="${x + w / 2}" y="${y - 5}" text-anchor="middle" fill="#e2e8f0" font-size="11" font-weight="600">${d.val.toFixed(2)}°</text>`;
+      g.innerHTML += `<text x="${x + w / 2}" y="201" text-anchor="middle" fill="#94a3b8" font-size="10">${d.temp} °C</text>`;
+    });
+    document.getElementById('g2-thresh-line').setAttribute('y1', threshY);
+    document.getElementById('g2-thresh-line').setAttribute('y2', threshY);
+    document.getElementById('g2-thresh-knob').setAttribute('y', threshY - 8);
+    document.getElementById('g2-thresh-txt').setAttribute('y', threshY + 3);
+    const val = ((185 - threshY) / 165 * 2.2).toFixed(2);
+    document.getElementById('g2-readout').textContent = `Threshold: ${val}°`;
+  }
+  drawGraph2();
+  for (const chip of document.querySelectorAll('#g2-filters .chip')) {
+    chip.addEventListener('click', () => {
+      const t = chip.dataset.temp;
+      if (activeTemps.has(t) && activeTemps.size > 1) { activeTemps.delete(t); chip.classList.remove('active'); }
+      else { activeTemps.add(t); chip.classList.add('active'); }
+      drawGraph2();
+      log(`[Graph2] toggled filter ${t} °C`);
+    });
+  }
+  const svg2 = document.getElementById('svg-graph2');
+  const dragGraph2 = new Set();
+  svg2.addEventListener('pointerdown', (e) => { dragGraph2.add(e.pointerId); });
+  document.addEventListener('pointermove', (e) => {
+    if (!dragGraph2.has(e.pointerId)) return;
+    const rect = svg2.getBoundingClientRect();
+    threshY = Math.max(20, Math.min(180, (e.clientY - rect.top) / rect.height * 210));
+    drawGraph2();
+  });
+  document.addEventListener('pointerup', (e) => dragGraph2.delete(e.pointerId));
+
+  // Toolbar buttons
+  const flash = (el, msg) => {
+    el.classList.add('flash');
+    setTimeout(() => el.classList.remove('flash'), 220);
+    log(msg);
+  };
+  document.getElementById('btn-plot').addEventListener('click', (e) => { offsetScale = offsetScale === 1 ? 1.25 : 1; drawGraph1(); flash(e.target, '[Toolbar] Plot Stacked updated'); });
+  document.getElementById('btn-norm').addEventListener('click', (e) => flash(e.target, '[Toolbar] Normalized peak intensities'));
+  document.getElementById('btn-palette').addEventListener('click', (e) => { curveColors.push(curveColors.shift()); drawGraph1(); flash(e.target, '[Toolbar] Cycled curve palette'); });
+  document.getElementById('btn-peak').addEventListener('click', (e) => { curAX = 155; curBX = 345; updateG1Cursors(); flash(e.target, '[Toolbar] Auto-aligned peak cursors'); });
+  document.getElementById('btn-clear').addEventListener('click', (e) => {
+    for (const id of selections.keys()) { selections.get(id).clear(); paintSheet(id); }
+    flash(e.target, '[Toolbar] Cleared all selections');
+  });
+
+  // Expose the exact same window.__psycursis protocol used by CdpMultiPointerBackend.
+  if (!window.__psycursis) {
+    const container = document.createElement('div');
+    container.id = '__psycursis_overlay';
+    container.style.cssText = 'position:fixed;inset:0;pointer-events:none;z-index:2147483647;overflow:hidden;';
+    const trailSvg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    trailSvg.style.cssText = 'position:fixed;inset:0;width:100%;height:100%;pointer-events:none;';
+    container.appendChild(trailSvg);
+    document.body.appendChild(container);
+    const cursors = new Map(), captures = new Map(), MAX_TRAIL = 12;
+    const ensure = (id, color, label) => {
+      if (cursors.has(id)) return cursors.get(id);
+      const el = document.createElement('div');
+      el.style.cssText = 'position:fixed;left:0;top:0;pointer-events:none;transform:translate(-9999px,-9999px);display:flex;align-items:flex-start;gap:2px;';
+      el.innerHTML = `<svg width="20" height="20" viewBox="0 0 24 24" fill="${color}" stroke="#fff" stroke-width="1.5"><path d="M4 3l16 7-7 2.5L10.5 20 4 3z"/></svg><span style="background:${color};color:#fff;font:600 10px/1.2 system-ui,sans-serif;padding:2px 5px;border-radius:999px;box-shadow:0 1px 3px rgba(0,0,0,.35);margin-top:12px;">${label}</span>`;
+      container.appendChild(el);
+      const trail = document.createElementNS('http://www.w3.org/2000/svg', 'polyline');
+      trail.setAttribute('fill','none'); trail.setAttribute('stroke',color); trail.setAttribute('stroke-width','2'); trail.setAttribute('stroke-opacity','0.45');
+      trailSvg.appendChild(trail);
+      const selBox = document.createElement('div');
+      selBox.style.cssText = `position:fixed;display:none;pointer-events:none;border:1.5px solid ${color};background:${color}22;border-radius:2px;`;
+      container.appendChild(selBox);
+      const entry = { el, trail, trailPts: [], selBox, dragStartX: 0, dragStartY: 0, down: false };
+      cursors.set(id, entry);
+      return entry;
+    };
+    const pushTrail = (c, x, y) => {
+      c.trailPts.push([x, y]); if (c.trailPts.length > MAX_TRAIL) c.trailPts.shift();
+      c.trail.setAttribute('points', c.trailPts.map(([px, py]) => `${px},${py}`).join(' '));
+    };
+    const updateSel = (c, x, y) => {
+      if (!c.down) { c.selBox.style.display = 'none'; return; }
+      c.selBox.style.display = 'block';
+      c.selBox.style.left = `${Math.min(c.dragStartX, x)}px`;
+      c.selBox.style.top = `${Math.min(c.dragStartY, y)}px`;
+      c.selBox.style.width = `${Math.abs(x - c.dragStartX)}px`;
+      c.selBox.style.height = `${Math.abs(y - c.dragStartY)}px`;
+    };
+    const mk = (type, pointerId, x, y, buttons) => new PointerEvent(type, {
+      bubbles: true, cancelable: true, composed: true, view: window,
+      clientX: x, clientY: y, pointerId, pointerType: 'mouse', isPrimary: pointerId === 101, buttons,
+    });
+    const tgt = (pid, x, y) => captures.get(pid) || document.elementFromPoint(x, y) || document.body;
+    window.__psycursis = {
+      move(pid, x, y, color, label) {
+        const c = ensure(pid, color, label);
+        c.el.style.transform = `translate(${x}px,${y}px)`; pushTrail(c, x, y); updateSel(c, x, y);
+        tgt(pid, x, y).dispatchEvent(mk('pointermove', pid, x, y, c.down ? 1 : 0));
+      },
+      down(pid, x, y, color, label) {
+        const c = ensure(pid, color, label); c.down = true; c.dragStartX = x; c.dragStartY = y;
+        c.el.style.transform = `translate(${x}px,${y}px)`; pushTrail(c, x, y); updateSel(c, x, y);
+        const t = document.elementFromPoint(x, y) || document.body; captures.set(pid, t);
+        t.dispatchEvent(mk('pointerdown', pid, x, y, 1));
+      },
+      up(pid, x, y, color, label) {
+        const c = ensure(pid, color, label); c.down = false;
+        c.el.style.transform = `translate(${x}px,${y}px)`; pushTrail(c, x, y); updateSel(c, x, y);
+        tgt(pid, x, y).dispatchEvent(mk('pointerup', pid, x, y, 0)); captures.delete(pid);
+      },
+      click(pid, x, y, color, label) {
+        this.move(pid, x, y, color, label); this.down(pid, x, y, color, label);
+        const t = tgt(pid, x, y); this.up(pid, x, y, color, label);
+        t.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, clientX: x, clientY: y }));
+      },
+    };
+  }
+
+  // Built-in 8-cursor swarm demo button
+  let demoTimer = null;
+  document.getElementById('btn-demo').addEventListener('click', (e) => {
+    if (demoTimer) {
+      clearInterval(demoTimer); demoTimer = null;
+      e.target.textContent = 'Run Built-in 8-Cursor Swarm Demo';
+      return;
+    }
+    e.target.textContent = 'Stop Swarm Demo';
+    const r = (sel) => document.querySelector(sel).getBoundingClientRect();
+    const b1 = r('#sheet-book1 tbody'), b2 = r('#sheet-book2 tbody'), g1 = r('#svg-graph1'), g2 = r('#svg-graph2');
+    const paths = [
+      { pid: 101, label: 'AI-01', x0: b1.left + 60, y0: b1.top + 25, x1: b1.left + 260, y1: b1.top + 130 },
+      { pid: 102, label: 'AI-02', x0: b1.left + 280, y0: b1.top + 150, x1: b1.right - 30, y1: b1.bottom - 20 },
+      { pid: 103, label: 'AI-03', x0: b2.left + 70, y0: b2.top + 20, x1: b2.left + 240, y1: b2.top + 120 },
+      { pid: 104, label: 'AI-04', x0: b2.left + 260, y0: b2.top + 100, x1: b2.right - 25, y1: b2.bottom - 25 },
+      { pid: 105, label: 'AI-05', x0: g1.left + g1.width * 0.34, y0: g1.top + 40, x1: g1.left + g1.width * 0.24, y1: g1.top + 40 },
+      { pid: 106, label: 'AI-06', x0: g1.left + g1.width * 0.66, y0: g1.top + 40, x1: g1.left + g1.width * 0.78, y1: g1.top + 40 },
+      { pid: 107, label: 'AI-07', x0: g2.left + g2.width * 0.85, y0: g2.top + 90, x1: g2.left + g2.width * 0.85, y1: g2.top + 45 },
+      { pid: 108, label: 'AI-08', x0: g2.left + 60, y0: g2.top + 10, x1: g2.left + 120, y1: g2.top + 120 },
+    ];
+    let step = 0, forward = true;
+    const total = 24;
+    demoTimer = setInterval(() => {
+      const t = forward ? step / total : 1 - step / total;
+      for (const p of paths) {
+        const x = p.x0 + (p.x1 - p.x0) * t;
+        const y = p.y0 + (p.y1 - p.y0) * t;
+        const c = colorFor(p.pid);
+        if (step === 0) window.__psycursis.down(p.pid, x, y, c, p.label);
+        else if (step === total) window.__psycursis.up(p.pid, x, y, c, p.label);
+        else window.__psycursis.move(p.pid, x, y, c, p.label);
+      }
+      step++;
+      if (step > total) { step = 0; forward = !forward; }
+    }, 55);
+  });
+})();
+</script>
+</body>
+</html>

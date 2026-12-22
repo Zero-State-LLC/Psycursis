@@ -1,0 +1,242 @@
+"""End-to-end subprocess test for the MCP JSON-RPC 2.0 stdio server."""
+
+from __future__ import annotations
+
+import json
+import os
+import subprocess
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+
+
+def _rpc(proc: subprocess.Popen[str], msg: dict) -> dict:
+    assert proc.stdin is not None and proc.stdout is not None
+    proc.stdin.write(json.dumps(msg) + "\n")
+    proc.stdin.flush()
+    line = proc.stdout.readline()
+    assert line, f"Unexpected EOF from MCP server (stderr={proc.stderr.read() if proc.stderr else ''})"
+    return json.loads(line)
+
+
+def test_mcp_server_stdio_end_to_end() -> None:
+    env = os.environ.copy()
+    env["PYTHONPATH"] = str(ROOT / "src")
+    proc = subprocess.Popen(
+        [sys.executable, "-m", "psycursis.cli", "--backend", "mock"],
+        stdin=subprocess.PIPE,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
+        env=env,
+    )
+    try:
+        # 1. Initialize
+        init_resp = _rpc(
+            proc,
+            {
+                "jsonrpc": "2.0",
+                "id": 1,
+                "method": "initialize",
+                "params": {"protocolVersion": "2024-11-05", "capabilities": {}, "clientInfo": {"name": "pytest"}},
+            },
+        )
+        assert init_resp["result"]["serverInfo"]["name"] == "psycursis"
+        assert init_resp["result"]["protocolVersion"] == "2024-11-05"
+
+        # 2. Notification (no response expected)
+        assert proc.stdin is not None
+        proc.stdin.write(json.dumps({"jsonrpc": "2.0", "method": "notifications/initialized", "params": {}}) + "\n")
+        proc.stdin.flush()
+
+        # 3. tools/list
+        tools_resp = _rpc(proc, {"jsonrpc": "2.0", "id": 2, "method": "tools/list", "params": {}})
+        tool_names = [t["name"] for t in tools_resp["result"]["tools"]]
+        expected = {
+            "pool_init",
+            "pool_status",
+            "pool_capabilities",
+            "pool_close",
+            "cursor_move",
+            "cursor_click",
+            "cursor_drag",
+            "cursor_scroll",
+            "cursor_type",
+            "cursor_batch",
+            "cursor_parallel_drag",
+            "window_state",
+            "cdp_snapshot",
+            "cdp_list_tabs",
+            "cdp_attach_tabs",
+            "fill_form_parallel",
+            "cursor_lease",
+            "cursor_release",
+            "qa_race_test",
+            "host_bridge_status",
+        }
+        assert set(tool_names) == expected
+
+        # 4. pool_init(count=10)
+        call_init = _rpc(
+            proc,
+            {
+                "jsonrpc": "2.0",
+                "id": 3,
+                "method": "tools/call",
+                "params": {
+                    "name": "pool_init",
+                    "arguments": {"count": 10, "target": {"pid": 777, "window_id": 1}},
+                },
+            },
+        )
+        assert call_init["result"]["isError"] is False
+        init_data = json.loads(call_init["result"]["content"][0]["text"])
+        assert init_data["count"] == 10
+        assert init_data["cursors"][0]["label"] == "AI-01"
+
+        # 5. pool_capabilities
+        caps_resp = _rpc(
+            proc,
+            {"jsonrpc": "2.0", "id": 4, "method": "tools/call", "params": {"name": "pool_capabilities", "arguments": {}}},
+        )
+        caps = json.loads(caps_resp["result"]["content"][0]["text"])
+        assert "parallel_drag_mode" in caps
+        assert "display_server" in caps
+
+        # 6. cursor_batch with 10 cursors (including AI-01 alias)
+        actions = [
+            {"cursor_id": "AI-01" if i == 1 else f"c{i}", "action": "move", "x": 50 * i, "y": 100}
+            for i in range(1, 11)
+        ]
+        batch_resp = _rpc(
+            proc,
+            {"jsonrpc": "2.0", "id": 5, "method": "tools/call", "params": {"name": "cursor_batch", "arguments": {"actions": actions}}},
+        )
+        assert batch_resp["result"]["isError"] is False
+        assert json.loads(batch_resp["result"]["content"][0]["text"])["count"] == 10
+
+        # 7. cursor_parallel_drag with 5 cursors
+        drags = [
+            {"cursor_id": f"c{i}", "from_x": 10 * i, "from_y": 20, "to_x": 10 * i + 40, "to_y": 80, "steps": 2, "duration_ms": 0}
+            for i in range(1, 6)
+        ]
+        drag_resp = _rpc(
+            proc,
+            {"jsonrpc": "2.0", "id": 6, "method": "tools/call", "params": {"name": "cursor_parallel_drag", "arguments": {"drags": drags}}},
+        )
+        assert drag_resp["result"]["isError"] is False
+        drag_data = json.loads(drag_resp["result"]["content"][0]["text"])
+        assert drag_data["execution_mode"] == "serialized_fallback"
+        assert drag_data["count"] == 5
+
+        # 8. pool_status
+        status_resp = _rpc(
+            proc,
+            {"jsonrpc": "2.0", "id": 7, "method": "tools/call", "params": {"name": "pool_status", "arguments": {}}},
+        )
+        status_data = json.loads(status_resp["result"]["content"][0]["text"])
+        assert status_data["initialized"] is True
+        assert status_data["count"] == 10
+
+        # 9. Error handling: unknown cursor & unknown tool
+        bad_cursor = _rpc(
+            proc,
+            {"jsonrpc": "2.0", "id": 8, "method": "tools/call", "params": {"name": "cursor_move", "arguments": {"cursor_id": "c99", "x": 1, "y": 2}}},
+        )
+        assert bad_cursor["result"]["isError"] is True
+        assert "c99" in bad_cursor["result"]["content"][0]["text"]
+
+        bad_tool = _rpc(
+            proc,
+            {"jsonrpc": "2.0", "id": 9, "method": "tools/call", "params": {"name": "nope", "arguments": {}}},
+        )
+        assert bad_tool["result"]["isError"] is True
+
+        # 10. New v0.2 tools: cursor_lease, cursor_release, fill_form_parallel, qa_race_test, host_bridge_status
+        lease_resp = _rpc(
+            proc,
+            {
+                "jsonrpc": "2.0",
+                "id": 10,
+                "method": "tools/call",
+                "params": {"name": "cursor_lease", "arguments": {"cursor_id": "c1", "owner": "agent-a", "pane": "Book1"}},
+            },
+        )
+        assert lease_resp["result"]["isError"] is False
+        assert json.loads(lease_resp["result"]["content"][0]["text"])["owner"] == "agent-a"
+
+        rel_resp = _rpc(
+            proc,
+            {
+                "jsonrpc": "2.0",
+                "id": 11,
+                "method": "tools/call",
+                "params": {"name": "cursor_release", "arguments": {"cursor_id": "c1", "owner": "agent-a"}},
+            },
+        )
+        assert json.loads(rel_resp["result"]["content"][0]["text"])["released"] == ["c1"]
+
+        fill_resp = _rpc(
+            proc,
+            {
+                "jsonrpc": "2.0",
+                "id": 12,
+                "method": "tools/call",
+                "params": {
+                    "name": "fill_form_parallel",
+                    "arguments": {
+                        "fields": [
+                            {"element_token": "f1", "value": "Alice"},
+                            {"element_token": "f2", "value": "alice@example.com"},
+                        ],
+                        "observe": True,
+                    },
+                },
+            },
+        )
+        fill_data = json.loads(fill_resp["result"]["content"][0]["text"])
+        assert fill_data["count"] == 2
+        assert fill_data["observation"]["source"] == "cua_driver_since_diff"
+
+        race_resp = _rpc(
+            proc,
+            {
+                "jsonrpc": "2.0",
+                "id": 13,
+                "method": "tools/call",
+                "params": {
+                    "name": "qa_race_test",
+                    "arguments": {
+                        "scenario": "simultaneous_click",
+                        "targets": [{"element_token": "submit"}],
+                    },
+                },
+            },
+        )
+        race_data = json.loads(race_resp["result"]["content"][0]["text"])
+        assert race_data["error_count"] == 0
+
+        bridge_resp = _rpc(
+            proc,
+            {
+                "jsonrpc": "2.0",
+                "id": 14,
+                "method": "tools/call",
+                "params": {"name": "host_bridge_status", "arguments": {"probe_ports": []}},
+            },
+        )
+        bridge_data = json.loads(bridge_resp["result"]["content"][0]["text"])
+        assert "networking_mode" in bridge_data
+        assert "launch_commands" in bridge_data
+
+        # 11. pool_close
+        close_resp = _rpc(
+            proc,
+            {"jsonrpc": "2.0", "id": 15, "method": "tools/call", "params": {"name": "pool_close", "arguments": {}}},
+        )
+        assert json.loads(close_resp["result"]["content"][0]["text"])["closed"] is True
+    finally:
+        if proc.stdin:
+            proc.stdin.close()
+        proc.wait(timeout=5)

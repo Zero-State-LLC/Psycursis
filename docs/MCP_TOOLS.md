@@ -1,0 +1,101 @@
+# MCP Tools Reference (v0.2.0)
+
+Psycursis exposes **20 tools** over newline-delimited JSON-RPC 2.0 (`stdio`).
+
+## Tool Summary
+
+| Group | Tool | Purpose |
+|---|---|---|
+| **Pool** | `pool_init` | Initialize/resize 1–16 cursors (`AI-01`..`AI-10+`), conflict policy, leases, CDP, multi-touch |
+| | `pool_status` | Return active cursors, positions, panes, leases, and capabilities |
+| | `pool_capabilities` | Honest OS/display/target capability probe and active `parallel_drag_mode` |
+| | `pool_close` | Release cursors, leases, CDP tabs, MPX masters, and shut down backends |
+| **Actions** | `cursor_move` | Move a cursor concurrently (supports smooth `steps` & `duration_ms`) |
+| | `cursor_click` | Click via AX `element_token` (parallel), DOM `ref`, or `(x, y)` |
+| | `cursor_drag` | Single-cursor interpolated drag |
+| | `cursor_scroll` | Scroll at `(x, y)` with `(dx, dy)` |
+| | `cursor_type` | Type/set value via DOM `ref`, `(x, y)`, or AX `element_token` |
+| | `cursor_batch` | Fan out heterogeneous actions across cursors concurrently (+ `observe: true`) |
+| | `cursor_parallel_drag` | 4-tier parallel drags across 2–16 cursors (+ `observe: true`) |
+| **Observation** | `window_state` | Native AX tree snapshot with optional `since=<snapshot_id>` diff & screenshot |
+| | `cdp_snapshot` | Stamp interactive DOM elements with `data-cua-ref="e1..eN"` and bounding boxes |
+| **Browser / Tabs** | `cdp_list_tabs` | List open Chromium/Electron page targets on a CDP endpoint |
+| | `cdp_attach_tabs` | Bind pool cursors to individual browser tabs (`1 cursor = 1 tab`) |
+| | `fill_form_parallel` | Fill/toggle multiple form fields concurrently (auto round-robin + `observe: true`) |
+| **Multi-Agent & QA** | `cursor_lease` | Claim exclusive ownership of a cursor, pane, and/or `RegionBounds` |
+| | `cursor_release` | Release a specific cursor lease or all leases held by an `owner` |
+| | `qa_race_test` | Barrier-synchronized `simultaneous_click`, `competing_drags`, or `form_storm` |
+| **WSL2 Bridge** | `host_bridge_status` | Detect mirrored vs. NAT WSL2 networking, probe CDP ports, emit PowerShell helpers |
+
+## Common Workflows
+
+### 1. Browser / Electron Swarm with DOM Refs & Delta Observation
+
+```json
+// Step 1: Initialize 8 cursors against Chrome/Electron CDP
+{
+  "tool": "pool_init",
+  "arguments": {
+    "count": 8,
+    "cdp_url": "http://127.0.0.1:9222",
+    "cdp_mode": "pointer",
+    "label_prefix": "AI-"
+  }
+}
+
+// Step 2: Snapshot interactive DOM elements -> refs e1..eN
+{ "tool": "cdp_snapshot", "arguments": {} }
+
+// Step 3: Fill 4 fields + click submit in one parallel turn with MutationObserver delta
+{
+  "tool": "fill_form_parallel",
+  "arguments": {
+    "fields": [
+      { "ref": "e1", "value": "Ada Lovelace" },
+      { "ref": "e2", "value": "ada@example.com" },
+      { "ref": "e3", "value": "Analytical Engine" },
+      { "ref": "e4", "click": true }
+    ],
+    "observe": true
+  }
+}
+```
+
+### 2. Multi-Tab Fan-Out (`1 cursor = 1 tab`)
+
+```json
+{ "tool": "cdp_list_tabs", "arguments": { "cdp_url": "http://127.0.0.1:9222" } }
+{ "tool": "cdp_attach_tabs", "arguments": { "cdp_url": "http://127.0.0.1:9222", "mode": "pointer" } }
+```
+
+### 3. Safe Parallel Subagents with Region Leases
+
+```json
+{
+  "tool": "pool_init",
+  "arguments": { "count": 4, "enforce_leases": true, "target": { "pid": 1234, "window_id": 56 } }
+}
+{
+  "tool": "cursor_lease",
+  "arguments": {
+    "cursor_id": "c1",
+    "owner": "subagent-sheet",
+    "pane": "Book1",
+    "bounds": { "x": 0, "y": 0, "width": 640, "height": 360 }
+  }
+}
+```
+
+### 4. Concurrent Race-Condition QA Test
+
+```json
+{
+  "tool": "qa_race_test",
+  "arguments": {
+    "scenario": "simultaneous_click",
+    "targets": [{ "ref": "e4" }],
+    "iterations": 3,
+    "observe": true
+  }
+}
+```

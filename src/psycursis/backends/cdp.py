@@ -1,0 +1,919 @@
+"""Tier 4 cross-platform Chromium/Electron CDP multi-pointer & multi-touch backend."""
+
+from __future__ import annotations
+
+import asyncio
+import base64
+import hashlib
+import json
+import os
+import struct
+import urllib.parse
+import urllib.request
+from typing import Any
+
+from ..models import BackendTier, CursorSlot, DragSpec, TargetWindow
+
+_WS_GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
+
+_OVERLAY_RUNTIME_JS = r"""
+(() => {
+  if (window.__psycursis) return { ok: true, reused: true };
+
+  const container = document.createElement('div');
+  container.id = '__psycursis_overlay';
+  container.style.cssText = 'position:fixed;inset:0;pointer-events:none;z-index:2147483647;overflow:hidden;';
+
+  const trailSvg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  trailSvg.style.cssText = 'position:fixed;inset:0;width:100%;height:100%;pointer-events:none;';
+  container.appendChild(trailSvg);
+
+  (document.documentElement || document.body).appendChild(container);
+
+  const cursors = new Map();
+  const captures = new Map();
+  const MAX_TRAIL = 12;
+  const MAX_MUTATIONS = 30;
+  let observer = null;
+  let obsState = null;
+
+  function resetObsState() {
+    obsState = {
+      addedNodes: 0,
+      removedNodes: 0,
+      attributeChanges: 0,
+      textChanges: 0,
+      valueChanges: 0,
+      samples: [],
+      truncated: false,
+    };
+  }
+
+  function pushSample(entry) {
+    if (!obsState) return;
+    if (obsState.samples.length < MAX_MUTATIONS) obsState.samples.push(entry);
+    else obsState.truncated = true;
+  }
+
+  function isOverlayNode(node) {
+    if (!node) return false;
+    if (node === container) return true;
+    return container.contains ? container.contains(node) : false;
+  }
+
+  function elementLabel(el) {
+    const aria = el.getAttribute && el.getAttribute('aria-label');
+    if (aria) return aria.trim().slice(0, 60);
+    const title = el.getAttribute && el.getAttribute('title');
+    if (title) return title.trim().slice(0, 60);
+    const ph = el.getAttribute && el.getAttribute('placeholder');
+    if (ph) return ph.trim().slice(0, 60);
+    if (el.id && document.querySelector) {
+      const lbl = document.querySelector(`label[for="${CSS.escape(el.id)}"]`);
+      if (lbl && lbl.textContent) return lbl.textContent.trim().slice(0, 60);
+    }
+    const text = (el.textContent || '').replace(/\s+/g, ' ').trim();
+    if (text) return text.slice(0, 60);
+    return el.id || el.name || el.tagName.toLowerCase();
+  }
+
+  function paneFor(el) {
+    const paneEl = el.closest ? el.closest('[data-pane]') : null;
+    return paneEl ? paneEl.getAttribute('data-pane') : null;
+  }
+
+  function setNativeValue(el, value) {
+    const tag = (el.tagName || '').toLowerCase();
+    if (tag === 'input' || tag === 'textarea') {
+      const proto = tag === 'textarea' ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
+      const desc = Object.getOwnPropertyDescriptor(proto, 'value');
+      if (desc && desc.set) desc.set.call(el, value);
+      else el.value = value;
+      el.dispatchEvent(new Event('input', { bubbles: true }));
+      el.dispatchEvent(new Event('change', { bubbles: true }));
+      return true;
+    }
+    if (tag === 'select') {
+      el.value = value;
+      el.dispatchEvent(new Event('input', { bubbles: true }));
+      el.dispatchEvent(new Event('change', { bubbles: true }));
+      return true;
+    }
+    if (el.isContentEditable) {
+      el.textContent = value;
+      el.dispatchEvent(new Event('input', { bubbles: true }));
+      return true;
+    }
+    return false;
+  }
+
+  function ensureCursor(id, color, label) {
+    let entry = cursors.get(id);
+    if (entry) return entry;
+    const el = document.createElement('div');
+    el.dataset.cursorId = String(id);
+    el.style.cssText = 'position:fixed;left:0;top:0;pointer-events:none;transform:translate(-9999px,-9999px);display:flex;align-items:flex-start;gap:2px;';
+    el.innerHTML = `<svg width="20" height="20" viewBox="0 0 24 24" fill="${color}" stroke="#ffffff" stroke-width="1.5"><path d="M4 3l16 7-7 2.5L10.5 20 4 3z"/></svg><span style="background:${color};color:#fff;font:600 10px/1.2 system-ui,sans-serif;padding:2px 5px;border-radius:999px;box-shadow:0 1px 3px rgba(0,0,0,.35);margin-top:12px;">${label}</span>`;
+    container.appendChild(el);
+
+    const trail = document.createElementNS('http://www.w3.org/2000/svg', 'polyline');
+    trail.setAttribute('fill', 'none');
+    trail.setAttribute('stroke', color);
+    trail.setAttribute('stroke-width', '2');
+    trail.setAttribute('stroke-linecap', 'round');
+    trail.setAttribute('stroke-linejoin', 'round');
+    trail.setAttribute('stroke-opacity', '0.45');
+    trailSvg.appendChild(trail);
+
+    const selBox = document.createElement('div');
+    selBox.dataset.cursorSelection = String(id);
+    selBox.style.cssText = `position:fixed;display:none;pointer-events:none;border:1.5px solid ${color};background:${color}22;border-radius:2px;box-sizing:border-box;`;
+    container.appendChild(selBox);
+
+    entry = { el, trail, trailPts: [], selBox, dragStartX: 0, dragStartY: 0, x: 0, y: 0, down: false, color, label };
+    cursors.set(id, entry);
+    return entry;
+  }
+
+  function pushTrail(c, x, y) {
+    c.trailPts.push([x, y]);
+    if (c.trailPts.length > MAX_TRAIL) c.trailPts.shift();
+    c.trail.setAttribute('points', c.trailPts.map(([px, py]) => `${px},${py}`).join(' '));
+  }
+
+  function updateSelBox(c, x, y) {
+    if (!c.down) {
+      c.selBox.style.display = 'none';
+      return;
+    }
+    const left = Math.min(c.dragStartX, x);
+    const top = Math.min(c.dragStartY, y);
+    const width = Math.abs(x - c.dragStartX);
+    const height = Math.abs(y - c.dragStartY);
+    c.selBox.style.display = 'block';
+    c.selBox.style.left = `${left}px`;
+    c.selBox.style.top = `${top}px`;
+    c.selBox.style.width = `${width}px`;
+    c.selBox.style.height = `${height}px`;
+  }
+
+  function makeEvent(type, pointerId, x, y, buttons) {
+    return new PointerEvent(type, {
+      bubbles: true,
+      cancelable: true,
+      composed: true,
+      view: window,
+      clientX: x,
+      clientY: y,
+      screenX: x,
+      screenY: y,
+      pointerId,
+      pointerType: 'mouse',
+      isPrimary: pointerId === 101,
+      button: type === 'pointermove' ? -1 : 0,
+      buttons,
+    });
+  }
+
+  function targetAt(pointerId, x, y) {
+    const captured = captures.get(pointerId);
+    if (captured && captured.isConnected) return captured;
+    return document.elementFromPoint(x, y) || document.body || document.documentElement;
+  }
+
+  window.__psycursis = {
+    move(pointerId, x, y, color, label) {
+      const c = ensureCursor(pointerId, color, label);
+      c.x = x; c.y = y;
+      c.el.style.transform = `translate(${x}px, ${y}px)`;
+      pushTrail(c, x, y);
+      updateSelBox(c, x, y);
+      const t = targetAt(pointerId, x, y);
+      t.dispatchEvent(makeEvent('pointerover', pointerId, x, y, c.down ? 1 : 0));
+      t.dispatchEvent(makeEvent('pointerenter', pointerId, x, y, c.down ? 1 : 0));
+      t.dispatchEvent(makeEvent('pointermove', pointerId, x, y, c.down ? 1 : 0));
+      return { ok: true, pointerId, x, y };
+    },
+    down(pointerId, x, y, color, label) {
+      const c = ensureCursor(pointerId, color, label);
+      c.x = x; c.y = y; c.down = true;
+      c.dragStartX = x; c.dragStartY = y;
+      c.el.style.transform = `translate(${x}px, ${y}px)`;
+      pushTrail(c, x, y);
+      updateSelBox(c, x, y);
+      const t = document.elementFromPoint(x, y) || document.body || document.documentElement;
+      captures.set(pointerId, t);
+      t.dispatchEvent(makeEvent('pointerdown', pointerId, x, y, 1));
+      return { ok: true, pointerId, x, y };
+    },
+    up(pointerId, x, y, color, label) {
+      const c = ensureCursor(pointerId, color, label);
+      c.x = x; c.y = y; c.down = false;
+      c.el.style.transform = `translate(${x}px, ${y}px)`;
+      pushTrail(c, x, y);
+      updateSelBox(c, x, y);
+      const t = targetAt(pointerId, x, y);
+      t.dispatchEvent(makeEvent('pointerup', pointerId, x, y, 0));
+      captures.delete(pointerId);
+      return { ok: true, pointerId, x, y };
+    },
+    click(pointerId, x, y, color, label) {
+      this.move(pointerId, x, y, color, label);
+      this.down(pointerId, x, y, color, label);
+      const t = targetAt(pointerId, x, y);
+      this.up(pointerId, x, y, color, label);
+      t.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, clientX: x, clientY: y }));
+      return { ok: true, pointerId, x, y };
+    },
+    scroll(pointerId, x, y, dx, dy, color, label) {
+      this.move(pointerId, x, y, color, label);
+      const t = targetAt(pointerId, x, y);
+      t.dispatchEvent(new WheelEvent('wheel', { bubbles: true, cancelable: true, clientX: x, clientY: y, deltaX: dx, deltaY: dy }));
+      return { ok: true, pointerId, x, y, dx, dy };
+    },
+    type(pointerId, x, y, text, color, label) {
+      this.move(pointerId, x, y, color, label);
+      const t = document.elementFromPoint(x, y) || document.activeElement || document.body;
+      if (t && t.focus) t.focus();
+      const updated = t ? setNativeValue(t, String(text)) : false;
+      if (!updated && document.activeElement && document.activeElement !== t) {
+        setNativeValue(document.activeElement, String(text));
+      }
+      if (obsState) {
+        obsState.valueChanges++;
+        pushSample({ kind: 'value', ref: t && t.getAttribute ? t.getAttribute('data-cua-ref') : null, length: String(text).length });
+      }
+      return { ok: true, pointerId, x, y, length: String(text).length, updated };
+    },
+    snapshot(maxElements = 120) {
+      const selector = 'button, a, input, textarea, select, [role="button"], [role="tab"], [role="checkbox"], [role="slider"], [contenteditable="true"], td.cell, .chip, .handle';
+      const nodes = Array.from(document.querySelectorAll(selector));
+      const elements = [];
+      let idx = 1;
+      for (const el of nodes) {
+        if (isOverlayNode(el)) continue;
+        if (elements.length >= maxElements) break;
+        const rect = el.getBoundingClientRect();
+        if (rect.width < 1 || rect.height < 1) continue;
+        if (rect.bottom < 0 || rect.right < 0 || rect.top > window.innerHeight || rect.left > window.innerWidth) continue;
+        const style = window.getComputedStyle(el);
+        if (style.visibility === 'hidden' || style.display === 'none' || Number(style.opacity) === 0) continue;
+        const ref = `e${idx++}`;
+        el.setAttribute('data-cua-ref', ref);
+        const cx = rect.left + rect.width / 2;
+        const cy = rect.top + rect.height / 2;
+        elements.push({
+          ref,
+          tag: el.tagName.toLowerCase(),
+          role: el.getAttribute('role') || el.type || el.tagName.toLowerCase(),
+          label: elementLabel(el),
+          value: ('value' in el && el.value !== undefined) ? String(el.value).slice(0, 60) : null,
+          x: Math.round(cx * 10) / 10,
+          y: Math.round(cy * 10) / 10,
+          bounds: {
+            x: Math.round(rect.left * 10) / 10,
+            y: Math.round(rect.top * 10) / 10,
+            width: Math.round(rect.width * 10) / 10,
+            height: Math.round(rect.height * 10) / 10,
+          },
+          pane: paneFor(el),
+        });
+      }
+      return {
+        url: location.href,
+        title: document.title,
+        viewport: { width: window.innerWidth, height: window.innerHeight },
+        count: elements.length,
+        elements,
+      };
+    },
+    resolveRef(ref) {
+      const el = document.querySelector(`[data-cua-ref="${CSS.escape(String(ref))}"]`);
+      if (!el) return { ok: false, ref };
+      const rect = el.getBoundingClientRect();
+      return {
+        ok: true,
+        ref,
+        x: Math.round((rect.left + rect.width / 2) * 10) / 10,
+        y: Math.round((rect.top + rect.height / 2) * 10) / 10,
+        bounds: {
+          x: Math.round(rect.left * 10) / 10,
+          y: Math.round(rect.top * 10) / 10,
+          width: Math.round(rect.width * 10) / 10,
+          height: Math.round(rect.height * 10) / 10,
+        },
+      };
+    },
+    beginObserve() {
+      if (observer) observer.disconnect();
+      resetObsState();
+      observer = new MutationObserver((records) => {
+        for (const rec of records) {
+          if (isOverlayNode(rec.target)) continue;
+          if (rec.type === 'childList') {
+            const added = Array.from(rec.addedNodes).filter(n => !isOverlayNode(n));
+            const removed = Array.from(rec.removedNodes).filter(n => !isOverlayNode(n));
+            obsState.addedNodes += added.length;
+            obsState.removedNodes += removed.length;
+            if (added.length || removed.length) {
+              pushSample({ kind: 'childList', added: added.length, removed: removed.length });
+            }
+          } else if (rec.type === 'attributes') {
+            obsState.attributeChanges++;
+            pushSample({ kind: 'attr', attr: rec.attributeName, ref: rec.target.getAttribute ? rec.target.getAttribute('data-cua-ref') : null });
+          } else if (rec.type === 'characterData') {
+            obsState.textChanges++;
+            pushSample({ kind: 'text', text: (rec.target.textContent || '').trim().slice(0, 40) });
+          }
+        }
+      });
+      observer.observe(document.documentElement, {
+        subtree: true,
+        childList: true,
+        attributes: true,
+        characterData: true,
+      });
+      return { ok: true, observing: true };
+    },
+    endObserve() {
+      if (observer) {
+        const records = observer.takeRecords();
+        observer.disconnect();
+        observer = null;
+        for (const rec of records) {
+          if (isOverlayNode(rec.target)) continue;
+          if (rec.type === 'childList') {
+            obsState.addedNodes += rec.addedNodes.length;
+            obsState.removedNodes += rec.removedNodes.length;
+          } else if (rec.type === 'attributes') obsState.attributeChanges++;
+          else if (rec.type === 'characterData') obsState.textChanges++;
+        }
+      }
+      const summary = obsState || {
+        addedNodes: 0, removedNodes: 0, attributeChanges: 0, textChanges: 0, valueChanges: 0, samples: [], truncated: false,
+      };
+      obsState = null;
+      return summary;
+    },
+    clear() {
+      if (observer) { observer.disconnect(); observer = null; }
+      container.remove();
+      delete window.__psycursis;
+      return { ok: true };
+    }
+  };
+  return { ok: true, reused: false };
+})()
+"""
+
+
+class AsyncWebSocketClient:
+    """Minimal zero-dependency RFC 6455 WebSocket client over asyncio streams."""
+
+    def __init__(self, url: str) -> None:
+        self.url = url
+        self._reader: asyncio.StreamReader | None = None
+        self._writer: asyncio.StreamWriter | None = None
+        self._write_lock = asyncio.Lock()
+
+    async def connect(self) -> None:
+        parsed = urllib.parse.urlparse(self.url)
+        if parsed.scheme not in {"ws", "wss"}:
+            raise ValueError(f"Unsupported WebSocket scheme in {self.url!r}")
+        host = parsed.hostname or "127.0.0.1"
+        use_ssl = parsed.scheme == "wss"
+        port = parsed.port or (443 if use_ssl else 80)
+        path = parsed.path or "/"
+        if parsed.query:
+            path = f"{path}?{parsed.query}"
+
+        self._reader, self._writer = await asyncio.open_connection(
+            host, port, ssl=use_ssl if use_ssl else None
+        )
+        key = base64.b64encode(os.urandom(16)).decode("ascii")
+        expected_accept = base64.b64encode(
+            hashlib.sha1((key + _WS_GUID).encode("ascii")).digest()
+        ).decode("ascii")
+
+        host_header = f"{host}:{port}" if parsed.port else host
+        request = (
+            f"GET {path} HTTP/1.1\r\n"
+            f"Host: {host_header}\r\n"
+            "Upgrade: websocket\r\n"
+            "Connection: Upgrade\r\n"
+            f"Sec-WebSocket-Key: {key}\r\n"
+            "Sec-WebSocket-Version: 13\r\n\r\n"
+        )
+        self._writer.write(request.encode("ascii"))
+        await self._writer.drain()
+
+        header_bytes = await self._reader.readuntil(b"\r\n\r\n")
+        header_text = header_bytes.decode("latin1")
+        lines = header_text.split("\r\n")
+        if "101" not in lines[0]:
+            raise RuntimeError(f"WebSocket handshake failed: {lines[0]}")
+        headers = {}
+        for line in lines[1:]:
+            if ":" in line:
+                k, v = line.split(":", 1)
+                headers[k.strip().lower()] = v.strip()
+        if headers.get("sec-websocket-accept") != expected_accept:
+            raise RuntimeError("WebSocket Sec-WebSocket-Accept mismatch")
+
+    async def _send_frame(self, opcode: int, payload: bytes) -> None:
+        assert self._writer is not None
+        mask_key = os.urandom(4)
+        length = len(payload)
+        header = bytearray()
+        header.append(0x80 | (opcode & 0x0F))
+        if length < 126:
+            header.append(0x80 | length)
+        elif length < 65536:
+            header.append(0x80 | 126)
+            header.extend(struct.pack("!H", length))
+        else:
+            header.append(0x80 | 127)
+            header.extend(struct.pack("!Q", length))
+        masked = bytes(b ^ mask_key[i & 3] for i, b in enumerate(payload))
+        async with self._write_lock:
+            self._writer.write(bytes(header) + mask_key + masked)
+            await self._writer.drain()
+
+    async def send_text(self, text: str) -> None:
+        await self._send_frame(0x1, text.encode("utf-8"))
+
+    async def recv_text(self) -> str:
+        assert self._reader is not None
+        while True:
+            first_two = await self._reader.readexactly(2)
+            b0, b1 = first_two[0], first_two[1]
+            opcode = b0 & 0x0F
+            masked = bool(b1 & 0x80)
+            length = b1 & 0x7F
+            if length == 126:
+                (length,) = struct.unpack("!H", await self._reader.readexactly(2))
+            elif length == 127:
+                (length,) = struct.unpack("!Q", await self._reader.readexactly(8))
+            mask_key = await self._reader.readexactly(4) if masked else b""
+            payload = await self._reader.readexactly(length)
+            if masked:
+                payload = bytes(b ^ mask_key[i & 3] for i, b in enumerate(payload))
+
+            if opcode == 0x8:  # close
+                raise ConnectionError("WebSocket closed by server")
+            if opcode == 0x9:  # ping -> pong
+                await self._send_frame(0xA, payload)
+                continue
+            if opcode == 0xA:  # pong
+                continue
+            if opcode == 0x1:  # text
+                return payload.decode("utf-8")
+
+    async def close(self) -> None:
+        if self._writer is not None:
+            try:
+                await self._send_frame(0x8, b"")
+            except OSError:
+                pass
+            self._writer.close()
+            try:
+                await self._writer.wait_closed()
+            except OSError:
+                pass
+        self._reader = None
+        self._writer = None
+
+
+def _is_local_host(host: str) -> bool:
+    h = host.lower()
+    if h in {"127.0.0.1", "localhost", "::1"}:
+        return True
+    if h.startswith(("10.", "192.168.")):
+        return True
+    if h.startswith("172."):
+        parts = h.split(".")
+        if len(parts) >= 2 and parts[1].isdigit() and 16 <= int(parts[1]) <= 31:
+            return True
+    return False
+
+
+def _http_get_json(url: str, timeout: float = 5.0) -> Any:
+    parsed = urllib.parse.urlparse(url)
+    host = parsed.hostname or ""
+    if _is_local_host(host):
+        opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+        with opener.open(url, timeout=timeout) as resp:
+            return json.loads(resp.read().decode("utf-8"))
+    with urllib.request.urlopen(url, timeout=timeout) as resp:
+        return json.loads(resp.read().decode("utf-8"))
+
+
+async def list_cdp_targets(cdp_url: str, timeout: float = 5.0) -> list[dict[str, Any]]:
+    """Return normalized CDP target entries (page tabs) from `/json`."""
+    if cdp_url.startswith(("ws://", "wss://")):
+        return [
+            {
+                "target_id": "ws-direct",
+                "type": "page",
+                "title": "",
+                "url": cdp_url,
+                "ws_url": cdp_url,
+            }
+        ]
+    list_url = cdp_url.rstrip("/") + "/json"
+    raw = await asyncio.to_thread(_http_get_json, list_url, timeout)
+    targets: list[dict[str, Any]] = []
+    for idx, item in enumerate(raw):
+        if not isinstance(item, dict) or not item.get("webSocketDebuggerUrl"):
+            continue
+        targets.append(
+            {
+                "target_id": str(item.get("id") or f"target-{idx}"),
+                "type": str(item.get("type") or "page"),
+                "title": str(item.get("title") or ""),
+                "url": str(item.get("url") or ""),
+                "ws_url": str(item["webSocketDebuggerUrl"]),
+            }
+        )
+    return targets
+
+
+async def resolve_cdp_ws_url(cdp_url: str) -> str:
+    """Resolve an http(s) CDP endpoint via `/json` or pass through a ws(s) URL."""
+    if cdp_url.startswith(("ws://", "wss://")):
+        return cdp_url
+    targets = await list_cdp_targets(cdp_url)
+    for item in targets:
+        if item.get("type") == "page" and item.get("ws_url"):
+            return str(item["ws_url"])
+    for item in targets:
+        if item.get("ws_url"):
+            return str(item["ws_url"])
+    raise RuntimeError(f"No debuggable CDP target found at {cdp_url.rstrip('/')}/json")
+
+
+class CdpMultiPointerBackend:
+    """Simultaneous multi-pointer / multi-touch backend for Chromium & Electron."""
+
+    name = BackendTier.CDP_BROWSER.value
+
+    def __init__(self, cdp_url: str, mode: str = "pointer") -> None:
+        if mode not in {"pointer", "touch"}:
+            raise ValueError(f"Unsupported CDP mode: {mode!r} (expected 'pointer' or 'touch')")
+        self.cdp_url = cdp_url
+        self.mode = mode
+        self._ws: AsyncWebSocketClient | None = None
+        self._reader_task: asyncio.Task[None] | None = None
+        self._pending: dict[int, asyncio.Future[dict[str, Any]]] = {}
+        self._next_id = 1
+        self._runtime_injected = False
+        self._ref_cache: dict[str, dict[str, Any]] = {}
+
+    def is_available(self) -> bool:
+        return self._ws is not None
+
+    async def start(self) -> None:
+        if self._ws is not None:
+            return
+        ws_url = await resolve_cdp_ws_url(self.cdp_url)
+        ws = AsyncWebSocketClient(ws_url)
+        await ws.connect()
+        self._ws = ws
+        self._reader_task = asyncio.create_task(self._read_loop())
+        if self.mode == "pointer":
+            await self.ensure_pointer_runtime()
+
+    async def _read_loop(self) -> None:
+        assert self._ws is not None
+        try:
+            while True:
+                raw = await self._ws.recv_text()
+                msg = json.loads(raw)
+                req_id = msg.get("id")
+                if req_id is not None and req_id in self._pending:
+                    fut = self._pending.pop(req_id)
+                    if not fut.done():
+                        if "error" in msg:
+                            fut.set_exception(RuntimeError(f"CDP error: {msg['error']}"))
+                        else:
+                            fut.set_result(msg.get("result", {}))
+        except Exception as exc:
+            for fut in self._pending.values():
+                if not fut.done():
+                    fut.set_exception(exc)
+            self._pending.clear()
+
+    async def send(self, method: str, params: dict[str, Any] | None = None) -> dict[str, Any]:
+        if self._ws is None:
+            await self.start()
+        assert self._ws is not None
+        req_id = self._next_id
+        self._next_id += 1
+        loop = asyncio.get_running_loop()
+        fut: asyncio.Future[dict[str, Any]] = loop.create_future()
+        self._pending[req_id] = fut
+        payload = {"id": req_id, "method": method, "params": params or {}}
+        await self._ws.send_text(json.dumps(payload))
+        return await fut
+
+    async def ensure_pointer_runtime(self) -> dict[str, Any]:
+        if self._runtime_injected:
+            return {"ok": True, "reused": True}
+        result = await self.send(
+            "Runtime.evaluate",
+            {"expression": _OVERLAY_RUNTIME_JS, "returnByValue": True},
+        )
+        self._runtime_injected = True
+        return result
+
+    def _pointer_id(self, slot: CursorSlot) -> int:
+        return 101 + slot.index
+
+    async def _eval_runtime(self, js_expr: str) -> dict[str, Any]:
+        await self.ensure_pointer_runtime()
+        return await self.send(
+            "Runtime.evaluate",
+            {"expression": js_expr, "returnByValue": True},
+        )
+
+    @staticmethod
+    def _extract_eval_value(resp: dict[str, Any]) -> Any:
+        result = resp.get("result")
+        if isinstance(result, dict) and "value" in result:
+            return result["value"]
+        return resp
+
+    async def snapshot_dom(self, max_elements: int = 120) -> dict[str, Any]:
+        """Scan interactive DOM elements, assign data-cua-ref='e1..eN', and cache bounds."""
+        resp = await self._eval_runtime(f"window.__psycursis.snapshot({int(max_elements)})")
+        data = self._extract_eval_value(resp)
+        if isinstance(data, dict) and isinstance(data.get("elements"), list):
+            self._ref_cache.clear()
+            for el in data["elements"]:
+                if isinstance(el, dict) and "ref" in el:
+                    self._ref_cache[str(el["ref"])] = el
+            return data
+        return {"elements": [], "raw": data}
+
+    async def resolve_ref(self, ref: str) -> tuple[float, float]:
+        """Resolve a DOM ref (e.g. 'e3') to live viewport (x, y) coordinates."""
+        resp = await self._eval_runtime(
+            f"window.__psycursis.resolveRef({json.dumps(str(ref))})"
+        )
+        data = self._extract_eval_value(resp)
+        if isinstance(data, dict) and data.get("ok") and "x" in data and "y" in data:
+            return float(data["x"]), float(data["y"])
+        cached = self._ref_cache.get(str(ref))
+        if cached is not None and "x" in cached and "y" in cached:
+            return float(cached["x"]), float(cached["y"])
+        raise KeyError(f"Unknown or detached DOM ref: {ref!r}")
+
+    async def type_text(
+        self,
+        slot: CursorSlot,
+        text: str,
+        x: float | None = None,
+        y: float | None = None,
+        ref: str | None = None,
+    ) -> dict[str, Any]:
+        """Type/set value into an element at (x, y) or ref using the cursor's pointerId."""
+        if ref is not None:
+            tx, ty = await self.resolve_ref(ref)
+        else:
+            tx = float(x if x is not None else slot.x)
+            ty = float(y if y is not None else slot.y)
+        slot.x = tx
+        slot.y = ty
+        pid = self._pointer_id(slot)
+        expr = (
+            f"window.__psycursis.type({pid}, {tx}, {ty}, {json.dumps(text)}, "
+            f"{json.dumps(slot.color)}, {json.dumps(slot.label)})"
+        )
+        resp = await self._eval_runtime(expr)
+        value = self._extract_eval_value(resp)
+        return value if isinstance(value, dict) else {"ok": True, "pointerId": pid, "value": value}
+
+    async def begin_observe(self) -> dict[str, Any]:
+        """Start/reset the DOM MutationObserver for delta observation."""
+        resp = await self._eval_runtime("window.__psycursis.beginObserve()")
+        val = self._extract_eval_value(resp)
+        return val if isinstance(val, dict) else {"ok": True, "observing": True}
+
+    async def end_observe(self) -> dict[str, Any]:
+        """Stop the DOM MutationObserver and return the compact mutation delta."""
+        resp = await self._eval_runtime("window.__psycursis.endObserve()")
+        val = self._extract_eval_value(resp)
+        return val if isinstance(val, dict) else {"raw": val}
+
+    async def move_cursor(self, slot: CursorSlot, x: float, y: float) -> dict[str, Any]:
+        if self.mode == "pointer":
+            pid = self._pointer_id(slot)
+            expr = (
+                f"window.__psycursis.move({pid}, {x}, {y}, "
+                f"{json.dumps(slot.color)}, {json.dumps(slot.label)})"
+            )
+            return await self._eval_runtime(expr)
+        return {"ok": True, "mode": "touch", "cursor_id": slot.cursor_id, "x": x, "y": y}
+
+    async def click(self, slot: CursorSlot, x: float, y: float) -> dict[str, Any]:
+        if self.mode == "pointer":
+            pid = self._pointer_id(slot)
+            expr = (
+                f"window.__psycursis.click({pid}, {x}, {y}, "
+                f"{json.dumps(slot.color)}, {json.dumps(slot.label)})"
+            )
+            return await self._eval_runtime(expr)
+        point = {"x": x, "y": y, "id": slot.index}
+        await self.send("Input.dispatchTouchEvent", {"type": "touchStart", "touchPoints": [point]})
+        await self.send("Input.dispatchTouchEvent", {"type": "touchEnd", "touchPoints": []})
+        return {"ok": True, "mode": "touch", "cursor_id": slot.cursor_id, "x": x, "y": y}
+
+    async def scroll(
+        self, slot: CursorSlot, x: float, y: float, dx: float = 0.0, dy: float = 0.0
+    ) -> dict[str, Any]:
+        if self.mode == "pointer":
+            pid = self._pointer_id(slot)
+            expr = (
+                f"window.__psycursis.scroll({pid}, {x}, {y}, {dx}, {dy}, "
+                f"{json.dumps(slot.color)}, {json.dumps(slot.label)})"
+            )
+            return await self._eval_runtime(expr)
+        return await self.send(
+            "Input.dispatchMouseEvent",
+            {"type": "mouseWheel", "x": x, "y": y, "deltaX": dx, "deltaY": dy},
+        )
+
+    async def parallel_drag(
+        self,
+        slots_and_drags: list[tuple[CursorSlot, DragSpec]],
+        target: TargetWindow,
+    ) -> dict[str, Any]:
+        del target
+        max_steps = max(drag.steps for _, drag in slots_and_drags)
+        max_duration_ms = max(drag.duration_ms for _, drag in slots_and_drags)
+        step_sleep = (max_duration_ms / 1000.0) / max(max_steps, 1)
+
+        if self.mode == "touch":
+            for step in range(max_steps + 1):
+                t = step / max(max_steps, 1)
+                touch_points = [
+                    {
+                        "id": slot.index,
+                        "x": drag.from_x + (drag.to_x - drag.from_x) * t,
+                        "y": drag.from_y + (drag.to_y - drag.from_y) * t,
+                    }
+                    for slot, drag in slots_and_drags
+                ]
+                if step == 0:
+                    ev_type = "touchStart"
+                elif step == max_steps:
+                    ev_type = "touchEnd"
+                else:
+                    ev_type = "touchMove"
+                payload_points = [] if ev_type == "touchEnd" else touch_points
+                await self.send(
+                    "Input.dispatchTouchEvent",
+                    {"type": ev_type, "touchPoints": payload_points},
+                )
+                if step_sleep > 0 and step < max_steps:
+                    await asyncio.sleep(step_sleep)
+            return {
+                "tier": self.name,
+                "execution_mode": "cdp_touch",
+                "contacts": len(slots_and_drags),
+                "steps": max_steps,
+            }
+
+        # mode == "pointer": dispatch genuine DOM PointerEvents with distinct pointerIds
+        await self.ensure_pointer_runtime()
+        for step in range(max_steps + 1):
+            t = step / max(max_steps, 1)
+            fn = "down" if step == 0 else ("up" if step == max_steps else "move")
+            calls = []
+            for slot, drag in slots_and_drags:
+                x = drag.from_x + (drag.to_x - drag.from_x) * t
+                y = drag.from_y + (drag.to_y - drag.from_y) * t
+                pid = self._pointer_id(slot)
+                calls.append(
+                    f"window.__psycursis.{fn}({pid}, {x}, {y}, "
+                    f"{json.dumps(slot.color)}, {json.dumps(slot.label)})"
+                )
+            expr = "[" + ",".join(calls) + "]"
+            await self._eval_runtime(expr)
+            if step_sleep > 0 and step < max_steps:
+                await asyncio.sleep(step_sleep)
+        return {
+            "tier": self.name,
+            "execution_mode": "cdp_pointer",
+            "contacts": len(slots_and_drags),
+            "steps": max_steps,
+        }
+
+    async def close(self) -> None:
+        if self._reader_task is not None:
+            self._reader_task.cancel()
+            try:
+                await self._reader_task
+            except asyncio.CancelledError:
+                pass
+            self._reader_task = None
+        if self._ws is not None:
+            await self._ws.close()
+            self._ws = None
+        self._runtime_injected = False
+        self._ref_cache.clear()
+
+
+class CdpMultiTabPool:
+    """Maps individual cursors to separate Chromium/Electron tabs (1 cursor = 1 tab)."""
+
+    def __init__(self) -> None:
+        self._backends: dict[str, CdpMultiPointerBackend] = {}
+        self._cursor_to_target: dict[str, str] = {}
+        self._target_meta: dict[str, dict[str, Any]] = {}
+
+    def backend_for_cursor(self, cursor_id: str) -> CdpMultiPointerBackend | None:
+        target_id = self._cursor_to_target.get(cursor_id)
+        if not target_id:
+            return None
+        backend = self._backends.get(target_id)
+        if backend is not None and backend.is_available():
+            return backend
+        return None
+
+    def target_id_for_cursor(self, cursor_id: str) -> str | None:
+        return self._cursor_to_target.get(cursor_id)
+
+    def all_backends(self) -> list[CdpMultiPointerBackend]:
+        return list(self._backends.values())
+
+    async def attach_tabs(
+        self,
+        cdp_url: str,
+        cursor_ids: list[str],
+        mapping: dict[str, str] | None = None,
+        mode: str = "pointer",
+    ) -> dict[str, Any]:
+        """Discover open tabs at `cdp_url` and attach cursors 1:1 (or round-robin)."""
+        targets = await list_cdp_targets(cdp_url)
+        page_targets = [t for t in targets if t.get("type") == "page"] or targets
+        if not page_targets:
+            raise RuntimeError(f"No CDP page targets found at {cdp_url}")
+
+        by_id = {t["target_id"]: t for t in page_targets}
+        assignments: dict[str, str] = {}
+        needed_ids: list[str] = []
+
+        for idx, cid in enumerate(cursor_ids):
+            requested = mapping.get(cid) if mapping else None
+            if requested:
+                if requested not in by_id:
+                    raise KeyError(
+                        f"Requested target_id {requested!r} not found. "
+                        f"Available: {list(by_id.keys())}"
+                    )
+                tid = requested
+            else:
+                tid = page_targets[idx % len(page_targets)]["target_id"]
+            assignments[cid] = tid
+            if tid not in needed_ids:
+                needed_ids.append(tid)
+
+        # Open unique tab WebSocket connections in parallel.
+        async def _ensure_backend(tid: str) -> None:
+            existing = self._backends.get(tid)
+            if existing is not None and existing.is_available() and existing.mode == mode:
+                return
+            if existing is not None:
+                await existing.close()
+            meta = by_id[tid]
+            backend = CdpMultiPointerBackend(meta["ws_url"], mode=mode)
+            await backend.start()
+            self._backends[tid] = backend
+            self._target_meta[tid] = meta
+
+        await asyncio.gather(*(_ensure_backend(tid) for tid in needed_ids))
+        self._cursor_to_target.update(assignments)
+
+        return {
+            "cdp_url": cdp_url,
+            "mode": mode,
+            "attached_tabs": len(needed_ids),
+            "assignments": [
+                {
+                    "cursor_id": cid,
+                    "target_id": tid,
+                    "title": by_id[tid].get("title", ""),
+                    "url": by_id[tid].get("url", ""),
+                }
+                for cid, tid in assignments.items()
+            ],
+        }
+
+    async def close_all(self) -> None:
+        backends = list(self._backends.values())
+        self._backends.clear()
+        self._cursor_to_target.clear()
+        self._target_meta.clear()
+        if backends:
+            await asyncio.gather(*(b.close() for b in backends), return_exceptions=True)
