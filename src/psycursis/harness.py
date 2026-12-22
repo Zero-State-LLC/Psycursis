@@ -46,6 +46,7 @@ def build_stdio_server_entry(
     cdp_mode: str = "hybrid",
     noca_sandbox: str | None = None,
     auto_connect: bool = False,
+    preset: str | None = None,
     python_exe: str | None = None,
 ) -> dict[str, Any]:
     """Canonical builder for stdio MCP server configuration entries."""
@@ -69,6 +70,8 @@ def build_stdio_server_entry(
         cli_args.extend(["--noca-sandbox", noca_sandbox or "my-lite"])
     if auto_connect:
         cli_args.append("--auto-connect")
+    if preset and preset != "balanced":
+        cli_args.extend(["--preset", preset])
     if cdp_url:
         cli_args.extend(["--cdp-url", cdp_url])
         if cdp_mode != "hybrid":
@@ -99,6 +102,7 @@ def render_client_config(
     cdp_url: str | None = None,
     noca_sandbox: str | None = None,
     auto_connect: bool = False,
+    preset: str | None = None,
     python_exe: str | None = None,
 ) -> str:
     """Render a ready-to-paste MCP client configuration snippet."""
@@ -112,11 +116,14 @@ def render_client_config(
     effective_backend = backend
     effective_sandbox = noca_sandbox
     effective_auto_connect = auto_connect
+    effective_preset = preset
     if client == "hermes-noca":
         if backend == "auto":
             effective_backend = "noca-lite"
         effective_sandbox = noca_sandbox or "my-lite"
         effective_auto_connect = True
+        if preset is None:
+            effective_preset = "turbo"
 
     stdio_entry = build_stdio_server_entry(
         backend=effective_backend,
@@ -124,6 +131,7 @@ def render_client_config(
         cdp_url=cdp_url,
         noca_sandbox=effective_sandbox,
         auto_connect=effective_auto_connect,
+        preset=effective_preset,
         python_exe=python_exe,
     )
     exe = str(stdio_entry["command"])

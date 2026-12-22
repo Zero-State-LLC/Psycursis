@@ -411,13 +411,85 @@ class NocaLiteBackend(CursorBackend):
 
         return None
 
-    async def capture_screenshot_png(self) -> bytes:
-        """Capture a fresh PNG frame from the linked NOCA Lite VM."""
+    async def capture_screenshot_png(self, *, max_age_s: float = 0.0) -> bytes:
+        """Capture a PNG frame from the linked NOCA Lite VM, optionally reusing a fresh successor PNG."""
+        if (
+            max_age_s > 0.0
+            and self._visual_state is not None
+            and (time.monotonic() - self._visual_ts) <= max_age_s
+        ):
+            cached = self._visual_state.get("screenshot_png")
+            if isinstance(cached, (bytes, bytearray)) and cached:
+                return bytes(cached)
         state = await self._ensure_visual_state(force=True)
         png = state.get("screenshot_png")
         if not isinstance(png, (bytes, bytearray)) or not png:
             raise RuntimeError("NOCA Lite task view did not return PNG screenshot bytes")
         return bytes(png)
+
+    @staticmethod
+    def build_batch_item(action: dict[str, Any]) -> tuple[str, dict[str, Any]] | None:
+        """Convert a coordinator batch action into `(mode, noca_action_dict)` for `POST /actions`.
+
+        Returns None for ops not accepted by NOCA `0.0.1` `POST /actions` (`move`, `type`, or CDP `ref`).
+        """
+        if action.get("ref") is not None:
+            return None
+        kind = str(action.get("action") or action.get("type") or "")
+
+        if kind == "click":
+            token = action.get("element_token")
+            button = str(action.get("button", "left"))
+            clicks = int(action.get("clicks", 1))
+            if token is not None:
+                item: dict[str, Any] = {"action": "click", "target": {"ref": str(token)}}
+                mode = "ax"
+            elif action.get("x") is not None and action.get("y") is not None:
+                item = {
+                    "action": "click",
+                    "target": _point_target(float(action["x"]), float(action["y"])),
+                }
+                mode = "visual"
+            else:
+                return None
+            if button != "left":
+                item["button"] = button
+            if clicks != 1:
+                item["count"] = clicks
+            return mode, item
+
+        if kind == "scroll":
+            if action.get("x") is None or action.get("y") is None:
+                return None
+            direction, amount = _scroll_direction_and_amount(
+                float(action.get("dx", 0.0)),
+                float(action.get("dy", 0.0)),
+            )
+            return (
+                "visual",
+                {
+                    "action": "scroll",
+                    "target": _point_target(float(action["x"]), float(action["y"])),
+                    "direction": direction,
+                    "amount": amount,
+                },
+            )
+
+        if kind == "drag":
+            required = ("from_x", "from_y", "to_x", "to_y")
+            if any(action.get(k) is None for k in required):
+                return None
+            drag_item: dict[str, Any] = {
+                "action": "drag",
+                "from": _point_target(float(action["from_x"]), float(action["from_y"])),
+                "to": _point_target(float(action["to_x"]), float(action["to_y"])),
+            }
+            button = str(action.get("button", "left"))
+            if button != "left":
+                drag_item["button"] = button
+            return "visual", drag_item
+
+        return None
 
     async def move_cursor(
         self,

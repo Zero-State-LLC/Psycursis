@@ -255,6 +255,7 @@ def build_mcp_config(args: argparse.Namespace) -> dict[str, object]:
         cdp_mode=args.cdp_mode,
         noca_sandbox=getattr(args, "noca_sandbox", None),
         auto_connect=bool(getattr(args, "auto_connect", False)),
+        preset=args.preset if getattr(args, "preset", "balanced") != "balanced" else None,
         python_exe=sys.executable,
     )
     if args.cdp_url and args.cdp_mode == "hybrid":
@@ -321,6 +322,7 @@ async def _run_async(args: argparse.Namespace) -> int:
                 cdp_url=args.cdp_url,
                 noca_sandbox=getattr(args, "noca_sandbox", None),
                 auto_connect=bool(getattr(args, "auto_connect", False)),
+                preset=args.preset if getattr(args, "preset", "balanced") != "balanced" else None,
             )
         )
         return 0
