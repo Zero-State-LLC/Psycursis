@@ -3,12 +3,14 @@
 from __future__ import annotations
 
 import asyncio
+import hmac
 import json
+import urllib.parse
 import uuid
 from typing import Any
 
 from . import __version__
-from .mcp_schemas import _PROMPT_DEFINITIONS, _RESOURCE_DEFINITIONS
+from .mcp_schemas import _PROMPT_DEFINITIONS, _RESOURCE_DEFINITIONS, _SUPPORTED_PROTOCOLS
 from .mcp_server import MultiCursorMcpServer
 from .native_bridge import native_status
 
@@ -25,16 +27,56 @@ class StreamableHttpMcpServer:
         mcp_server: MultiCursorMcpServer,
         host: str = "127.0.0.1",
         port: int = 8790,
+        allowed_origins: list[str] | tuple[str, ...] | set[str] | None = None,
+        auth_token: str | None = None,
     ) -> None:
         self.mcp_server = mcp_server
         self.host = host
         self.port = port
+        self.allowed_origins: frozenset[str] = frozenset(
+            o.strip().rstrip("/") for o in (allowed_origins or ()) if o and o.strip()
+        )
+        self.auth_token: str | None = (
+            (auth_token.strip() or None) if auth_token is not None else None
+        )
         self._server: asyncio.AbstractServer | None = None
         self.bound_port: int | None = None
         self._sse_stop = asyncio.Event()
         self._sse_writers: set[asyncio.StreamWriter] = set()
         self._sessions: set[str] = set()
+        self._session_protocols: dict[str, str] = {}
         self._http_requests_total: int = 0
+
+    def _is_origin_allowed(self, origin: str | None) -> bool:
+        if origin is None:
+            return True
+        normalized = origin.strip().rstrip("/")
+        if not normalized or normalized.lower() == "null":
+            return True
+        if normalized in self.allowed_origins:
+            return True
+        try:
+            parsed = urllib.parse.urlparse(normalized)
+        except ValueError:
+            return False
+        if parsed.scheme.lower() not in {"http", "https"}:
+            return False
+        hostname = (parsed.hostname or "").lower()
+        return hostname in {"127.0.0.1", "localhost", "::1"}
+
+    def _is_authorized(self, headers: dict[str, str]) -> bool:
+        if self.auth_token is None:
+            return True
+        auth_header = headers.get("authorization", "").strip()
+        if len(auth_header) < 7 or auth_header[:7].lower() != "bearer ":
+            return False
+        provided = auth_header[7:].strip()
+        if not provided:
+            return False
+        return hmac.compare_digest(
+            provided.encode("utf-8"),
+            self.auth_token.encode("utf-8"),
+        )
 
     async def start(self) -> tuple[str, int]:
         self._sse_stop.clear()
@@ -77,6 +119,7 @@ class StreamableHttpMcpServer:
         content_type: str,
         body: bytes,
         extra_headers: dict[str, str] | None = None,
+        cors_origin: str | None = "*",
     ) -> None:
         extra = ""
         has_cc = False
@@ -86,15 +129,20 @@ class StreamableHttpMcpServer:
                     has_cc = True
                 extra += f"{k}: {v}\r\n"
         cc_line = "" if has_cc else "Cache-Control: no-cache\r\n"
+        cors_line = (
+            f"Access-Control-Allow-Origin: {cors_origin}\r\n"
+            if cors_origin is not None
+            else ""
+        )
         header = (
             f"HTTP/1.1 {status} {reason}\r\n"
             f"Content-Type: {content_type}\r\n"
             f"Content-Length: {len(body)}\r\n"
             f"{cc_line}"
-            "Access-Control-Allow-Origin: *\r\n"
+            f"{cors_line}"
             "Access-Control-Allow-Methods: GET, POST, DELETE, OPTIONS\r\n"
-            "Access-Control-Allow-Headers: Content-Type, Accept, Mcp-Session-Id\r\n"
-            "Access-Control-Expose-Headers: Mcp-Session-Id\r\n"
+            "Access-Control-Allow-Headers: Content-Type, Accept, Authorization, Mcp-Session-Id, Mcp-Protocol-Version\r\n"
+            "Access-Control-Expose-Headers: Mcp-Session-Id, Mcp-Protocol-Version\r\n"
             f"{extra}"
             "Connection: close\r\n\r\n"
         ).encode("ascii")
@@ -206,6 +254,7 @@ class StreamableHttpMcpServer:
             writer.close()
             return
 
+        resp_cors_origin: str | None = "*"
         try:
             header_text = header_bytes.decode("latin1")
             lines = header_text.split("\r\n")
@@ -225,8 +274,45 @@ class StreamableHttpMcpServer:
             content_length = int(headers.get("content-length", "0") or "0")
             body = await reader.readexactly(content_length) if content_length > 0 else b""
 
+            has_origin = "origin" in headers
+            origin = headers.get("origin")
+            if has_origin and not self._is_origin_allowed(origin):
+                err_origin = json.dumps(
+                    {"error": "Forbidden origin", "origin": origin}
+                ).encode("utf-8")
+                await self._write_response(
+                    writer,
+                    403,
+                    "Forbidden",
+                    "application/json",
+                    err_origin,
+                    cors_origin=None,
+                )
+                return
+
+            resp_cors_origin = origin if (has_origin and origin) else "*"
+
             if method == "OPTIONS":
-                await self._write_response(writer, 204, "No Content", "text/plain", b"")
+                await self._write_response(
+                    writer,
+                    204,
+                    "No Content",
+                    "text/plain",
+                    b"",
+                    cors_origin=resp_cors_origin,
+                )
+                return
+
+            if self.auth_token is not None and not self._is_authorized(headers):
+                await self._write_response(
+                    writer,
+                    401,
+                    "Unauthorized",
+                    "application/json",
+                    b'{"error":"Unauthorized"}',
+                    extra_headers={"WWW-Authenticate": "Bearer"},
+                    cors_origin=resp_cors_origin,
+                )
                 return
 
             if method == "GET" and path == "/":
@@ -259,7 +345,9 @@ class StreamableHttpMcpServer:
                         ],
                     }
                 ).encode("utf-8")
-                await self._write_response(writer, 200, "OK", "application/json", payload)
+                await self._write_response(
+                    writer, 200, "OK", "application/json", payload, cors_origin=resp_cors_origin
+                )
                 return
 
             if method == "GET" and path == "/metrics":
@@ -332,6 +420,7 @@ class StreamableHttpMcpServer:
                     "text/plain; version=0.0.4; charset=utf-8",
                     "\n".join(lines_out).encode("utf-8"),
                     extra_headers={"Cache-Control": "no-store"},
+                    cors_origin=resp_cors_origin,
                 )
                 return
 
@@ -351,7 +440,9 @@ class StreamableHttpMcpServer:
                         "pending_escalations": len(getattr(coord, "_escalations", {})),
                     }
                 ).encode("utf-8")
-                await self._write_response(writer, 200, "OK", "application/json", payload)
+                await self._write_response(
+                    writer, 200, "OK", "application/json", payload, cors_origin=resp_cors_origin
+                )
                 return
 
             path_only, _qsep, query_str = raw_path.partition("?")
@@ -383,7 +474,9 @@ class StreamableHttpMcpServer:
                         "cursors": cursors,
                     }
                 ).encode("utf-8")
-                await self._write_response(writer, 200, "OK", "application/json", payload)
+                await self._write_response(
+                    writer, 200, "OK", "application/json", payload, cors_origin=resp_cors_origin
+                )
                 return
 
             if method == "GET" and path_only.startswith("/stream/") and path_only.endswith("/mjpeg"):
@@ -428,6 +521,7 @@ class StreamableHttpMcpServer:
                                 mime,
                                 raw,
                                 extra_headers={"Cache-Control": "no-store"},
+                                cors_origin=resp_cors_origin,
                             )
                             return
                     except Exception:
@@ -440,6 +534,7 @@ class StreamableHttpMcpServer:
                     "application/json",
                     payload,
                     extra_headers={"Cache-Control": "no-store"},
+                    cors_origin=resp_cors_origin,
                 )
                 return
 
@@ -447,7 +542,9 @@ class StreamableHttpMcpServer:
                 coord = self.mcp_server.coordinator
                 items = coord.playbooks.list_playbooks()
                 payload = json.dumps({"ok": True, "count": len(items), "playbooks": items}).encode("utf-8")
-                await self._write_response(writer, 200, "OK", "application/json", payload)
+                await self._write_response(
+                    writer, 200, "OK", "application/json", payload, cors_origin=resp_cors_origin
+                )
                 return
 
             if method == "POST" and path.startswith("/control/"):
@@ -481,9 +578,23 @@ class StreamableHttpMcpServer:
                         fallback_to_jev=bool(data.get("fallback_to_jev", True)),
                     )
                 else:
-                    await self._write_response(writer, 404, "Not Found", "application/json", b'{"error":"Unknown control endpoint"}')
+                    await self._write_response(
+                        writer,
+                        404,
+                        "Not Found",
+                        "application/json",
+                        b'{"error":"Unknown control endpoint"}',
+                        cors_origin=resp_cors_origin,
+                    )
                     return
-                await self._write_response(writer, 200, "OK", "application/json", json.dumps({"ok": True, "result": res}).encode("utf-8"))
+                await self._write_response(
+                    writer,
+                    200,
+                    "OK",
+                    "application/json",
+                    json.dumps({"ok": True, "result": res}).encode("utf-8"),
+                    cors_origin=resp_cors_origin,
+                )
                 return
 
             if method == "GET" and path == "/events/recent":
@@ -497,7 +608,9 @@ class StreamableHttpMcpServer:
                         "heatmap": coord.heatmap.snapshot(),
                     }
                 ).encode("utf-8")
-                await self._write_response(writer, 200, "OK", "application/json", payload)
+                await self._write_response(
+                    writer, 200, "OK", "application/json", payload, cors_origin=resp_cors_origin
+                )
                 return
 
             if method == "GET" and path == "/events":
@@ -505,14 +618,64 @@ class StreamableHttpMcpServer:
                 return
 
             if method == "DELETE" and path == "/mcp":
+                req_proto = headers.get("mcp-protocol-version", "").strip()
+                if req_proto and req_proto not in _SUPPORTED_PROTOCOLS:
+                    err_proto = json.dumps(
+                        {
+                            "jsonrpc": "2.0",
+                            "id": None,
+                            "error": {
+                                "code": -32600,
+                                "message": f"Unsupported Mcp-Protocol-Version: {req_proto}",
+                            },
+                        }
+                    ).encode("utf-8")
+                    await self._write_response(
+                        writer,
+                        400,
+                        "Bad Request",
+                        "application/json",
+                        err_proto,
+                        cors_origin=resp_cors_origin,
+                    )
+                    return
                 sid = headers.get("mcp-session-id", "").strip()
                 if sid:
                     self._sessions.discard(sid)
+                    self._session_protocols.pop(sid, None)
                 payload = json.dumps({"closed": True, "session_id": sid or None}).encode("utf-8")
-                await self._write_response(writer, 200, "OK", "application/json", payload)
+                await self._write_response(
+                    writer,
+                    200,
+                    "OK",
+                    "application/json",
+                    payload,
+                    cors_origin=resp_cors_origin,
+                )
                 return
 
             if method == "POST" and path == "/mcp":
+                req_proto = headers.get("mcp-protocol-version", "").strip()
+                if req_proto and req_proto not in _SUPPORTED_PROTOCOLS:
+                    err_proto = json.dumps(
+                        {
+                            "jsonrpc": "2.0",
+                            "id": None,
+                            "error": {
+                                "code": -32600,
+                                "message": f"Unsupported Mcp-Protocol-Version: {req_proto}",
+                            },
+                        }
+                    ).encode("utf-8")
+                    await self._write_response(
+                        writer,
+                        400,
+                        "Bad Request",
+                        "application/json",
+                        err_proto,
+                        cors_origin=resp_cors_origin,
+                    )
+                    return
                 try:
                     msg: dict[str, Any] = json.loads(body.decode("utf-8"))
                 except (UnicodeDecodeError, json.JSONDecodeError) as exc:
@@ -523,22 +686,54 @@ class StreamableHttpMcpServer:
                             "error": {"code": -32700, "message": f"Parse error: {exc}"},
                         }
                     ).encode("utf-8")
-                    await self._write_response(writer, 400, "Bad Request", "application/json", err)
+                    await self._write_response(
+                        writer,
+                        400,
+                        "Bad Request",
+                        "application/json",
+                        err,
+                        cors_origin=resp_cors_origin,
+                    )
                     return
 
-                extra_headers: dict[str, str] | None = None
+                extra_headers: dict[str, str] = {}
                 req_sid = headers.get("mcp-session-id", "").strip()
-                if msg.get("method") == "initialize":
+                is_initialize = msg.get("method") == "initialize"
+                sid = ""
+                if is_initialize:
                     sid = uuid.uuid4().hex
                     self._sessions.add(sid)
-                    extra_headers = {"Mcp-Session-Id": sid}
+                    extra_headers["Mcp-Session-Id"] = sid
                 elif req_sid and req_sid in self._sessions:
-                    extra_headers = {"Mcp-Session-Id": req_sid}
+                    extra_headers["Mcp-Session-Id"] = req_sid
 
                 resp = await self.mcp_server.handle_message(msg)
+                if is_initialize:
+                    negotiated = _SUPPORTED_PROTOCOLS[-1]
+                    if isinstance(resp, dict):
+                        result_obj = resp.get("result")
+                        if isinstance(result_obj, dict) and isinstance(
+                            result_obj.get("protocolVersion"), str
+                        ):
+                            negotiated = result_obj["protocolVersion"]
+                    self._session_protocols[sid] = negotiated
+                    extra_headers["Mcp-Protocol-Version"] = negotiated
+                else:
+                    extra_headers["Mcp-Protocol-Version"] = (
+                        req_proto
+                        or self._session_protocols.get(req_sid)
+                        or _SUPPORTED_PROTOCOLS[-1]
+                    )
+
                 if resp is None:
                     await self._write_response(
-                        writer, 202, "Accepted", "application/json", b"", extra_headers=extra_headers
+                        writer,
+                        202,
+                        "Accepted",
+                        "application/json",
+                        b"",
+                        extra_headers=extra_headers,
+                        cors_origin=resp_cors_origin,
                     )
                     return
 
@@ -547,7 +742,13 @@ class StreamableHttpMcpServer:
                 if "text/event-stream" in accept:
                     sse = f"event: message\ndata: {encoded}\n\n".encode("utf-8")
                     await self._write_response(
-                        writer, 200, "OK", "text/event-stream", sse, extra_headers=extra_headers
+                        writer,
+                        200,
+                        "OK",
+                        "text/event-stream",
+                        sse,
+                        extra_headers=extra_headers,
+                        cors_origin=resp_cors_origin,
                     )
                 else:
                     await self._write_response(
@@ -557,16 +758,29 @@ class StreamableHttpMcpServer:
                         "application/json",
                         encoded.encode("utf-8"),
                         extra_headers=extra_headers,
+                        cors_origin=resp_cors_origin,
                     )
                 return
 
             await self._write_response(
-                writer, 404, "Not Found", "application/json", b'{"error":"Not Found"}'
+                writer,
+                404,
+                "Not Found",
+                "application/json",
+                b'{"error":"Not Found"}',
+                cors_origin=resp_cors_origin,
             )
         except Exception as exc:
             err = json.dumps({"error": str(exc)}).encode("utf-8")
             try:
-                await self._write_response(writer, 500, "Internal Server Error", "application/json", err)
+                await self._write_response(
+                    writer,
+                    500,
+                    "Internal Server Error",
+                    "application/json",
+                    err,
+                    cors_origin=resp_cors_origin,
+                )
             except Exception:
                 pass
         finally:
