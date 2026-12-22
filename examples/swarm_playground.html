@@ -599,90 +599,153 @@
     if (next && window.PsyFx) window.PsyFx.sfx.playLock();
   });
 
-  // Built-in 8-Cursor Swarm Demo (tracks live moving peaks!)
+  // Asynchronous 8-agent swarm demo (independent loops, random task order, organic timing & ESC pauses)
   const btnDemo = document.getElementById('btn-demo');
   const btnPromo = document.getElementById('btn-promo');
-  let demoTimer = null;
+  let demoRunning = false;
+  let demoToken = 0;
   let promoMode = false;
 
+  const sleep = (ms) => new Promise((res) => setTimeout(res, ms));
+  const rand = (min, max) => min + Math.random() * (max - min);
+  const pick = (arr) => arr[Math.floor(Math.random() * arr.length)];
+  const cursorPos = new Map();
+
+  async function glideAgent(tok, pid, label, x1, y1, holdDown = false) {
+    const c = colorFor(pid);
+    const start = cursorPos.get(pid) || { x: rand(80, window.innerWidth - 80), y: rand(90, window.innerHeight - 90) };
+    const x0 = start.x, y0 = start.y;
+    const pol = Math.random() < 0.5 ? 1 : -1;
+    const mx = (x0 + x1) * 0.5 + pol * rand(18, 52);
+    const my = (y0 + y1) * 0.5 + rand(-42, 42);
+    const steps = Math.floor(rand(10, 18));
+    const stepMs = rand(28, 52);
+    if (holdDown) window.__psycursis.down(pid, x0, y0, c, label);
+    for (let i = 1; i <= steps; i++) {
+      if (tok !== demoToken) return false;
+      const u = i / steps;
+      const t = u * u * (3 - 2 * u);
+      const x = (1 - t) * (1 - t) * x0 + 2 * (1 - t) * t * mx + t * t * x1;
+      const y = (1 - t) * (1 - t) * y0 + 2 * (1 - t) * t * my + t * t * y1;
+      window.__psycursis.move(pid, x, y, c, label);
+      cursorPos.set(pid, { x, y });
+      await sleep(stepMs);
+    }
+    if (holdDown) window.__psycursis.up(pid, x1, y1, c, label);
+    return tok === demoToken;
+  }
+
   const toggleDemo = (forceOn = false) => {
-    if (demoTimer && !forceOn) {
-      clearInterval(demoTimer);
-      demoTimer = null;
+    if (demoRunning && !forceOn) {
+      demoToken++;
+      demoRunning = false;
       btnDemo.textContent = '▶ 8-Cursor Swarm';
       return;
     }
-    if (demoTimer) return;
+    if (demoRunning) return;
+    demoRunning = true;
+    const tok = ++demoToken;
     btnDemo.textContent = '■ Stop Swarm';
-    const r = (sel) => document.querySelector(sel).getBoundingClientRect();
-    let step = 0, forward = true, s1Count = 0, s2Count = 0;
-    const total = 24, ticker = [];
-    const bezier = (p0, p1, p2, t) => (1 - t) * (1 - t) * p0 + 2 * (1 - t) * t * p1 + t * t * p2;
 
-    demoTimer = setInterval(() => {
-      const b1 = r('#sheet-book1 tbody'), b2 = r('#sheet-book2 tbody'), g2 = r('#svg-graph2');
-      const live = getLivePeakX();
-      const paths = [
-        { pid: 101, label: 'AI-01', pane: 'Book1', x0: b1.left + 58, y0: b1.top + 22, x1: b1.left + 250, y1: b1.top + 135, conf: 0.96, ms: 330 },
-        { pid: 102, label: 'AI-02', pane: 'Book1', x0: b1.left + 270, y0: b1.top + 145, x1: b1.right - 28, y1: b1.bottom - 20, conf: 0.92, ms: 380 },
-        { pid: 103, label: 'AI-03', pane: 'Book2', x0: b2.left + 68, y0: b2.top + 24, x1: b2.left + 235, y1: b2.top + 125, conf: 0.94, ms: 355 },
-        { pid: 104, label: 'AI-04', pane: 'Book2', x0: b2.left + 255, y0: b2.top + 96, x1: b2.right - 26, y1: b2.bottom - 24, conf: 0.89, ms: 400 },
-        { pid: 105, label: 'AI-05', pane: 'Graph1::PeakA', x0: live.peakA.clientX - 28, y0: live.peakA.clientY, x1: live.peakA.clientX, y1: live.peakA.clientY, conf: 0.97, ms: 315 },
-        { pid: 106, label: 'AI-06', pane: 'Graph1::PeakB', x0: live.peakB.clientX + 28, y0: live.peakB.clientY, x1: live.peakB.clientX, y1: live.peakB.clientY, conf: 0.51, ms: 430, escalate: true },
-        { pid: 107, label: 'AI-07', pane: 'Graph2::Thresh', x0: g2.left + g2.width * 0.84, y0: g2.top + 95, x1: g2.left + g2.width * 0.84, y1: g2.top + 48, conf: 0.93, ms: 365 },
-        { pid: 108, label: 'AI-08', pane: 'Graph2', x0: g2.left + 60, y0: g2.top + 14, x1: g2.left + 120, y1: g2.top + 118, conf: 0.95, ms: 345 },
-      ];
-      const u = forward ? step / total : 1 - step / total;
-      const t = u * u * (3 - 2 * u);
-      let escSpike = false;
-      for (let i = 0; i < paths.length; i++) {
-        const p = paths[i];
-        const c = colorFor(p.pid);
-        const mx = (p.x0 + p.x1) / 2 + (i % 2 === 0 ? 24 : -24);
-        const my = (p.y0 + p.y1) / 2 - 26;
-        const x = bezier(p.x0, mx, p.x1, t);
-        const y = bezier(p.y0, my, p.y1, t);
-        const isEsc = p.escalate && step >= 6 && step <= 18;
-        if (step === 0) {
-          window.__psycursis.showCandidates(p.pid, c, [
-            { bounds: { x: p.x1 - 24, y: p.y1 - 14, width: 48, height: 28 }, probability: p.conf, chosen: true },
-            { bounds: { x: p.x0 - 20, y: p.y0 - 12, width: 40, height: 24 }, probability: 1 - p.conf, chosen: false },
-          ]);
-          window.__psycursis.setCursorMeta(p.pid, { state: 'running', confidence: p.conf, latency_ms: p.ms }, c, p.label);
-          window.__psycursis.down(p.pid, x, y, c, p.label);
-          s1Count++;
-          ticker.push(`${p.label} → ${p.pane} [${p.conf.toFixed(2)}] ACT`);
-        } else if (step === total) {
-          window.__psycursis.up(p.pid, x, y, c, p.label);
-          window.__psycursis.setCursorMeta(p.pid, { state: 'done', confidence: p.conf, latency_ms: p.ms }, c, p.label);
-        } else if (isEsc) {
-          if (step === 6) {
-            s2Count++;
-            escSpike = true;
-            ticker.push(`${p.label} → pause [${p.conf.toFixed(2)}] ESC`);
-          }
-          window.__psycursis.setCursorMeta(p.pid, { state: 'escalated', confidence: p.conf, latency_ms: p.ms }, c, p.label);
-        } else {
-          if (p.escalate && step === 19) {
-            window.__psycursis.setCursorMeta(p.pid, { state: 'running', confidence: 0.94, latency_ms: 350 }, c, p.label);
-          }
-          window.__psycursis.move(p.pid, x, y, c, p.label);
-        }
-      }
-      const avgMs = Math.round(paths.reduce((s, p) => s + p.ms, 0) / paths.length);
+    let s1Count = 0, s2Count = 0;
+    const ticker = [];
+    const latencies = [];
+    const pushTelemetry = (line, conf, escSpike = false) => {
+      ticker.push(line);
+      if (ticker.length > 16) ticker.shift();
+      latencies.push(300 + Math.round(rand(0, 145)));
+      if (latencies.length > 12) latencies.shift();
+      const avgMs = Math.round(latencies.reduce((a, b) => a + b, 0) / latencies.length);
       window.__psycursis.updateHud({
         title: 'SWARM BRAIN · TELEMETRY',
-        hz: 18.2 + Math.sin(step * 0.6) * 2.4,
+        hz: rand(15.5, 24.5),
         avg_latency_ms: avgMs,
         system1_actions: s1Count,
         escalations: s2Count,
-        confidence: escSpike ? 0.51 : 0.92 + Math.cos(step * 0.4) * 0.04,
+        confidence: conf,
         esc_spike: escSpike,
         ticker,
       });
-      step++;
-      if (step > total) { step = 0; forward = !forward; }
-    }, 55);
+    };
+
+    const rectOf = (sel) => document.querySelector(sel).getBoundingClientRect();
+
+    const runAgentLoop = async (pid) => {
+      const label = `AI-0${pid - 100}`;
+      const c = colorFor(pid);
+      cursorPos.set(pid, { x: rand(80, window.innerWidth - 80), y: rand(90, window.innerHeight - 90) });
+      await sleep(rand(0, 750));
+
+      while (tok === demoToken) {
+        const task = pick(['book1_drag', 'book2_drag', 'peak_a', 'peak_b', 'fwhm_drag', 'chip_toggle', 'toolbar_click']);
+        let sx = null, sy = null, tx = 0, ty = 0, pane = task, isDrag = false;
+        const conf = rand(0.86, 0.98);
+
+        if (task === 'book1_drag' || task === 'book2_drag') {
+          const r = rectOf(task === 'book1_drag' ? '#sheet-book1 tbody' : '#sheet-book2 tbody');
+          pane = task === 'book1_drag' ? 'Book1' : 'Book2';
+          sx = r.left + rand(24, r.width - 70);
+          sy = r.top + rand(18, r.height - 40);
+          tx = Math.min(r.right - 20, sx + rand(50, 150));
+          ty = Math.min(r.bottom - 18, sy + rand(30, 100));
+          isDrag = true;
+        } else if (task === 'peak_a' || task === 'peak_b') {
+          const live = getLivePeakX();
+          const p = task === 'peak_a' ? live.peakA : live.peakB;
+          pane = task === 'peak_a' ? 'Graph1::PeakA' : 'Graph1::PeakB';
+          tx = p.clientX + rand(-10, 10);
+          ty = p.clientY + rand(-6, 18);
+        } else if (task === 'fwhm_drag') {
+          const g2 = rectOf('#svg-graph2');
+          pane = 'Graph2::Thresh';
+          sx = g2.left + g2.width * 0.84;
+          sy = g2.top + (threshY / 210) * g2.height;
+          tx = sx;
+          ty = g2.top + rand(30, g2.height - 32);
+          isDrag = true;
+        } else if (task === 'chip_toggle') {
+          const chips = Array.from(document.querySelectorAll('#g2-filters .chip'));
+          const cr = pick(chips).getBoundingClientRect();
+          pane = 'Graph2::Filter';
+          tx = cr.left + cr.width * 0.5;
+          ty = cr.top + cr.height * 0.5;
+        } else {
+          const btn = pick([document.getElementById('btn-peak'), document.getElementById('btn-palette'), document.getElementById('btn-norm')]);
+          const br = btn.getBoundingClientRect();
+          pane = btn.id.replace('btn-', 'tool::');
+          tx = br.left + br.width * 0.5;
+          ty = br.top + br.height * 0.5;
+        }
+
+        // Occasional organic ESC pause on ANY cursor (~14%)
+        const shouldEsc = Math.random() < 0.14;
+        if (shouldEsc) {
+          const escConf = rand(0.38, 0.56);
+          window.__psycursis.showCandidates(pid, '#f59e0b', [{ bounds: { x: tx - 22, y: ty - 14, width: 44, height: 28 }, probability: escConf, chosen: true }]);
+          window.__psycursis.setCursorMeta(pid, { state: 'escalated', confidence: escConf, latency_ms: 420 }, c, label);
+          s2Count++;
+          pushTelemetry(`${label} → ${pane} [${escConf.toFixed(2)}] ESC`, escConf, true);
+          await sleep(rand(420, 780));
+          if (tok !== demoToken) break;
+        } else {
+          window.__psycursis.showCandidates(pid, c, [{ bounds: { x: tx - 22, y: ty - 14, width: 44, height: 28 }, probability: conf, chosen: true }]);
+          window.__psycursis.setCursorMeta(pid, { state: 'running', confidence: conf, latency_ms: 310 + Math.round(rand(0, 110)) }, c, label);
+          if (isDrag && sx != null && sy != null) {
+            if (!(await glideAgent(tok, pid, label, sx, sy, false))) break;
+          }
+          if (!(await glideAgent(tok, pid, label, tx, ty, isDrag))) break;
+          s1Count++;
+          pushTelemetry(`${label} → ${pane} [${conf.toFixed(2)}] ACT`, conf, false);
+          window.__psycursis.setCursorMeta(pid, { state: 'done', confidence: conf }, c, label);
+        }
+
+        await sleep(rand(180, 650));
+      }
+    };
+
+    [101, 102, 103, 104, 105, 106, 107, 108].forEach((pid) => {
+      runAgentLoop(pid);
+    });
   };
   btnDemo.addEventListener('click', () => toggleDemo(false));
 

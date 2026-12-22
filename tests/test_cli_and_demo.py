@@ -79,9 +79,10 @@ def test_sci_fi_playground_assets() -> None:
         "psy-threat-modal",
         "psy-wave-banner",
         "generateWaveConfig",
+        "shuffle",
     ):
         assert token in course_text, f"missing {token} in obstacle_course.html"
 
     lab_text = lab_path.read_text(encoding="utf-8")
-    for token in ("psycursis_fx.js", "btn-promo", "btn-sfx", "getLivePeakX"):
+    for token in ("psycursis_fx.js", "btn-promo", "btn-sfx", "getLivePeakX", "runAgentLoop"):
         assert token in lab_text, f"missing {token} in swarm_playground.html"

@@ -4,6 +4,12 @@ All notable changes to **Psycursis** are documented in this file.
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.6.1] - 2026-12-21
+
+### Changed
+- **De-synchronized emergent swarm choreography (`examples/obstacle_course.html`):** every wave now shuffles the 6-stage execution order with staggered delays, shuffles the 8-agent roster across stages (2 agents fill form fields in shuffled order, 2 distinct agents race the double-submit trap, 4 shuffled agents run staggered multi-drag), spawns the rogue threat modal at randomized time and viewport coordinates intercepted by a random agent, and flies cursors continuously from their persistent `cursorPos` with randomized arc polarity and speed jitter.
+- **Independent async agent loops (`examples/swarm_playground.html`):** replaced the lockstep `setInterval` cycle with 8 staggered `runAgentLoop` coroutines independently picking random tasks across `Book1`, `Book2`, live `Graph1` peaks, `Graph2`, and toolbar actions with organic dwell times and occasional `ESC` pauses on any cursor.
+
 ## [0.6.0] - 2026-12-21
 
 ### Added

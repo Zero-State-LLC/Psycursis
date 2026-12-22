@@ -22,7 +22,7 @@ from .models import (
 )
 from .tuning import TUNING_PRESETS, recommend_tuning, resolve_tuning
 
-__version__ = "0.6.0"
+__version__ = "0.6.1"
 
 __all__ = [
     "__version__",

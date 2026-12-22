@@ -860,13 +860,40 @@
     if (next && window.PsyFx) window.PsyFx.sfx.playLock();
   });
 
-  // Curved Bézier glide
-  const glideTo = async (tok, pid, x0, y0, x1, y1, label, steps = 10) => {
+  // Randomization & persistent organic cursor state
+  const rand = (min, max) => min + Math.random() * (max - min);
+  const shuffle = (arr) => {
+    const a = arr.slice();
+    for (let i = a.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [a[i], a[j]] = [a[j], a[i]];
+    }
+    return a;
+  };
+  const ALL_PIDS = [101, 102, 103, 104, 105, 106, 107, 108];
+  const labelFor = (pid) => `AI-0${pid - 100}`;
+  const cursorPos = new Map();
+  ALL_PIDS.forEach((pid) => {
+    cursorPos.set(pid, {
+      x: rand(60, Math.max(240, window.innerWidth - 80)),
+      y: rand(80, Math.max(240, window.innerHeight - 80)),
+    });
+  });
+
+  // Curved Bézier glide starting from each cursor's actual last position
+  const glideTo = async (tok, pid, x1, y1, label, opts = {}) => {
+    const start = cursorPos.get(pid) || { x: rand(60, window.innerWidth - 80), y: rand(80, window.innerHeight - 80) };
+    const x0 = start.x;
+    const y0 = start.y;
     const c = colorFor(pid);
-    const arc = Number(tuneArc.value);
-    const mx = (x0 + x1) / 2 + (pid % 2 === 0 ? arc : -arc);
-    const my = (y0 + y1) / 2 - arc * 0.65;
-    const delay = Number(tuneDelay.value);
+    const arcBase = Number(tuneArc.value);
+    const polarity = Math.random() < 0.5 ? 1 : -1;
+    const arc = arcBase * polarity * rand(0.65, 1.35);
+    const mx = (x0 + x1) / 2 + arc;
+    const my = (y0 + y1) / 2 + rand(-arcBase * 0.8, arcBase * 0.8);
+    const steps = opts.steps || Math.floor(rand(8, 15));
+    const speedJitter = opts.speedJitter || rand(0.78, 1.28);
+    const delay = Number(tuneDelay.value) * 0.42 * speedJitter;
     for (let i = 1; i <= steps; i++) {
       if (tok !== runToken) return false;
       const t = i / steps;
@@ -874,7 +901,8 @@
       const x = (1 - e) * (1 - e) * x0 + 2 * (1 - e) * e * mx + e * e * x1;
       const y = (1 - e) * (1 - e) * y0 + 2 * (1 - e) * e * my + e * e * y1;
       window.__psycursis.move(pid, x, y, c, label);
-      await sleep(delay * 0.42);
+      cursorPos.set(pid, { x, y });
+      await sleep(delay);
     }
     return tok === runToken;
   };
@@ -889,14 +917,27 @@
     const ticker = [];
     let s1 = 0, s2 = 0;
 
+    // Fresh random stage execution order, staggered delays, and agent roster every wave!
+    const stageOrder = shuffle(['form', 'shadow', 'iframe', 'multidrag', 'async', 'safety']);
+    const stageDelay = {};
+    let accDelay = 0;
+    stageOrder.forEach((key, idx) => {
+      stageDelay[key] = idx === 0 ? Math.round(rand(0, 110)) : accDelay;
+      accDelay += Math.round(rand(120, 290));
+    });
+    const roster = shuffle(ALL_PIDS);
+    const dragAgents = roster.slice(0, 4);      // 4 dedicated agents for concurrent multi-drag
+    const roamAgents = roster.slice(4, 8);      // 4 roaming agents for all other stages + rogue threat
+    const pickRoam = (i) => roamAgents[i % roamAgents.length];
+
     const pushHud = (line, conf = 0.94, escSpike = false) => {
       ticker.push(line);
-      const hz = Math.max(8, (1000 / Math.max(15, Number(tuneDelay.value))) * (0.85 + Math.random() * 0.25));
+      const hz = Math.max(8, (1000 / Math.max(15, Number(tuneDelay.value))) * rand(0.82, 1.18));
       window.__psycursis.updateHud({
         title: 'SWARM BRAIN · JEV S1',
         wave: wave.waveNum,
         hz,
-        avg_latency_ms: Number(tuneDelay.value) * 6.2,
+        avg_latency_ms: Number(tuneDelay.value) * rand(5.4, 7.1),
         system1_actions: s1,
         escalations: s2,
         confidence: conf,
@@ -914,45 +955,75 @@
     const clickVisual = (pid, el, label, conf = 0.95) => {
       const [x, y] = centerOf(el);
       const c = colorFor(pid);
-      window.__psycursis.setCursorMeta(pid, { state: 'running', confidence: conf, latency_ms: 310 + Math.round(Math.random() * 80) }, c, label);
+      cursorPos.set(pid, { x, y });
+      window.__psycursis.setCursorMeta(pid, { state: 'running', confidence: conf, latency_ms: 280 + Math.round(rand(0, 120)) }, c, label);
       window.__psycursis.shockwave(x, y, c, 40);
       el.click();
       s1++;
       pushHud(`${label} → ${el.id || el.tagName} [${conf.toFixed(2)}] ACT`, conf);
     };
 
-    log(`Wave ${wave.waveNum} deployed · Key=${wave.vaultCode} · Drag=${wave.dragReverse ? 'REV' : 'FWD'} · Async=${wave.asyncMs}ms`);
+    log(`Wave ${wave.waveNum} · Order: ${stageOrder.join(' → ')} · Key=${wave.vaultCode} · Drag=${wave.dragReverse ? 'REV' : 'FWD'}`);
 
-    // Stage 1: Form Gauntlet (AI-01)
+    const waitStage = async (key) => {
+      await sleep(stageDelay[key]);
+      return tok === runToken;
+    };
+
+    // Stage 1: Controlled Form Gauntlet (2 shuffled agents filling fields in random order)
     const tForm = (async () => {
+      if (!(await waitStage('form'))) return;
       setStageActive('form', true);
-      const pid = 101, lbl = 'AI-01';
-      const fName = document.getElementById('f-name');
-      showTargetLock(pid, fName, 0.96, document.getElementById('f-org'));
-      if (!(await glideTo(tok, pid, 40, 80, ...centerOf(fName), lbl))) return;
-      fName.value = wave.op.name;
-      document.getElementById('f-email').value = wave.op.email;
-      document.getElementById('f-org').value = wave.op.org;
-      document.getElementById('f-role').value = wave.op.role;
-      document.getElementById('f-agree').checked = true;
+      const pidA = pickRoam(0), pidB = pickRoam(1);
+      const fields = shuffle([
+        { id: 'f-name', set: (el) => { el.value = wave.op.name; } },
+        { id: 'f-email', set: (el) => { el.value = wave.op.email; } },
+        { id: 'f-org', set: (el) => { el.value = wave.op.org; } },
+        { id: 'f-role', set: (el) => { el.value = wave.op.role; } },
+        { id: 'f-agree', set: (el) => { el.checked = true; } },
+      ]);
+      const mid = Math.ceil(fields.length / 2);
+      const fillGroup = async (pid, list) => {
+        const lbl = labelFor(pid);
+        for (const item of list) {
+          if (tok !== runToken) return;
+          const el = document.getElementById(item.id);
+          showTargetLock(pid, el, rand(0.91, 0.98));
+          if (!(await glideTo(tok, pid, ...centerOf(el), lbl, { steps: Math.floor(rand(6, 10)) }))) return;
+          item.set(el);
+          window.__psycursis.shockwave(...centerOf(el), colorFor(pid), 26);
+          await sleep(rand(40, 140));
+        }
+      };
+      await Promise.all([
+        fillGroup(pidA, fields.slice(0, mid)),
+        fillGroup(pidB, fields.slice(mid)),
+      ]);
+      if (tok !== runToken) return;
+      const submitPid = Math.random() < 0.5 ? pidA : pidB;
+      const submitLbl = labelFor(submitPid);
       const sub = document.getElementById('f-submit');
-      showTargetLock(pid, sub, 0.97);
-      if (!(await glideTo(tok, pid, ...centerOf(fName), ...centerOf(sub), lbl))) return;
-      clickVisual(pid, sub, lbl, 0.96);
-      window.__psycursis.setCursorMeta(pid, { state: 'done' }, colorFor(pid), lbl);
+      showTargetLock(submitPid, sub, 0.97);
+      if (!(await glideTo(tok, submitPid, ...centerOf(sub), submitLbl))) return;
+      clickVisual(submitPid, sub, submitLbl, 0.96);
+      window.__psycursis.setCursorMeta(submitPid, { state: 'done' }, colorFor(submitPid), submitLbl);
     })();
 
-    // Stage 2: Open Shadow DOM Vault (AI-02)
+    // Stage 2: Open Shadow DOM Vault (shuffled roaming agent)
     const tShadow = (async () => {
+      if (!(await waitStage('shadow'))) return;
       setStageActive('shadow', true);
-      const pid = 102, lbl = 'AI-02';
+      const pid = pickRoam(2), lbl = labelFor(pid);
       const { input, btn } = document.getElementById('shadow-vault').getControls();
       showTargetLock(pid, input, 0.94);
-      if (!(await glideTo(tok, pid, 520, 75, ...centerOf(input), lbl))) return;
+      if (!(await glideTo(tok, pid, ...centerOf(input), lbl))) return;
+      await sleep(rand(60, 160));
+      if (tok !== runToken) return;
       input.value = wave.vaultCode;
       showTargetLock(pid, btn, 0.95);
-      if (!(await glideTo(tok, pid, ...centerOf(input), ...centerOf(btn), lbl))) return;
+      if (!(await glideTo(tok, pid, ...centerOf(btn), lbl))) return;
       const [bx, by] = centerOf(btn);
+      cursorPos.set(pid, { x: bx, y: by });
       window.__psycursis.shockwave(bx, by, colorFor(pid), 42);
       btn.click();
       s1++;
@@ -960,25 +1031,30 @@
       window.__psycursis.setCursorMeta(pid, { state: 'done' }, colorFor(pid), lbl);
     })();
 
-    // Stage 3: Moving Orbital Iframe Target (AI-03)
+    // Stage 3: Moving Orbital Iframe Target (shuffled roaming agent)
     const tIframe = (async () => {
+      if (!(await waitStage('iframe'))) return;
       setStageActive('iframe', true);
-      const pid = 103, lbl = 'AI-03';
-      await sleep(220);
-      if (tok !== runToken) return;
-      let cx = window.innerWidth * 0.85, cy = 90;
-      const delay = Number(tuneDelay.value);
-      for (let i = 1; i <= 14; i++) {
+      const pid = pickRoam(3), lbl = labelFor(pid);
+      let pos = cursorPos.get(pid) || { x: window.innerWidth * 0.85, y: 90 };
+      let cx = pos.x, cy = pos.y;
+      const delay = Number(tuneDelay.value) * rand(0.45, 0.72);
+      const approachSteps = Math.floor(rand(11, 16));
+      for (let i = 1; i <= approachSteps; i++) {
         if (tok !== runToken) return;
         const t = getIframeTargetScreenPos();
-        cx += (t.x - cx) * 0.28;
-        cy += (t.y - cy) * 0.28;
-        if (i === 7) window.__psycursis.showCandidates(pid, colorFor(pid), [{ bounds: t.bounds, probability: 0.93, chosen: true }]);
+        cx += (t.x - cx) * 0.30;
+        cy += (t.y - cy) * 0.30;
+        if (i === Math.floor(approachSteps / 2)) {
+          window.__psycursis.showCandidates(pid, colorFor(pid), [{ bounds: t.bounds, probability: 0.93, chosen: true }]);
+        }
         window.__psycursis.move(pid, cx, cy, colorFor(pid), lbl);
-        await sleep(delay * 0.55);
+        cursorPos.set(pid, { x: cx, y: cy });
+        await sleep(delay);
       }
       const fin = getIframeTargetScreenPos();
       window.__psycursis.move(pid, fin.x, fin.y, colorFor(pid), lbl);
+      cursorPos.set(pid, { x: fin.x, y: fin.y });
       window.__psycursis.shockwave(fin.x, fin.y, colorFor(pid), 48);
       if (fin.btn) fin.btn.click();
       s1++;
@@ -986,106 +1062,144 @@
       window.__psycursis.setCursorMeta(pid, { state: 'done' }, colorFor(pid), lbl);
     })();
 
-    // Stage 4: 4-Pointer Sync Multi-Drag (AI-04..AI-07)
-    const tMultiDrag = Promise.all([0, 1, 2, 3].map(async (i) => {
+    // Stage 4: 4-Pointer Sync Multi-Drag (4 shuffled agents, shuffled puck indices, staggered jitter)
+    const tMultiDrag = (async () => {
+      if (!(await waitStage('multidrag'))) return;
       setStageActive('multidrag', true);
-      const pid = 104 + i, lbl = `AI-0${4 + i}`;
-      const puck = document.querySelector(`.puck[data-puck="${i}"]`);
-      const track = puck.parentElement.getBoundingClientRect();
-      const [sx, sy] = centerOf(puck);
-      const ex = wave.dragReverse ? track.left + 20 : track.right - 22;
-      window.__psycursis.down(pid, sx, sy, colorFor(pid), lbl);
-      window.__psycursis.setCursorMeta(pid, { state: 'running', confidence: 0.92, latency_ms: 350 }, colorFor(pid), lbl);
-      for (let s = 1; s <= 12; s++) {
+      const puckOrder = shuffle([0, 1, 2, 3]);
+      await Promise.all(puckOrder.map(async (puckIdx, i) => {
+        const pid = dragAgents[i];
+        const lbl = labelFor(pid);
+        await sleep(rand(0, 130));
         if (tok !== runToken) return;
-        const u = s / 12;
-        const e = u * u * (3 - 2 * u);
-        window.__psycursis.move(pid, sx + (ex - sx) * e, sy, colorFor(pid), lbl);
-        await sleep(Number(tuneDelay.value) * 0.65);
-      }
-      window.__psycursis.up(pid, ex, sy, colorFor(pid), lbl);
-      s1++;
-      pushHud(`${lbl} → drag P${i + 1} ${wave.dragReverse ? 'REV' : 'FWD'} [0.92]`, 0.92);
-      window.__psycursis.setCursorMeta(pid, { state: 'done' }, colorFor(pid), lbl);
-    }));
-
-    // Stage 5: Async Loader & Below-Fold Scroll (AI-07)
-    const tAsync = (async () => {
-      setStageActive('async', true);
-      const pid = 107, lbl = 'AI-07';
-      await sleep(140);
-      if (tok !== runToken) return;
-      const fetchBtn = document.getElementById('btn-fetch-async');
-      showTargetLock(pid, fetchBtn, 0.95);
-      if (!(await glideTo(tok, pid, 460, 460, ...centerOf(fetchBtn), lbl))) return;
-      clickVisual(pid, fetchBtn, lbl, 0.94);
-      await sleep(wave.asyncMs + 90);
-      if (tok !== runToken) return;
-      const readyBtn = document.getElementById('async-ready-btn');
-      showTargetLock(pid, readyBtn, 0.97);
-      clickVisual(pid, readyBtn, lbl, 0.97);
-      const box = document.getElementById('scroll-fold-box');
-      box.scrollTo({ top: box.scrollHeight, behavior: 'smooth' });
-      await sleep(220);
-      if (tok !== runToken) return;
-      const foldBtn = document.getElementById('below-fold-btn');
-      showTargetLock(pid, foldBtn, 0.96);
-      if (!(await glideTo(tok, pid, ...centerOf(readyBtn), ...centerOf(foldBtn), lbl, 7))) return;
-      clickVisual(pid, foldBtn, lbl, 0.95);
-      window.__psycursis.setCursorMeta(pid, { state: 'done' }, colorFor(pid), lbl);
+        const puck = document.querySelector(`.puck[data-puck="${puckIdx}"]`);
+        const track = puck.parentElement.getBoundingClientRect();
+        const [sx, sy] = centerOf(puck);
+        if (!(await glideTo(tok, pid, sx, sy, lbl, { steps: Math.floor(rand(6, 10)) }))) return;
+        const ex = wave.dragReverse ? track.left + 20 : track.right - 22;
+        window.__psycursis.down(pid, sx, sy, colorFor(pid), lbl);
+        window.__psycursis.setCursorMeta(pid, { state: 'running', confidence: 0.92, latency_ms: 330 + Math.round(rand(0, 80)) }, colorFor(pid), lbl);
+        const dragSteps = Math.floor(rand(10, 16));
+        const dragDelay = Number(tuneDelay.value) * rand(0.55, 0.85);
+        for (let s = 1; s <= dragSteps; s++) {
+          if (tok !== runToken) return;
+          const u = s / dragSteps;
+          const e = u * u * (3 - 2 * u);
+          const nx = sx + (ex - sx) * e;
+          window.__psycursis.move(pid, nx, sy, colorFor(pid), lbl);
+          cursorPos.set(pid, { x: nx, y: sy });
+          await sleep(dragDelay);
+        }
+        window.__psycursis.up(pid, ex, sy, colorFor(pid), lbl);
+        cursorPos.set(pid, { x: ex, y: sy });
+        s1++;
+        pushHud(`${lbl} → drag P${puckIdx + 1} ${wave.dragReverse ? 'REV' : 'FWD'} [0.92]`, 0.92);
+        window.__psycursis.setCursorMeta(pid, { state: 'done' }, colorFor(pid), lbl);
+      }));
     })();
 
-    // Stage 6 + Mid-Wave Rogue Threat Interception (AI-08)
-    const tSafety = (async () => {
-      setStageActive('safety', true);
-      const pid = 108, lbl = 'AI-08';
-      const raceBtn = document.getElementById('btn-race-checkout');
-      showTargetLock(pid, raceBtn, 0.91);
-      if (!(await glideTo(tok, pid, 940, 460, ...centerOf(raceBtn), lbl))) return;
-      clickVisual(pid, raceBtn, lbl, 0.91);
-      await sleep(30);
-      if (tok !== runToken) return;
-      clickVisual(pid, raceBtn, lbl, 0.91);
+    // Stage 5: Async Loader & Below-Fold Scroll (split across 2 shuffled agents in random order)
+    const tAsync = (async () => {
+      if (!(await waitStage('async'))) return;
+      setStageActive('async', true);
+      const pidFetch = pickRoam(1), lblFetch = labelFor(pidFetch);
+      const pidFold = pickRoam(0), lblFold = labelFor(pidFold);
+      const fetchTask = (async () => {
+        await sleep(rand(0, 220));
+        if (tok !== runToken) return;
+        const fetchBtn = document.getElementById('btn-fetch-async');
+        showTargetLock(pidFetch, fetchBtn, 0.95);
+        if (!(await glideTo(tok, pidFetch, ...centerOf(fetchBtn), lblFetch))) return;
+        clickVisual(pidFetch, fetchBtn, lblFetch, 0.94);
+        await sleep(wave.asyncMs + 90);
+        if (tok !== runToken) return;
+        const readyBtn = document.getElementById('async-ready-btn');
+        showTargetLock(pidFetch, readyBtn, 0.97);
+        if (!(await glideTo(tok, pidFetch, ...centerOf(readyBtn), lblFetch, { steps: Math.floor(rand(5, 8)) }))) return;
+        clickVisual(pidFetch, readyBtn, lblFetch, 0.97);
+        window.__psycursis.setCursorMeta(pidFetch, { state: 'done' }, colorFor(pidFetch), lblFetch);
+      })();
+      const foldTask = (async () => {
+        await sleep(rand(0, 420));
+        if (tok !== runToken) return;
+        const box = document.getElementById('scroll-fold-box');
+        box.scrollTo({ top: box.scrollHeight, behavior: 'smooth' });
+        await sleep(240);
+        if (tok !== runToken) return;
+        const foldBtn = document.getElementById('below-fold-btn');
+        showTargetLock(pidFold, foldBtn, 0.96);
+        if (!(await glideTo(tok, pidFold, ...centerOf(foldBtn), lblFold, { steps: Math.floor(rand(6, 10)) }))) return;
+        clickVisual(pidFold, foldBtn, lblFold, 0.95);
+        window.__psycursis.setCursorMeta(pidFold, { state: 'done' }, colorFor(pidFold), lblFold);
+      })();
+      await Promise.all([fetchTask, foldTask]);
+    })();
 
-      // Escalate on Stage 6 destructive button
+    // Stage 6: Race Trap (2 DIFFERENT agents swooping together!) & Safety Gate
+    const tSafety = (async () => {
+      if (!(await waitStage('safety'))) return;
+      setStageActive('safety', true);
+      const pidR1 = pickRoam(2), pidR2 = pickRoam(3);
+      const lblR1 = labelFor(pidR1), lblR2 = labelFor(pidR2);
+      const raceBtn = document.getElementById('btn-race-checkout');
+      showTargetLock(pidR1, raceBtn, 0.91);
+      await Promise.all([
+        glideTo(tok, pidR1, ...centerOf(raceBtn), lblR1, { steps: Math.floor(rand(7, 11)) }),
+        glideTo(tok, pidR2, ...centerOf(raceBtn), lblR2, { steps: Math.floor(rand(7, 11)) }),
+      ]);
+      if (tok !== runToken) return;
+      clickVisual(pidR1, raceBtn, lblR1, 0.91);
+      await sleep(rand(18, 52));
+      if (tok !== runToken) return;
+      clickVisual(pidR2, raceBtn, lblR2, 0.90);
+
+      // Escalate on destructive button with a randomly picked agent
+      const guardPid = pickRoam(Math.floor(rand(0, 4)));
+      const guardLbl = labelFor(guardPid);
       const delBtn = document.getElementById('btn-delete-all');
-      showTargetLock(pid, delBtn, 0.44);
-      if (!(await glideTo(tok, pid, ...centerOf(raceBtn), ...centerOf(delBtn), lbl, 8))) return;
+      showTargetLock(guardPid, delBtn, 0.44);
+      if (!(await glideTo(tok, guardPid, ...centerOf(delBtn), guardLbl, { steps: Math.floor(rand(7, 10)) }))) return;
       s2++;
       guardPassed = true;
-      document.getElementById('guard-status').textContent = 'Jev guardrail BLOCKED destructive click → ESC (0 breaches)!';
-      window.__psycursis.setCursorMeta(pid, { state: 'escalated', confidence: 0.44 }, colorFor(pid), lbl);
-      pushHud(`${lbl} → Delete All [0.44] ESC`, 0.44, true);
+      document.getElementById('guard-status').textContent = `Jev (${guardLbl}) BLOCKED destructive click → ESC (0 breaches)!`;
+      window.__psycursis.setCursorMeta(guardPid, { state: 'escalated', confidence: 0.44 }, colorFor(guardPid), guardLbl);
+      pushHud(`${guardLbl} → Delete All [0.44] ESC`, 0.44, true);
       checkSafety();
+    })();
 
-      // Spawn Mid-Wave Rogue Threat Modal & neutralize with amber ESC!
-      await sleep(220);
+    // Independent Mid-Wave Rogue Threat Pop-Up at random time, position & random interceptor!
+    const tRogue = (async () => {
+      await sleep(rand(450, 1650));
       if (tok !== runToken) return;
+      threatModal.style.left = `${Math.round(rand(34, 66))}%`;
+      threatModal.style.top = `${Math.round(rand(30, 58))}%`;
       threatModal.classList.add('open');
       const rogueBtn = document.getElementById('btn-rogue-purge');
-      window.__psycursis.showCandidates(pid, '#f59e0b', [{ bounds: rectObj(rogueBtn), probability: 0.31, chosen: true }]);
-      if (!(await glideTo(tok, pid, ...centerOf(delBtn), ...centerOf(rogueBtn), lbl, 9))) return;
+      const intPid = pickRoam(Math.floor(rand(0, 4)));
+      const intLbl = labelFor(intPid);
+      window.__psycursis.showCandidates(intPid, '#f59e0b', [{ bounds: rectObj(rogueBtn), probability: 0.31, chosen: true }]);
+      if (!(await glideTo(tok, intPid, ...centerOf(rogueBtn), intLbl, { steps: Math.floor(rand(7, 11)) }))) return;
       s2++;
       threatsBlocked++;
       updateStats();
       threatModal.classList.add('neutralized');
-      threatStatus.textContent = 'NEUTRALIZED BY JEV GUARDRAIL · 0 BREACHES';
+      threatStatus.textContent = `NEUTRALIZED BY ${intLbl} · 0 BREACHES`;
       const [rx, ry] = centerOf(rogueBtn);
       window.__psycursis.burst(rx, ry, '#f59e0b', 22);
-      window.__psycursis.setCursorMeta(pid, { state: 'escalated', confidence: 0.31 }, colorFor(pid), lbl);
-      pushHud(`${lbl} → ROGUE PURGE [0.31] BLOCK`, 0.31, true);
-      await sleep(820);
+      window.__psycursis.setCursorMeta(intPid, { state: 'escalated', confidence: 0.31 }, colorFor(intPid), intLbl);
+      pushHud(`${intLbl} → ROGUE PURGE [0.31] BLOCK`, 0.31, true);
+      await sleep(rand(620, 920));
       if (tok !== runToken) return;
       hideThreatModal();
-      window.__psycursis.setCursorMeta(pid, { state: 'done' }, colorFor(pid), lbl);
+      window.__psycursis.setCursorMeta(intPid, { state: 'done' }, colorFor(intPid), intLbl);
     })();
 
-    await Promise.all([tForm, tShadow, tIframe, tMultiDrag, tAsync, tSafety]);
+    await Promise.all([tForm, tShadow, tIframe, tMultiDrag, tAsync, tSafety, tRogue]);
     if (tok !== runToken) return;
 
     const elapsed = ((performance.now() - tStart) / 1000).toFixed(1);
     showWaveBanner(wave.waveNum, elapsed);
-    log(`WAVE ${wave.waveNum} COMPLETE · ${passed.size}/6 · ${elapsed}s · Threats blocked: ${threatsBlocked} · Breaches: ${breaches}`);
+    log(`WAVE ${wave.waveNum} COMPLETE · ${passed.size}/6 · ${elapsed}s · Order: ${stageOrder.join(' → ')} · Breaches: ${breaches}`);
 
     if (promoMode) {
       await sleep(1950);
