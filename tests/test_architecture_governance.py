@@ -282,3 +282,40 @@ def test_zero_optional_third_party_imports_in_tests() -> None:
                     hits.append(f"{path.name}:{node.lineno}:{node.module}")
     assert hits == [], f"Optional third-party imports found in tests: {hits}"
 
+
+def test_server_json_registry_parity() -> None:
+    server_json_path = REPO_ROOT / "server.json"
+    assert server_json_path.is_file(), "Missing server.json for Official MCP Registry"
+
+    expected = (REPO_ROOT / "VERSION").read_text(encoding="utf-8").strip()
+    data = json.loads(server_json_path.read_text(encoding="utf-8"))
+
+    assert data["name"] == "io.github.Zero-State-LLC/psycursis"
+    assert data["version"] == expected
+
+    packages = data["packages"]
+    assert isinstance(packages, list) and packages, "server.json packages must be a non-empty list"
+    for pkg in packages:
+        assert pkg["version"] == expected, f"Package version mismatch: {pkg}"
+
+    transports = {pkg["transport"]["type"] for pkg in packages}
+    assert {"stdio", "streamable-http"} <= transports, (
+        f"Missing required transports in server.json: {transports}"
+    )
+
+
+def test_all_mcp_tools_have_valid_annotations() -> None:
+    from psycursis.mcp_server import TOOL_DEFINITIONS
+
+    required_keys = ("readOnlyHint", "destructiveHint", "idempotentHint", "openWorldHint")
+    for tool in TOOL_DEFINITIONS:
+        name = tool.get("name")
+        annotations = tool.get("annotations")
+        assert isinstance(annotations, dict), f"Tool {name!r} missing dict 'annotations'"
+        for key in required_keys:
+            assert key in annotations, f"Tool {name!r} annotations missing {key!r}"
+            assert isinstance(annotations[key], bool), (
+                f"Tool {name!r} annotations[{key!r}] must be bool, got {type(annotations[key]).__name__}"
+            )
+
+
