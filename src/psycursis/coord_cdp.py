@@ -9,9 +9,12 @@ from .backends.cdp import (
     CdpMultiPointerBackend,
     close_cdp_tab,
     create_cdp_tab,
+    create_cdp_window,
     create_isolated_cdp_tab,
     list_cdp_targets,
+    list_cdp_windows,
     send_browser_cdp,
+    set_window_bounds,
 )
 from .backends.cdp_extensions import (
     get_env_download_dir,
@@ -19,9 +22,11 @@ from .backends.cdp_extensions import (
     validate_upload_files,
     wait_for_download_file,
 )
+from .browser_launcher import discover_all_running_cdp
 from .healer import ElementFingerprint, resolve_against_elements
 from .models import CursorSlot, TargetWindow
 from .policy import enforce_url_policy, redact_sensitive_data
+from .windows import compute_window_layout
 
 
 class CoordinatorCdpMixin:
@@ -657,3 +662,148 @@ class CoordinatorCdpMixin:
                 await self.type_text(cursor_id=cursor_id, text=text, x=float(resolved["x"]), y=float(resolved["y"]))
             resolved["action_executed"] = act
         return resolved
+
+    async def cdp_windows(
+        self,
+        action: str = "list",
+        cdp_url: str | None = None,
+        cdp_urls: list[str] | None = None,
+        count: int = 2,
+        urls: list[str] | None = None,
+        layout: str = "grid",
+        screen_width: int = 1920,
+        screen_height: int = 1080,
+        isolated: bool = True,
+        bind_cursors: bool = True,
+        mode: str = "pointer",
+        window_id: int | None = None,
+        bounds: dict[str, Any] | None = None,
+        target_id: str | None = None,
+    ) -> dict[str, Any]:
+        """Manage real separate browser windows across 1 or many CDP endpoints."""
+        act = str(action or "list").strip().lower()
+        base_single = cdp_url or self.default_target.cdp_url or (
+            self.cdp_backend.cdp_url if self.cdp_backend else None
+        )
+        all_urls = [str(u).rstrip("/") for u in (cdp_urls or []) if str(u).strip()]
+        if not all_urls and base_single:
+            all_urls = [base_single.rstrip("/")]
+
+        if act == "list":
+            if not all_urls:
+                all_urls = [str(d["cdp_url"]) for d in discover_all_running_cdp()]
+            if not all_urls:
+                return {"cdp_urls": [], "count": 0, "windows": []}
+            wins = await list_cdp_windows(all_urls)
+            return {"cdp_urls": all_urls, "count": len(wins), "windows": wins}
+
+        if act == "attach":
+            if not all_urls:
+                all_urls = [str(d["cdp_url"]) for d in discover_all_running_cdp()]
+            if not all_urls:
+                raise ValueError("No CDP URLs configured or discovered for cdp_windows attach")
+            if not self.slots:
+                raise RuntimeError("Cursor pool is empty — call pool_init first")
+            res = await self.cdp_pool.attach_windows(all_urls, list(self.slots.keys()), mode=mode)
+            for item in res["assignments"]:
+                cid = item["cursor_id"]
+                if cid in self.slots:
+                    self.slots[cid].cdp_target_id = item["target_id"]
+            return res
+
+        if not base_single:
+            raise ValueError("cdp_url is required (no active CDP endpoint configured)")
+
+        if act == "spawn":
+            n = max(1, int(count))
+            planned = compute_window_layout(
+                n, layout=layout, screen_width=screen_width, screen_height=screen_height
+            )
+            spawn_urls = list(urls or [])
+            cursor_ids = list(self.slots.keys())
+            created: list[dict[str, Any]] = []
+            for idx in range(n):
+                u = str(spawn_urls[idx]) if idx < len(spawn_urls) else "about:blank"
+                if u and u != "about:blank":
+                    self._assert_url_allowed(u)
+                meta = await create_cdp_window(
+                    base_single,
+                    url=u,
+                    bounds=planned[idx],
+                    isolated=bool(isolated),
+                )
+                ctx_id = meta.get("browser_context_id")
+                if ctx_id and meta.get("created_context"):
+                    self._auto_isolated_contexts.append((base_single, str(ctx_id)))
+                bound_cid: str | None = None
+                if bind_cursors and idx < len(cursor_ids):
+                    cid = cursor_ids[idx]
+                    await self.cdp_pool.attach_single_cursor(cid, meta, mode=mode)
+                    self.cdp_pool.update_window_meta(
+                        str(meta["target_id"]),
+                        cdp_url=base_single,
+                        window_id=meta.get("window_id"),
+                        bounds=meta.get("bounds"),
+                    )
+                    self.slots[cid].cdp_target_id = str(meta["target_id"])
+                    bound_cid = cid
+                if ctx_id:
+                    self.context_registry.register(
+                        str(ctx_id),
+                        label=bound_cid or f"win-{idx + 1}",
+                        cursor_ids=[bound_cid] if bound_cid else [],
+                        isolated=bool(isolated),
+                    )
+                created.append({**meta, "bound_cursor": bound_cid, "planned_bounds": planned[idx]})
+            return {
+                "cdp_url": base_single,
+                "layout": layout,
+                "spawned": len(created),
+                "windows": created,
+            }
+
+        if act == "arrange":
+            wins = await list_cdp_windows(all_urls or [base_single])
+            real_wins = [w for w in wins if isinstance(w.get("window_id"), int)]
+            planned = compute_window_layout(
+                max(1, len(real_wins)),
+                layout=layout,
+                screen_width=screen_width,
+                screen_height=screen_height,
+            )
+            arranged: list[dict[str, Any]] = []
+            for idx, w in enumerate(real_wins):
+                w_url = str(w["cdp_url"])
+                wid = int(w["window_id"])
+                b = planned[idx]
+                ok = True
+                err: str | None = None
+                try:
+                    await set_window_bounds(w_url, wid, b)
+                except Exception as exc:
+                    ok = False
+                    err = str(exc)
+                for tgt in w.get("targets") or []:
+                    self.cdp_pool.update_window_meta(
+                        str(tgt["target_id"]), cdp_url=w_url, window_id=wid, bounds=b
+                    )
+                arranged.append({"cdp_url": w_url, "window_id": wid, "bounds": b, "ok": ok, "error": err})
+            return {"layout": layout, "arranged": len(arranged), "windows": arranged}
+
+        if act == "bounds":
+            if window_id is None or not isinstance(bounds, dict):
+                raise ValueError("cdp_windows bounds requires 'window_id' and 'bounds'")
+            return await set_window_bounds(base_single, int(window_id), bounds)
+
+        if act == "focus":
+            if not target_id:
+                raise ValueError("cdp_windows focus requires 'target_id'")
+            await send_browser_cdp(base_single, "Target.activateTarget", {"targetId": str(target_id)})
+            return {"focused": True, "target_id": str(target_id)}
+
+        if act == "close":
+            if not target_id:
+                raise ValueError("cdp_windows close requires 'target_id'")
+            return await self.cdp_close_tab(str(target_id), cdp_url=base_single)
+
+        raise ValueError(f"Unsupported cdp_windows action: {action!r}")

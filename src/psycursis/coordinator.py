@@ -21,6 +21,7 @@ from .coord_cdp import CoordinatorCdpMixin
 from .coord_qa import CoordinatorQaMixin
 from .coord_swarm import CoordinatorSwarmMixin
 from .coord_vision import DEFAULT_CURSOR_COLORS, CoordinatorVisionMixin
+from .fleet import LocalBrowserFleet
 from .jev import JevClient
 from .mesh import FleetMesh
 from .models import (
@@ -50,6 +51,7 @@ from .swarm_ops import HumanBubble, ReflexCompiler, SwarmBlackboard, deflect_poi
 from .trace import TraceRecorder
 from .tuning import TUNING_PRESETS, resolve_tuning
 from .watchers import VisionWatcherManager
+from .wormhole import WormholeHub
 
 
 class MultiCursorCoordinator(CoordinatorCdpMixin, CoordinatorSwarmMixin, CoordinatorQaMixin, CoordinatorVisionMixin):
@@ -82,6 +84,8 @@ class MultiCursorCoordinator(CoordinatorCdpMixin, CoordinatorSwarmMixin, Coordin
         self.reflexes: ReflexCompiler = ReflexCompiler()
         self.human_bubble: HumanBubble = HumanBubble()
         self.mesh: FleetMesh = FleetMesh()
+        self.wormholes: WormholeHub = WormholeHub()
+        self.local_fleet: LocalBrowserFleet = LocalBrowserFleet()
         # v4.0.0 Orbital primitives
         self.event_bus: EventBus = EventBus()
         self.sketch_board: CognitiveSketchBoard = CognitiveSketchBoard()
@@ -335,11 +339,16 @@ class MultiCursorCoordinator(CoordinatorCdpMixin, CoordinatorSwarmMixin, Coordin
             max_cursors=self.max_cursors,
         )
 
+    async def close_local_fleet(self) -> dict[str, Any]:
+        """Shut down any Chromium processes spawned by `LocalBrowserFleet`."""
+        return await self.local_fleet.shutdown_all()
+
     def status(self) -> dict[str, Any]:
         self._prune_expired_leases()
+        active_c = len(self.slots)
         return {
             "initialized": self._initialized,
-            "count": len(self.slots),
+            "count": active_c,
             "conflict_policy": self.conflict_policy.value,
             "enforce_leases": self.enforce_leases,
             "policy": self.policy.to_dict(),
@@ -349,6 +358,8 @@ class MultiCursorCoordinator(CoordinatorCdpMixin, CoordinatorSwarmMixin, Coordin
             "default_target": self.default_target.to_dict(),
             "cursors": [s.to_dict() for s in self.slots.values()],
             "leases": [lease.to_dict() for lease in self.leases.values()],
+            "wormholes": self.wormholes.stats(active_cursors=active_c),
+            "local_fleet": self.local_fleet.status(),
             "capabilities": self.capabilities().to_dict(),
         }
 

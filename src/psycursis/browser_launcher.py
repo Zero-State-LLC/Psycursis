@@ -180,12 +180,12 @@ def _score_cdp_targets(
     return (best_score, active_pages, preferred_url)
 
 
-def discover_running_cdp(
-    ports: Sequence[int] = range(9222, 9230),
+def discover_all_running_cdp(
+    ports: Sequence[int] = range(9222, 9260),
     host: str = "127.0.0.1",
-    timeout: float = 0.35,
-) -> dict[str, Any] | None:
-    """Probe local ports for CDP and prefer endpoints hosting real loaded pages."""
+    timeout: float = 0.3,
+) -> list[dict[str, Any]]:
+    """Return all reachable local CDP browser endpoints ranked by live loaded pages."""
     opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
     candidates: list[tuple[tuple[int, int], dict[str, Any]]] = []
     for port in ports:
@@ -212,10 +212,18 @@ def discover_running_cdp(
                 )
         except (urllib.error.URLError, TimeoutError, OSError, ValueError):
             continue
-    if not candidates:
-        return None
     candidates.sort(key=lambda pair: pair[0], reverse=True)
-    return candidates[0][1]
+    return [item for _, item in candidates]
+
+
+def discover_running_cdp(
+    ports: Sequence[int] = range(9222, 9230),
+    host: str = "127.0.0.1",
+    timeout: float = 0.35,
+) -> dict[str, Any] | None:
+    """Probe local ports for CDP and prefer endpoints hosting real loaded pages."""
+    found = discover_all_running_cdp(ports=ports, host=host, timeout=timeout)
+    return found[0] if found else None
 
 
 def launch_browser_cdp(

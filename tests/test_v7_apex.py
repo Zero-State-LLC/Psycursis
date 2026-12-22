@@ -48,7 +48,7 @@ def test_version_and_abi_750() -> None:
 
     assert __version__ == (Path(__file__).resolve().parent.parent / "VERSION").read_text(encoding="utf-8").strip()
     assert EXPECTED_ABI_VERSION == 750
-    assert len(TOOL_DEFINITIONS) == 73
+    assert len(TOOL_DEFINITIONS) == 75
 
 
 def test_browser_discovery_finds_playwright_or_native() -> None:
@@ -199,7 +199,7 @@ def test_bidirectional_mission_control_http_endpoints() -> None:
             from psycursis import __version__
 
             assert health["version"] == __version__
-            assert health["tools"] == 73
+            assert health["tools"] == 75
             assert health["paused"] is False
 
             p = await asyncio.to_thread(http_json, f"{base}/control/pause", "POST", {})

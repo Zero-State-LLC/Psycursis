@@ -38,7 +38,7 @@ class _FakeCdpBackend:
 
 
 def test_all_73_tools_have_valid_mcp_annotations_and_profile_counts() -> None:
-    assert len(TOOL_DEFINITIONS) == 73
+    assert len(TOOL_DEFINITIONS) == 75
     for tool in TOOL_DEFINITIONS:
         anns = tool.get("annotations")
         assert isinstance(anns, dict), f"Missing annotations on {tool['name']}"
@@ -79,7 +79,7 @@ def test_all_73_tools_have_valid_mcp_annotations_and_profile_counts() -> None:
     }
 
     counts = {name: len(filter_tools(TOOL_DEFINITIONS, name)) for name in TOOL_PROFILES}
-    assert counts == {"core": 15, "browser": 34, "qa": 46, "full": 73}
+    assert counts == {"core": 15, "browser": 35, "qa": 47, "full": 75}
 
 
 def test_tools_list_exposes_annotations_and_cdp_perf_audit_offline() -> None:
@@ -90,7 +90,7 @@ def test_tools_list_exposes_annotations_and_cdp_perf_audit_offline() -> None:
             resp = await srv.handle_message({"jsonrpc": "2.0", "id": 1, "method": "tools/list", "params": {}})
             assert resp is not None
             tools = resp["result"]["tools"]
-            assert len(tools) == 73
+            assert len(tools) == 75
             assert all("annotations" in t for t in tools)
             assert any(t["name"] == "cdp_perf_audit" for t in tools)
 
