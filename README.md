@@ -4,9 +4,9 @@
 
 ### Cross-platform multi-cursor AI swarm MCP server
 
-[![Version](https://img.shields.io/badge/version-0.2.0-7c3aed?style=for-the-badge)](./VERSION)
+[![Version](https://img.shields.io/badge/version-0.3.0-7c3aed?style=for-the-badge)](./VERSION)
 [![CI](https://img.shields.io/github/actions/workflow/status/Zero-State-LLC/Psycursis/ci.yml?branch=main&label=CI&style=for-the-badge)](./.github/workflows/ci.yml)
-[![MCP Tools](https://img.shields.io/badge/MCP-20%20tools-0ea5e9?style=for-the-badge)](./docs/MCP_TOOLS.md)
+[![MCP Tools](https://img.shields.io/badge/MCP-22%20tools-0ea5e9?style=for-the-badge)](./docs/MCP_TOOLS.md)
 [![Platforms](https://img.shields.io/badge/platforms-Linux%20%7C%20macOS%20%7C%20Windows-14b8a6?style=for-the-badge)](./docs/ARCHITECTURE.md)
 [![License](https://img.shields.io/badge/license-MIT-22c55e?style=for-the-badge)](./LICENSE)
 
@@ -29,7 +29,8 @@ Psycursis wraps [`cua-driver`](https://cua.ai) with a 4-tier execution engine �
 | Sequential `screenshot → think → click` loops waste 6–10 turns | **1-turn parallel batching** (`cursor_batch`, `fill_form_parallel`) with compact `ref` targeting and `observe: true` deltas |
 | Parallel subagents hijack each other's cursors and drags | **Colored labeled sessions** (`AI-01`..`AI-10+`) + **region/pane leases** (`cursor_lease` / `enforce_leases`) |
 | Single-tab automation bottlenecks research & QA | **Multi-tab CDP pool** (`1 cursor = 1 tab`) with zero extra dependencies |
-| Single-cursor E2E tests miss concurrency bugs | **Barrier-synchronized race harness** (`qa_race_test`: `simultaneous_click`, `competing_drags`, `form_storm`) |
+| Single-cursor E2E tests miss concurrency bugs | **Barrier-synchronized race harness** (`qa_race_test`: `simultaneous_click`, `competing_drags`, `form_storm`) + **Jev `jev_verdict`** |
+| All 10 cursors wait 5–15s per turn for a System-2 LLM | **Parallel Jev System-1 reflex loops** (`swarm_step`, `swarm_run`) with ~0.4s decisions, scoped legal action tables, destructive guardrails, and live **Swarm Brain HUD** |
 | Native OSes restrict parallel mouse pointers in one window | **4-tier escalation + honest `pool_capabilities`** (`cdp_pointer` / `cdp_touch` → `x11_mpx` → `os_multitouch` → `serialized_fallback`) |
 
 ---
@@ -115,7 +116,7 @@ google-chrome --remote-debugging-port=9222 examples/swarm_playground.html
 ## Documentation
 
 - [Architecture & 4-Tier Model](./docs/ARCHITECTURE.md)
-- [MCP Tools Reference (20 Tools)](./docs/MCP_TOOLS.md)
+- [MCP Tools Reference (22 Tools)](./docs/MCP_TOOLS.md)
 - [WSL2 → Windows Host Bridge](./docs/WSL2_BRIDGE.md)
 - [Contributing & Versioning Checklist](./CONTRIBUTING.md)
 - [Changelog](./CHANGELOG.md)

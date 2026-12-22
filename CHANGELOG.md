@@ -4,6 +4,16 @@ All notable changes to **Psycursis** are documented in this file.
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.3.0] - 2026-12-21
+
+### Added
+- **TypeSafe Jev System-1 Swarm Engine (`src/psycursis/jev.py`):** zero-dependency async `JevClient` calling `/v1/systemone` (`choice` + `score` primitives, loopback proxy bypass) with calibrated offline heuristic fallback, scoped `build_legal_action_table` (enforcing pane & `RegionBounds` leases), destructive-action guardrails (`delete`/`buy`/`send`/etc.), and low-confidence escalation.
+- **Parallel reflex tools:** `swarm_step` and `swarm_run` MCP tools (now **22 tools total**) advance 5–10 cursors concurrently while pausing *only* an escalated cursor for System-2 review.
+- **Automated QA bug judge:** `qa_race_test` now attaches a Jev `jev_verdict` (`verdict`, `severity`, `confidence`, `provider`, `reason`).
+- **Visual Swarm Brain HUD & motion effects:** upgraded `window.__psycursis` CDP overlay with glowing comet trails, click micro-squish + neon ripple rings, `showCandidates` probability heatmap glows + lock-on reticles, live confidence/latency/state pill badges (`AI-01 · 94% · 380ms`, emerald `DONE`, pulsing amber `ESC`), and collapsible dark-glass telemetry HUD (`updateHud`: Swarm Hz, avg latency, Jev vs S2 split bar, live decision ticker).
+- **Native `cua-driver 0.79.3` motion effects:** `ensure_session` automatically enables `set_agent_cursor_motion` (`style: "comet_swoop"`, `trail`, `glow`, `ripple`, `squish`, `magnet`).
+- **CLI flags:** `--jev-mode auto|typesafe|heuristic` and `--jev-url`.
+
 ## [0.2.0] - 2026-12-21
 
 ### Added

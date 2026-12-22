@@ -128,7 +128,7 @@ class CuaDriverBackend(CursorBackend):
             {
                 "protocolVersion": "2024-11-05",
                 "capabilities": {},
-                "clientInfo": {"name": "psycursis", "version": "0.1.0"},
+                "clientInfo": {"name": "psycursis", "version": "0.3.0"},
             },
         )
         await self._notify("notifications/initialized", {})
@@ -292,6 +292,11 @@ class CuaDriverBackend(CursorBackend):
         self.active_transport = None
 
     async def ensure_session(self, slot: CursorSlot) -> dict[str, Any]:
+        info: dict[str, Any] = {
+            "cursor_id": slot.cursor_id,
+            "session": slot.session_name,
+            "ready": True,
+        }
         if "set_agent_cursor_badge" in self._tools:
             try:
                 await self._call_tool(
@@ -299,13 +304,27 @@ class CuaDriverBackend(CursorBackend):
                     {"session": slot.session_name, "show_session_label": True},
                 )
             except Exception as exc:  # pragma: no cover - depends on live daemon
-                return {
-                    "cursor_id": slot.cursor_id,
-                    "session": slot.session_name,
-                    "ready": True,
-                    "badge_warning": str(exc),
-                }
-        return {"cursor_id": slot.cursor_id, "session": slot.session_name, "ready": True}
+                info["badge_warning"] = str(exc)
+        if "set_agent_cursor_motion" in self._tools:
+            try:
+                await self._call_tool(
+                    "set_agent_cursor_motion",
+                    {
+                        "session": slot.session_name,
+                        "style": "comet_swoop",
+                        "effects": {
+                            "trail": "on",
+                            "glow": "on",
+                            "ripple": "on",
+                            "squish": "on",
+                            "magnet": "on",
+                        },
+                    },
+                )
+                info["motion_style"] = "comet_swoop"
+            except Exception as exc:  # pragma: no cover - depends on live daemon
+                info["motion_warning"] = str(exc)
+        return info
 
     @staticmethod
     def _window_ids(target: TargetWindow) -> dict[str, Any]:

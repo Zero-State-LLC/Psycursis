@@ -15,6 +15,7 @@ from .backends.cua_driver import CuaDriverBackend
 from .backends.mock import MockMultiCursorBackend
 from .backends.multitouch import create_os_multitouch_backend
 from .coordinator import MultiCursorCoordinator
+from .jev import JevClient
 from .mcp_server import MultiCursorMcpServer
 from .models import ConflictPolicy, TargetWindow
 from .wsl_bridge import get_host_bridge_status
@@ -90,6 +91,17 @@ def build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="Detect WSL2 networking, probe CDP endpoints, print Windows launch commands, and exit 0.",
     )
+    parser.add_argument(
+        "--jev-mode",
+        choices=["auto", "typesafe", "heuristic"],
+        default="auto",
+        help="Jev System-1 decision provider (default: auto).",
+    )
+    parser.add_argument(
+        "--jev-url",
+        default="https://api.typesafe.ai/v1/systemone",
+        help="TypeSafe Jev /v1/systemone endpoint URL.",
+    )
     return parser
 
 
@@ -139,6 +151,7 @@ def _create_coordinator(args: argparse.Namespace) -> MultiCursorCoordinator:
         primary_backend=primary,
         touch_backend=touch_backend,
         cdp_backend=cdp_backend,
+        jev_client=JevClient(mode=args.jev_mode, api_url=args.jev_url),
     )
     coordinator.conflict_policy = ConflictPolicy(args.conflict_policy)
     if args.cdp_url:

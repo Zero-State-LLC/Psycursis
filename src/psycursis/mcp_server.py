@@ -35,6 +35,20 @@ _BOUNDS_SCHEMA: dict[str, Any] = {
     },
 }
 
+_GOAL_ITEM_SCHEMA: dict[str, Any] = {
+    "type": "object",
+    "required": ["goal"],
+    "properties": {
+        "cursor_id": {"type": "string"},
+        "goal": {"type": "string"},
+        "pane": {"type": "string"},
+        "bounds": _BOUNDS_SCHEMA,
+        "preset_values": {"type": "object", "additionalProperties": {"type": "string"}},
+        "max_elements": {"type": "integer", "minimum": 1, "default": 80},
+        "max_actions": {"type": "integer", "minimum": 1, "default": 12},
+    },
+}
+
 TOOL_DEFINITIONS: list[dict[str, Any]] = [
     {
         "name": "pool_init",
@@ -411,6 +425,43 @@ TOOL_DEFINITIONS: list[dict[str, Any]] = [
             },
         },
     },
+    {
+        "name": "swarm_step",
+        "description": (
+            "Run one parallel System-1 Jev decision + execution cycle across multiple cursors, "
+            "rendering candidate probability heatmaps, lock-on reticles, live confidence pills, "
+            "and updating the Swarm Brain HUD."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "required": ["goals"],
+            "properties": {
+                "goals": {"type": "array", "items": _GOAL_ITEM_SCHEMA},
+                "confidence_threshold": {"type": "number", "minimum": 0, "maximum": 1, "default": 0.65},
+                "allow_destructive": {"type": "boolean", "default": False},
+                "step_index": {"type": "integer", "minimum": 0, "default": 0},
+                "target": _TARGET_SCHEMA,
+            },
+        },
+    },
+    {
+        "name": "swarm_run",
+        "description": (
+            "Execute autonomous parallel System-1 Jev loops across multiple cursors until each "
+            "cursor completes, pauses for System-2 escalation, or reaches max_steps."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "required": ["goals"],
+            "properties": {
+                "goals": {"type": "array", "items": _GOAL_ITEM_SCHEMA},
+                "max_steps": {"type": "integer", "minimum": 1, "maximum": 50, "default": 6},
+                "confidence_threshold": {"type": "number", "minimum": 0, "maximum": 1, "default": 0.65},
+                "allow_destructive": {"type": "boolean", "default": False},
+                "target": _TARGET_SCHEMA,
+            },
+        },
+    },
 ]
 
 
@@ -572,6 +623,22 @@ class MultiCursorMcpServer:
         if name == "host_bridge_status":
             ports = args.get("probe_ports") or [9222, 9223, 9229]
             return await get_host_bridge_status(probe_ports=[int(p) for p in ports])
+        if name == "swarm_step":
+            return await self.coordinator.swarm_step(
+                goals=list(args.get("goals", [])),
+                confidence_threshold=float(args.get("confidence_threshold", 0.65)),
+                allow_destructive=bool(args.get("allow_destructive", False)),
+                target=target,
+                step_index=int(args.get("step_index", 0)),
+            )
+        if name == "swarm_run":
+            return await self.coordinator.swarm_run(
+                goals=list(args.get("goals", [])),
+                max_steps=int(args.get("max_steps", 6)),
+                confidence_threshold=float(args.get("confidence_threshold", 0.65)),
+                allow_destructive=bool(args.get("allow_destructive", False)),
+                target=target,
+            )
         raise KeyError(f"Unknown tool: {name!r}")
 
     async def handle_message(self, msg: dict[str, Any]) -> dict[str, Any] | None:
@@ -594,7 +661,7 @@ class MultiCursorMcpServer:
                     "capabilities": {"tools": {}},
                     "serverInfo": {
                         "name": "psycursis",
-                        "version": "0.2.0",
+                        "version": "0.3.0",
                     },
                 },
             )

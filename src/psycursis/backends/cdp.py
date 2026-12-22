@@ -32,10 +32,43 @@ _OVERLAY_RUNTIME_JS = r"""
 
   const cursors = new Map();
   const captures = new Map();
-  const MAX_TRAIL = 12;
+  const MAX_TRAIL = 14;
   const MAX_MUTATIONS = 30;
   let observer = null;
   let obsState = null;
+
+  // Inject keyframes once for click ripples, heatmap pulses, and amber escalation badges.
+  if (!document.getElementById('__psycursis_styles')) {
+    const style = document.createElement('style');
+    style.id = '__psycursis_styles';
+    style.textContent = `
+      @keyframes psyRipple { from { transform: translate(-50%,-50%) scale(.2); opacity: .9; } to { transform: translate(-50%,-50%) scale(2.4); opacity: 0; } }
+      @keyframes psyPulse { 0%,100% { box-shadow: 0 0 0 0 rgba(245,158,11,.55); } 50% { box-shadow: 0 0 12px 3px rgba(245,158,11,.85); } }
+      .psy-esc-badge { animation: psyPulse 1.1s ease-in-out infinite; }
+      #__psycursis_hud { position:fixed; right:12px; bottom:62px; width:300px; background:rgba(11,16,24,.88); backdrop-filter:blur(10px); border:1px solid rgba(56,189,248,.35); border-radius:10px; color:#e2e8f0; font:11px/1.35 system-ui,sans-serif; padding:8px 10px; box-shadow:0 8px 28px rgba(0,0,0,.45); pointer-events:auto; z-index:2147483647; }
+      #__psycursis_hud .psy-hud-head { display:flex; justify-content:space-between; align-items:center; font-weight:700; font-size:11px; color:#f8fafc; margin-bottom:6px; cursor:pointer; }
+      #__psycursis_hud .psy-bar { height:6px; border-radius:999px; background:#1e293b; overflow:hidden; display:flex; margin:4px 0 6px; }
+      #__psycursis_hud .psy-bar-s1 { background:linear-gradient(90deg,#38bdf8,#10b981); transition:width .2s; }
+      #__psycursis_hud .psy-bar-s2 { background:#f59e0b; transition:width .2s; }
+      #__psycursis_hud .psy-ticker { font:10px/1.35 ui-monospace,SFMono-Regular,Menlo,monospace; color:#93c5fd; max-height:66px; overflow:hidden; border-top:1px solid #1e293b; padding-top:4px; margin-top:4px; }
+    `;
+    (document.head || document.documentElement).appendChild(style);
+  }
+
+  const candLayer = document.createElement('div');
+  candLayer.style.cssText = 'position:fixed;inset:0;pointer-events:none;';
+  container.appendChild(candLayer);
+  const rippleLayer = document.createElement('div');
+  rippleLayer.style.cssText = 'position:fixed;inset:0;pointer-events:none;';
+  container.appendChild(rippleLayer);
+  let hudEl = null;
+
+  function spawnRipple(x, y, color) {
+    const ring = document.createElement('div');
+    ring.style.cssText = `position:fixed;left:${x}px;top:${y}px;width:28px;height:28px;border-radius:50%;border:2px solid ${color};pointer-events:none;animation:psyRipple .48s ease-out forwards;`;
+    rippleLayer.appendChild(ring);
+    setTimeout(() => ring.remove(), 520);
+  }
 
   function resetObsState() {
     obsState = {
@@ -112,25 +145,27 @@ _OVERLAY_RUNTIME_JS = r"""
     if (entry) return entry;
     const el = document.createElement('div');
     el.dataset.cursorId = String(id);
-    el.style.cssText = 'position:fixed;left:0;top:0;pointer-events:none;transform:translate(-9999px,-9999px);display:flex;align-items:flex-start;gap:2px;';
-    el.innerHTML = `<svg width="20" height="20" viewBox="0 0 24 24" fill="${color}" stroke="#ffffff" stroke-width="1.5"><path d="M4 3l16 7-7 2.5L10.5 20 4 3z"/></svg><span style="background:${color};color:#fff;font:600 10px/1.2 system-ui,sans-serif;padding:2px 5px;border-radius:999px;box-shadow:0 1px 3px rgba(0,0,0,.35);margin-top:12px;">${label}</span>`;
+    el.style.cssText = 'position:fixed;left:0;top:0;pointer-events:none;transform:translate(-9999px,-9999px);display:flex;align-items:flex-start;gap:2px;transition:filter .15s;';
+    el.innerHTML = `<svg width="20" height="20" viewBox="0 0 24 24" fill="${color}" stroke="#ffffff" stroke-width="1.5" style="filter:drop-shadow(0 0 5px ${color}99);transition:transform .09s;"><path d="M4 3l16 7-7 2.5L10.5 20 4 3z"/></svg><span data-badge="1" style="background:${color};color:#fff;font:600 10px/1.2 system-ui,sans-serif;padding:2px 6px;border-radius:999px;box-shadow:0 1px 4px rgba(0,0,0,.45);margin-top:12px;white-space:nowrap;">${label}</span>`;
     container.appendChild(el);
+    const svg = el.querySelector('svg');
+    const badge = el.querySelector('[data-badge]');
 
     const trail = document.createElementNS('http://www.w3.org/2000/svg', 'polyline');
     trail.setAttribute('fill', 'none');
     trail.setAttribute('stroke', color);
-    trail.setAttribute('stroke-width', '2');
+    trail.setAttribute('stroke-width', '2.5');
     trail.setAttribute('stroke-linecap', 'round');
     trail.setAttribute('stroke-linejoin', 'round');
-    trail.setAttribute('stroke-opacity', '0.45');
+    trail.setAttribute('stroke-opacity', '0.52');
     trailSvg.appendChild(trail);
 
     const selBox = document.createElement('div');
     selBox.dataset.cursorSelection = String(id);
-    selBox.style.cssText = `position:fixed;display:none;pointer-events:none;border:1.5px solid ${color};background:${color}22;border-radius:2px;box-sizing:border-box;`;
+    selBox.style.cssText = `position:fixed;display:none;pointer-events:none;border:1.5px solid ${color};background:${color}22;border-radius:3px;box-sizing:border-box;`;
     container.appendChild(selBox);
 
-    entry = { el, trail, trailPts: [], selBox, dragStartX: 0, dragStartY: 0, x: 0, y: 0, down: false, color, label };
+    entry = { el, svg, badge, trail, trailPts: [], selBox, dragStartX: 0, dragStartY: 0, x: 0, y: 0, down: false, color, label };
     cursors.set(id, entry);
     return entry;
   }
@@ -219,11 +254,84 @@ _OVERLAY_RUNTIME_JS = r"""
     },
     click(pointerId, x, y, color, label) {
       this.move(pointerId, x, y, color, label);
+      const c = ensureCursor(pointerId, color, label);
+      if (c.svg) { c.svg.style.transform = 'scale(0.8)'; setTimeout(() => { c.svg.style.transform = 'scale(1)'; }, 110); }
+      spawnRipple(x, y, color);
       this.down(pointerId, x, y, color, label);
       const t = targetAt(pointerId, x, y);
       this.up(pointerId, x, y, color, label);
       t.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, clientX: x, clientY: y }));
       return { ok: true, pointerId, x, y };
+    },
+    showCandidates(pointerId, color, candidates = []) {
+      const stale = candLayer.querySelectorAll(`[data-cand-pid="${pointerId}"]`);
+      stale.forEach((n) => n.remove());
+      for (let i = 0; i < candidates.length; i++) {
+        const cand = candidates[i];
+        const b = cand && cand.bounds;
+        if (!b) continue;
+        const p = Math.max(0.08, Math.min(1, Number(cand.probability || 0.2)));
+        const box = document.createElement('div');
+        box.dataset.candPid = String(pointerId);
+        const isTop = Boolean(cand.chosen || i === 0);
+        box.style.cssText = `position:fixed;left:${b.x - 2}px;top:${b.y - 2}px;width:${b.width + 4}px;height:${b.height + 4}px;border-radius:5px;pointer-events:none;border:${isTop ? '2px solid' : '1px dashed'} ${color};background:${color}${Math.round(p * 75).toString(16).padStart(2,'0')};box-shadow:${isTop ? `0 0 12px ${color}88` : 'none'};transition:opacity .35s;`;
+        if (isTop) {
+          const tag = document.createElement('span');
+          tag.style.cssText = `position:absolute;right:-1px;top:-15px;background:${color};color:#fff;font:700 9px/1 system-ui,sans-serif;padding:2px 4px;border-radius:4px;`;
+          tag.textContent = `${Math.round(p * 100)}%`;
+          box.appendChild(tag);
+        }
+        candLayer.appendChild(box);
+        setTimeout(() => { box.style.opacity = '0'; setTimeout(() => box.remove(), 360); }, 650);
+      }
+      return { ok: true, rendered: candidates.length };
+    },
+    setCursorMeta(pointerId, meta = {}, color = '#38bdf8', label = 'AI') {
+      const c = ensureCursor(pointerId, color, label);
+      const state = String(meta.state || 'running');
+      const conf = meta.confidence != null ? `${Math.round(Number(meta.confidence) * 100)}%` : '';
+      const ms = meta.latency_ms != null ? `${Math.round(Number(meta.latency_ms))}ms` : '';
+      c.badge.classList.remove('psy-esc-badge');
+      if (state === 'done') {
+        c.badge.style.background = '#10b981';
+        c.badge.textContent = `${label} · DONE`;
+      } else if (state === 'escalated') {
+        c.badge.style.background = '#f59e0b';
+        c.badge.classList.add('psy-esc-badge');
+        c.badge.textContent = [label, conf, 'ESC'].filter(Boolean).join(' · ');
+      } else {
+        c.badge.style.background = color;
+        c.badge.textContent = [label, conf, ms].filter(Boolean).join(' · ');
+      }
+      return { ok: true, pointerId, state };
+    },
+    updateHud(stats = {}) {
+      if (!hudEl) {
+        hudEl = document.createElement('div');
+        hudEl.id = '__psycursis_hud';
+        hudEl.innerHTML = `<div class="psy-hud-head"><span>Swarm Brain · Jev System-1</span><span data-hud-toggle>▾</span></div><div data-hud-body><div style="display:flex;justify-content:space-between;font-size:10px;color:#cbd5e1;"><span data-hud-hz>0.0 Hz</span><span data-hud-lat>avg — ms</span><span data-hud-split>100% Jev</span></div><div class="psy-bar"><div class="psy-bar-s1" style="width:100%"></div><div class="psy-bar-s2" style="width:0%"></div></div><div class="psy-ticker" data-hud-ticker>Ready…</div></div>`;
+        hudEl.querySelector('.psy-hud-head').addEventListener('click', () => {
+          const body = hudEl.querySelector('[data-hud-body]');
+          const tog = hudEl.querySelector('[data-hud-toggle]');
+          const hidden = body.style.display === 'none';
+          body.style.display = hidden ? 'block' : 'none';
+          tog.textContent = hidden ? '▾' : '▸';
+        });
+        container.appendChild(hudEl);
+      }
+      const s1 = Number(stats.system1_actions || 0);
+      const s2 = Number(stats.escalations || 0);
+      const total = Math.max(s1 + s2, 1);
+      const s1Pct = Math.round((s1 / total) * 100);
+      hudEl.querySelector('[data-hud-hz]').textContent = `${Number(stats.hz || 0).toFixed(1)} Hz`;
+      hudEl.querySelector('[data-hud-lat]').textContent = `avg ${Math.round(Number(stats.avg_latency_ms || 0))}ms`;
+      hudEl.querySelector('[data-hud-split]').textContent = `${s1Pct}% Jev`;
+      hudEl.querySelector('.psy-bar-s1').style.width = `${s1Pct}%`;
+      hudEl.querySelector('.psy-bar-s2').style.width = `${100 - s1Pct}%`;
+      if (Array.isArray(stats.ticker)) {
+        hudEl.querySelector('[data-hud-ticker]').innerHTML = stats.ticker.slice(-4).map((line) => `<div>${line}</div>`).join('');
+      }
+      return { ok: true };
     },
     scroll(pointerId, x, y, dx, dy, color, label) {
       this.move(pointerId, x, y, color, label);
@@ -704,6 +812,39 @@ class CdpMultiPointerBackend:
         resp = await self._eval_runtime("window.__psycursis.endObserve()")
         val = self._extract_eval_value(resp)
         return val if isinstance(val, dict) else {"raw": val}
+
+    async def show_candidates(
+        self, slot: CursorSlot, candidates: list[dict[str, Any]]
+    ) -> dict[str, Any]:
+        """Render Jev candidate probability heatmap glows and target lock-on reticle."""
+        pid = self._pointer_id(slot)
+        expr = (
+            f"window.__psycursis.showCandidates({pid}, "
+            f"{json.dumps(slot.color)}, {json.dumps(candidates)})"
+        )
+        resp = await self._eval_runtime(expr)
+        val = self._extract_eval_value(resp)
+        return val if isinstance(val, dict) else {"ok": True}
+
+    async def set_cursor_meta(
+        self, slot: CursorSlot, meta: dict[str, Any]
+    ) -> dict[str, Any]:
+        """Update live confidence, latency, and state pill badge for a cursor."""
+        pid = self._pointer_id(slot)
+        expr = (
+            f"window.__psycursis.setCursorMeta({pid}, {json.dumps(meta)}, "
+            f"{json.dumps(slot.color)}, {json.dumps(slot.label)})"
+        )
+        resp = await self._eval_runtime(expr)
+        val = self._extract_eval_value(resp)
+        return val if isinstance(val, dict) else {"ok": True}
+
+    async def update_hud(self, stats: dict[str, Any]) -> dict[str, Any]:
+        """Update the collapsible corner Swarm Brain telemetry HUD."""
+        expr = f"window.__psycursis.updateHud({json.dumps(stats)})"
+        resp = await self._eval_runtime(expr)
+        val = self._extract_eval_value(resp)
+        return val if isinstance(val, dict) else {"ok": True}
 
     async def move_cursor(self, slot: CursorSlot, x: float, y: float) -> dict[str, Any]:
         if self.mode == "pointer":

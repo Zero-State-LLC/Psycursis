@@ -74,6 +74,8 @@ def test_mcp_server_stdio_end_to_end() -> None:
             "cursor_release",
             "qa_race_test",
             "host_bridge_status",
+            "swarm_step",
+            "swarm_run",
         }
         assert set(tool_names) == expected
 
@@ -229,6 +231,46 @@ def test_mcp_server_stdio_end_to_end() -> None:
         bridge_data = json.loads(bridge_resp["result"]["content"][0]["text"])
         assert "networking_mode" in bridge_data
         assert "launch_commands" in bridge_data
+
+        # 10b. Jev swarm tools: swarm_step and swarm_run
+        step_resp = _rpc(
+            proc,
+            {
+                "jsonrpc": "2.0",
+                "id": 140,
+                "method": "tools/call",
+                "params": {
+                    "name": "swarm_step",
+                    "arguments": {
+                        "goals": [{"cursor_id": "c1", "goal": "Submit form"}],
+                        "confidence_threshold": 0.1,
+                    },
+                },
+            },
+        )
+        assert step_resp["result"]["isError"] is False
+        step_data = json.loads(step_resp["result"]["content"][0]["text"])
+        assert len(step_data["results"]) == 1
+
+        run_resp = _rpc(
+            proc,
+            {
+                "jsonrpc": "2.0",
+                "id": 141,
+                "method": "tools/call",
+                "params": {
+                    "name": "swarm_run",
+                    "arguments": {
+                        "goals": [{"cursor_id": "c2", "goal": "Cancel dialog"}],
+                        "max_steps": 3,
+                        "confidence_threshold": 0.1,
+                    },
+                },
+            },
+        )
+        assert run_resp["result"]["isError"] is False
+        run_data = json.loads(run_resp["result"]["content"][0]["text"])
+        assert run_data["steps_run"] >= 1
 
         # 11. pool_close
         close_resp = _rpc(

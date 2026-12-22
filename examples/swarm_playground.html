@@ -503,7 +503,23 @@
     flash(e.target, '[Toolbar] Cleared all selections');
   });
 
-  // Expose the exact same window.__psycursis protocol used by CdpMultiPointerBackend.
+  // Expose the upgraded Psycursis v0.3.0 window.__psycursis runtime with Swarm Brain HUD.
+  if (!document.getElementById('__psycursis_styles')) {
+    const style = document.createElement('style');
+    style.id = '__psycursis_styles';
+    style.textContent = `
+      @keyframes psyRipple { from { transform: translate(-50%,-50%) scale(.2); opacity: .92; } to { transform: translate(-50%,-50%) scale(2.6); opacity: 0; } }
+      @keyframes psyPulse { 0%,100% { box-shadow: 0 0 0 0 rgba(245,158,11,.55); } 50% { box-shadow: 0 0 14px 4px rgba(245,158,11,.9); } }
+      .psy-esc-badge { animation: psyPulse 1.0s ease-in-out infinite; }
+      #__psycursis_hud { position:fixed; right:12px; bottom:62px; width:310px; background:rgba(11,16,24,.90); backdrop-filter:blur(10px); border:1px solid rgba(56,189,248,.4); border-radius:10px; color:#e2e8f0; font:11px/1.35 system-ui,sans-serif; padding:8px 10px; box-shadow:0 10px 30px rgba(0,0,0,.5); pointer-events:auto; z-index:2147483647; }
+      #__psycursis_hud .psy-hud-head { display:flex; justify-content:space-between; align-items:center; font-weight:700; font-size:11px; color:#f8fafc; margin-bottom:6px; cursor:pointer; }
+      #__psycursis_hud .psy-bar { height:6px; border-radius:999px; background:#1e293b; overflow:hidden; display:flex; margin:4px 0 6px; }
+      #__psycursis_hud .psy-bar-s1 { background:linear-gradient(90deg,#38bdf8,#10b981); transition:width .2s; }
+      #__psycursis_hud .psy-bar-s2 { background:#f59e0b; transition:width .2s; }
+      #__psycursis_hud .psy-ticker { font:10px/1.35 ui-monospace,SFMono-Regular,Menlo,monospace; color:#93c5fd; max-height:66px; overflow:hidden; border-top:1px solid #1e293b; padding-top:4px; margin-top:4px; }
+    `;
+    document.head.appendChild(style);
+  }
   if (!window.__psycursis) {
     const container = document.createElement('div');
     container.id = '__psycursis_overlay';
@@ -511,21 +527,34 @@
     const trailSvg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
     trailSvg.style.cssText = 'position:fixed;inset:0;width:100%;height:100%;pointer-events:none;';
     container.appendChild(trailSvg);
+    const candLayer = document.createElement('div');
+    candLayer.style.cssText = 'position:fixed;inset:0;pointer-events:none;';
+    container.appendChild(candLayer);
+    const rippleLayer = document.createElement('div');
+    rippleLayer.style.cssText = 'position:fixed;inset:0;pointer-events:none;';
+    container.appendChild(rippleLayer);
     document.body.appendChild(container);
-    const cursors = new Map(), captures = new Map(), MAX_TRAIL = 12;
+    let hudEl = null;
+    const cursors = new Map(), captures = new Map(), MAX_TRAIL = 16;
+    const spawnRipple = (x, y, color) => {
+      const ring = document.createElement('div');
+      ring.style.cssText = `position:fixed;left:${x}px;top:${y}px;width:28px;height:28px;border-radius:50%;border:2px solid ${color};pointer-events:none;animation:psyRipple .5s ease-out forwards;`;
+      rippleLayer.appendChild(ring);
+      setTimeout(() => ring.remove(), 540);
+    };
     const ensure = (id, color, label) => {
       if (cursors.has(id)) return cursors.get(id);
       const el = document.createElement('div');
       el.style.cssText = 'position:fixed;left:0;top:0;pointer-events:none;transform:translate(-9999px,-9999px);display:flex;align-items:flex-start;gap:2px;';
-      el.innerHTML = `<svg width="20" height="20" viewBox="0 0 24 24" fill="${color}" stroke="#fff" stroke-width="1.5"><path d="M4 3l16 7-7 2.5L10.5 20 4 3z"/></svg><span style="background:${color};color:#fff;font:600 10px/1.2 system-ui,sans-serif;padding:2px 5px;border-radius:999px;box-shadow:0 1px 3px rgba(0,0,0,.35);margin-top:12px;">${label}</span>`;
+      el.innerHTML = `<svg width="20" height="20" viewBox="0 0 24 24" fill="${color}" stroke="#fff" stroke-width="1.5" style="filter:drop-shadow(0 0 6px ${color}aa);transition:transform .09s;"><path d="M4 3l16 7-7 2.5L10.5 20 4 3z"/></svg><span data-badge="1" style="background:${color};color:#fff;font:600 10px/1.2 system-ui,sans-serif;padding:2px 6px;border-radius:999px;box-shadow:0 1px 4px rgba(0,0,0,.45);margin-top:12px;white-space:nowrap;">${label}</span>`;
       container.appendChild(el);
       const trail = document.createElementNS('http://www.w3.org/2000/svg', 'polyline');
-      trail.setAttribute('fill','none'); trail.setAttribute('stroke',color); trail.setAttribute('stroke-width','2'); trail.setAttribute('stroke-opacity','0.45');
+      trail.setAttribute('fill','none'); trail.setAttribute('stroke',color); trail.setAttribute('stroke-width','2.6'); trail.setAttribute('stroke-linecap','round'); trail.setAttribute('stroke-opacity','0.58');
       trailSvg.appendChild(trail);
       const selBox = document.createElement('div');
-      selBox.style.cssText = `position:fixed;display:none;pointer-events:none;border:1.5px solid ${color};background:${color}22;border-radius:2px;`;
+      selBox.style.cssText = `position:fixed;display:none;pointer-events:none;border:1.5px solid ${color};background:${color}22;border-radius:3px;`;
       container.appendChild(selBox);
-      const entry = { el, trail, trailPts: [], selBox, dragStartX: 0, dragStartY: 0, down: false };
+      const entry = { el, svg: el.querySelector('svg'), badge: el.querySelector('[data-badge]'), trail, trailPts: [], selBox, dragStartX: 0, dragStartY: 0, down: false };
       cursors.set(id, entry);
       return entry;
     };
@@ -555,6 +584,7 @@
       down(pid, x, y, color, label) {
         const c = ensure(pid, color, label); c.down = true; c.dragStartX = x; c.dragStartY = y;
         c.el.style.transform = `translate(${x}px,${y}px)`; pushTrail(c, x, y); updateSel(c, x, y);
+        spawnRipple(x, y, color);
         const t = document.elementFromPoint(x, y) || document.body; captures.set(pid, t);
         t.dispatchEvent(mk('pointerdown', pid, x, y, 1));
       },
@@ -564,14 +594,72 @@
         tgt(pid, x, y).dispatchEvent(mk('pointerup', pid, x, y, 0)); captures.delete(pid);
       },
       click(pid, x, y, color, label) {
-        this.move(pid, x, y, color, label); this.down(pid, x, y, color, label);
+        this.move(pid, x, y, color, label);
+        const c = ensure(pid, color, label);
+        if (c.svg) { c.svg.style.transform = 'scale(0.8)'; setTimeout(() => { c.svg.style.transform = 'scale(1)'; }, 110); }
+        spawnRipple(x, y, color);
+        this.down(pid, x, y, color, label);
         const t = tgt(pid, x, y); this.up(pid, x, y, color, label);
         t.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, clientX: x, clientY: y }));
+      },
+      showCandidates(pid, color, candidates = []) {
+        candLayer.querySelectorAll(`[data-cand-pid="${pid}"]`).forEach((n) => n.remove());
+        candidates.forEach((cand, i) => {
+          const b = cand && cand.bounds; if (!b) return;
+          const p = Math.max(0.08, Math.min(1, Number(cand.probability || 0.2)));
+          const box = document.createElement('div');
+          box.dataset.candPid = String(pid);
+          const isTop = Boolean(cand.chosen || i === 0);
+          box.style.cssText = `position:fixed;left:${b.x - 2}px;top:${b.y - 2}px;width:${b.width + 4}px;height:${b.height + 4}px;border-radius:5px;pointer-events:none;border:${isTop ? '2px solid' : '1px dashed'} ${color};background:${color}${Math.round(p * 75).toString(16).padStart(2,'0')};box-shadow:${isTop ? `0 0 12px ${color}88` : 'none'};transition:opacity .35s;`;
+          if (isTop) {
+            const tag = document.createElement('span');
+            tag.style.cssText = `position:absolute;right:-1px;top:-15px;background:${color};color:#fff;font:700 9px/1 system-ui,sans-serif;padding:2px 4px;border-radius:4px;`;
+            tag.textContent = `${Math.round(p * 100)}%`;
+            box.appendChild(tag);
+          }
+          candLayer.appendChild(box);
+          setTimeout(() => { box.style.opacity = '0'; setTimeout(() => box.remove(), 360); }, 680);
+        });
+      },
+      setCursorMeta(pid, meta = {}, color = '#38bdf8', label = 'AI') {
+        const c = ensure(pid, color, label);
+        const state = String(meta.state || 'running');
+        const conf = meta.confidence != null ? `${Math.round(Number(meta.confidence) * 100)}%` : '';
+        const ms = meta.latency_ms != null ? `${Math.round(Number(meta.latency_ms))}ms` : '';
+        c.badge.classList.remove('psy-esc-badge');
+        if (state === 'done') { c.badge.style.background = '#10b981'; c.badge.textContent = `${label} · DONE`; }
+        else if (state === 'escalated') { c.badge.style.background = '#f59e0b'; c.badge.classList.add('psy-esc-badge'); c.badge.textContent = [label, conf, 'ESC'].filter(Boolean).join(' · '); }
+        else { c.badge.style.background = color; c.badge.textContent = [label, conf, ms].filter(Boolean).join(' · '); }
+      },
+      updateHud(stats = {}) {
+        if (!hudEl) {
+          hudEl = document.createElement('div');
+          hudEl.id = '__psycursis_hud';
+          hudEl.innerHTML = `<div class="psy-hud-head"><span>🧠 Swarm Brain · Jev System-1</span><span data-hud-toggle>▾</span></div><div data-hud-body><div style="display:flex;justify-content:space-between;font-size:10px;color:#cbd5e1;"><span data-hud-hz>0.0 Hz</span><span data-hud-lat>avg — ms</span><span data-hud-split>100% Jev</span></div><div class="psy-bar"><div class="psy-bar-s1" style="width:100%"></div><div class="psy-bar-s2" style="width:0%"></div></div><div class="psy-ticker" data-hud-ticker>Ready…</div></div>`;
+          hudEl.querySelector('.psy-hud-head').addEventListener('click', () => {
+            const body = hudEl.querySelector('[data-hud-body]');
+            const tog = hudEl.querySelector('[data-hud-toggle]');
+            const hidden = body.style.display === 'none';
+            body.style.display = hidden ? 'block' : 'none';
+            tog.textContent = hidden ? '▾' : '▸';
+          });
+          container.appendChild(hudEl);
+        }
+        const s1 = Number(stats.system1_actions || 0), s2 = Number(stats.escalations || 0);
+        const s1Pct = Math.round((s1 / Math.max(s1 + s2, 1)) * 100);
+        hudEl.querySelector('[data-hud-hz]').textContent = `${Number(stats.hz || 0).toFixed(1)} Hz`;
+        hudEl.querySelector('[data-hud-lat]').textContent = `avg ${Math.round(Number(stats.avg_latency_ms || 0))}ms`;
+        hudEl.querySelector('[data-hud-split]').textContent = `${s1Pct}% Jev`;
+        hudEl.querySelector('.psy-bar-s1').style.width = `${s1Pct}%`;
+        hudEl.querySelector('.psy-bar-s2').style.width = `${100 - s1Pct}%`;
+        if (Array.isArray(stats.ticker)) {
+          hudEl.querySelector('[data-hud-ticker]').innerHTML = stats.ticker.slice(-4).map((line) => `<div>${line}</div>`).join('');
+        }
       },
     };
   }
 
-  // Built-in 8-cursor swarm demo button
+  // Built-in 8-cursor Jev Swarm Brain demo button (curved swoops, heatmaps, live HUD & escalation)
   let demoTimer = null;
   document.getElementById('btn-demo').addEventListener('click', (e) => {
     if (demoTimer) {
@@ -583,27 +671,56 @@
     const r = (sel) => document.querySelector(sel).getBoundingClientRect();
     const b1 = r('#sheet-book1 tbody'), b2 = r('#sheet-book2 tbody'), g1 = r('#svg-graph1'), g2 = r('#svg-graph2');
     const paths = [
-      { pid: 101, label: 'AI-01', x0: b1.left + 60, y0: b1.top + 25, x1: b1.left + 260, y1: b1.top + 130 },
-      { pid: 102, label: 'AI-02', x0: b1.left + 280, y0: b1.top + 150, x1: b1.right - 30, y1: b1.bottom - 20 },
-      { pid: 103, label: 'AI-03', x0: b2.left + 70, y0: b2.top + 20, x1: b2.left + 240, y1: b2.top + 120 },
-      { pid: 104, label: 'AI-04', x0: b2.left + 260, y0: b2.top + 100, x1: b2.right - 25, y1: b2.bottom - 25 },
-      { pid: 105, label: 'AI-05', x0: g1.left + g1.width * 0.34, y0: g1.top + 40, x1: g1.left + g1.width * 0.24, y1: g1.top + 40 },
-      { pid: 106, label: 'AI-06', x0: g1.left + g1.width * 0.66, y0: g1.top + 40, x1: g1.left + g1.width * 0.78, y1: g1.top + 40 },
-      { pid: 107, label: 'AI-07', x0: g2.left + g2.width * 0.85, y0: g2.top + 90, x1: g2.left + g2.width * 0.85, y1: g2.top + 45 },
-      { pid: 108, label: 'AI-08', x0: g2.left + 60, y0: g2.top + 10, x1: g2.left + 120, y1: g2.top + 120 },
+      { pid: 101, label: 'AI-01', pane: 'Book1', x0: b1.left + 60, y0: b1.top + 25, x1: b1.left + 260, y1: b1.top + 130, conf: 0.96, ms: 340 },
+      { pid: 102, label: 'AI-02', pane: 'Book1', x0: b1.left + 280, y0: b1.top + 150, x1: b1.right - 30, y1: b1.bottom - 20, conf: 0.91, ms: 390 },
+      { pid: 103, label: 'AI-03', pane: 'Book2', x0: b2.left + 70, y0: b2.top + 20, x1: b2.left + 240, y1: b2.top + 120, conf: 0.94, ms: 365 },
+      { pid: 104, label: 'AI-04', pane: 'Book2', x0: b2.left + 260, y0: b2.top + 100, x1: b2.right - 25, y1: b2.bottom - 25, conf: 0.88, ms: 410 },
+      { pid: 105, label: 'AI-05', pane: 'Graph1', x0: g1.left + g1.width * 0.34, y0: g1.top + 40, x1: g1.left + g1.width * 0.24, y1: g1.top + 40, conf: 0.97, ms: 320 },
+      { pid: 106, label: 'AI-06', pane: 'Graph1', x0: g1.left + g1.width * 0.66, y0: g1.top + 40, x1: g1.left + g1.width * 0.78, y1: g1.top + 40, conf: 0.52, ms: 440, escalate: true },
+      { pid: 107, label: 'AI-07', pane: 'Graph2', x0: g2.left + g2.width * 0.85, y0: g2.top + 90, x1: g2.left + g2.width * 0.85, y1: g2.top + 45, conf: 0.93, ms: 375 },
+      { pid: 108, label: 'AI-08', pane: 'Graph2', x0: g2.left + 60, y0: g2.top + 10, x1: g2.left + 120, y1: g2.top + 120, conf: 0.95, ms: 355 },
     ];
-    let step = 0, forward = true;
-    const total = 24;
+    let step = 0, forward = true, s1Count = 0, s2Count = 0;
+    const total = 24, ticker = [];
+    const bezier = (p0, p1, p2, t) => (1 - t) * (1 - t) * p0 + 2 * (1 - t) * t * p1 + t * t * p2;
     demoTimer = setInterval(() => {
-      const t = forward ? step / total : 1 - step / total;
-      for (const p of paths) {
-        const x = p.x0 + (p.x1 - p.x0) * t;
-        const y = p.y0 + (p.y1 - p.y0) * t;
+      const u = forward ? step / total : 1 - step / total;
+      const t = u * u * (3 - 2 * u); // smoothstep easing
+      for (let i = 0; i < paths.length; i++) {
+        const p = paths[i];
         const c = colorFor(p.pid);
-        if (step === 0) window.__psycursis.down(p.pid, x, y, c, p.label);
-        else if (step === total) window.__psycursis.up(p.pid, x, y, c, p.label);
-        else window.__psycursis.move(p.pid, x, y, c, p.label);
+        const mx = (p.x0 + p.x1) / 2 + (i % 2 === 0 ? 18 : -18);
+        const my = (p.y0 + p.y1) / 2 - 22;
+        const x = bezier(p.x0, mx, p.x1, t);
+        const y = bezier(p.y0, my, p.y1, t);
+        const isEsc = p.escalate && step >= 6 && step <= 18;
+        if (step === 0) {
+          window.__psycursis.showCandidates(p.pid, c, [
+            { bounds: { x: p.x1 - 24, y: p.y1 - 14, width: 48, height: 28 }, probability: p.conf, chosen: true },
+            { bounds: { x: p.x0 - 20, y: p.y0 - 12, width: 40, height: 24 }, probability: 1 - p.conf, chosen: false },
+          ]);
+          window.__psycursis.setCursorMeta(p.pid, { state: 'running', confidence: p.conf, latency_ms: p.ms }, c, p.label);
+          window.__psycursis.down(p.pid, x, y, c, p.label);
+          s1Count++;
+          ticker.push(`${p.label} → ${p.pane} [${p.conf.toFixed(2)}] ACT`);
+        } else if (step === total) {
+          window.__psycursis.up(p.pid, x, y, c, p.label);
+          window.__psycursis.setCursorMeta(p.pid, { state: 'done', confidence: p.conf, latency_ms: p.ms }, c, p.label);
+        } else if (isEsc) {
+          if (step === 6) {
+            s2Count++;
+            ticker.push(`${p.label} → pause [${p.conf.toFixed(2)}] ESC`);
+          }
+          window.__psycursis.setCursorMeta(p.pid, { state: 'escalated', confidence: p.conf, latency_ms: p.ms }, c, p.label);
+        } else {
+          if (p.escalate && step === 19) {
+            window.__psycursis.setCursorMeta(p.pid, { state: 'running', confidence: 0.94, latency_ms: 360 }, c, p.label);
+          }
+          window.__psycursis.move(p.pid, x, y, c, p.label);
+        }
       }
+      const avgMs = Math.round(paths.reduce((s, p) => s + p.ms, 0) / paths.length);
+      window.__psycursis.updateHud({ hz: 18.2, avg_latency_ms: avgMs, system1_actions: s1Count, escalations: s2Count, ticker });
       step++;
       if (step > total) { step = 0; forward = !forward; }
     }, 55);

@@ -16,6 +16,7 @@ from .backends.multitouch import (
     create_os_multitouch_backend,
 )
 from .capabilities import detect_capabilities
+from .jev import JevClient, build_legal_action_table
 from .models import (
     BackendTier,
     Capabilities,
@@ -57,12 +58,14 @@ class MultiCursorCoordinator:
         mpx_backend: LinuxMpxBackend | None = None,
         touch_backend: WindowsSyntheticTouchBackend | LinuxUinputTouchBackend | None = None,
         cdp_backend: CdpMultiPointerBackend | None = None,
+        jev_client: JevClient | None = None,
         max_cursors: int = 16,
     ) -> None:
         self.primary_backend = primary_backend
         self.mpx_backend = mpx_backend if mpx_backend is not None else LinuxMpxBackend()
         self.touch_backend = touch_backend
         self.cdp_backend = cdp_backend
+        self.jev_client = jev_client if jev_client is not None else JevClient(mode="auto")
         self.cdp_pool = CdpMultiTabPool()
         self.max_cursors = max_cursors
 
@@ -1030,6 +1033,12 @@ class MultiCursorCoordinator:
         if error_count > 0:
             anomalies.append(f"{error_count} concurrent action(s) raised errors during {scenario}")
         observation = await self._end_observation(resolved, obs_token) if observe else None
+        jev_verdict = await self.jev_client.judge_race_anomaly(
+            scenario=scenario,
+            error_count=error_count,
+            observation=observation,
+            anomalies=anomalies,
+        )
         return {
             "scenario": scenario,
             "cursors_used": len(cids),
@@ -1037,8 +1046,259 @@ class MultiCursorCoordinator:
             "duration_ms": duration_ms,
             "error_count": error_count,
             "anomalies": anomalies,
+            "jev_verdict": jev_verdict,
             "observation": observation,
             "results": all_results,
+        }
+
+    # ------------------------------------------------------------------
+    # Jev System-1 Parallel Swarm Engine
+    # ------------------------------------------------------------------
+
+    async def swarm_step(
+        self,
+        goals: list[dict[str, Any]],
+        confidence_threshold: float = 0.65,
+        allow_destructive: bool = False,
+        target: TargetWindow | None = None,
+        step_index: int = 0,
+    ) -> dict[str, Any]:
+        """Run one parallel System-1 Jev decision + execution cycle across multiple cursors."""
+        if not self.slots:
+            raise RuntimeError("Cursor pool is empty — call pool_init first")
+        resolved = self._resolve_target(target)
+        t0 = time.monotonic()
+
+        async def _step_one(idx: int, spec: dict[str, Any]) -> dict[str, Any]:
+            cursor_ids = list(self.slots.keys())
+            cid = str(spec.get("cursor_id") or cursor_ids[idx % len(cursor_ids)])
+            slot = self._resolve_slot(cid)
+            goal = str(spec["goal"])
+            lease = self.leases.get(slot.cursor_id)
+            pane = spec.get("pane") or (lease.pane if lease else slot.pane)
+            bounds = RegionBounds.from_dict(spec.get("bounds")) or (lease.bounds if lease else None)
+            preset_values = spec.get("preset_values")
+            cdp = self._cdp_for_cursor(slot, resolved)
+
+            if cdp is not None:
+                snap = await cdp.snapshot_dom(max_elements=int(spec.get("max_elements", 80)))
+                elements = list(snap.get("elements", []))
+                state_summary = f"url={snap.get('url', '')} title={snap.get('title', '')} pane={pane or 'all'}"
+            else:
+                snap = await self.window_state(
+                    cursor_id=slot.cursor_id, target=resolved, include_screenshot=False
+                )
+                elements = list(snap.get("elements", []))
+                state_summary = f"window={resolved.window_key()} pane={pane or 'all'}"
+
+            actions = build_legal_action_table(
+                elements=elements,
+                goal=goal,
+                pane=pane,
+                bounds=bounds,
+                preset_values=preset_values,
+                max_actions=int(spec.get("max_actions", 12)),
+            )
+            by_id = {a.action_id: a for a in actions}
+            decision = await self.jev_client.decide_action(
+                goal=goal,
+                state_summary=state_summary,
+                actions=actions,
+                last_delta=spec.get("last_delta"),
+                confidence_threshold=confidence_threshold,
+                allow_destructive=allow_destructive,
+                step_index=step_index,
+            )
+            chosen = by_id.get(decision.chosen_id)
+
+            # Visual telemetry over CDP (probability heatmap, lock-on reticle, pill badge)
+            if cdp is not None:
+                top_sorted = sorted(
+                    [
+                        (aid, p)
+                        for aid, p in decision.probabilities.items()
+                        if aid in by_id and by_id[aid].bounds is not None
+                    ],
+                    key=lambda kv: kv[1],
+                    reverse=True,
+                )[:3]
+                candidates_payload = [
+                    {
+                        "bounds": by_id[aid].bounds,
+                        "probability": prob,
+                        "chosen": aid == decision.chosen_id,
+                    }
+                    for aid, prob in top_sorted
+                ]
+                if candidates_payload:
+                    await cdp.show_candidates(slot, candidates_payload)
+                badge_state = (
+                    "escalated"
+                    if decision.escalated
+                    else ("done" if decision.chosen_id == "done" else "running")
+                )
+                await cdp.set_cursor_meta(
+                    slot,
+                    {
+                        "state": badge_state,
+                        "confidence": decision.confidence,
+                        "latency_ms": decision.latency_ms,
+                    },
+                )
+
+            exec_result: dict[str, Any] | None = None
+            status = "escalated" if decision.escalated else (
+                "done" if decision.chosen_id == "done" else "acted"
+            )
+            if status == "acted" and chosen is not None:
+                if chosen.kind == "type":
+                    exec_result = await self.type_text(
+                        slot.cursor_id,
+                        text=chosen.text or "",
+                        element_token=chosen.element_token,
+                        ref=chosen.ref,
+                        x=chosen.x,
+                        y=chosen.y,
+                        target=resolved,
+                        owner=slot.owner,
+                    )
+                elif chosen.kind == "click":
+                    exec_result = await self.click(
+                        slot.cursor_id,
+                        x=chosen.x,
+                        y=chosen.y,
+                        element_token=chosen.element_token,
+                        ref=chosen.ref,
+                        target=resolved,
+                        owner=slot.owner,
+                    )
+
+            return {
+                "cursor_id": slot.cursor_id,
+                "label": slot.label,
+                "pane": pane,
+                "goal": goal,
+                "status": status,
+                "chosen_action": chosen.to_dict() if chosen else None,
+                "decision": decision.to_dict(),
+                "execution": exec_result,
+            }
+
+        results = list(await asyncio.gather(*(_step_one(i, g) for i, g in enumerate(goals))))
+        elapsed_ms = round((time.monotonic() - t0) * 1000.0, 2)
+        s1_count = sum(1 for r in results if r["status"] in {"acted", "done"})
+        esc_count = sum(1 for r in results if r["status"] == "escalated")
+        avg_lat = round(
+            sum(r["decision"]["latency_ms"] for r in results) / max(len(results), 1), 2
+        )
+        hz = round(len(results) / max(elapsed_ms / 1000.0, 0.001), 2)
+        ticker = [
+            f"{r['label']} -> {r['decision']['chosen_id']} [{r['decision']['confidence']:.2f}] {r['status'].upper()}"
+            for r in results
+        ]
+
+        # Push HUD update to any attached CDP backends
+        hud_stats = {
+            "hz": hz,
+            "avg_latency_ms": avg_lat,
+            "system1_actions": s1_count,
+            "escalations": esc_count,
+            "ticker": ticker,
+        }
+        cdp_targets: list[CdpMultiPointerBackend] = []
+        if self._cdp_active_for(resolved) and self.cdp_backend is not None:
+            cdp_targets.append(self.cdp_backend)
+        for b in self.cdp_pool.all_backends():
+            if b not in cdp_targets:
+                cdp_targets.append(b)
+        if cdp_targets:
+            await asyncio.gather(*(b.update_hud(hud_stats) for b in cdp_targets))
+
+        return {
+            "step_index": step_index,
+            "provider": self.jev_client.active_provider(),
+            "elapsed_ms": elapsed_ms,
+            "hz": hz,
+            "system1_actions": s1_count,
+            "escalations": esc_count,
+            "avg_jev_latency_ms": avg_lat,
+            "results": results,
+        }
+
+    async def swarm_run(
+        self,
+        goals: list[dict[str, Any]],
+        max_steps: int = 6,
+        confidence_threshold: float = 0.65,
+        allow_destructive: bool = False,
+        target: TargetWindow | None = None,
+    ) -> dict[str, Any]:
+        """Run parallel System-1 Jev loops until each cursor completes, escalates, or hits max_steps."""
+        if not goals:
+            return {
+                "steps_run": 0,
+                "total_actions": 0,
+                "system1_actions": 0,
+                "escalations": 0,
+                "completed_cursors": [],
+                "escalated_cursors": [],
+                "avg_jev_latency_ms": 0.0,
+                "timeline": [],
+            }
+
+        cursor_ids = list(self.slots.keys())
+        active = [
+            {
+                **g,
+                "cursor_id": str(g.get("cursor_id") or cursor_ids[i % len(cursor_ids)]),
+            }
+            for i, g in enumerate(goals)
+        ]
+        completed: list[str] = []
+        escalated: list[str] = []
+        timeline: list[dict[str, Any]] = []
+        total_actions = 0
+        s1_total = 0
+        esc_total = 0
+        latencies: list[float] = []
+
+        for step_idx in range(max(1, int(max_steps))):
+            if not active:
+                break
+            step_res = await self.swarm_step(
+                goals=active,
+                confidence_threshold=confidence_threshold,
+                allow_destructive=allow_destructive,
+                target=target,
+                step_index=step_idx,
+            )
+            timeline.append(step_res)
+            total_actions += len(step_res["results"])
+            s1_total += step_res["system1_actions"]
+            esc_total += step_res["escalations"]
+            latencies.extend(r["decision"]["latency_ms"] for r in step_res["results"])
+
+            next_active: list[dict[str, Any]] = []
+            for spec, res in zip(active, step_res["results"]):
+                if res["status"] == "done":
+                    completed.append(res["cursor_id"])
+                elif res["status"] == "escalated":
+                    escalated.append(res["cursor_id"])
+                else:
+                    next_active.append(spec)
+            active = next_active
+
+        return {
+            "steps_run": len(timeline),
+            "provider": self.jev_client.active_provider(),
+            "total_actions": total_actions,
+            "system1_actions": s1_total,
+            "escalations": esc_total,
+            "completed_cursors": completed,
+            "escalated_cursors": escalated,
+            "remaining_cursors": [g["cursor_id"] for g in active],
+            "avg_jev_latency_ms": round(sum(latencies) / max(len(latencies), 1), 2),
+            "timeline": timeline,
         }
 
     async def window_state(

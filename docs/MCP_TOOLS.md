@@ -1,6 +1,6 @@
-# MCP Tools Reference (v0.2.0)
+# MCP Tools Reference (v0.3.0)
 
-Psycursis exposes **20 tools** over newline-delimited JSON-RPC 2.0 (`stdio`).
+Psycursis exposes **22 tools** over newline-delimited JSON-RPC 2.0 (`stdio`).
 
 ## Tool Summary
 
@@ -26,6 +26,8 @@ Psycursis exposes **20 tools** over newline-delimited JSON-RPC 2.0 (`stdio`).
 | | `cursor_release` | Release a specific cursor lease or all leases held by an `owner` |
 | | `qa_race_test` | Barrier-synchronized `simultaneous_click`, `competing_drags`, or `form_storm` |
 | **WSL2 Bridge** | `host_bridge_status` | Detect mirrored vs. NAT WSL2 networking, probe CDP ports, emit PowerShell helpers |
+| **Jev Swarm** | `swarm_step` | One parallel System-1 Jev decision + execution cycle with heatmaps, lock-on reticles, and HUD update |
+| | `swarm_run` | Autonomous parallel System-1 Jev loops until done, escalated, or `max_steps` |
 
 ## Common Workflows
 
