@@ -14,6 +14,8 @@ MCP Client(s) / Parallel Subagents  (stdio JSON-RPC 2.0 / Streamable HTTP)
 │  • Tool profiles: core (14) · browser (33) · qa (44) ·   │
 │    full (71) — works across Hermes/OpenClaw/Codex/Claude │
 │  • Rust native core (abi=700, zero external crates)      │
+│  • Acyclic mixins: coord_cdp · coord_swarm · coord_vision│
+│  • Live pause gate · auto-poll watchers · SSIM matrix    │
 │  • Hyper-Swarm v3–v6: voice, portals, ghost diff, mesh   │
 │  • Coordinator SecurityPolicy (URL, destructive, redact) │
 │  • Redacted JSONL TraceRecorder & replay summary         │

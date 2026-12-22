@@ -1,0 +1,434 @@
+"""System-0 Rust native, physics, vision, watchers, overlay, and window state mixin."""
+
+from __future__ import annotations
+
+import asyncio
+import base64
+import time
+from typing import Any
+
+from .models import CursorSlot, TargetWindow
+from .native_bridge import (
+    frame_diff_hotspots as native_frame_diff,
+    locate_template as native_locate_template,
+    native_status,
+    optical_flow_predict as native_optical_flow,
+    plan_swarm_step as native_plan_step,
+    render_overlay_rgba as native_render_overlay,
+    run_native_benchmark,
+    ssim_diff as native_ssim_diff,
+)
+
+# High-contrast accessible palette for up to 16 simultaneous cursors (cycles for up to 64).
+DEFAULT_CURSOR_COLORS = [
+    "#E53935",  # red
+    "#1E88E5",  # blue
+    "#43A047",  # green
+    "#FB8C00",  # orange
+    "#8E24AA",  # purple
+    "#00ACC1",  # cyan
+    "#D81B60",  # pink
+    "#6D4C41",  # brown
+    "#FDD835",  # yellow
+    "#3949AB",  # indigo
+    "#00897B",  # teal
+    "#C0CA33",  # lime
+    "#F4511E",  # deep orange
+    "#5E35B1",  # deep purple
+    "#039BE5",  # light blue
+    "#7CB342",  # light green
+]
+
+
+class CoordinatorVisionMixin:
+    """Native System-0 vision, physics, overlay, and watcher ops mixed into MultiCursorCoordinator."""
+
+    def native_engine_status(
+        self, run_bench: bool = False, cursors: int = 64, frames: int = 40
+    ) -> dict[str, Any]:
+        """Return Rust native `libpsycursis_core` status and optional micro-benchmark."""
+        if run_bench:
+            res = run_native_benchmark(cursors=cursors, frames=frames)
+            self.event_bus.publish(
+                "native_bench",
+                {
+                    "backend": res.get("backend"),
+                    "boids_us_per_step": res.get("boids_us_per_step"),
+                    "frame_diff_us": res.get("frame_diff_us"),
+                },
+            )
+            return res
+        return native_status()
+
+    async def swarm_physics_plan(
+        self,
+        targets: list[dict[str, Any]],
+        steps: int = 4,
+        repulsion_radius: float = 44.0,
+        step_fraction: float = 0.4,
+        apply: bool = False,
+        target: TargetWindow | None = None,
+    ) -> dict[str, Any]:
+        """Plan collision-free Boids trajectories with Co-Op Shield & lease clamping (Rust-accelerated)."""
+        if not self.slots:
+            raise RuntimeError("Cursor pool is empty — call pool_init first")
+        resolved = self._resolve_target(target)
+        slots = list(self.slots.values())
+        cur_state: list[dict[str, Any]] = []
+        for s in slots:
+            lease = self.leases.get(s.cursor_id)
+            lb = lease.bounds.to_dict() if (lease is not None and lease.bounds is not None and not lease.is_expired()) else None
+            cur_state.append({"cursor_id": s.cursor_id, "x": s.x, "y": s.y, "lease_bounds": lb})
+
+        bubble = {
+            "x": self.human_bubble.x,
+            "y": self.human_bubble.y,
+            "radius": self.human_bubble.radius,
+            "active": self.human_bubble.active,
+        }
+        total_steps = max(1, min(32, int(steps)))
+        backend = "python_fallback"
+        trajectory: list[list[dict[str, float]]] = []
+        for _ in range(total_steps):
+            step_res = native_plan_step(
+                cur_state,
+                targets=targets,
+                bubble=bubble,
+                repulsion_radius=repulsion_radius,
+                step_fraction=step_fraction,
+            )
+            backend = str(step_res["backend"])
+            pos = step_res["positions"]
+            trajectory.append(pos)
+            for i, p in enumerate(pos):
+                cur_state[i]["x"] = p["x"]
+                cur_state[i]["y"] = p["y"]
+
+        if apply:
+            await asyncio.gather(
+                *(
+                    self.move(cur_state[i]["cursor_id"], cur_state[i]["x"], cur_state[i]["y"], target=resolved)
+                    for i in range(len(cur_state))
+                )
+            )
+        final_positions = [
+            {"cursor_id": cur_state[i]["cursor_id"], "x": cur_state[i]["x"], "y": cur_state[i]["y"]}
+            for i in range(len(cur_state))
+        ]
+        self.event_bus.publish(
+            "physics_plan",
+            {"backend": backend, "cursor_count": len(cur_state), "steps": total_steps, "applied": bool(apply)},
+        )
+        return {
+            "backend": backend,
+            "cursor_count": len(cur_state),
+            "steps": total_steps,
+            "applied": bool(apply),
+            "final_positions": final_positions,
+            "trajectory": trajectory,
+        }
+
+    async def vision_diff_hotspots(
+        self,
+        image_a_path: str | None = None,
+        image_b_path: str | None = None,
+        image_a_b64: str | None = None,
+        image_b_b64: str | None = None,
+        cursor_id: str | None = None,
+        delay_ms: int = 250,
+        threshold: int = 24,
+        cell_size: int = 16,
+    ) -> dict[str, Any]:
+        """Detect System-0 visual motion hotspots between two PNG frames or live CDP screenshots."""
+        from .vision import load_image_rgb
+
+        if image_a_path or image_a_b64:
+            rgb_a, wa, ha = load_image_rgb(path=image_a_path, b64_png=image_a_b64)
+            rgb_b, wb, hb = load_image_rgb(path=image_b_path, b64_png=image_b_b64)
+        else:
+            shot_a = await self.cdp_screenshot(cursor_id=cursor_id, fmt="png")
+            await asyncio.sleep(max(20, int(delay_ms)) / 1000.0)
+            shot_b = await self.cdp_screenshot(cursor_id=cursor_id, fmt="png")
+            rgb_a, wa, ha = load_image_rgb(b64_png=shot_a.get("data"))
+            rgb_b, wb, hb = load_image_rgb(b64_png=shot_b.get("data"))
+
+        if (wa, ha) != (wb, hb):
+            raise ValueError(f"Frame dimensions must match: {(wa, ha)} != {(wb, hb)}")
+        res = native_frame_diff(rgb_a, rgb_b, wa, ha, threshold=threshold, cell_size=cell_size)
+        res["width"] = wa
+        res["height"] = ha
+        self.event_bus.publish(
+            "vision_diff",
+            {"backend": res["backend"], "hotspot_count": res["hotspot_count"], "elapsed_ms": res["elapsed_ms"]},
+        )
+        return res
+
+    async def vision_locate_template(
+        self,
+        template_path: str | None = None,
+        template_b64: str | None = None,
+        screen_path: str | None = None,
+        screen_b64: str | None = None,
+        cursor_id: str | None = None,
+        min_score: float = 0.75,
+        click: bool = False,
+        target: TargetWindow | None = None,
+    ) -> dict[str, Any]:
+        """Locate a visual template patch inside a screen frame (Rust-accelerated) and optionally click it."""
+        from .vision import load_image_rgb
+
+        tpl_rgb, tw, th = load_image_rgb(path=template_path, b64_png=template_b64)
+        if screen_path or screen_b64:
+            scr_rgb, sw, sh = load_image_rgb(path=screen_path, b64_png=screen_b64)
+        else:
+            shot = await self.cdp_screenshot(cursor_id=cursor_id, fmt="png")
+            scr_rgb, sw, sh = load_image_rgb(b64_png=shot.get("data"))
+
+        res = native_locate_template(scr_rgb, sw, sh, tpl_rgb, tw, th)
+        res["matched"] = bool(res.get("found")) and float(res.get("score", 0.0)) >= float(min_score)
+        res["clicked"] = False
+        if click and res["matched"]:
+            cid = cursor_id or (next(iter(self.slots.keys()), None))
+            if cid is not None:
+                res["click_result"] = await self.click(cid, x=float(res["cx"]), y=float(res["cy"]), target=target)
+                res["clicked"] = True
+        self.event_bus.publish(
+            "vision_locate",
+            {"backend": res.get("backend"), "matched": res["matched"], "score": res.get("score")},
+        )
+        return res
+
+    async def vision_predict_intercept(
+        self,
+        image_a_b64: str | None = None,
+        image_b_b64: str | None = None,
+        image_a_path: str | None = None,
+        image_b_path: str | None = None,
+        roi: dict[str, int] | None = None,
+        search_radius: int = 24,
+        dt_ms: float = 100.0,
+        lead_ms: float = 100.0,
+        cursor_id: str | None = None,
+        click: bool = False,
+        target: TargetWindow | None = None,
+    ) -> dict[str, Any]:
+        """Predict future intercept coordinates of a moving visual patch via Rust optical flow."""
+        from .vision import load_image_rgb
+
+        rgb_a, wa, ha = load_image_rgb(path=image_a_path, b64_png=image_a_b64)
+        rgb_b, wb, hb = load_image_rgb(path=image_b_path, b64_png=image_b_b64)
+        if (wa, ha) != (wb, hb):
+            raise ValueError(f"Frame dimensions must match: {(wa, ha)} != {(wb, hb)}")
+        r = roi or {"x": wa // 4, "y": ha // 4, "w": min(16, wa // 2), "h": min(16, ha // 2)}
+        res = native_optical_flow(
+            rgb_a,
+            rgb_b,
+            wa,
+            ha,
+            int(r.get("x", 0)),
+            int(r.get("y", 0)),
+            int(r.get("w", 12)),
+            int(r.get("h", 12)),
+            search_radius=int(search_radius),
+            dt_ms=float(dt_ms),
+            lead_ms=float(lead_ms),
+        )
+        res["clicked"] = False
+        if click and res.get("found"):
+            cid = cursor_id or next(iter(self.slots.keys()), None)
+            if cid is not None:
+                res["click_result"] = await self.click(
+                    cid, x=float(res["pred_x"]), y=float(res["pred_y"]), target=target
+                )
+                res["clicked"] = True
+        self.event_bus.publish(
+            "vision_intercept",
+            {"backend": res.get("backend"), "pred_x": res.get("pred_x"), "pred_y": res.get("pred_y")},
+        )
+        return res
+
+    def overlay_render_frame(
+        self,
+        width: int = 640,
+        height: int = 360,
+        include_png_b64: bool = True,
+    ) -> dict[str, Any]:
+        """Composite all active cursors + Co-Op Shield to a transparent PNG via Rust RGBA compositor."""
+        from .vision import encode_rgba_png
+
+        cursors = [
+            {
+                "x": s.x,
+                "y": s.y,
+                "color": s.color,
+                "is_esc": s.cursor_id in self._escalations,
+            }
+            for s in self.slots.values()
+        ]
+        bubble = {
+            "x": self.human_bubble.x,
+            "y": self.human_bubble.y,
+            "radius": self.human_bubble.radius,
+            "active": self.human_bubble.active,
+        }
+        rendered = native_render_overlay(width, height, cursors, bubble=bubble)
+        png = encode_rgba_png(rendered["rgba_bytes"], rendered["width"], rendered["height"])
+        out: dict[str, Any] = {
+            "backend": rendered["backend"],
+            "width": rendered["width"],
+            "height": rendered["height"],
+            "cursor_count": rendered["cursor_count"],
+            "png_bytes": len(png),
+            "elapsed_ms": rendered["elapsed_ms"],
+        }
+        if include_png_b64:
+            out["png_b64"] = base64.b64encode(png).decode("ascii")
+        return out
+
+    async def window_state(
+        self,
+        cursor_id: str | None = None,
+        target: TargetWindow | None = None,
+        include_screenshot: bool = False,
+        tree_format: str = "elements",
+        since: str | None = None,
+    ) -> dict[str, Any]:
+        resolved = self._resolve_target(target)
+        if cursor_id is not None:
+            slot = self._resolve_slot(cursor_id)
+        elif self.slots:
+            slot = next(iter(self.slots.values()))
+        else:
+            slot = CursorSlot(
+                cursor_id="c1",
+                index=0,
+                session_name="psycursis-c1",
+                color=DEFAULT_CURSOR_COLORS[0],
+                label="AI-01",
+            )
+        return await self.primary_backend.get_window_state(
+            slot,
+            resolved,
+            include_screenshot=include_screenshot,
+            tree_format=tree_format,
+            since=since,
+        )
+
+    async def vision_ssim_diff(
+        self,
+        image_a_path: str | None = None,
+        image_b_path: str | None = None,
+        image_a_b64: str | None = None,
+        image_b_b64: str | None = None,
+    ) -> dict[str, Any]:
+        from .vision import load_image_rgb
+
+        rgb_a, wa, ha = load_image_rgb(path=image_a_path, b64_png=image_a_b64)
+        rgb_b, wb, hb = load_image_rgb(path=image_b_path, b64_png=image_b_b64)
+        if (wa, ha) != (wb, hb):
+            raise ValueError(f"Image dimensions must match for SSIM: {(wa, ha)} vs {(wb, hb)}")
+        return {"width": wa, "height": ha, **native_ssim_diff(rgb_a, rgb_b, wa, ha)}
+
+    async def _stop_watcher_tasks(self, watcher_id: str | None = None) -> int:
+        if watcher_id:
+            task = self._watcher_tasks.pop(watcher_id, None)
+            if task is None:
+                return 0
+            task.cancel()
+            try:
+                await task
+            except (asyncio.CancelledError, Exception):
+                pass
+            return 1
+        tasks = list(self._watcher_tasks.values())
+        self._watcher_tasks.clear()
+        for task in tasks:
+            task.cancel()
+        for task in tasks:
+            try:
+                await task
+            except (asyncio.CancelledError, Exception):
+                pass
+        return len(tasks)
+
+    async def _watcher_poll_loop(
+        self,
+        watcher_id: str,
+        cursor_id: str | None,
+        interval_s: float,
+    ) -> None:
+        from .vision import load_image_rgb
+
+        try:
+            while True:
+                snap = self.watchers.snapshot()
+                entry = next((w for w in snap["watchers"] if w["id"] == watcher_id), None)
+                if entry is None or not entry.get("active"):
+                    break
+                try:
+                    shot = await self.cdp_screenshot(cursor_id=cursor_id)
+                    b64 = shot.get("data") or shot.get("data_base64") or shot.get("b64_png")
+                    if isinstance(b64, str) and b64:
+                        rgb, w, h = load_image_rgb(b64_png=b64)
+                        res = self.watchers.feed_frame(watcher_id, rgb, w, h)
+                        if res.get("triggered") and res.get("alert"):
+                            self.event_bus.publish("vision_watch_triggered", res["alert"])
+                except asyncio.CancelledError:
+                    raise
+                except Exception:
+                    pass
+                await asyncio.sleep(interval_s)
+        except asyncio.CancelledError:
+            raise
+        finally:
+            self._watcher_tasks.pop(watcher_id, None)
+
+    async def vision_watch(
+        self,
+        action: str = "status",
+        watcher_id: str | None = None,
+        name: str | None = None,
+        cursor_id: str | None = None,
+        roi: list[int] | None = None,
+        threshold: float = 0.08,
+        image_path: str | None = None,
+        image_b64: str | None = None,
+        auto_poll: bool = False,
+        interval_ms: int = 500,
+    ) -> dict[str, Any]:
+        from .vision import load_image_rgb
+
+        act = str(action or "status").lower()
+        if act == "start":
+            w = self.watchers.start(
+                name=name or watcher_id,
+                cursor_id=cursor_id,
+                roi=roi,
+                threshold=threshold,
+                auto_poll=auto_poll,
+                interval_ms=interval_ms,
+            )
+            wid = w["id"]
+            if auto_poll:
+                await self._stop_watcher_tasks(wid)
+                interval_s = max(0.05, int(interval_ms) / 1000.0)
+                self._watcher_tasks[wid] = asyncio.create_task(
+                    self._watcher_poll_loop(wid, cursor_id, interval_s)
+                )
+            self.event_bus.publish("vision_watch_started", w)
+            return {"ok": True, "watcher": w, "polling_tasks": len(self._watcher_tasks)}
+        if act == "stop":
+            target_id = watcher_id or name
+            stopped_tasks = await self._stop_watcher_tasks(target_id)
+            res = self.watchers.stop(watcher_id=target_id)
+            return {**res, "stopped_tasks": stopped_tasks}
+        if act == "poll":
+            wid = watcher_id or name
+            if not wid:
+                raise ValueError("watcher_id is required for action='poll'")
+            rgb, w, h = load_image_rgb(path=image_path, b64_png=image_b64)
+            res = self.watchers.feed_frame(wid, rgb, w, h)
+            if res.get("triggered") and res.get("alert"):
+                self.event_bus.publish("vision_watch_triggered", res["alert"])
+            return {"ok": True, **res}
+        return {"ok": True, "polling_tasks": len(self._watcher_tasks), **self.watchers.snapshot()}

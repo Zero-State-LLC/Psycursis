@@ -30,6 +30,7 @@ __all__ = [
     "create_cdp_tab",
     "list_cdp_targets",
     "resolve_cdp_ws_url",
+    "send_browser_cdp",
 ]
 
 # CDP key definitions for common non-printable keys.
@@ -139,6 +140,42 @@ async def resolve_cdp_ws_url(cdp_url: str) -> str:
         if item.get("ws_url"):
             return str(item["ws_url"])
     raise RuntimeError(f"No debuggable CDP target found at {cdp_url.rstrip('/')}/json")
+
+
+async def send_browser_cdp(
+    cdp_url: str,
+    method: str,
+    params: dict[str, Any] | None = None,
+    timeout: float = 5.0,
+) -> dict[str, Any]:
+    """Send a browser-level CDP command via `/json/version` webSocketDebuggerUrl."""
+    if cdp_url.startswith(("ws://", "wss://")):
+        if "/devtools/browser/" not in cdp_url:
+            raise RuntimeError("Browser-level CDP endpoint requires an http(s) URL or /devtools/browser/ WS")
+        ws_url = cdp_url
+    else:
+        info = await asyncio.to_thread(_http_get_json, cdp_url.rstrip("/") + "/json/version", timeout)
+        ws_url = str(info.get("webSocketDebuggerUrl") or "")
+        if not ws_url:
+            raise RuntimeError(f"No browser webSocketDebuggerUrl at {cdp_url.rstrip('/')}/json/version")
+
+    ws = AsyncWebSocketClient(ws_url)
+    await asyncio.wait_for(ws.connect(), timeout=timeout)
+    try:
+        msg_id = 1
+        await ws.send_text(json.dumps({"id": msg_id, "method": method, "params": params or {}}))
+        deadline = time.monotonic() + timeout
+        while time.monotonic() < deadline:
+            remaining = max(0.05, deadline - time.monotonic())
+            raw = await asyncio.wait_for(ws.recv_text(), timeout=remaining)
+            data = json.loads(raw)
+            if data.get("id") == msg_id:
+                if "error" in data:
+                    raise RuntimeError(f"CDP browser error: {data['error']}")
+                return dict(data.get("result") or {})
+        raise TimeoutError(f"Timed out waiting for browser CDP response to {method}")
+    finally:
+        await ws.close()
 
 
 class CdpMultiPointerBackend:

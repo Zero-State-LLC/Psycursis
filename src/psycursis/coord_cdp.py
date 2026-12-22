@@ -1,0 +1,606 @@
+"""CDP tab, DOM, network, context, session, and self-healing locator mixin for MultiCursorCoordinator."""
+
+from __future__ import annotations
+
+import asyncio
+import time
+from typing import Any
+
+from .backends.cdp import (
+    CdpMultiPointerBackend,
+    close_cdp_tab,
+    create_cdp_tab,
+    list_cdp_targets,
+    send_browser_cdp,
+)
+from .backends.cdp_extensions import (
+    get_env_download_dir,
+    summarize_download_dir,
+    validate_upload_files,
+    wait_for_download_file,
+)
+from .healer import ElementFingerprint, resolve_against_elements
+from .jev import is_url_allowed
+from .models import CursorSlot, TargetWindow
+from .policy import enforce_url_policy, redact_sensitive_data
+
+
+class CoordinatorCdpMixin:
+    """Browser/CDP operations mixed into MultiCursorCoordinator."""
+
+    async def cdp_list_tabs(self, cdp_url: str | None = None) -> dict[str, Any]:
+        """List open Chromium/Electron targets at `cdp_url`."""
+        url = cdp_url or self.default_target.cdp_url or (
+            self.cdp_backend.cdp_url if self.cdp_backend else None
+        )
+        if not url:
+            raise ValueError("cdp_url is required (no active CDP endpoint configured)")
+        tabs = await list_cdp_targets(url)
+        return {"cdp_url": url, "count": len(tabs), "tabs": tabs}
+
+    async def cdp_attach_tabs(
+        self,
+        cdp_url: str | None = None,
+        mapping: dict[str, str] | None = None,
+        mode: str = "pointer",
+    ) -> dict[str, Any]:
+        """Attach pool cursors to individual browser tabs (1 cursor = 1 tab)."""
+        if not self.slots:
+            raise RuntimeError("Cursor pool is empty — call pool_init first")
+        url = cdp_url or self.default_target.cdp_url or (
+            self.cdp_backend.cdp_url if self.cdp_backend else None
+        )
+        if not url:
+            raise ValueError("cdp_url is required (no active CDP endpoint configured)")
+
+        resolved_mapping: dict[str, str] | None = None
+        if mapping:
+            resolved_mapping = {
+                self._resolve_slot(k).cursor_id: str(v) for k, v in mapping.items()
+            }
+        cursor_ids = list(self.slots.keys())
+        result = await self.cdp_pool.attach_tabs(
+            cdp_url=url,
+            cursor_ids=cursor_ids,
+            mapping=resolved_mapping,
+            mode=mode,
+        )
+        for item in result["assignments"]:
+            cid = item["cursor_id"]
+            if cid in self.slots:
+                self.slots[cid].cdp_target_id = item["target_id"]
+        return result
+
+    def _assert_url_allowed(self, url: str, allowed_hosts: list[str] | None = None) -> None:
+        hosts = allowed_hosts if allowed_hosts is not None else (self.policy.allowed_hosts or self.allowed_hosts)
+        enforce_url_policy(url, hosts)
+
+    def _require_cdp(
+        self, cursor_id: str | None = None
+    ) -> tuple[CursorSlot | None, CdpMultiPointerBackend]:
+        slot: CursorSlot | None = None
+        if cursor_id is not None:
+            slot = self._resolve_slot(cursor_id)
+            cdp = self._cdp_for_cursor(slot, self.default_target)
+        elif self.cdp_backend is not None and self.cdp_backend.is_available():
+            cdp = self.cdp_backend
+        elif self.cdp_pool.all_backends():
+            cdp = self.cdp_pool.all_backends()[0]
+        else:
+            cdp = None
+        if cdp is None:
+            raise RuntimeError(
+                "No active CDP backend. Pass cdp_url to pool_init or call cdp_attach_tabs."
+            )
+        return slot, cdp
+
+    def _active_cdp(self, cursor_id: str | None = None, target: TargetWindow | None = None) -> CdpMultiPointerBackend | None:
+        resolved = self._resolve_target(target)
+        if cursor_id is not None:
+            slot = self._resolve_slot(cursor_id)
+            return self._cdp_for_cursor(slot, resolved)
+        if self._cdp_active_for(resolved):
+            return self.cdp_backend
+        pooled = self.cdp_pool.all_backends()
+        return pooled[0] if pooled else None
+
+    async def cdp_navigate(
+        self,
+        url: str,
+        cursor_id: str | None = None,
+        wait_ms: int = 8000,
+    ) -> dict[str, Any]:
+        self._assert_url_allowed(url)
+        _slot, cdp = self._require_cdp(cursor_id)
+        return await cdp.navigate(url, wait_ms=wait_ms)
+
+    async def cdp_new_tab(
+        self,
+        url: str = "about:blank",
+        cdp_url: str | None = None,
+        cursor_id: str | None = None,
+        mode: str = "hybrid",
+    ) -> dict[str, Any]:
+        self._assert_url_allowed(url)
+        base_url = cdp_url or self.default_target.cdp_url or (
+            self.cdp_backend.cdp_url if self.cdp_backend else None
+        )
+        if not base_url:
+            raise ValueError("cdp_url is required (no active CDP endpoint configured)")
+        meta = await create_cdp_tab(base_url, url=url)
+        if cursor_id is not None:
+            slot = self._resolve_slot(cursor_id)
+            await self.cdp_pool.attach_single_cursor(slot.cursor_id, meta, mode=mode)
+            slot.cdp_target_id = meta["target_id"]
+        return {**meta, "bound_cursor": cursor_id}
+
+    async def cdp_close_tab(
+        self, target_id: str, cdp_url: str | None = None
+    ) -> dict[str, Any]:
+        base_url = cdp_url or self.default_target.cdp_url or (
+            self.cdp_backend.cdp_url if self.cdp_backend else None
+        )
+        if not base_url:
+            raise ValueError("cdp_url is required (no active CDP endpoint configured)")
+        await self.cdp_pool.detach_target(target_id)
+        for slot in self.slots.values():
+            if slot.cdp_target_id == target_id:
+                slot.cdp_target_id = None
+        return await close_cdp_tab(base_url, target_id)
+
+    async def cdp_press_key(
+        self,
+        cursor_id: str,
+        key: str,
+        modifiers: list[str] | None = None,
+    ) -> dict[str, Any]:
+        slot, cdp = self._require_cdp(cursor_id)
+        assert slot is not None
+        return await cdp.press_key(key, modifiers=modifiers)
+
+    async def cdp_select_option(
+        self, cursor_id: str, ref: str, value: str
+    ) -> dict[str, Any]:
+        slot, cdp = self._require_cdp(cursor_id)
+        assert slot is not None
+        return await cdp.select_option(slot, ref, value)
+
+    async def cdp_wait_for(
+        self,
+        cursor_id: str | None = None,
+        selector: str | None = None,
+        text: str | None = None,
+        timeout_ms: int = 5000,
+        poll_ms: int = 120,
+    ) -> dict[str, Any]:
+        _slot, cdp = self._require_cdp(cursor_id)
+        return await cdp.wait_for(
+            selector=selector, text=text, timeout_ms=timeout_ms, poll_ms=poll_ms
+        )
+
+    async def cdp_extract(
+        self,
+        cursor_id: str | None = None,
+        mode: str = "text",
+        max_chars: int = 4000,
+    ) -> dict[str, Any]:
+        _slot, cdp = self._require_cdp(cursor_id)
+        data = await cdp.extract(mode=mode, max_chars=max_chars)
+        return redact_sensitive_data(data) if self.policy.redact_secrets else data
+
+    async def cdp_screenshot(
+        self,
+        cursor_id: str | None = None,
+        fmt: str = "png",
+        quality: int = 80,
+        full_page: bool = False,
+        out_path: str | None = None,
+    ) -> dict[str, Any]:
+        _slot, cdp = self._require_cdp(cursor_id)
+        return await cdp.screenshot(
+            fmt=fmt, quality=quality, full_page=full_page, out_path=out_path
+        )
+
+    async def cdp_snapshot(
+        self,
+        cursor_id: str | None = None,
+        max_elements: int = 120,
+    ) -> dict[str, Any]:
+        """Return interactive DOM elements stamped with `data-cua-ref='e1..eN'`."""
+        if cursor_id is not None:
+            slot = self._resolve_slot(cursor_id)
+            cdp = self._cdp_for_cursor(slot, self.default_target)
+        elif self.cdp_backend is not None and self.cdp_backend.is_available():
+            cdp = self.cdp_backend
+        elif self.cdp_pool.all_backends():
+            cdp = self.cdp_pool.all_backends()[0]
+        else:
+            cdp = None
+        if cdp is None:
+            raise RuntimeError("No active CDP backend. Pass cdp_url to pool_init or call cdp_attach_tabs.")
+        return await cdp.snapshot_dom(max_elements=max_elements)
+
+    async def cdp_layout_audit(
+        self, cursor_id: str | None = None, highlight: bool = True
+    ) -> dict[str, Any]:
+        """Run spatial overlap, clipped-text, and offscreen geometry audit."""
+        try:
+            _slot, cdp = self._require_cdp(cursor_id)
+        except RuntimeError:
+            return {
+                "source": "no_cdp_backend",
+                "overlap_count": 0,
+                "clipped_count": 0,
+                "offscreen_count": 0,
+                "overlaps": [],
+                "clipped": [],
+                "offscreen": [],
+            }
+        audit = await cdp.layout_audit(highlight=highlight)
+        self.tracer.record(
+            "layout_audit",
+            {
+                "overlap_count": audit.get("overlap_count", 0),
+                "clipped_count": audit.get("clipped_count", 0),
+                "offscreen_count": audit.get("offscreen_count", 0),
+            },
+        )
+        return {"source": "cdp_layout_radar", **audit}
+
+    async def cdp_network_fault(
+        self,
+        action: str = "list",
+        cursor_id: str | None = None,
+        rules: list[dict[str, Any]] | None = None,
+        target: TargetWindow | None = None,
+    ) -> dict[str, Any]:
+        """Inject, list, or clear CDP Fetch fault-injection rules (503, delay, offline drops)."""
+        cdp = self._active_cdp(cursor_id=cursor_id, target=target)
+        if cdp is None:
+            return {"active": False, "rule_count": 0, "total_hits": 0, "rules": [], "cdp_attached": False}
+        if action == "set":
+            res = await cdp.set_network_faults(list(rules or []))
+        elif action == "clear":
+            res = await cdp.clear_network_faults()
+        elif action == "list":
+            res = cdp.list_network_faults()
+        else:
+            raise ValueError(f"Unsupported cdp_network_fault action: {action!r} (expected set|clear|list)")
+        res["cdp_attached"] = True
+        self.event_bus.publish("network_fault", {"action": action, "active": res["active"], "rule_count": res["rule_count"]})
+        return res
+
+    async def cdp_state_checkpoint(
+        self,
+        action: str = "list",
+        name: str | None = None,
+        cursor_id: str | None = None,
+        dest_cursor_ids: list[str] | None = None,
+        target: TargetWindow | None = None,
+    ) -> dict[str, Any]:
+        """Save, restore, clone, list, or delete named browser state checkpoints."""
+        if action == "list":
+            items = self.checkpoints.list_checkpoints()
+            return {"count": len(items), "checkpoints": items}
+        if action == "delete":
+            if not name:
+                raise ValueError("cdp_state_checkpoint delete requires 'name'")
+            return {"deleted": self.checkpoints.delete(name), "name": name}
+        if action == "save":
+            if not name:
+                raise ValueError("cdp_state_checkpoint save requires 'name'")
+            cdp = self._active_cdp(cursor_id=cursor_id, target=target)
+            if cdp is not None:
+                state = await cdp.capture_state()
+            else:
+                state = {
+                    "url": str(self.default_target.cdp_url or "mock://local"),
+                    "title": "Psycursis Session",
+                    "cookies": [],
+                    "local_storage": dict(self.blackboard.snapshot().get("keys") or {}),
+                    "session_storage": {},
+                    "scroll": {"x": 0, "y": 0},
+                    "forms": [],
+                }
+            summary = self.checkpoints.save(name, state)
+            self.event_bus.publish("checkpoint", {"action": "save", "name": name})
+            return {"saved": True, "checkpoint": summary}
+        if action in {"restore", "clone"}:
+            if not name:
+                raise ValueError(f"cdp_state_checkpoint {action} requires 'name'")
+            snap = self.checkpoints.get(name)
+            if snap is None:
+                raise KeyError(f"Unknown checkpoint: {name!r}")
+            targets = (
+                list(dest_cursor_ids)
+                if dest_cursor_ids
+                else ([cursor_id] if cursor_id else [None])
+            )
+            results: list[dict[str, Any]] = []
+            for cid in targets:
+                cdp = self._active_cdp(cursor_id=cid, target=target)
+                if cdp is not None:
+                    res = await cdp.restore_state(snap)
+                else:
+                    res = {"ok": True, "mode": "simulated", "restored_fields": len(snap.get("forms") or [])}
+                results.append({"cursor_id": cid, "result": res})
+            self.event_bus.publish("checkpoint", {"action": action, "name": name, "targets": len(results)})
+            return {"restored": True, "name": name, "count": len(results), "results": results}
+        raise ValueError(
+            f"Unsupported cdp_state_checkpoint action: {action!r} (expected save|restore|clone|list|delete)"
+        )
+
+    async def cdp_hotfix_preview(
+        self,
+        hotfix_id: str,
+        css: str = "",
+        revert: bool = False,
+        cursor_id: str | None = None,
+        verify_audit: bool = True,
+        target: TargetWindow | None = None,
+    ) -> dict[str, Any]:
+        """Inject or revert a live CSS hotfix preview and optionally verify layout/a11y delta."""
+        cdp = self._active_cdp(cursor_id=cursor_id, target=target)
+        if cdp is None:
+            return {
+                "ok": True,
+                "hotfix_id": str(hotfix_id),
+                "active": not revert,
+                "reverted": bool(revert),
+                "cdp_attached": False,
+                "patch_preview": "" if revert else f"/* {hotfix_id} */\n{css}",
+            }
+        before = await cdp.layout_audit(highlight=False) if verify_audit and not revert else None
+        applied = await cdp.apply_hotfix(hotfix_id, css_text=css, revert=revert)
+        after = await cdp.layout_audit(highlight=False) if verify_audit and not revert else None
+        out = {
+            **applied,
+            "cdp_attached": True,
+            "before_layout": before,
+            "after_layout": after,
+            "patch_preview": "" if revert else f"/* {hotfix_id} */\n{css}",
+        }
+        self.event_bus.publish("hotfix_preview", {"hotfix_id": hotfix_id, "active": not revert})
+        return out
+
+    async def cdp_a11y_audit(
+        self,
+        cursor_id: str | None = None,
+        highlight: bool = True,
+        include_heatmap: bool = True,
+        target: TargetWindow | None = None,
+    ) -> dict[str, Any]:
+        """Run WCAG contrast, missing accessible name, touch target, and focus audit."""
+        cdp = self._active_cdp(cursor_id=cursor_id, target=target)
+        if cdp is not None:
+            audit = await cdp.a11y_audit(highlight=highlight)
+        else:
+            audit = {
+                "issue_count": 0,
+                "missing_name_count": 0,
+                "contrast_fail_count": 0,
+                "small_target_count": 0,
+                "tabindex_hazard_count": 0,
+                "score": 100,
+                "issues": [],
+                "cdp_attached": False,
+            }
+        if include_heatmap:
+            audit["heatmap"] = self.heatmap.snapshot()
+        self.event_bus.publish("a11y_audit", {"score": audit.get("score", 100), "issue_count": audit.get("issue_count", 0)})
+        return audit
+
+    async def cdp_context_manage(
+        self,
+        action: str = "list",
+        context_id: str | None = None,
+        label: str | None = None,
+        cursor_id: str | None = None,
+    ) -> dict[str, Any]:
+        act = str(action or "list").lower()
+        if act == "list":
+            return self.context_registry.list()
+        if act == "create":
+            cid = str(context_id or f"ctx-{int(time.time() * 1000) % 1000000}")
+            isolated = False
+            if self.cdp_backend is not None and self.cdp_backend.is_available():
+                try:
+                    res = await send_browser_cdp(self.cdp_backend.cdp_url, "Target.createBrowserContext", {})
+                except Exception:
+                    try:
+                        res = await self.cdp_backend.send("Target.createBrowserContext", {})
+                    except Exception:
+                        res = {}
+                if res.get("browserContextId"):
+                    cid = str(res["browserContextId"])
+                    isolated = True
+            entry = self.context_registry.register(
+                cid,
+                label=label or cid,
+                cursor_ids=[cursor_id] if cursor_id else [],
+                isolated=isolated,
+            )
+            self.event_bus.publish("cdp_context_created", entry)
+            return {"ok": True, "context": entry}
+        if act == "bind":
+            if not context_id or not cursor_id:
+                raise ValueError("context_id and cursor_id are required for action='bind'")
+            return {"ok": True, "context": self.context_registry.bind(context_id, cursor_id)}
+        if act == "dispose":
+            if not context_id:
+                raise ValueError("context_id is required for action='dispose'")
+            if self.cdp_backend is not None and self.cdp_backend.is_available():
+                try:
+                    await send_browser_cdp(
+                        self.cdp_backend.cdp_url,
+                        "Target.disposeBrowserContext",
+                        {"browserContextId": context_id},
+                    )
+                except Exception:
+                    try:
+                        await self.cdp_backend.send("Target.disposeBrowserContext", {"browserContextId": context_id})
+                    except Exception:
+                        pass
+            return self.context_registry.remove(context_id)
+        raise ValueError(f"Unsupported cdp_context_manage action: {action!r}")
+
+    async def cdp_session_vault(
+        self,
+        action: str = "list",
+        name: str | None = None,
+        cursor_id: str | None = None,
+        cookies: list[dict[str, Any]] | None = None,
+        origins: dict[str, dict[str, Any]] | None = None,
+        redact: bool = True,
+    ) -> dict[str, Any]:
+        act = str(action or "list").lower()
+        if act == "list":
+            return self.session_vault.list()
+        if not name:
+            raise ValueError(f"name is required for cdp_session_vault action={act!r}")
+        if act == "delete":
+            return self.session_vault.delete(name)
+        if act == "save":
+            ck = list(cookies or [])
+            url = None
+            if not ck and self.cdp_backend is not None and self.cdp_backend.is_available():
+                _s, cdp = self._require_cdp(cursor_id)
+                ck = await cdp.get_all_cookies()
+                url = cdp.cdp_url
+            return self.session_vault.save(name, cookies=ck, origins=origins, url=url, redact=redact)
+        if act == "load":
+            entry = self.session_vault.load(name)
+            if entry is None:
+                return {"ok": False, "error": f"Unknown session: {name}"}
+            applied = 0
+            if self.cdp_backend is not None and self.cdp_backend.is_available():
+                try:
+                    _s, cdp = self._require_cdp(cursor_id)
+                    res = await cdp.set_cookies(list(entry.get("cookies") or []))
+                    applied = int(res.get("set_count", 0))
+                except Exception:
+                    pass
+            return {"ok": True, "name": name, "cookies_loaded": len(entry.get("cookies") or []), "cookies_applied": applied, "redacted": entry.get("redacted")}
+        raise ValueError(f"Unsupported cdp_session_vault action: {action!r}")
+
+    async def cdp_upload_files(
+        self,
+        selector: str,
+        files: list[str],
+        cursor_id: str | None = None,
+    ) -> dict[str, Any]:
+        from .backends.cdp_extensions import validate_upload_files
+
+        if self.cdp_backend is not None and self.cdp_backend.is_available():
+            _s, cdp = self._require_cdp(cursor_id)
+            return await cdp.set_file_input_files(selector, files)
+        resolved = validate_upload_files(files)
+        return {"ok": True, "mock": True, "selector": selector, "files": resolved, "count": len(resolved)}
+
+    async def cdp_wait_download(
+        self,
+        download_dir: str | None = None,
+        timeout_s: float = 10.0,
+        cursor_id: str | None = None,
+        before_files: list[str] | None = None,
+    ) -> dict[str, Any]:
+        ddir = download_dir or get_env_download_dir()
+        if self.cdp_backend is not None and self.cdp_backend.is_available():
+            try:
+                _s, cdp = self._require_cdp(cursor_id)
+                await cdp.send(
+                    "Browser.setDownloadBehavior",
+                    {"behavior": "allowAndName", "downloadPath": ddir, "eventsEnabled": True},
+                )
+            except Exception:
+                pass
+        seen = set(before_files) if before_files is not None else summarize_download_dir(ddir)
+        return await wait_for_download_file(ddir, seen, timeout_s=timeout_s)
+
+    async def cdp_network_capture(
+        self,
+        action: str = "list",
+        url_pattern: str = "*",
+        include_bodies: bool = True,
+        limit: int = 50,
+        cursor_id: str | None = None,
+    ) -> dict[str, Any]:
+        cdp = self.cdp_backend
+        if cursor_id and self.cdp_pool.backend_for_cursor(cursor_id) is not None:
+            cdp = self.cdp_pool.backend_for_cursor(cursor_id)
+        if cdp is None:
+            return {"ok": False, "error": "No CDP backend configured", "entries": []}
+        act = str(action or "list").lower()
+        if act == "start":
+            return {"ok": True, **cdp.capture_buffer.start(url_pattern=url_pattern, include_bodies=include_bodies)}
+        if act == "stop":
+            return {"ok": True, **cdp.capture_buffer.stop()}
+        if act == "clear":
+            return {"ok": True, **cdp.capture_buffer.clear()}
+        return {"ok": True, **cdp.capture_buffer.list(url_pattern=url_pattern if url_pattern != "*" else None, limit=limit)}
+
+    async def cdp_network_mock(
+        self,
+        action: str = "list",
+        url_pattern: str | None = None,
+        status: int = 200,
+        body: str | None = None,
+        json_body: Any = None,
+        headers: dict[str, str] | None = None,
+        cursor_id: str | None = None,
+    ) -> dict[str, Any]:
+        cdp = self.cdp_backend
+        if cursor_id and self.cdp_pool.backend_for_cursor(cursor_id) is not None:
+            cdp = self.cdp_pool.backend_for_cursor(cursor_id)
+        if cdp is None:
+            return {"ok": False, "error": "No CDP backend configured", "rules": []}
+        act = str(action or "list").lower()
+        if act == "add":
+            if not url_pattern:
+                raise ValueError("url_pattern is required for action='add'")
+            rule = cdp.mock_registry.add(url_pattern, status=status, body=body, json_body=json_body, headers=headers)
+            if cdp.is_available():
+                await cdp.sync_fetch_interception()
+            return {"ok": True, "rule": rule, **cdp.mock_registry.list()}
+        if act == "clear":
+            cdp.mock_registry.clear()
+            if cdp.is_available():
+                await cdp.sync_fetch_interception()
+            return {"ok": True, **cdp.mock_registry.list()}
+        return {"ok": True, **cdp.mock_registry.list()}
+
+    async def cdp_locate_healed(
+        self,
+        anchors: dict[str, Any],
+        action: str = "locate",
+        text: str | None = None,
+        cursor_id: str | None = None,
+        elements: list[dict[str, Any]] | None = None,
+        domain: str = "default",
+    ) -> dict[str, Any]:
+        fp = ElementFingerprint.from_dict(anchors or {})
+        elems = elements
+        if elems is None:
+            snap = await self.cdp_snapshot(cursor_id=cursor_id)
+            elems = list(snap.get("elements") or [])
+        mem_key = str(fp.testid or fp.label or fp.ref or "locator")
+        mem_hits = self.memory.query(domain=domain, key=mem_key)
+        mem_sel = None
+        if mem_hits.get("found") and isinstance(mem_hits.get("entry"), dict):
+            mem_sel = str(mem_hits["entry"].get("best_selector") or "") or None
+        resolved = resolve_against_elements(elems, fp, memory_selector=mem_sel)
+        if resolved.get("found") and resolved.get("healed"):
+            self.memory.record(
+                domain=domain,
+                key=mem_key,
+                success=True,
+                selector=str(resolved.get("css_path") or resolved.get("testid") or ""),
+            )
+        act = str(action or "locate").lower()
+        if resolved.get("found") and act in {"click", "type"} and cursor_id:
+            if act == "click":
+                await self.click(cursor_id=cursor_id, x=float(resolved["x"]), y=float(resolved["y"]))
+            elif act == "type" and text is not None:
+                await self.type_text(cursor_id=cursor_id, text=text, x=float(resolved["x"]), y=float(resolved["y"]))
+            resolved["action_executed"] = act
+        return resolved

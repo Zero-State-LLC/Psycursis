@@ -228,3 +228,10 @@ def test_cdp_overlay_has_zero_innerhtml() -> None:
 
     assert ".innerHTML" not in _OVERLAY_RUNTIME_JS
 
+
+def test_module_loc_budgets() -> None:
+    coord_loc = len((SRC_ROOT / "coordinator.py").read_text(encoding="utf-8").splitlines())
+    mcp_loc = len((SRC_ROOT / "mcp_server.py").read_text(encoding="utf-8").splitlines())
+    assert coord_loc < 1200, f"coordinator.py exceeded LOC budget: {coord_loc} >= 1200"
+    assert mcp_loc < 1000, f"mcp_server.py exceeded LOC budget: {mcp_loc} >= 1000"
+

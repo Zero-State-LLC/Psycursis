@@ -44,7 +44,7 @@ def _paint_rect(buf: bytes, w: int, h: int, x0: int, y0: int, x1: int, y1: int, 
 
 
 def test_version_and_abi_700() -> None:
-    assert __version__ == "7.0.0"
+    assert __version__ == "7.1.0"
     assert EXPECTED_ABI_VERSION == 700
     assert len(TOOL_DEFINITIONS) == 71
 
@@ -194,7 +194,9 @@ def test_bidirectional_mission_control_http_endpoints() -> None:
         base = f"http://127.0.0.1:{port}"
         try:
             health = await asyncio.to_thread(http_json, f"{base}/health")
-            assert health["version"] == "7.0.0"
+            from psycursis import __version__
+
+            assert health["version"] == __version__
             assert health["tools"] == 71
             assert health["paused"] is False
 

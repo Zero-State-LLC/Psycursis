@@ -40,7 +40,9 @@ def test_rust_native_cdylib_loaded_and_cli_binary() -> None:
     )
     pdata = json.loads(probe.stdout)
     assert pdata["ok"] is True
-    assert pdata["version"] == "7.0.0"
+    from psycursis import __version__
+
+    assert pdata["version"] == __version__
     assert pdata["abi_version"] == 700
 
     bench = subprocess.run(

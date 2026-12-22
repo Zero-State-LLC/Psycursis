@@ -4,6 +4,24 @@ All notable changes to **Psycursis** are documented in this file.
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [7.1.0] - 2026-12-22
+
+### Added
+- **Architectural Decomposition (`ADR-001`):**
+  - Split `src/psycursis/coordinator.py` (`3,522` → **`848` LOC**, **-76%**) into strictly acyclic domain mixins: `coord_cdp.py` (`606` LOC), `coord_swarm.py` (`1,765` LOC), and `coord_vision.py` (`434` LOC).
+  - Split `src/psycursis/mcp_server.py` (`2,169` → **`792` LOC**, **-64%**) by extracting `mcp_schemas.py` (`1,415` LOC) with full re-exports and AST parity preserved.
+  - Added 10th governance check `test_module_loc_budgets()` to `tests/test_architecture_governance.py` (`coordinator.py < 1,200`, `mcp_server.py < 1,000`).
+- **Live Autonomous Runtime Upgrades:**
+  - **Pause-Gate Enforcement:** `set_paused(True/False)` now actively gates `swarm_run` between steps via `_wait_if_paused()`, returning `paused_stopped: true` cleanly if timed out while paused.
+  - **Background Auto-Polling Watchers:** `vision_watch(action="start", auto_poll=True, interval_ms=...)` spawns an async CDP screenshot polling loop that automatically publishes `vision_watch_triggered` EventBus alerts and cancels cleanly on `stop` / `close_pool()`.
+  - **Perceptual SSIM Matrix Regression Diff:** `swarm_matrix(capture_ssim=True)` automatically computes Rust `abi=700` SSIM + 64-bit `dHash` deltas against the baseline reality and reports `visual_ssim_drift` divergences (`ssim < 0.92`) in `compute_matrix_diff`.
+- **Browser-Level CDP Context Helper & Expanded Live Chromium E2E (`src/psycursis/backends/cdp.py`, `tests/test_real_browser_e2e.py`):**
+  - Added `send_browser_cdp()` (connecting via `/json/version` `webSocketDebuggerUrl`) to fix `Target.createBrowserContext` / `disposeBrowserContext` on real Chromium (page-level WebSockets return `Not allowed`).
+  - Expanded live headless Chromium E2E to verify isolated browser contexts, `Fetch.fulfillRequest` network mocks + `cdp_network_capture`, 5-anchor `cdp_locate_healed` with a stale ref, and `DOM.setFileInputFiles` uploads.
+- **Interactive Trace→Playbook & Live Mission Control UI (`examples/`):**
+  - Added **`⚡ Playbook`** (`#btn-compile-playbook`) in Trace Cinema to compile active traces into downloadable, secret-redacted, parameterized `.playbook.json` files right in the browser (zero `.innerHTML`).
+  - Added **Live Mission Control Takeover** buttons (`#btn-mc-pause`, `#btn-mc-approve-esc`) in Trace Cinema and `#btn-mc-pause` in Swarm Playground Controls drawer wired to `:8790`.
+
 ## [7.0.0] - 2026-12-22
 
 ### Added

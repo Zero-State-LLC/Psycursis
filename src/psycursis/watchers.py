@@ -24,6 +24,8 @@ class VisionWatcherManager:
         roi: tuple[int, int, int, int] | list[int] | None = None,
         threshold: float = 0.08,
         mode: str = "roi_delta",
+        auto_poll: bool = False,
+        interval_ms: int = 500,
     ) -> dict[str, Any]:
         wid = str(name or f"watch-{uuid.uuid4().hex[:6]}").strip()
         roi_vals = [int(v) for v in roi] if roi and len(roi) == 4 else None
@@ -33,6 +35,8 @@ class VisionWatcherManager:
             "roi": roi_vals,
             "threshold": max(0.001, min(1.0, float(threshold))),
             "mode": str(mode or "roi_delta"),
+            "auto_poll": bool(auto_poll),
+            "interval_ms": max(50, int(interval_ms)),
             "active": True,
             "checks": 0,
             "triggers": 0,

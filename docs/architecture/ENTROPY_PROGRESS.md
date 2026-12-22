@@ -35,10 +35,14 @@ Branch: `refactor/entropy-reduction` (branched from `main` @ `c6dfee5`)
    - Note: First run caught self-match on `"ProxyHandler"` in `test_architecture_governance.py`; excluded `this_file`, re-ran green.
    - Verified: `76 passed, 1 skipped in 2.88s`.
 
-## Remaining Prioritized Task Pool (Pending Confirmation)
+## v7.1.0 Completion Update
 
-- **P1:** Split `src/psycursis/coordinator.py` (3,229 LOC) into cohesive deep collaborators.
-- **P2:** Split `src/psycursis/backends/cdp.py` (2,083 LOC) into transport/session, DOM ops, and externalized overlay JS.
+- **P1 Completed (`coordinator.py`):** Split `3,522` → **`848` LOC** across acyclic mixins (`coord_cdp.py`, `coord_swarm.py`, `coord_vision.py`).
+- **P1b Completed (`mcp_server.py`):** Split `2,169` → **`792` LOC** via `mcp_schemas.py` (`1,415` LOC) with full AST parity preserved.
+- **P2 Completed (`cdp.py`):** Extracted `_OVERLAY_RUNTIME_JS` to `cdp_overlay_js.py` (`cdp.py` now `1,308` LOC including `send_browser_cdp`).
+- **Governance expanded:** `tests/test_architecture_governance.py` now enforces **10 checks**, including `test_module_loc_budgets()` (`coordinator.py < 1,200`, `mcp_server.py < 1,000`).
+
+## Remaining Prioritized Task Pool
+
 - **P3:** Extract shared header/drawer/CSS chrome across the 3 HTML decks.
 - **P4:** Install `ruff` & `mypy` in `.venv` for local lint/type gate parity with `pyproject.toml`.
-- **P5:** Merge `refactor/entropy-reduction` back into `main` and push.

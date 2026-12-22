@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8" />
-<title>Psycursis v7.0 — Apex Lab &amp; Cognitive Whiteboard</title>
+<title>Psycursis v7.1 — Apex Lab &amp; Cognitive Whiteboard</title>
 <style>
   :root {
     --bg: #040812;
@@ -356,7 +356,7 @@
 <body class="psy-hud-left">
 <header>
   <div class="psy-hdr-group">
-    <span class="brand">PSYCURSIS <span>v7.0</span></span>
+    <span class="brand">PSYCURSIS <span>v7.1</span></span>
     <nav class="psy-nav-tabs" aria-label="Psycursis decks">
       <a href="obstacle_course.html">Obstacle Deck</a>
       <a href="swarm_playground.html" class="active">Playground &amp; Art</a>
@@ -400,7 +400,7 @@
     </div>
   </div>
   <div class="drawer-sec">
-    <div class="drawer-sec-title">Apex v7.0 (12D+)</div>
+    <div class="drawer-sec-title">Apex v7.1 (12D+)</div>
     <div class="drawer-grid">
       <button class="tool" id="btn-webgl-warp">🌌 WebGL2 Warp</button>
       <button class="tool" id="btn-lead-intercept">🎯 Predict Lead</button>
@@ -424,7 +424,8 @@
       <button class="tool" id="btn-chaos-break">⚡ Chaos 503</button>
       <button class="tool" id="btn-autoheal">🩹 Auto-Heal</button>
       <button class="tool" id="btn-a11y">♿ A11y Radar</button>
-      <button class="tool" id="btn-live-sse" style="grid-column:1 / span 2;">📡 Live MCP</button>
+      <button class="tool" id="btn-live-sse">📡 Live MCP</button>
+      <button class="tool" id="btn-mc-pause">⏸ Pause (:8790)</button>
     </div>
   </div>
   <div class="drawer-sec">
@@ -527,7 +528,7 @@
 </main>
 
 <div id="psy-reel-banner" role="status" aria-live="polite" aria-label="Promo Director Reel">
-  <div id="psy-reel-kicker">PSYCURSIS v7.0 · FULL-CAPACITY REEL</div>
+  <div id="psy-reel-kicker">PSYCURSIS v7.1 · FULL-CAPACITY REEL</div>
   <div id="psy-reel-title">READY</div>
   <div id="psy-reel-sub">71 MCP Tools · 14 Resources · 5 Prompts · Rust abi=700</div>
   <div id="psy-reel-prog"><div id="psy-reel-prog-fill"></div></div>
@@ -1100,6 +1101,20 @@
     if (sseOn) window.PsyFx.connectMissionControl('http://127.0.0.1:8790/events');
     else window.PsyFx.disconnectMissionControl();
   });
+  let mcPaused = false;
+  document.getElementById('btn-mc-pause').addEventListener('click', async (e) => {
+    if (!window.PsyFx || !window.PsyFx.setServerPaused) return;
+    try {
+      const next = !mcPaused;
+      const res = await window.PsyFx.setServerPaused(next);
+      mcPaused = Boolean((res && res.result && res.result.paused) ?? next);
+      e.target.textContent = mcPaused ? '▶ Resume (:8790)' : '⏸ Pause (:8790)';
+      e.target.classList.toggle('psy-v2-active', mcPaused);
+      log(mcPaused ? '⏸ Live MCP swarm paused (:8790).' : '▶ Live MCP swarm resumed (:8790).');
+    } catch (err) {
+      log(`Mission Control offline (${err.message}). Start: psycursis --transport http --port 8790`);
+    }
+  });
 
   // Dimension-11 v5.0 controls: Sys-0 Vision, Boids Physics, 32-Cursor Burst, Native Core stats
   let boidsOn = false;
@@ -1128,7 +1143,7 @@
   });
   document.getElementById('btn-native-bench').addEventListener('click', () => {
     if (window.PsyFx) window.PsyFx.shockwave(window.innerWidth * 0.5, window.innerHeight * 0.5, '#fbbf24', 110);
-    log('[Rust Core v7.0] abi=700 · 64c Boids 6.68µs · Diff 83.3µs · OpticalFlow 48.8µs · SSIM 208.8µs · Sweep 12.3µs');
+    log('[Rust Core v7.1] abi=700 · 64c Boids 6.68µs · Diff 83.3µs · OpticalFlow 48.8µs · SSIM 208.8µs · Sweep 12.3µs');
   });
 
   // Apex v7.0 controls: WebGL2 Warp, Optical-Flow Predict Lead, DAG Mission, Swarm Memory
@@ -1426,7 +1441,7 @@
   let reelProgTimer = null;
 
   const setReelBanner = (act, total, title, sub, durMs) => {
-    reelKicker.textContent = `ACT 0${act} / 0${total} · PSYCURSIS v7.0`;
+    reelKicker.textContent = `ACT 0${act} / 0${total} · PSYCURSIS v7.1`;
     reelTitle.textContent = title;
     reelSub.textContent = sub;
     reelBanner.classList.add('show');

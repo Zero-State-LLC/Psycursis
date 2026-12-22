@@ -465,6 +465,17 @@ def compute_matrix_diff(results: list[dict[str, Any]]) -> dict[str, Any]:
                     "actual": item.get("extract_hash"),
                 }
             )
+        if item.get("ssim") is not None and float(item["ssim"]) < 0.92:
+            divergences.append(
+                {
+                    "kind": "visual_ssim_drift",
+                    "reality": label,
+                    "baseline": 1.0,
+                    "actual": float(item["ssim"]),
+                    "dhash_dist": item.get("dhash_dist"),
+                    "changed_bbox": item.get("changed_bbox"),
+                }
+            )
     return {
         "verdict": "diverged" if divergences else "consistent",
         "baseline": base_label,

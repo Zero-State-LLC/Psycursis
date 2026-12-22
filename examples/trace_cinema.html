@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8" />
-<title>Psycursis v7.0 — Trace Cinema &amp; Speculative Fork Studio</title>
+<title>Psycursis v7.1 — Trace Cinema &amp; Speculative Fork Studio</title>
 <style>
   :root {
     --bg: #040812;
@@ -47,13 +47,15 @@
     align-items: center;
     justify-content: space-between;
     flex-wrap: nowrap;
-    gap: 10px;
-    padding: 7px 14px;
+    gap: 8px;
+    padding: 7px 12px;
     min-height: 48px;
     background: rgba(6,13,26,0.92);
     backdrop-filter: blur(12px);
     border-bottom: 1px solid rgba(34,211,238,0.28);
   }
+  header .psy-hdr-group { flex-shrink: 0; gap: 6px; }
+  #source-pill { max-width: 132px; overflow: hidden; text-overflow: ellipsis; display: inline-block; }
   @media (max-width: 1040px) {
     header { flex-wrap: wrap; }
     .psy-hdr-group { flex-wrap: wrap; }
@@ -81,7 +83,7 @@
     align-items: center;
     justify-content: center;
     gap: 4px;
-    padding: 5px 10px;
+    padding: 5px 8px;
     font: 700 11px/1 system-ui, sans-serif;
     cursor: pointer;
     text-decoration: none;
@@ -346,7 +348,7 @@
 <body>
 <header>
   <div class="psy-hdr-group">
-    <span class="brand">PSYCURSIS <span>v7.0</span></span>
+    <span class="brand">PSYCURSIS <span>v7.1</span></span>
     <nav class="psy-nav-tabs" aria-label="Psycursis decks">
       <a href="obstacle_course.html">Obstacle Deck</a>
       <a href="swarm_playground.html">Playground &amp; Art</a>
@@ -359,10 +361,11 @@
       <option value="chaos">32-Cursor Chaos &amp; Heal (12)</option>
       <option value="form">Parallel Form Fill (10)</option>
     </select>
-    <button class="btn" id="btn-import-trace">📂 Import JSONL</button>
+    <button class="btn" id="btn-import-trace">📂 Import</button>
     <input type="file" id="file-trace" accept=".jsonl,.json,.txt" style="display:none;" aria-label="Upload trace JSONL file" />
-    <button class="btn primary" id="btn-fork">🌌 Fork Frame</button>
+    <button class="btn primary" id="btn-fork">🌌 Fork</button>
     <button class="btn" id="btn-export-jsonl">⬇ Export</button>
+    <button class="btn success" id="btn-compile-playbook">⚡ Playbook</button>
   </div>
   <div class="psy-hdr-group">
     <span class="pill" id="source-pill">Source: Sample</span>
@@ -392,6 +395,13 @@
       <button class="btn" id="btn-pull-mcp" style="grid-column:1 / span 2;">📡 Pull Live MCP (:8790)</button>
       <button class="btn" id="btn-load-sample">Load Sample</button>
       <button class="btn" id="btn-clear-cp">Clear Orbs</button>
+    </div>
+  </div>
+  <div class="drawer-sec">
+    <div class="drawer-sec-title">Live Mission Control (:8790)</div>
+    <div class="drawer-grid">
+      <button class="btn" id="btn-mc-pause">⏸ Pause Swarm</button>
+      <button class="btn" id="btn-mc-approve-esc">✅ Approve ESC</button>
     </div>
   </div>
   <div class="drawer-hint">
@@ -497,7 +507,7 @@
 </main>
 
 <footer>
-  <span id="cinema-log">Trace Cinema v7.0 ready. Drop any .jsonl trace or click ▶ Play.</span>
+  <span id="cinema-log">Trace Cinema v7.1 ready. Drop any .jsonl trace or click ▶ Play.</span>
   <span style="color:#94a3b8;">Zero-innerHTML XSS-safe · 100% client-side</span>
 </footer>
 
@@ -1242,6 +1252,77 @@
     a.remove();
     setTimeout(() => URL.revokeObjectURL(a.href), 500);
     log(`⬇ Exported ${trace.length} frames to psycursis-trace-${trace.length}f.jsonl.`);
+  });
+
+  document.getElementById('btn-compile-playbook').addEventListener('click', () => {
+    const secretRe = /(bearer\s+[a-z0-9._-]+|sk-[a-z0-9_-]{8,}|token=[a-z0-9._-]+|password=[^\s&]+)/gi;
+    const redact = (val) => String(val || '').replace(secretRe, '[REDACTED]');
+    const paramsSchema = {};
+    let pIdx = 0;
+    const steps = [];
+    for (const ev of trace) {
+      const kind = String(ev.type || ev.action || ev.kind || 'step').toLowerCase();
+      const d = ev.data || ev;
+      const step = {
+        cursor_id: String(d.cursor_id || 'c1'),
+        action: kind,
+      };
+      if (d.url) step.url = redact(d.url);
+      if (d.selector || d.ref || d.css_path) step.selector = String(d.selector || d.css_path || d.ref);
+      if (typeof d.text === 'string' && d.text.length) {
+        pIdx += 1;
+        const pKey = `param_${pIdx}`;
+        paramsSchema[pKey] = { type: 'string', example: redact(d.text).slice(0, 64) };
+        step.text = `{{${pKey}}}`;
+      }
+      if (typeof d.x === 'number' && typeof d.y === 'number') {
+        step.x = Math.round(d.x);
+        step.y = Math.round(d.y);
+      }
+      steps.push(step);
+    }
+    const playbook = {
+      name: `compiled-${(selScenario.value || 'trace').replace(/[^a-z0-9_-]/gi, '-')}`,
+      version: '7.1.0',
+      description: `Compiled from ${trace.length} Trace Cinema events`,
+      params_schema: paramsSchema,
+      steps,
+    };
+    const blob = new Blob([JSON.stringify(playbook, null, 2)], { type: 'application/json' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = `${playbook.name}.playbook.json`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 500);
+    log(`⚡ Compiled playbook (${steps.length} steps, ${pIdx} params) → ${playbook.name}.playbook.json`);
+  });
+
+  let mcPaused = false;
+  document.getElementById('btn-mc-pause').addEventListener('click', async (e) => {
+    if (!window.PsyFx || !window.PsyFx.setServerPaused) return;
+    try {
+      const next = !mcPaused;
+      const res = await window.PsyFx.setServerPaused(next);
+      mcPaused = Boolean((res && res.result && res.result.paused) ?? next);
+      e.target.textContent = mcPaused ? '▶ Resume Swarm' : '⏸ Pause Swarm';
+      e.target.classList.toggle('psy-v2-active', mcPaused);
+      log(mcPaused ? '⏸ Live MCP swarm paused (:8790).' : '▶ Live MCP swarm resumed (:8790).');
+    } catch (err) {
+      log(`Mission Control offline (${err.message}). Start: psycursis --transport http --port 8790`);
+    }
+  });
+  document.getElementById('btn-mc-approve-esc').addEventListener('click', async () => {
+    if (!window.PsyFx || !window.PsyFx.approveEsc) return;
+    const ev = trace[currentIdx] || {};
+    const cid = String((ev.data && ev.data.cursor_id) || ev.cursor_id || 'c1');
+    try {
+      await window.PsyFx.approveEsc(cid, 'approve');
+      log(`✅ Approved pending ESC for ${cid} via Mission Control (:8790).`);
+    } catch (err) {
+      log(`Mission Control offline (${err.message}). Start: psycursis --transport http --port 8790`);
+    }
   });
 
   document.getElementById('btn-copy-frame').addEventListener('click', async () => {

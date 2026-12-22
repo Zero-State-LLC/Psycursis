@@ -10,7 +10,7 @@ Updated by the entropy-reduction refactor on branch `refactor/entropy-reduction`
 | **Foundation** | `src/psycursis/models.py` | 251 | Shared dataclasses & enums (`BackendTier`, `Capabilities`, `ConflictPolicy`, `CursorSlot`, `CursorLease`, `DragSpec`, `RegionBounds`, `SwarmTuning`, `TargetWindow`). |
 | **Foundation** | `src/psycursis/storage.py` | 35 | Canonical PID-scoped atomic JSON persistence (`atomic_write_json`, `read_json_safe`). |
 | **Foundation** | `src/psycursis/vision.py` | 134 | Zero-dep stdlib PNG codec (`encode_rgb_png`, `encode_rgba_png`, `decode_png_to_rgb`). |
-| **Foundation** | `src/psycursis/native_bridge.py` | 776 | `ctypes` auto-loader for `libpsycursis_core` (`abi=600`) with exact Python fallbacks. |
+| **Native Bridge** | `src/psycursis/native_bridge.py` | 815 | `ctypes` auto-loader for `libpsycursis_core` (`abi=700`, SSIM/dHash/ROI delta) with exact Python fallbacks. |
 | **Foundation** | `src/psycursis/conductor.py` | 201 | Natural-language swarm intent parser & ghost trace comparator. |
 | **Foundation** | `src/psycursis/browser_launcher.py` | 138 | Local Chromium/Chrome CDP launcher discovery. |
 | **Foundation** | `src/psycursis/wsl_bridge.py` | 205 | WSL2 networking & Windows host CDP bridge detection. |
@@ -24,14 +24,20 @@ Updated by the entropy-reduction refactor on branch `refactor/entropy-reduction`
 | **Domain Primitives** | `src/psycursis/mesh.py` | 99 | Distributed `FleetMesh` HTTP/WS node registry. |
 | **Backends** | `src/psycursis/backends/base.py` | 157 | `CursorBackend` abstract base contract. |
 | **Backends** | `src/psycursis/backends/cdp_ws.py` | 194 | Zero-dep RFC 6455 WebSocket client. |
-| **Backends** | `src/psycursis/backends/cdp.py` | 2083 | Chromium/Electron CDP multi-pointer/touch, OOPIF, Fetch fault proxy, checkpoints, hotfixes, A11y audit, CSP-safe overlay. |
+| **Backends** | `src/psycursis/backends/cdp.py` | 1,308 | Chromium/Electron CDP multi-pointer/touch, browser-level `send_browser_cdp`, OOPIF, Fetch fault proxy, checkpoints, hotfixes, A11y audit. |
+| **Backends** | `src/psycursis/backends/cdp_overlay_js.py` | 882 | Externalized CSP-safe `_OVERLAY_RUNTIME_JS` (zero `.innerHTML`). |
+| **Backends** | `src/psycursis/backends/cdp_extensions.py` | — | Isolated contexts, `SessionVault`, upload/download helpers, network capture & mock registries. |
 | **Backends** | `src/psycursis/backends/cua_driver.py` | 579 | `cua-driver` SDK / stdio MCP / CLI adapter (uses `.._version`). |
 | **Backends** | `src/psycursis/backends/mock.py` | 245 | Deterministic offline mock backend for tests & `--doctor`. |
 | **Backends** | `src/psycursis/backends/mpx_x11.py` | 114 | Linux X11 MPX master pointer backend. |
 | **Backends** | `src/psycursis/backends/multitouch.py` | 413 | Windows `PT_TOUCH` / Linux `/dev/uinput` MT Protocol B backend. |
 | **Capabilities** | `src/psycursis/capabilities.py` | 150 | Honest host/target tier & parallel-drag capability probe. |
-| **Orchestration** | `src/psycursis/coordinator.py` | 3229 | `MultiCursorCoordinator` owning pool, leases, conflict policy, backends, EventBus, Playbooks, Memory, DAGs. |
-| **Protocol** | `src/psycursis/mcp_server.py` | 1934 | `TOOL_DEFINITIONS` (61), `TOOL_PROFILES`, `filter_tools`, `_RESOURCE_DEFINITIONS` (13), `_PROMPT_DEFINITIONS` (5), JSON-RPC 2.0 `MultiCursorMcpServer` (uses `_version`). |
+| **Orchestration** | `src/psycursis/coordinator.py` | 848 | Slim core `MultiCursorCoordinator` (pool, leases, policy, primitive ops, live pause gate) inheriting 3 domain mixins. |
+| **Orchestration** | `src/psycursis/coord_cdp.py` | 606 | `CoordinatorCdpMixin`: CDP tabs, DOM, audits, contexts, vault, uploads, network mock/capture, self-healing locators. |
+| **Orchestration** | `src/psycursis/coord_swarm.py` | 1,765 | `CoordinatorSwarmMixin`: Jev loops (honoring pause gate), fork/relay, QA/chaos, playbooks, DAGs, SSIM `swarm_matrix`. |
+| **Orchestration** | `src/psycursis/coord_vision.py` | 434 | `CoordinatorVisionMixin`: Rust System-0 physics, vision diff/flow/SSIM, auto-polling `vision_watch`, overlay, window state. |
+| **Protocol** | `src/psycursis/mcp_server.py` | 792 | JSON-RPC 2.0 `MultiCursorMcpServer` (`_call_tool`, `_read_resource`, stdio loop) re-exporting schemas. |
+| **Protocol** | `src/psycursis/mcp_schemas.py` | 1,415 | `TOOL_DEFINITIONS` (71), `TOOL_PROFILES`, `filter_tools`, `_RESOURCE_DEFINITIONS` (14), `_PROMPT_DEFINITIONS` (5), validation. |
 | **Protocol** | `src/psycursis/http_transport.py` | 271 | `StreamableHttpMcpServer` (`GET /health`, `GET /events`, `GET /events/recent`, `POST /mcp`, `DELETE /mcp`, `Mcp-Session-Id`). |
 | **Harness & CLI** | `src/psycursis/harness.py` | 268 | `build_stdio_server_entry`, `render_client_config` (8 clients), `detect_installed_harnesses`, `run_doctor` (imports `TOOL_PROFILES`/`filter_tools` one-way from `mcp_server`). |
 | **Harness & CLI** | `src/psycursis/cli.py` | 290 | `psycursis` CLI entrypoint (delegates `build_mcp_config` to `harness.build_stdio_server_entry`). |
