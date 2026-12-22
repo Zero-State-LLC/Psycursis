@@ -90,7 +90,7 @@ def test_cursor_trajectory_plan_mcp_tool_and_apply() -> None:
                 )
                 assert tools_resp is not None
                 tools = tools_resp["result"]["tools"]
-                assert len(tools) == 72
+                assert len(tools) == 73
                 assert any(t["name"] == "cursor_trajectory_plan" for t in tools)
 
                 await coord.init_pool(count=2)
@@ -181,7 +181,7 @@ def test_http_discovery_index_and_prometheus_metrics() -> None:
                 assert idx["ok"] is True
                 assert idx["version"] == __version__
                 assert idx["abi_version"] == 750
-                assert idx["tools"] == 72
+                assert idx["tools"] == 73
                 assert idx["resources"] == 14
                 assert idx["prompts"] == 5
                 assert "GET /metrics" in idx["endpoints"]

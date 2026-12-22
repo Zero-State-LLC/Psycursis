@@ -431,6 +431,14 @@ class MultiCursorMcpServer:
                 include_heatmap=bool(args.get("include_heatmap", True)),
                 target=target,
             )
+        if name == "cdp_perf_audit":
+            return await self.coordinator.cdp_perf_audit(
+                cursor_id=args.get("cursor_id"),
+                cursor_ids=args.get("cursor_ids"),
+                include_resources=bool(args.get("include_resources", True)),
+                max_resources=int(args.get("max_resources", 10)),
+                target=target,
+            )
         if name == "playbook_manage":
             return await self.coordinator.playbook_manage(
                 action=str(args.get("action", "list")),

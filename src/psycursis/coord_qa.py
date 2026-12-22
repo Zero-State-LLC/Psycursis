@@ -811,3 +811,189 @@ class CoordinatorQaMixin:
             tolerance_px=tolerance_px,
             tolerance_ms=tolerance_ms,
         )
+
+    async def cdp_perf_audit(
+        self,
+        cursor_id: str | None = None,
+        cursor_ids: list[str] | None = None,
+        include_resources: bool = True,
+        max_resources: int = 10,
+        target: TargetWindow | None = None,
+    ) -> dict[str, Any]:
+        """Measure parallel multi-tab Core Web Vitals and runtime perf metrics via CDP."""
+        resolved = self._resolve_target(target)
+        targets: list[tuple[str, Any]] = []
+
+        if cursor_ids:
+            for cid in cursor_ids:
+                cdp = self._active_cdp(cursor_id=cid, target=resolved)
+                if cdp is not None:
+                    targets.append((str(cid), cdp))
+        elif cursor_id:
+            cdp = self._active_cdp(cursor_id=cursor_id, target=resolved)
+            if cdp is not None:
+                targets.append((str(cursor_id), cdp))
+        else:
+            seen_ids: set[int] = set()
+            for cid in list(self.cdp_pool._cursor_to_target.keys()):
+                pooled = self.cdp_pool.backend_for_cursor(cid)
+                if pooled is not None and id(pooled) not in seen_ids:
+                    seen_ids.add(id(pooled))
+                    targets.append((str(cid), pooled))
+            for idx, pooled in enumerate(self.cdp_pool.all_backends()):
+                if pooled is not None and pooled.is_available() and id(pooled) not in seen_ids:
+                    seen_ids.add(id(pooled))
+                    targets.append((f"tab-{idx + 1}", pooled))
+            if self.cdp_backend is not None and self.cdp_backend.is_available() and id(self.cdp_backend) not in seen_ids:
+                seen_ids.add(id(self.cdp_backend))
+                targets.append(("default", self.cdp_backend))
+
+        if not targets:
+            summary: dict[str, Any] = {
+                "max_lcp_ms": 0.0,
+                "max_cls": 0.0,
+                "total_long_tasks": 0,
+                "max_dom_nodes": 0,
+                "total_js_heap_mb": 0.0,
+                "grade": "A",
+            }
+            out: dict[str, Any] = {
+                "ok": True,
+                "cdp_attached": False,
+                "tab_count": 0,
+                "tabs": [],
+                "summary": summary,
+            }
+            self.tracer.record("perf_audit", {"cdp_attached": False, "tab_count": 0, "grade": "A"})
+            self.event_bus.publish("perf_audit", {"cdp_attached": False, "tab_count": 0, "grade": "A"})
+            return out
+
+        limit = max(1, min(50, int(max_resources)))
+        inc_res_js = "true" if include_resources else "false"
+        js_expr = (
+            "(() => {"
+            "const r = {url:'',title:'',lcp_ms:0,cls:0,fcp_ms:0,ttfb_ms:0,"
+            "dom_content_loaded_ms:0,load_event_ms:0,long_task_count:0,long_task_total_ms:0,"
+            "dom_node_count:0,js_heap_used_mb:0,js_heap_total_mb:0,js_heap_limit_mb:0,"
+            "resource_count:0,total_transfer_kb:0,slowest_resources:[]};"
+            "try{r.url=String(location.href||'');r.title=String(document.title||'');}catch(e){}"
+            "try{r.dom_node_count=document.getElementsByTagName('*').length;}catch(e){}"
+            "try{const nav=performance.getEntriesByType('navigation')[0];if(nav){"
+            "r.ttfb_ms=Math.max(0,+(nav.responseStart-nav.startTime).toFixed(2));"
+            "r.dom_content_loaded_ms=Math.max(0,+(nav.domContentLoadedEventEnd-nav.startTime).toFixed(2));"
+            "r.load_event_ms=Math.max(0,+(nav.loadEventEnd-nav.startTime).toFixed(2));}}catch(e){}"
+            "try{const paints=performance.getEntriesByType('paint')||[];"
+            "for(const p of paints){if(p.name==='first-contentful-paint'){"
+            "r.fcp_ms=Math.max(0,+p.startTime.toFixed(2));}}}catch(e){}"
+            "try{const lcps=performance.getEntriesByType('largest-contentful-paint')||[];"
+            "if(lcps.length){const last=lcps[lcps.length-1];"
+            "r.lcp_ms=Math.max(0,+(last.renderTime||last.loadTime||last.startTime||0).toFixed(2));}}catch(e){}"
+            "try{let cls=0;const shifts=performance.getEntriesByType('layout-shift')||[];"
+            "for(const s of shifts){if(!s.hadRecentInput)cls+=Number(s.value||0);}"
+            "r.cls=+cls.toFixed(4);}catch(e){}"
+            "try{const lts=performance.getEntriesByType('longtask')||[];"
+            "r.long_task_count=lts.length;"
+            "let ltTot=0;for(const t of lts)ltTot+=Number(t.duration||0);"
+            "r.long_task_total_ms=+ltTot.toFixed(2);}catch(e){}"
+            "try{if(performance.memory){const mb=1048576;"
+            "r.js_heap_used_mb=+(performance.memory.usedJSHeapSize/mb).toFixed(2);"
+            "r.js_heap_total_mb=+(performance.memory.totalJSHeapSize/mb).toFixed(2);"
+            "r.js_heap_limit_mb=+(performance.memory.jsHeapSizeLimit/mb).toFixed(2);}}catch(e){}"
+            "try{const res=performance.getEntriesByType('resource')||[];"
+            "r.resource_count=res.length;let bytes=0;"
+            "for(const e of res)bytes+=Number(e.transferSize||0);"
+            "r.total_transfer_kb=+(bytes/1024).toFixed(2);"
+            f"if({inc_res_js}){{r.slowest_resources=res.slice()"
+            ".sort((a,b)=>(b.duration||0)-(a.duration||0))"
+            f".slice(0,{limit}).map(e=>({{"
+            "name:String(e.name||'').slice(0,200),"
+            "initiator_type:String(e.initiatorType||''),"
+            "duration_ms:+(Number(e.duration||0)).toFixed(2),"
+            "transfer_kb:+(Number(e.transferSize||0)/1024).toFixed(2)"
+            "}));}}catch(e){}"
+            "return r;})()"
+        )
+
+        def _rate_lcp(ms: float) -> str:
+            if ms <= 2500.0:
+                return "good"
+            if ms <= 4000.0:
+                return "needs-improvement"
+            return "poor"
+
+        def _rate_cls(val: float) -> str:
+            if val <= 0.1:
+                return "good"
+            if val <= 0.25:
+                return "needs-improvement"
+            return "poor"
+
+        async def _audit_one(label: str, cdp: Any) -> dict[str, Any]:
+            resp = await cdp.send("Runtime.evaluate", {"expression": js_expr, "returnByValue": True})
+            raw = ((resp or {}).get("result") or {}).get("value")
+            data = raw if isinstance(raw, dict) else {}
+            lcp_ms = float(data.get("lcp_ms") or 0.0)
+            cls_val = float(data.get("cls") or 0.0)
+            return {
+                "cursor_id": label,
+                "url": str(data.get("url") or ""),
+                "title": str(data.get("title") or ""),
+                "lcp_ms": round(lcp_ms, 2),
+                "lcp_rating": _rate_lcp(lcp_ms),
+                "cls": round(cls_val, 4),
+                "cls_rating": _rate_cls(cls_val),
+                "fcp_ms": round(float(data.get("fcp_ms") or 0.0), 2),
+                "ttfb_ms": round(float(data.get("ttfb_ms") or 0.0), 2),
+                "dom_content_loaded_ms": round(float(data.get("dom_content_loaded_ms") or 0.0), 2),
+                "load_event_ms": round(float(data.get("load_event_ms") or 0.0), 2),
+                "long_task_count": int(data.get("long_task_count") or 0),
+                "long_task_total_ms": round(float(data.get("long_task_total_ms") or 0.0), 2),
+                "dom_node_count": int(data.get("dom_node_count") or 0),
+                "js_heap_used_mb": round(float(data.get("js_heap_used_mb") or 0.0), 2),
+                "js_heap_total_mb": round(float(data.get("js_heap_total_mb") or 0.0), 2),
+                "js_heap_limit_mb": round(float(data.get("js_heap_limit_mb") or 0.0), 2),
+                "resource_count": int(data.get("resource_count") or 0),
+                "total_transfer_kb": round(float(data.get("total_transfer_kb") or 0.0), 2),
+                "slowest_resources": list(data.get("slowest_resources") or []) if include_resources else [],
+            }
+
+        tabs = list(await asyncio.gather(*(_audit_one(lbl, cdp) for lbl, cdp in targets)))
+        max_lcp = round(max((t["lcp_ms"] for t in tabs), default=0.0), 2)
+        max_cls = round(max((t["cls"] for t in tabs), default=0.0), 4)
+        total_long_tasks = sum(int(t["long_task_count"]) for t in tabs)
+        max_dom_nodes = max((int(t["dom_node_count"]) for t in tabs), default=0)
+        total_js_heap = round(sum(float(t["js_heap_used_mb"]) for t in tabs), 2)
+
+        if max_lcp <= 2500.0 and max_cls <= 0.1 and total_long_tasks <= 3:
+            grade = "A"
+        elif max_lcp <= 4000.0 and max_cls <= 0.25:
+            grade = "B"
+        elif max_lcp <= 6000.0:
+            grade = "C"
+        else:
+            grade = "D"
+
+        summary = {
+            "max_lcp_ms": max_lcp,
+            "max_cls": max_cls,
+            "total_long_tasks": total_long_tasks,
+            "max_dom_nodes": max_dom_nodes,
+            "total_js_heap_mb": total_js_heap,
+            "grade": grade,
+        }
+        payload = {
+            "ok": True,
+            "cdp_attached": True,
+            "tab_count": len(tabs),
+            "tabs": tabs,
+            "summary": summary,
+        }
+        self.tracer.record(
+            "perf_audit",
+            {"cdp_attached": True, "tab_count": len(tabs), **summary},
+        )
+        self.event_bus.publish(
+            "perf_audit",
+            {"cdp_attached": True, "tab_count": len(tabs), **summary},
+        )
+        return payload

@@ -2,11 +2,15 @@
 
 from __future__ import annotations
 
+import json
 import os
 import shutil
 import subprocess
 import sys
 import tempfile
+import urllib.error
+import urllib.request
+from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
 
@@ -132,6 +136,32 @@ def discover_browsers() -> list[dict[str, Any]]:
     rank = {"linux": 0, "darwin": 0, "win32": 0, "playwright": 1, "playwright_shell": 2, "wsl_host": 3}
     found.sort(key=lambda b: (bool(b["is_snap_stub"]), rank.get(str(b["platform"]), 2)))
     return found
+
+
+def discover_running_cdp(
+    ports: Sequence[int] = range(9222, 9230),
+    host: str = "127.0.0.1",
+    timeout: float = 0.35,
+) -> dict[str, Any] | None:
+    """Probe local ports for an already-running Chromium/Chrome/Edge/Brave CDP endpoint."""
+    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+    for port in ports:
+        url = f"http://{host}:{int(port)}/json/version"
+        try:
+            with opener.open(url, timeout=timeout) as resp:
+                if getattr(resp, "status", 200) != 200:
+                    continue
+                data = json.loads(resp.read().decode("utf-8"))
+            if isinstance(data, dict) and (data.get("webSocketDebuggerUrl") or data.get("Browser")):
+                return {
+                    "cdp_url": f"http://{host}:{int(port)}",
+                    "port": int(port),
+                    "browser": str(data.get("Browser", "")),
+                    "ws_url": data.get("webSocketDebuggerUrl"),
+                }
+        except (urllib.error.URLError, TimeoutError, OSError, ValueError):
+            continue
+    return None
 
 
 def launch_browser_cdp(

@@ -126,6 +126,7 @@ def test_mcp_server_stdio_end_to_end() -> None:
             "vision_ssim_diff",
             "vision_watch",
             "cursor_trajectory_plan",
+            "cdp_perf_audit",
         }
         assert set(tool_names) == expected
 
