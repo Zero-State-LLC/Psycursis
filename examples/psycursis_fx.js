@@ -1298,9 +1298,6 @@
       fxCtx.restore();
     }
 
-      fxCtx.restore();
-    }
-
     // Overdrive Mode: recursive fractal orbiting mini-cursor echoes around every active cursor!
     if (overdrive) {
       cursors.forEach((c) => {
