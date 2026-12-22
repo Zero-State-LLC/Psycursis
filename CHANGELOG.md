@@ -4,6 +4,11 @@ All notable changes to **Psycursis** are documented in this file.
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.1.0] - 2026-12-21
+
+### Added
+- **Autonomous Multi-Cursor AI Blackboard (`examples/swarm_blackboard.js`):** embedded inside `examples/swarm_playground.html` (`#pane-blackboard`) with 10 shuffled, no-repeat procedural neon-chalk visions drawn concurrently by 8 artist cursors (`ART-01..ART-08`) with zero user prompts — Hypotrochoid Mandalas, Deep-Space Constellations, Neural PCB Blueprints, Bioluminescent Fractal Forests, Cyberpunk Skylines, Lorenz Strange Attractors, 4D Tesseracts, Free-Association Doodles, Twin Gravity Wells, and Lissajous Tapestries — complete with chalk dust, mid-piece color-packet tosses, laser-eraser sweeps, `🎨 Next Vision`, and full-screen `⛶ Studio` mode.
+
 ## [3.0.0] - 2026-12-21
 
 ### Added

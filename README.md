@@ -4,7 +4,7 @@
 
 ### Cross-platform multi-cursor AI swarm MCP server
 
-[![Version](https://img.shields.io/badge/version-3.0.0-ec4899?style=for-the-badge)](./VERSION)
+[![Version](https://img.shields.io/badge/version-3.1.0-ec4899?style=for-the-badge)](./VERSION)
 [![CI](https://img.shields.io/github/actions/workflow/status/Zero-State-LLC/Psycursis/ci.yml?branch=main&label=CI&style=for-the-badge)](./.github/workflows/ci.yml)
 [![MCP Tools](https://img.shields.io/badge/MCP-45%20tools%20%2B%207%20resources-0ea5e9?style=for-the-badge)](./docs/MCP_TOOLS.md)
 [![Platforms](https://img.shields.io/badge/platforms-Linux%20%7C%20macOS%20%7C%20Windows-14b8a6?style=for-the-badge)](./docs/ARCHITECTURE.md)
@@ -102,7 +102,7 @@ Paste the generated block into your MCP client (`mcp_config.json`, `~/.cursor/mc
 
 - **6-Stage Sci-Fi Obstacle Deck (`examples/obstacle_course.html`):** Co-Op Shield, Reflex Mode (2.5× fast path), Chaos Gremlins, neon-magenta Layout Radar, data-packet handoff arcs, randomized waves, **🎬 Promo Mode**, and **🔊 SFX**.
 - **Trace Cinema & 6-Way Speculative Fork Studio (`examples/trace_cinema.html`):** live parallel-universe `swarm_fork` racing arena, time-travel JSONL scrubber, clickable amber `ESC` spikes, Jev probability breakdown, and `Fork from Here`.
-- **2×2 Sci-Fi Telemetry Lab (`examples/swarm_playground.html`):** live streaming neon XRD waveforms, shimmering FWHM coupling, data-packet handoffs, Co-Op Shield, Layout Radar, **🎬 Promo Mode**, and **🔊 SFX**.
+- **2×2 Telemetry Lab & Autonomous AI Blackboard (`examples/swarm_playground.html`, `examples/swarm_blackboard.js`):** live streaming neon XRD waveforms alongside a full-height slate blackboard where 8 cursors (`ART-01..ART-08`) spontaneously pick and draw 10 distinct glowing chalk/neon artworks (mandalas, constellations, PCB blueprints, fractal forests, cyberpunk skylines, Lorenz attractors, tesseracts, free-association doodles, gravity wells, Lissajous knots) with **zero user prompts**, laser-eraser sweeps, and full-screen **⛶ Studio** mode.
 
 Run the scored benchmark from the CLI:
 
