@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8" />
-<title>Psycursis v3.2 — Trace Cinema &amp; Speculative Fork Studio</title>
+<title>Psycursis v4.0 — Trace Cinema &amp; Speculative Fork Studio</title>
 <style>
   :root {
     --bg: #040812;
@@ -92,7 +92,7 @@
 <body>
 <header>
   <div class="psy-hdr-group">
-    <span class="brand">PSYCURSIS <span>v3.2</span></span>
+    <span class="brand">PSYCURSIS <span>v4.0</span></span>
     <nav class="psy-nav-tabs" aria-label="Psycursis decks">
       <a href="obstacle_course.html">Obstacle Deck</a>
       <a href="swarm_playground.html">Playground &amp; Art</a>
@@ -136,8 +136,11 @@
         <option value="2">2×</option>
       </select>
       <input id="scrubber" type="range" min="0" max="0" value="0" style="flex:1;accent-color:#22d3ee;" />
+      <button class="btn" id="btn-heatmap">🔥 Heatmap</button>
+      <button class="btn" id="btn-save-cp">💾 Checkpoint</button>
       <button class="btn" id="btn-fork-here">🔀 Fork from Here</button>
     </div>
+    <div class="esc-chips" id="checkpoint-orbs"></div>
     <div class="esc-chips" id="esc-chips"></div>
     <div class="cinema-split">
       <div class="stage-map" id="stage-map"></div>
@@ -342,6 +345,30 @@
   }
   document.getElementById('btn-help').addEventListener('click', () => {
     if (window.PsyFx && window.PsyFx.toggleHelp) window.PsyFx.toggleHelp();
+  });
+  let heatOn = false;
+  document.getElementById('btn-heatmap').addEventListener('click', (e) => {
+    heatOn = !heatOn;
+    e.target.classList.toggle('psy-v2-active', heatOn);
+    if (window.PsyFx) window.PsyFx.setHeatmapEnabled(heatOn);
+    log(heatOn ? '🔥 Thermal friction heatmap enabled.' : 'Heatmap hidden.');
+  });
+  const cpOrbs = document.getElementById('checkpoint-orbs');
+  document.getElementById('btn-save-cp').addEventListener('click', () => {
+    const idx = Number(scrubber.value) || 0;
+    const orb = document.createElement('button');
+    orb.className = 'chip';
+    orb.style.cssText = 'background:rgba(8,51,68,0.85);border-color:#22d3ee;color:#67e8f9;';
+    orb.textContent = `● CP Frame #${idx + 1}`;
+    orb.addEventListener('click', () => {
+      scrubber.value = String(idx);
+      renderFrame(idx);
+      if (window.PsyFx) window.PsyFx.rewindRipple();
+      log(`⏪ Rewound to Checkpoint Orb at Frame #${idx + 1}.`);
+    });
+    cpOrbs.appendChild(orb);
+    if (window.PsyFx) window.PsyFx.shockwave(window.innerWidth * 0.5, window.innerHeight * 0.5, '#22d3ee', 64);
+    log(`💾 Saved Checkpoint Orb at Frame #${idx + 1}.`);
   });
   document.getElementById('btn-fork-here').addEventListener('click', () => {
     log(`Forking 6-way speculative beam search from Frame ${Number(scrubber.value) + 1}…`);

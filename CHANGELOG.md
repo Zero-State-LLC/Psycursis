@@ -4,6 +4,19 @@ All notable changes to **Psycursis** are documented in this file.
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [4.0.0] - 2026-12-21
+
+### Added
+- **Live Mission Control SSE Bridge (`GET /events`, `GET /events/recent`, `EventBus`):** real-time CORS-enabled Server-Sent Events streaming from `StreamableHttpMcpServer` straight into the browser decks (`📡 Live MCP` toggle) with redacted rolling history, live `cursor_move`/`cursor_click`/`swarm_step`/`blackboard_sketch` events, and clean shutdown teardown.
+- **AI Cognitive Whiteboard (`blackboard_sketch`, `psycursis://sketch`):** dual-mode Blackboard (`🎨 Art` ↔ `🧠 Sketch`) where 8 cursors (`ART-01..08`) draw live architecture diagrams, wired flows, and pulsing amber bottleneck callouts — either from 4 built-in blueprints or streamed live from MCP calls.
+- **CDP Chaos Proxy & Fault Injection (`cdp_network_fault`):** zero-dependency `Fetch.enable` / `Fetch.requestPaused` interceptor injecting deterministic `503` responses, custom bodies, latency spikes, or `fail_reason` drops per URL pattern without touching backend code.
+- **Browser Save-Scumming (`cdp_state_checkpoint`):** captures URL, cookies, `localStorage`, `sessionStorage`, scroll offsets, and non-password form values into named checkpoints; restores or clones them across multiple tabs with a cyan time-rewind ripple and clickable **Checkpoint Orbs** on Trace Cinema.
+- **Differential Reality Matrix (`swarm_matrix`, `compute_matrix_diff`):** evaluates the same flow across parallel realities (Desktop, Mobile, Dark Mode, URLs) and reports structured `consistent` / `diverged` diffs across status, layout overlaps, A11y issues, network/console errors, and content hash.
+- **Swarm Auto-Heal Hotfix Preview (`cdp_hotfix_preview`):** injects/reverts reversible CSS `<style>` hotfixes live and re-runs Layout Radar to verify before/after deltas; Playground & Obstacle Deck feature **🩹 Auto-Heal** welding cursor sweeps with cyan sparks.
+- **WCAG A11y Radar & Thermal Friction Heatmap (`cdp_a11y_audit`, `psycursis://heatmap`, `FrictionHeatmap`):** audits contrast ratios, missing accessible names, tiny `<24px` touch targets, and `tabindex > 0` hazards (100% CSP-safe, zero `.innerHTML`), paired with a live thermal friction overlay on all 3 decks.
+- **Persistent Parameterized Playbooks (`playbook_manage`, `psycursis://playbooks`, `PlaybookStore`):** stores redacted `{param}`-templated JSON reflexes atomically on disk (`~/.psycursis/playbooks`) with path-traversal protection and Jev self-healing fallback.
+- **Frozen v4.0.0 MCP Contract:** **53 tools + 10 live resources** + `mission_control_status`.
+
 ## [3.2.0] - 2026-12-21
 
 ### Changed

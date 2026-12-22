@@ -41,6 +41,12 @@ def parse_swarm_command(
     if re.search(r"\b(gremlins?|chaos|fuzz|stress|break it)\b", text):
         return {"intent": "chaos", "raw": utterance, "params": {"cursor_count": 6}}
 
+    if re.search(r"\b(a11y|accessibility|contrast|wcag)\b", text):
+        return {"intent": "a11y_audit", "raw": utterance, "params": {"highlight": True}}
+
+    if re.search(r"\b(auto.?heal|hotfix|weld)\b", text):
+        return {"intent": "auto_heal", "raw": utterance, "params": {}}
+
     if re.search(r"\b(radar|layout|overlap|clipped|audit)\b", text):
         return {"intent": "layout_audit", "raw": utterance, "params": {"highlight": True}}
 
@@ -62,6 +68,36 @@ def parse_swarm_command(
 
     if re.search(r"\b(reflex|fast path|muscle memory)\b", text):
         return {"intent": "reflex", "raw": utterance, "params": {"action": "list"}}
+
+    if re.search(r"\b(sketch|whiteboard|diagram|blueprint)\b", text):
+        return {"intent": "sketch", "raw": utterance, "params": {"action": "get"}}
+
+    if re.search(r"\b(matrix|realit(?:y|ies)|responsive)\b", text):
+        return {
+            "intent": "matrix",
+            "raw": utterance,
+            "params": {
+                "realities": [
+                    {"label": "desktop", "width": 1440, "height": 900, "color_scheme": "dark"},
+                    {"label": "mobile", "width": 390, "height": 844, "mobile": True, "color_scheme": "dark"},
+                ]
+            },
+        }
+
+    if re.search(r"\b(checkpoint|save.?scum|restore)\b", text):
+        action = "list"
+        if "restore" in text:
+            action = "restore"
+        elif "save" in text:
+            action = "save"
+        return {"intent": "checkpoint", "raw": utterance, "params": {"action": action}}
+
+    if re.search(r"\b(fault|503|chaos proxy)\b", text):
+        action = "clear" if "clear" in text or "off" in text else "list"
+        return {"intent": "fault", "raw": utterance, "params": {"action": action}}
+
+    if re.search(r"\b(playbook|playbooks)\b", text):
+        return {"intent": "playbook", "raw": utterance, "params": {"action": "list"}}
 
     return {"intent": "status", "raw": utterance, "params": {}}
 

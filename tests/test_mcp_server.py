@@ -99,12 +99,20 @@ def test_mcp_server_stdio_end_to_end() -> None:
             "portal_teleport",
             "ghost_compare",
             "mesh_dispatch",
+            "blackboard_sketch",
+            "cdp_network_fault",
+            "cdp_state_checkpoint",
+            "swarm_matrix",
+            "cdp_hotfix_preview",
+            "cdp_a11y_audit",
+            "playbook_manage",
+            "mission_control_status",
         }
         assert set(tool_names) == expected
 
         # 3b. resources/list & resources/read
         res_list = _rpc(proc, {"jsonrpc": "2.0", "id": 201, "method": "resources/list", "params": {}})
-        assert len(res_list["result"]["resources"]) == 7
+        assert len(res_list["result"]["resources"]) == 10
         res_read = _rpc(
             proc,
             {"jsonrpc": "2.0", "id": 202, "method": "resources/read", "params": {"uri": "psycursis://capabilities"}},

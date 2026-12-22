@@ -1,6 +1,6 @@
-# MCP Tools & Resources Reference (v3.2.0)
+# MCP Tools & Resources Reference (v4.0.0)
 
-Psycursis exposes **45 tools** and **7 live MCP resources** over both newline-delimited JSON-RPC 2.0 (`stdio`) and Streamable HTTP/SSE (`--transport http`). All tool arguments are validated against `TOOL_DEFINITIONS` schemas before execution.
+Psycursis exposes **53 tools** and **10 live MCP resources** over both newline-delimited JSON-RPC 2.0 (`stdio`) and Streamable HTTP/SSE (`--transport http`). All tool arguments are validated against `TOOL_DEFINITIONS` schemas before execution.
 
 ## Tool Summary
 
@@ -136,3 +136,19 @@ Psycursis exposes **45 tools** and **7 live MCP resources** over both newline-de
   }
 }
 ```
+
+## Orbital v4.0 Tools & Resources
+
+| Group | Tool / Resource | Purpose |
+|---|---|---|
+| **Whiteboard** | `blackboard_sketch` | Draw, read, or clear live architecture/thinking diagrams on the AI Blackboard (`draw \| get \| clear`) |
+| **Fault Proxy** | `cdp_network_fault` | Inject, list, or clear deterministic CDP `Fetch.requestPaused` faults (`503`, `delay_ms`, `fail_reason`) |
+| **Checkpoints** | `cdp_state_checkpoint` | Save, restore, clone, list, or delete named browser state snapshots (URL, cookies, storage, non-password forms) |
+| **Matrix** | `swarm_matrix` | Run flows across parallel realities (viewports, mobile/desktop, color schemes, URLs) and diff divergences |
+| **Auto-Heal** | `cdp_hotfix_preview` | Inject or revert live CSS hotfixes and verify before/after Layout Radar deltas |
+| **A11y Radar** | `cdp_a11y_audit` | WCAG contrast, missing accessible names, tiny `<24px` touch targets, `tabindex > 0` hazards, and friction heatmap |
+| **Playbooks** | `playbook_manage` | Save, list, load, delete, or replay persistent parameterized `{param}` JSON playbooks with Jev self-healing |
+| **Telemetry** | `mission_control_status` | Live SSE `/events` subscriber count, sketch revision, checkpoints, playbooks, heatmap density, and escalations |
+| **Resources** | `psycursis://sketch` | Current AI Cognitive Whiteboard snapshot |
+| | `psycursis://playbooks` | Persistent JSON playbook metadata list |
+| | `psycursis://heatmap` | Rolling spatial click/move/ESC friction heatmap |

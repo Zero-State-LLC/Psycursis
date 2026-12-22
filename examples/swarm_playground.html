@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8" />
-<title>Psycursis v3.2 — Telemetry Lab &amp; Autonomous AI Blackboard</title>
+<title>Psycursis v4.0 — Orbital Lab &amp; Cognitive Whiteboard</title>
 <style>
   :root {
     --bg: #040812;
@@ -253,7 +253,7 @@
 <body class="psy-hud-left">
 <header>
   <div class="psy-hdr-group">
-    <span class="brand">PSYCURSIS <span>v3.2</span></span>
+    <span class="brand">PSYCURSIS <span>v4.0</span></span>
     <nav class="psy-nav-tabs" aria-label="Psycursis decks">
       <a href="obstacle_course.html">Obstacle Deck</a>
       <a href="swarm_playground.html" class="active">Playground &amp; Art</a>
@@ -294,6 +294,15 @@
       <button class="tool" id="btn-palette">Palette</button>
       <button class="tool" id="btn-peak">Find Peaks</button>
       <button class="tool" id="btn-clear" style="grid-column:1 / span 2;">Clear Selections</button>
+    </div>
+  </div>
+  <div class="drawer-sec">
+    <div class="drawer-sec-title">Orbital v4.0</div>
+    <div class="drawer-grid">
+      <button class="tool" id="btn-heatmap">🔥 Heatmap</button>
+      <button class="tool" id="btn-autoheal">🩹 Auto-Heal</button>
+      <button class="tool" id="btn-a11y">♿ A11y Radar</button>
+      <button class="tool" id="btn-live-sse">📡 Live MCP</button>
     </div>
   </div>
   <div class="drawer-hint">
@@ -369,7 +378,10 @@
   <section class="pane psy-glass" data-pane="Blackboard" id="pane-blackboard">
     <div class="pane-head">
       <span>AI BLACKBOARD · <span id="bb-title" style="color:#67e8f9;">Initializing…</span></span>
-      <button class="tool" id="btn-new-art" style="padding:2px 8px;font-size:10px;">🎨 Next Vision</button>
+      <span style="display:flex;gap:4px;">
+        <button class="tool" id="btn-bb-mode" style="padding:2px 8px;font-size:10px;">🧠 Sketch</button>
+        <button class="tool" id="btn-new-art" style="padding:2px 8px;font-size:10px;">🎨 Next Vision</button>
+      </span>
     </div>
     <div class="pane-body" style="padding:6px;">
       <canvas id="swarm-blackboard"></canvas>
@@ -707,14 +719,24 @@
     log(`[Layout Radar] ${res.overlaps} overlaps · ${res.clipped} clipped`);
   });
 
-  // Mount Autonomous AI Blackboard (zero user prompts — swarm chooses what to draw!)
+  // Mount Autonomous AI Blackboard + Cognitive Architecture Whiteboard (v4.0)
+  let bbCtrl = null;
   if (window.PsyBlackboard) {
-    const bbCtrl = window.PsyBlackboard.mount(document.getElementById('swarm-blackboard'), {
+    bbCtrl = window.PsyBlackboard.mount(document.getElementById('swarm-blackboard'), {
       titleEl: document.getElementById('bb-title'),
       onStatus: (msg) => log(msg),
     });
     document.getElementById('btn-new-art').addEventListener('click', () => {
       if (bbCtrl) bbCtrl.nextVision();
+    });
+    const btnBbMode = document.getElementById('btn-bb-mode');
+    btnBbMode.addEventListener('click', () => {
+      if (!bbCtrl) return;
+      const next = bbCtrl.getMode() === 'art' ? 'sketch' : 'art';
+      bbCtrl.setMode(next);
+      btnBbMode.textContent = next === 'sketch' ? '🎨 Art' : '🧠 Sketch';
+      btnBbMode.classList.toggle('psy-v2-active', next === 'sketch');
+      document.getElementById('btn-new-art').textContent = next === 'sketch' ? '🧠 Next Diagram' : '🎨 Next Vision';
     });
     document.getElementById('btn-studio').addEventListener('click', (e) => {
       const studio = document.body.classList.toggle('blackboard-studio');
@@ -727,6 +749,47 @@
       }, 60);
     });
   }
+
+  // Orbital v4.0 controls: Heatmap, Auto-Heal, A11y Radar, Live MCP SSE
+  let heatOn = false, sseOn = false;
+  document.getElementById('btn-heatmap').addEventListener('click', (e) => {
+    heatOn = !heatOn;
+    e.target.classList.toggle('psy-v2-active', heatOn);
+    if (window.PsyFx) window.PsyFx.setHeatmapEnabled(heatOn);
+    log(heatOn ? '[Heatmap] Thermal cursor friction overlay ON.' : '[Heatmap] Overlay hidden.');
+  });
+  document.getElementById('btn-autoheal').addEventListener('click', () => {
+    if (!window.PsyFx) return;
+    const res = window.PsyFx.autoHealSweep();
+    log(`[Auto-Heal] Welded ${res.healed} visual hotspots with cyan repair sparks!`);
+  });
+  document.getElementById('btn-a11y').addEventListener('click', () => {
+    if (!window.PsyFx) return;
+    const res = window.PsyFx.runA11yAudit();
+    log(`[A11y Radar] Score ${res.score}/100 · ${res.contrast_fail} contrast · ${res.missing_name} unlabeled · ${res.small_target} <24px`);
+  });
+  const btnLiveSse = document.getElementById('btn-live-sse');
+  if (window.PsyFx && window.PsyFx.onSketch) {
+    window.PsyFx.onSketch((sk) => {
+      if (bbCtrl && bbCtrl.loadSketch) {
+        bbCtrl.loadSketch(sk);
+        document.getElementById('btn-bb-mode').textContent = '🎨 Art';
+        document.getElementById('btn-bb-mode').classList.add('psy-v2-active');
+      }
+    });
+    window.PsyFx.onSseStatus((st) => {
+      if (st.connected) log(`[Live MCP] Connected to ${st.url} (v${st.version || '4.0'})`);
+      else if (st.error) log(`[Live MCP] ${st.error}`);
+    });
+  }
+  btnLiveSse.addEventListener('click', () => {
+    if (!window.PsyFx) return;
+    sseOn = !sseOn;
+    btnLiveSse.classList.toggle('psy-v2-active', sseOn);
+    btnLiveSse.textContent = sseOn ? '📡 Live: ON' : '📡 Live MCP';
+    if (sseOn) window.PsyFx.connectMissionControl('http://127.0.0.1:8790/events');
+    else window.PsyFx.disconnectMissionControl();
+  });
 
   // Controls Drawer & Quick Guide modal
   const drawer = document.getElementById('psy-drawer');

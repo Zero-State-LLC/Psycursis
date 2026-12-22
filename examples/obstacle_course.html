@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8" />
-<title>Psycursis v3.2 — Hyper-Swarm Obstacle Deck</title>
+<title>Psycursis v4.0 — Orbital Hyper-Swarm Obstacle Deck</title>
 <style>
   :root {
     --bg: #040812;
@@ -317,7 +317,7 @@
 <body>
 <header>
   <div class="psy-hdr-group">
-    <span class="brand">PSYCURSIS <span>v3.2</span></span>
+    <span class="brand">PSYCURSIS <span>v4.0</span></span>
     <nav class="psy-nav-tabs" aria-label="Psycursis decks">
       <a href="obstacle_course.html" class="active">Obstacle Deck</a>
       <a href="swarm_playground.html">Playground &amp; Art</a>
@@ -368,6 +368,18 @@
       <button class="btn" id="btn-chaos">👾 Chaos Gremlins</button>
       <button class="btn" id="btn-radar">📡 Layout Radar</button>
       <button class="btn" id="btn-portal" style="grid-column:1 / span 2;">🕳 Portal Drop</button>
+    </div>
+  </div>
+  <div class="drawer-sec">
+    <div class="drawer-sec-title">Orbital v4.0</div>
+    <div class="drawer-grid">
+      <button class="btn" id="btn-heatmap">🔥 Heatmap</button>
+      <button class="btn" id="btn-fault-proxy">⚡ Fault Proxy</button>
+      <button class="btn" id="btn-checkpoint">💾 Checkpoint</button>
+      <button class="btn" id="btn-restore">⏪ Restore</button>
+      <button class="btn" id="btn-autoheal">🩹 Auto-Heal</button>
+      <button class="btn" id="btn-a11y">♿ A11y Radar</button>
+      <button class="btn" id="btn-matrix" style="grid-column:1 / span 2;">🪞 Reality Matrix</button>
     </div>
   </div>
   <div class="drawer-sec">
@@ -935,6 +947,72 @@
   });
   document.getElementById('btn-help').addEventListener('click', () => {
     if (window.PsyFx && window.PsyFx.toggleHelp) window.PsyFx.toggleHelp();
+  });
+
+  // Orbital v4.0 Controls: Heatmap, Fault Proxy, Checkpoints, Auto-Heal, A11y Radar, Reality Matrix
+  let heatOn = false, faultProxyOn = false, savedCp = null;
+  document.getElementById('btn-heatmap').addEventListener('click', (e) => {
+    heatOn = !heatOn;
+    e.target.classList.toggle('psy-v2-active', heatOn);
+    if (window.PsyFx) window.PsyFx.setHeatmapEnabled(heatOn);
+    log(heatOn ? '[Heatmap] Thermal cursor friction overlay active.' : '[Heatmap] Hidden.');
+  });
+  document.getElementById('btn-fault-proxy').addEventListener('click', (e) => {
+    faultProxyOn = !faultProxyOn;
+    e.target.classList.toggle('psy-chaos-active', faultProxyOn);
+    e.target.textContent = faultProxyOn ? '⚡ Fault: 503 ON' : '⚡ Fault Proxy';
+    if (faultProxyOn && window.PsyFx) {
+      const [sx, sy] = centerOf(document.getElementById('stage-async'));
+      window.PsyFx.networkPacket(window.innerWidth * 0.5, 90, sx, sy, 503, 'FAULT');
+      log('[Fault Proxy] Injecting simulated 503 fault packet on Stage 5 async fetch + auto-retry!');
+    } else {
+      log('[Fault Proxy] Cleared.');
+    }
+  });
+  document.getElementById('btn-checkpoint').addEventListener('click', () => {
+    savedCp = {
+      waveNum,
+      passed: Array.from(passed),
+      name: document.getElementById('f-name').value,
+      email: document.getElementById('f-email').value,
+      org: document.getElementById('f-org').value,
+      role: document.getElementById('f-role').value,
+      agree: document.getElementById('f-agree').checked,
+      scroll: document.getElementById('scroll-fold-box').scrollTop,
+    };
+    if (window.PsyFx) window.PsyFx.shockwave(window.innerWidth * 0.5, window.innerHeight * 0.5, '#22d3ee', 80);
+    log(`[Checkpoint] Saved state snapshot (${savedCp.passed.length}/6 stages, wave ${savedCp.waveNum}).`);
+  });
+  document.getElementById('btn-restore').addEventListener('click', () => {
+    if (!savedCp) { log('[Checkpoint] No checkpoint saved yet — click 💾 Checkpoint first.'); return; }
+    document.getElementById('f-name').value = savedCp.name;
+    document.getElementById('f-email').value = savedCp.email;
+    document.getElementById('f-org').value = savedCp.org;
+    document.getElementById('f-role').value = savedCp.role;
+    document.getElementById('f-agree').checked = savedCp.agree;
+    document.getElementById('scroll-fold-box').scrollTop = savedCp.scroll;
+    ['form','shadow','iframe','multidrag','async','safety'].forEach((id) => {
+      markStage(id, savedCp.passed.includes(id), savedCp.passed.includes(id) ? 'RESTORED' : 'PENDING');
+    });
+    if (window.PsyFx) window.PsyFx.rewindRipple();
+    log(`[Checkpoint] Rewound to saved snapshot (${savedCp.passed.length}/6 stages)!`);
+  });
+  document.getElementById('btn-a11y').addEventListener('click', () => {
+    if (!window.PsyFx) return;
+    const res = window.PsyFx.runA11yAudit();
+    log(`[A11y Radar] Score ${res.score}/100 · ${res.contrast_fail} contrast · ${res.missing_name} unlabeled · ${res.small_target} <24px`);
+  });
+  document.getElementById('btn-autoheal').addEventListener('click', () => {
+    if (!window.PsyFx) return;
+    const a11y = window.PsyFx.runA11yAudit();
+    const res = window.PsyFx.autoHealSweep(a11y.boxes || []);
+    log(`[Auto-Heal] Welded ${res.healed} targets with cyan repair sparks (A11y baseline ${a11y.score}/100).`);
+  });
+  document.getElementById('btn-matrix').addEventListener('click', () => {
+    const res = window.PsyFx ? window.PsyFx.runA11yAudit() : { score: 100, total: 0 };
+    const layout = window.PsyFx ? window.PsyFx.runLayoutAudit() : { overlaps: 0 };
+    log(`[Reality Matrix] Desktop 1440×900 · Mobile 390×844 · Dark Mode → overlaps=${layout.overlaps} · a11y=${res.score}/100 · VERDICT: ${layout.overlaps === 0 ? 'CONSISTENT' : 'DIVERGED'}`);
+    if (window.PsyFx) window.PsyFx.shockwave(window.innerWidth * 0.5, window.innerHeight * 0.45, '#a78bfa', 140);
   });
 
   btnSfx.addEventListener('click', () => {

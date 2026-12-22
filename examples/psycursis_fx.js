@@ -1,4 +1,4 @@
-/* Psycursis v3.2.0 — Shared Sci-Fi FX, Neural Tethers, HUD Oscilloscope & WebAudio Engine
+/* Psycursis v4.0.0 — Shared Sci-Fi FX, Neural Tethers, Heatmap, SSE Mission Control & WebAudio Engine
  * Zero external dependencies. Works over http://127.0.0.1 and file://.
  */
 (() => {
@@ -758,6 +758,12 @@
   let traceBuffer = [];
   let coopEnabled = false;
   let overdrive = false;
+  let heatmapEnabled = false;
+  const heatPoints = [];
+  const rewindRipples = [];
+  let sseSource = null;
+  let onSketchCb = null;
+  let onSseStatusCb = null;
   let ghostEnabled = false;
   let ghostPoints = [];    // [{ x, y, label }]
   let directorEnabled = false;
@@ -898,6 +904,186 @@
   const dataPacket = (x0, y0, x1, y1, label = 'KEY', color = '#22d3ee') => {
     packets.push({ x0, y0, x1, y1, label: String(label).slice(0, 18), color, born: performance.now(), dur: 560 });
     sfx.playTransfer();
+  };
+
+  const addHeatPoint = (x, y, weight = 1, kind = 'click') => {
+    heatPoints.push({ x, y, weight: Math.max(0.2, Math.min(5, Number(weight) || 1)), kind, ts: performance.now() });
+    if (heatPoints.length > 300) heatPoints.shift();
+  };
+
+  const networkPacket = (x0, y0, x1, y1, status = 200, label = 'HTTP') => {
+    const code = Number(status) || 200;
+    const color = code >= 500 || code === 0 ? '#f43f5e' : code >= 400 ? '#f59e0b' : '#10b981';
+    packets.push({ x0, y0, x1, y1, label: `${label} ${code}`.slice(0, 18), color, born: performance.now(), dur: 640 });
+    if (code >= 400 || code === 0) {
+      shockwave(x1, y1, color, 58);
+      sfx.playEsc();
+    } else {
+      sfx.playTransfer();
+    }
+  };
+
+  const rewindRipple = (x = W * 0.5, y = H * 0.5) => {
+    rewindRipples.push({ x, y, born: performance.now(), dur: 820 });
+    shockwave(x, y, '#22d3ee', Math.min(W, H) * 0.42);
+    sfx.playWarp();
+  };
+
+  const autoHealSweep = (boxes = []) => {
+    const targets = boxes.length
+      ? boxes.slice(0, 6).map((b) => ({ x: b.x + (b.w || 24) * 0.5, y: b.y + (b.h || 18) * 0.5 }))
+      : [{ x: W * 0.34, y: H * 0.38 }, { x: W * 0.58, y: H * 0.48 }, { x: W * 0.48, y: H * 0.68 }];
+    targets.forEach((pt, idx) => {
+      setTimeout(() => {
+        const pid = 101 + (idx % 6);
+        psyApi.visualMove(pid, pt.x, pt.y, '#22d3ee', `FIX-0${idx + 1}`);
+        burst(pt.x, pt.y, '#22d3ee', 20);
+        shockwave(pt.x, pt.y, '#10b981', 54);
+        sfx.playLock();
+      }, idx * 140);
+    });
+    return { healed: targets.length };
+  };
+
+  const runA11yAudit = () => {
+    const parseRgb = (s) => {
+      const m = String(s || '').match(/rgba?\((\d+),\s*(\d+),\s*(\d+)(?:,\s*([0-9.]+))?\)/);
+      if (!m) return null;
+      return { r: Number(m[1]), g: Number(m[2]), b: Number(m[3]), a: m[4] === undefined ? 1 : Number(m[4]) };
+    };
+    const lum = (c) => {
+      const ch = [c.r, c.g, c.b].map((v) => {
+        const n = v / 255;
+        return n <= 0.03928 ? n / 12.92 : Math.pow((n + 0.055) / 1.055, 2.4);
+      });
+      return 0.2126 * ch[0] + 0.7152 * ch[1] + 0.0722 * ch[2];
+    };
+    const effBg = (el) => {
+      let cur = el;
+      while (cur && cur.nodeType === 1) {
+        const c = parseRgb(window.getComputedStyle(cur).backgroundColor);
+        if (c && c.a > 0.25) return c;
+        cur = cur.parentElement;
+      }
+      return { r: 4, g: 8, b: 18, a: 1 };
+    };
+    const sel = 'button, a, input, select, textarea, [role="button"]';
+    const nodes = Array.from(document.querySelectorAll(sel)).filter((el) => {
+      if (el.closest && el.closest('#__psycursis_overlay,#__psycursis_hud,#psy-drawer,#psy-help-modal')) return false;
+      const r = el.getBoundingClientRect();
+      if (r.width < 2 || r.height < 2) return false;
+      const st = window.getComputedStyle(el);
+      return st.display !== 'none' && st.visibility !== 'hidden' && Number(st.opacity) !== 0;
+    });
+    const now = performance.now();
+    let missingName = 0, contrastFail = 0, smallTarget = 0, tabHazard = 0;
+    const boxes = [];
+    for (const el of nodes) {
+      const r = el.getBoundingClientRect();
+      const st = window.getComputedStyle(el);
+      const tag = (el.tagName || '').toLowerCase();
+      const label = (el.getAttribute('aria-label') || el.getAttribute('title') || el.getAttribute('placeholder') || el.textContent || '').trim();
+      if (!label && (tag === 'button' || tag === 'a' || el.getAttribute('role') === 'button' || tag === 'input')) {
+        missingName++;
+        boxes.push({ x: r.left, y: r.top, w: r.width, h: r.height, tag: 'NO-LABEL' });
+        radarBoxes.push({ x: r.left, y: r.top, w: r.width, h: r.height, tag: 'NO-LABEL', born: now, dur: 3200 });
+      }
+      if ((tag === 'button' || tag === 'a' || el.getAttribute('role') === 'button') && (r.width < 24 || r.height < 24)) {
+        smallTarget++;
+        boxes.push({ x: r.left, y: r.top, w: r.width, h: r.height, tag: 'TARGET<24' });
+        radarBoxes.push({ x: r.left, y: r.top, w: r.width, h: r.height, tag: 'TARGET', born: now, dur: 3200 });
+      }
+      if (Number(el.getAttribute('tabindex') || '0') > 0) tabHazard++;
+      const fg = parseRgb(st.color);
+      const bg = effBg(el);
+      if (fg && bg && label) {
+        const l1 = Math.max(lum(fg), lum(bg));
+        const l2 = Math.min(lum(fg), lum(bg));
+        const ratio = (l1 + 0.05) / (l2 + 0.05);
+        const fsz = parseFloat(st.fontSize || '12') || 12;
+        const threshold = fsz >= 24 ? 3.0 : 4.5;
+        if (ratio < threshold) {
+          contrastFail++;
+          boxes.push({ x: r.left, y: r.top, w: r.width, h: r.height, tag: 'CONTRAST' });
+          radarBoxes.push({ x: r.left, y: r.top, w: r.width, h: r.height, tag: 'CONTRAST', born: now, dur: 3200 });
+        }
+      }
+    }
+    shockwave(W * 0.5, H * 0.5, '#f59e0b', Math.min(W, H) * 0.40);
+    sfx.playLock();
+    const total = missingName + contrastFail + smallTarget + tabHazard;
+    return {
+      total,
+      missing_name: missingName,
+      contrast_fail: contrastFail,
+      small_target: smallTarget,
+      tab_hazard: tabHazard,
+      score: Math.max(0, 100 - total * 6),
+      boxes: boxes.slice(0, 12),
+    };
+  };
+
+  const disconnectMissionControl = () => {
+    if (sseSource) {
+      try { sseSource.close(); } catch (_) {}
+      sseSource = null;
+    }
+    if (typeof onSseStatusCb === 'function') onSseStatusCb({ connected: false, url: null });
+    return { connected: false };
+  };
+
+  const connectMissionControl = (url = 'http://127.0.0.1:8790/events') => {
+    disconnectMissionControl();
+    if (typeof EventSource !== 'function') {
+      if (typeof onSseStatusCb === 'function') onSseStatusCb({ connected: false, error: 'EventSource unavailable' });
+      return { connected: false, error: 'EventSource unavailable' };
+    }
+    try {
+      const es = new EventSource(url);
+      sseSource = es;
+      es.addEventListener('hello', (ev) => {
+        try {
+          const payload = JSON.parse(ev.data || '{}');
+          if (payload.sketch && payload.sketch.nodes && payload.sketch.nodes.length && typeof onSketchCb === 'function') {
+            onSketchCb(payload.sketch);
+          }
+          if (typeof onSseStatusCb === 'function') onSseStatusCb({ connected: true, url, version: payload.version });
+        } catch (_) {}
+      });
+      es.addEventListener('cursor_move', (ev) => {
+        try {
+          const d = (JSON.parse(ev.data || '{}')).data || {};
+          const pid = 101 + (Math.abs(String(d.cursor_id || 'c1').charCodeAt(1) || 1) % 8);
+          psyApi.visualMove(pid, Number(d.x) || W * 0.5, Number(d.y) || H * 0.5, d.color || '#22d3ee', d.label || 'MCP');
+        } catch (_) {}
+      });
+      es.addEventListener('cursor_click', (ev) => {
+        try {
+          const d = (JSON.parse(ev.data || '{}')).data || {};
+          const x = Number(d.x) || W * 0.5, y = Number(d.y) || H * 0.5;
+          shockwave(x, y, d.color || '#22d3ee', 42);
+          addHeatPoint(x, y, 1.2, 'click');
+        } catch (_) {}
+      });
+      es.addEventListener('blackboard_sketch', (ev) => {
+        try {
+          const d = (JSON.parse(ev.data || '{}')).data || {};
+          if (d.sketch && typeof onSketchCb === 'function') onSketchCb(d.sketch);
+        } catch (_) {}
+      });
+      es.addEventListener('swarm_step', (ev) => {
+        try {
+          const d = (JSON.parse(ev.data || '{}')).data || {};
+          if (d.status === 'escalated') addHeatPoint(Number(d.x) || W * 0.5, Number(d.y) || H * 0.5, 3.0, 'esc');
+        } catch (_) {}
+      });
+      es.onerror = () => {
+        if (typeof onSseStatusCb === 'function') onSseStatusCb({ connected: false, url, error: 'Stream unreachable (start `psycursis --transport http --port 8790`)' });
+      };
+      return { connected: true, url };
+    } catch (err) {
+      return { connected: false, error: String(err) };
+    }
   };
 
   const deflectAroundHuman = (x, y) => {
@@ -1611,6 +1797,49 @@
       });
     }
 
+    // Thermal Friction Heatmap overlay
+    if (heatmapEnabled && heatPoints.length) {
+      fxCtx.save();
+      for (let i = 0; i < heatPoints.length; i++) {
+        const hp = heatPoints[i];
+        const r = 18 + hp.weight * 14;
+        const grad = fxCtx.createRadialGradient(hp.x, hp.y, 1, hp.x, hp.y, r);
+        if (hp.kind === 'esc') {
+          grad.addColorStop(0, 'rgba(244,63,94,0.46)');
+          grad.addColorStop(0.5, 'rgba(245,158,11,0.22)');
+          grad.addColorStop(1, 'rgba(245,158,11,0)');
+        } else {
+          grad.addColorStop(0, 'rgba(251,191,36,0.28)');
+          grad.addColorStop(0.55, 'rgba(34,211,238,0.12)');
+          grad.addColorStop(1, 'rgba(34,211,238,0)');
+        }
+        fxCtx.fillStyle = grad;
+        fxCtx.beginPath();
+        fxCtx.arc(hp.x, hp.y, r, 0, Math.PI * 2);
+        fxCtx.fill();
+      }
+      fxCtx.restore();
+    }
+
+    // Time-travel Rewind Ripples (State Checkpoints)
+    for (let i = rewindRipples.length - 1; i >= 0; i--) {
+      const rr = rewindRipples[i];
+      const u = Math.max(0, (now - rr.born) / rr.dur);
+      if (u >= 1) { rewindRipples.splice(i, 1); continue; }
+      const ease = 1 - Math.pow(1 - u, 2.5);
+      const maxR = Math.hypot(W, H) * 0.55;
+      fxCtx.save();
+      fxCtx.strokeStyle = '#22d3ee';
+      fxCtx.shadowColor = '#a78bfa';
+      fxCtx.shadowBlur = 18;
+      fxCtx.globalAlpha = (1 - u) * 0.85;
+      fxCtx.lineWidth = Math.max(1, 5 * (1 - u));
+      fxCtx.beginPath();
+      fxCtx.arc(rr.x, rr.y, Math.max(2, ease * maxR), 0, Math.PI * 2);
+      fxCtx.stroke();
+      fxCtx.restore();
+    }
+
     // Smooth Director Cam pan/zoom on <main>
     const mainEl = document.querySelector('main');
     if (mainEl) {
@@ -1663,6 +1892,7 @@
       pushTrail(c, x, y, performance.now());
       updateSel(c, x, y);
       shockwave(x, y, c.color, 36);
+      if (pid < 201) addHeatPoint(x, y, 0.9, 'click');
       sfx.playClick();
       const t = document.elementFromPoint(x, y) || document.body;
       captures.set(pid, t);
@@ -1703,6 +1933,7 @@
         c.badge.textContent = `${c.label} · DONE`;
       } else if (state === 'escalated') {
         c.escUntil = performance.now() + 1800;
+        if (c.x > -100) addHeatPoint(c.x, c.y, 3.0, 'esc');
         c.badge.style.background = 'rgba(120,53,15,0.95)';
         c.badge.style.borderColor = '#f59e0b';
         c.badge.classList.add('psy-esc-badge');
@@ -1803,7 +2034,7 @@
     modal.innerHTML = `
       <div class="help-card">
         <div class="help-head">
-          <h3>Psycursis · Quick Guide (v3.2)</h3>
+          <h3>Psycursis · Quick Guide (v4.0 Orbital)</h3>
           <button class="drawer-close" data-help-close aria-label="Close">✕</button>
         </div>
         <div class="help-grid">
@@ -1824,7 +2055,8 @@
         <ul class="help-list">
           <li><strong>▶ Start / Run Wave</strong> launches the multi-cursor swarm. <strong>🎬 Promo</strong> auto-loops with showcase pacing.</li>
           <li><strong>⚙ Controls</strong> opens the collapsible right drawer with visual FX, Co-Op Shield, Layout Radar, Chaos Gremlins, and chart/wave tuning.</li>
-          <li><strong>⛶ Art Studio</strong> (Playground) expands the autonomous AI Blackboard full-screen; <strong>🎨 Next Vision</strong> picks a fresh artwork.</li>
+          <li><strong>⛶ Art Studio</strong> (Playground) expands the autonomous AI Blackboard full-screen; <strong>🧠 Sketch</strong> switches to the AI Cognitive Architecture Whiteboard.</li>
+          <li><strong>Orbital v4.0:</strong> Open <strong>⚙ Controls</strong> for <strong>🔥 Heatmap</strong>, <strong>🩹 Auto-Heal</strong>, <strong>♿ A11y Radar</strong>, <strong>⚡ Fault Proxy</strong>, <strong>💾 Checkpoint / Restore</strong>, <strong>🪞 Reality Matrix</strong>, and <strong>📡 Live MCP</strong> (SSE <code>/events</code>).</li>
         </ul>
         <div class="help-section-label">Shortcuts</div>
         <ul class="help-list">
@@ -1909,5 +2141,19 @@
     toggleReelRecord,
     mountCommandBar,
     toggleHelp,
+    // Orbital v4.0 FX & Mission Control API
+    setHeatmapEnabled(on) { heatmapEnabled = Boolean(on); return heatmapEnabled; },
+    isHeatmapEnabled: () => heatmapEnabled,
+    addHeatPoint,
+    clearHeatmap() { heatPoints.length = 0; },
+    networkPacket,
+    rewindRipple,
+    autoHealSweep,
+    runA11yAudit,
+    connectMissionControl,
+    disconnectMissionControl,
+    isMissionControlConnected: () => Boolean(sseSource),
+    onSketch(cb) { onSketchCb = cb; },
+    onSseStatus(cb) { onSseStatusCb = cb; },
   };
 })();

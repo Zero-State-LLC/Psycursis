@@ -1,5 +1,7 @@
-/* Psycursis v3.2.0 — Autonomous Multi-Cursor AI Chalk/Neon Blackboard
- * Zero user prompts. 8 cursors spontaneously invent & draw a different artwork every run.
+/* Psycursis v4.0.0 — Autonomous Multi-Cursor AI Chalk/Neon Blackboard & Cognitive Whiteboard
+ * Dual mode:
+ *  - 'art'    : 10 zero-prompt generative neon-chalk artworks.
+ *  - 'sketch' : Live AI architecture/diagram whiteboard (`blackboard_sketch` MCP tool + built-in blueprints).
  */
 (() => {
   'use strict';
@@ -367,6 +369,164 @@
     let token = 0;
     let paused = false;
     let currentTitle = 'Booting…';
+    let mode = 'art';
+    let lastSketchIdx = -1;
+
+    const BLUEPRINTS = [
+      {
+        title: 'Distributed Fleet Mesh · v4.0',
+        nodes: [
+          { id: 'orch', label: 'Orchestrator', x: 0.50, y: 0.16, kind: 'hub', color: '#22d3ee' },
+          { id: 'n1', label: 'Node US-East', x: 0.18, y: 0.44, kind: 'worker', color: '#10b981' },
+          { id: 'n2', label: 'Node EU-West', x: 0.50, y: 0.44, kind: 'worker', color: '#38bdf8' },
+          { id: 'n3', label: 'Node AP-Lab', x: 0.82, y: 0.44, kind: 'worker', color: '#a78bfa' },
+          { id: 'sse', label: 'SSE /events', x: 0.34, y: 0.76, kind: 'stream', color: '#fbbf24' },
+          { id: 'jev', label: 'Jev S1 Guard', x: 0.68, y: 0.76, kind: 'guard', color: '#f43f5e' },
+        ],
+        edges: [
+          { from: 'orch', to: 'n1', label: 'MCP', color: '#22d3ee' },
+          { from: 'orch', to: 'n2', label: 'MCP', color: '#38bdf8' },
+          { from: 'orch', to: 'n3', label: 'MCP', color: '#a78bfa' },
+          { from: 'n1', to: 'sse', label: 'telemetry', color: '#fbbf24' },
+          { from: 'n2', to: 'sse', label: 'telemetry', color: '#fbbf24' },
+          { from: 'n3', to: 'jev', label: 'ESC', color: '#f43f5e', fault: true },
+        ],
+        callouts: [{ x: 0.72, y: 0.60, text: 'latency spike · auto-reroute', color: '#f59e0b' }],
+      },
+      {
+        title: 'CDP Chaos Fault Proxy',
+        nodes: [
+          { id: 'swarm', label: '8-Cursor Swarm', x: 0.17, y: 0.28, kind: 'agent', color: '#22d3ee' },
+          { id: 'fetch', label: 'Fetch.paused', x: 0.50, y: 0.28, kind: 'proxy', color: '#f59e0b' },
+          { id: 'api', label: 'Origin API', x: 0.83, y: 0.28, kind: 'service', color: '#10b981' },
+          { id: 'err', label: 'Injected 503', x: 0.50, y: 0.62, kind: 'fault', color: '#f43f5e' },
+          { id: 'retry', label: 'Retry / Backoff', x: 0.20, y: 0.76, kind: 'guard', color: '#38bdf8' },
+          { id: 'proof', label: 'pytest Repro', x: 0.81, y: 0.76, kind: 'output', color: '#a78bfa' },
+        ],
+        edges: [
+          { from: 'swarm', to: 'fetch', label: 'POST', color: '#22d3ee' },
+          { from: 'fetch', to: 'api', label: 'pass', color: '#10b981' },
+          { from: 'fetch', to: 'err', label: 'fault!', color: '#f43f5e', fault: true },
+          { from: 'err', to: 'retry', label: 'recover', color: '#38bdf8' },
+          { from: 'err', to: 'proof', label: 'assert', color: '#a78bfa' },
+        ],
+        callouts: [{ x: 0.50, y: 0.88, text: 'deterministic chaos without backend edits', color: '#67e8f9' }],
+      },
+      {
+        title: 'Speculative 6-Way Fork Pipeline',
+        nodes: [
+          { id: 'cp', label: 'Checkpoint Orb', x: 0.17, y: 0.50, kind: 'state', color: '#22d3ee' },
+          { id: 'b1', label: 'Branch A · Ref', x: 0.50, y: 0.20, kind: 'branch', color: '#38bdf8' },
+          { id: 'b2', label: 'Branch B · Shadow', x: 0.50, y: 0.50, kind: 'branch', color: '#10b981' },
+          { id: 'b3', label: 'Branch C · API', x: 0.50, y: 0.80, kind: 'branch', color: '#f43f5e' },
+          { id: 'win', label: 'Winner Collapse', x: 0.83, y: 0.50, kind: 'hub', color: '#10b981' },
+        ],
+        edges: [
+          { from: 'cp', to: 'b1', label: 'clone', color: '#38bdf8' },
+          { from: 'cp', to: 'b2', label: 'clone', color: '#10b981' },
+          { from: 'cp', to: 'b3', label: 'clone', color: '#f43f5e', fault: true },
+          { from: 'b1', to: 'win', label: 'drop', color: '#64748b' },
+          { from: 'b2', to: 'win', label: 'WIN 96%', color: '#10b981' },
+          { from: 'b3', to: 'win', label: 'drop', color: '#f43f5e' },
+        ],
+        callouts: [{ x: 0.66, y: 0.34, text: '0 wasted replays', color: '#34d399' }],
+      },
+      {
+        title: 'Jev S1 → S2 Escalation Loop',
+        nodes: [
+          { id: 'dom', label: 'DOM Snapshot', x: 0.17, y: 0.26, kind: 'input', color: '#38bdf8' },
+          { id: 'jev', label: 'Jev System-1', x: 0.50, y: 0.26, kind: 'model', color: '#22d3ee' },
+          { id: 'act', label: 'Reflex Act (300ms)', x: 0.83, y: 0.26, kind: 'fast', color: '#10b981' },
+          { id: 'esc', label: 'ESC Pause Gate', x: 0.50, y: 0.66, kind: 'guard', color: '#f59e0b' },
+          { id: 's2', label: 'LLM System-2', x: 0.83, y: 0.66, kind: 'reason', color: '#a78bfa' },
+          { id: 'pb', label: 'Playbook Save', x: 0.17, y: 0.66, kind: 'store', color: '#34d399' },
+        ],
+        edges: [
+          { from: 'dom', to: 'jev', label: 'refs', color: '#38bdf8' },
+          { from: 'jev', to: 'act', label: 'p ≥ 0.65', color: '#10b981' },
+          { from: 'jev', to: 'esc', label: 'p < 0.65', color: '#f59e0b', fault: true },
+          { from: 'esc', to: 's2', label: 'resume', color: '#a78bfa' },
+          { from: 'act', to: 'pb', label: 'compile', color: '#34d399' },
+        ],
+        callouts: [{ x: 0.50, y: 0.88, text: 'zero destructive breaches', color: '#fcd34d' }],
+      },
+    ];
+
+    async function drawSketch(sketchObj, skipErase = false) {
+      const tok = ++token;
+      if (!skipErase) await laserErase(tok);
+      else paintBackground(ctx, W, H);
+      if (tok !== token) return;
+      const sk = sketchObj && Array.isArray(sketchObj.nodes) && sketchObj.nodes.length
+        ? sketchObj
+        : BLUEPRINTS[0];
+      currentTitle = `SKETCH · ${sk.title || 'Agent Diagram'}`;
+      if (titleEl) titleEl.textContent = currentTitle;
+      onStatus(`[Whiteboard] Swarm sketching: ${sk.title || 'Agent Diagram'}`);
+
+      const nodeMap = new Map();
+      sk.nodes.forEach((n) => nodeMap.set(n.id, n));
+
+      // Concurrent edge drawing by ART-01..04
+      const edges = Array.isArray(sk.edges) ? sk.edges : [];
+      await Promise.all(edges.map(async (edge, i) => {
+        const a = nodeMap.get(edge.from);
+        const b = nodeMap.get(edge.to);
+        if (!a || !b) return;
+        const pid = 201 + (i % 4);
+        const col = edge.fault ? '#f43f5e' : (edge.color || '#38bdf8');
+        const pts = [];
+        for (let s = 0; s <= 18; s++) {
+          const u = s / 18;
+          pts.push([a.x + (b.x - a.x) * u, a.y + (b.y - a.y) * u]);
+        }
+        await drawStroke(tok, pid, `ART-0${(i % 4) + 1}`, poly(pts, col, edge.fault ? 2.4 : 1.7, 0.86), col);
+        if (edge.label && tok === token) {
+          await drawStroke(tok, pid, `ART-0${(i % 4) + 1}`, text((a.x + b.x) * 0.5 - 0.04, (a.y + b.y) * 0.5 - 0.02, edge.label, col, 9.5), col);
+        }
+      }));
+      if (tok !== token) return;
+
+      // Concurrent node boxes by ART-05..08
+      await Promise.all(sk.nodes.map(async (n, i) => {
+        const pid = 205 + (i % 4);
+        const col = n.color || '#22d3ee';
+        const nw = 0.25, nh = 0.092;
+        const x0 = Math.max(0.03, Math.min(0.97 - nw, n.x - nw * 0.5));
+        const y0 = Math.max(0.05, Math.min(0.90 - nh, n.y - nh * 0.5));
+        const rectPts = [
+          [x0, y0], [x0 + nw, y0], [x0 + nw, y0 + nh], [x0, y0 + nh], [x0, y0],
+        ];
+        ctx.save();
+        ctx.fillStyle = 'rgba(7,14,26,0.92)';
+        ctx.fillRect(x0 * W, y0 * H, nw * W, nh * H);
+        ctx.restore();
+        await drawStroke(tok, pid, `ART-0${5 + (i % 4)}`, poly(rectPts, col, 2.0, 0.95), col);
+        if (tok !== token) return;
+        ctx.save();
+        ctx.font = '700 10px ui-monospace, SFMono-Regular, Menlo, monospace';
+        ctx.fillStyle = '#f0f9ff';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(String(n.label || n.id).slice(0, 20), (x0 + nw * 0.5) * W, (y0 + nh * 0.5) * H);
+        ctx.restore();
+      }));
+
+      // Callout annotations
+      const callouts = Array.isArray(sk.callouts) ? sk.callouts : [];
+      for (const co of callouts) {
+        if (tok !== token) return;
+        const col = co.color || '#f59e0b';
+        ctx.save();
+        ctx.font = 'italic 700 10px ui-monospace, monospace';
+        ctx.fillStyle = col;
+        ctx.textAlign = 'center';
+        ctx.shadowColor = col;
+        ctx.shadowBlur = 8;
+        ctx.fillText(`⚠ ${co.text}`, (co.x || 0.5) * W, (co.y || 0.86) * H);
+        ctx.restore();
+      }
+    }
 
     const resize = () => {
       const r = canvasEl.getBoundingClientRect();
@@ -559,8 +719,31 @@
     return {
       nextVision() {
         paused = false;
+        if (mode === 'sketch') {
+          lastSketchIdx = (lastSketchIdx + 1) % BLUEPRINTS.length;
+          drawSketch(BLUEPRINTS[lastSketchIdx], false);
+          return;
+        }
         paintBackground(ctx, W, H);
         runVisionLoop(true);
+      },
+      setMode(nextMode) {
+        mode = nextMode === 'sketch' ? 'sketch' : 'art';
+        paused = false;
+        if (mode === 'sketch') {
+          lastSketchIdx = (lastSketchIdx + 1) % BLUEPRINTS.length;
+          drawSketch(BLUEPRINTS[lastSketchIdx], true);
+        } else {
+          paintBackground(ctx, W, H);
+          runVisionLoop(true);
+        }
+        return mode;
+      },
+      getMode: () => mode,
+      loadSketch(sketchObj) {
+        mode = 'sketch';
+        paused = false;
+        drawSketch(sketchObj, true);
       },
       togglePause() {
         paused = !paused;

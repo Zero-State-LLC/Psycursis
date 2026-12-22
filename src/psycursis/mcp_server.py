@@ -784,6 +784,114 @@ TOOL_DEFINITIONS: list[dict[str, Any]] = [
             },
         },
     },
+    # ------------------------------------------------------------------
+    # Orbital v4.0: Cognitive Whiteboard, Chaos Proxy, Checkpoints,
+    # Reality Matrix, Auto-Heal, A11y Radar, Playbooks & Mission Control
+    # ------------------------------------------------------------------
+    {
+        "name": "blackboard_sketch",
+        "description": "Draw, read, or clear a live architecture/thinking diagram on the AI Blackboard (redacted, streamed over SSE /events).",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "action": {"type": "string", "enum": ["draw", "get", "clear"], "default": "draw"},
+                "title": {"type": "string"},
+                "nodes": {"type": "array", "items": {"type": "object"}},
+                "edges": {"type": "array", "items": {"type": "object"}},
+                "callouts": {"type": "array", "items": {"type": "object"}},
+            },
+        },
+    },
+    {
+        "name": "cdp_network_fault",
+        "description": "Inject, list, or clear deterministic CDP Fetch fault-injection rules (503, delay_ms, fail_reason) against URL patterns.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "action": {"type": "string", "enum": ["set", "clear", "list"], "default": "list"},
+                "cursor_id": {"type": "string"},
+                "rules": {"type": "array", "items": {"type": "object"}},
+                "target": {"type": "object"},
+            },
+        },
+    },
+    {
+        "name": "cdp_state_checkpoint",
+        "description": "Save, restore, clone across tabs, list, or delete named browser state checkpoints (URL, cookies, storage, scroll, non-password forms).",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "action": {"type": "string", "enum": ["save", "restore", "clone", "list", "delete"], "default": "list"},
+                "name": {"type": "string"},
+                "cursor_id": {"type": "string"},
+                "dest_cursor_ids": {"type": "array", "items": {"type": "string"}},
+                "target": {"type": "object"},
+            },
+        },
+    },
+    {
+        "name": "swarm_matrix",
+        "description": "Execute a flow across parallel realities (viewports, mobile/desktop, color schemes, URLs) and diff layout/a11y/error divergences.",
+        "inputSchema": {
+            "type": "object",
+            "required": ["realities"],
+            "properties": {
+                "realities": {"type": "array", "items": {"type": "object"}},
+                "actions": {"type": "array", "items": {"type": "object"}},
+                "target": {"type": "object"},
+            },
+        },
+    },
+    {
+        "name": "cdp_hotfix_preview",
+        "description": "Inject or revert a reversible live CSS hotfix preview and optionally re-run Layout Radar to confirm the fix delta.",
+        "inputSchema": {
+            "type": "object",
+            "required": ["hotfix_id"],
+            "properties": {
+                "hotfix_id": {"type": "string"},
+                "css": {"type": "string"},
+                "revert": {"type": "boolean", "default": False},
+                "cursor_id": {"type": "string"},
+                "verify_audit": {"type": "boolean", "default": True},
+                "target": {"type": "object"},
+            },
+        },
+    },
+    {
+        "name": "cdp_a11y_audit",
+        "description": "Audit WCAG contrast ratios, missing accessible names, tiny touch targets (<24px), tabindex hazards, and optionally return the friction heatmap.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "cursor_id": {"type": "string"},
+                "highlight": {"type": "boolean", "default": True},
+                "include_heatmap": {"type": "boolean", "default": True},
+                "target": {"type": "object"},
+            },
+        },
+    },
+    {
+        "name": "playbook_manage",
+        "description": "Save, list, load, delete, or replay persistent parameterized JSON swarm playbooks on disk with Jev self-healing fallback.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "action": {"type": "string", "enum": ["save", "list", "load", "run", "delete"], "default": "list"},
+                "name": {"type": "string"},
+                "steps": {"type": "array", "items": {"type": "object"}},
+                "params": {"type": "object"},
+                "description": {"type": "string"},
+                "fallback_to_jev": {"type": "boolean", "default": True},
+                "target": {"type": "object"},
+            },
+        },
+    },
+    {
+        "name": "mission_control_status",
+        "description": "Return live Mission Control SSE subscriber count, sketch revision, checkpoints, playbooks, heatmap density, and escalation state.",
+        "inputSchema": {"type": "object", "properties": {}},
+    },
 ]
 
 _TOOL_SCHEMAS: dict[str, dict[str, Any]] = {
@@ -798,6 +906,9 @@ _RESOURCE_DEFINITIONS: list[dict[str, str]] = [
     {"uri": "psycursis://blackboard", "name": "Swarm Blackboard", "mimeType": "application/json"},
     {"uri": "psycursis://reflexes", "name": "Compiled Reflexes", "mimeType": "application/json"},
     {"uri": "psycursis://mesh", "name": "Distributed Fleet Mesh", "mimeType": "application/json"},
+    {"uri": "psycursis://sketch", "name": "AI Cognitive Whiteboard", "mimeType": "application/json"},
+    {"uri": "psycursis://playbooks", "name": "Persistent Swarm Playbooks", "mimeType": "application/json"},
+    {"uri": "psycursis://heatmap", "name": "Cursor Friction Heatmap", "mimeType": "application/json"},
 ]
 
 
@@ -1181,6 +1292,63 @@ class MultiCursorMcpServer:
                 tool_name=args.get("tool_name"),
                 calls=args.get("calls"),
             )
+        if name == "blackboard_sketch":
+            return self.coordinator.blackboard_sketch(
+                action=str(args.get("action", "draw")),
+                title=args.get("title"),
+                nodes=args.get("nodes"),
+                edges=args.get("edges"),
+                callouts=args.get("callouts"),
+            )
+        if name == "cdp_network_fault":
+            return await self.coordinator.cdp_network_fault(
+                action=str(args.get("action", "list")),
+                cursor_id=args.get("cursor_id"),
+                rules=args.get("rules"),
+                target=target,
+            )
+        if name == "cdp_state_checkpoint":
+            return await self.coordinator.cdp_state_checkpoint(
+                action=str(args.get("action", "list")),
+                name=args.get("name"),
+                cursor_id=args.get("cursor_id"),
+                dest_cursor_ids=args.get("dest_cursor_ids"),
+                target=target,
+            )
+        if name == "swarm_matrix":
+            return await self.coordinator.swarm_matrix(
+                realities=list(args.get("realities", [])),
+                actions=args.get("actions"),
+                target=target,
+            )
+        if name == "cdp_hotfix_preview":
+            return await self.coordinator.cdp_hotfix_preview(
+                hotfix_id=str(args["hotfix_id"]),
+                css=str(args.get("css", "")),
+                revert=bool(args.get("revert", False)),
+                cursor_id=args.get("cursor_id"),
+                verify_audit=bool(args.get("verify_audit", True)),
+                target=target,
+            )
+        if name == "cdp_a11y_audit":
+            return await self.coordinator.cdp_a11y_audit(
+                cursor_id=args.get("cursor_id"),
+                highlight=bool(args.get("highlight", True)),
+                include_heatmap=bool(args.get("include_heatmap", True)),
+                target=target,
+            )
+        if name == "playbook_manage":
+            return await self.coordinator.playbook_manage(
+                action=str(args.get("action", "list")),
+                name=args.get("name"),
+                steps=args.get("steps"),
+                params=args.get("params"),
+                description=str(args.get("description", "")),
+                fallback_to_jev=bool(args.get("fallback_to_jev", True)),
+                target=target,
+            )
+        if name == "mission_control_status":
+            return self.coordinator.mission_control_status()
         raise KeyError(f"Unknown tool: {name!r}")
 
     def _read_resource(self, uri: str) -> dict[str, Any]:
@@ -1198,6 +1366,12 @@ class MultiCursorMcpServer:
             return {"reflexes": self.coordinator.reflexes.list_reflexes()}
         if uri == "psycursis://mesh":
             return {"nodes": self.coordinator.mesh.list_nodes()}
+        if uri == "psycursis://sketch":
+            return self.coordinator.sketch_board.snapshot()
+        if uri == "psycursis://playbooks":
+            return {"playbooks": self.coordinator.playbooks.list_playbooks()}
+        if uri == "psycursis://heatmap":
+            return self.coordinator.heatmap.snapshot()
         raise KeyError(f"Unknown resource URI: {uri!r}")
 
     def notify_progress(
@@ -1231,7 +1405,7 @@ class MultiCursorMcpServer:
                     "capabilities": {"tools": {}, "resources": {}},
                     "serverInfo": {
                         "name": "psycursis",
-                        "version": "3.2.0",
+                        "version": "4.0.0",
                     },
                 },
             )

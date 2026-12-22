@@ -4,9 +4,11 @@ from __future__ import annotations
 
 import asyncio
 import base64
+import fnmatch
 import hashlib
 import json
 import os
+import re
 import struct
 import time
 import urllib.parse
@@ -728,6 +730,187 @@ _OVERLAY_RUNTIME_JS = r"""
       setTimeout(() => ring.remove(), 750);
       return { ok: true, x, y, direction, label: String(label).slice(0, 18) };
     },
+    captureState() {
+      const ls = {};
+      const ss = {};
+      try {
+        for (let i = 0; i < Math.min(localStorage.length, 60); i++) {
+          const k = localStorage.key(i);
+          if (k) ls[k] = String(localStorage.getItem(k) || '').slice(0, 500);
+        }
+      } catch (_) {}
+      try {
+        for (let i = 0; i < Math.min(sessionStorage.length, 60); i++) {
+          const k = sessionStorage.key(i);
+          if (k) ss[k] = String(sessionStorage.getItem(k) || '').slice(0, 500);
+        }
+      } catch (_) {}
+      const forms = [];
+      const inputs = Array.from(document.querySelectorAll('input, textarea, select')).slice(0, 80);
+      for (const el of inputs) {
+        if (isOverlayNode(el)) continue;
+        const type = (el.getAttribute('type') || '').toLowerCase();
+        const isPw = type === 'password';
+        forms.push({
+          id: el.id || '',
+          name: el.getAttribute('name') || '',
+          type,
+          value: isPw ? '' : (type === 'checkbox' || type === 'radio' ? Boolean(el.checked) : String(el.value || '').slice(0, 200)),
+        });
+      }
+      return {
+        url: String(location.href || ''),
+        title: String(document.title || ''),
+        scroll: { x: Math.round(window.scrollX || 0), y: Math.round(window.scrollY || 0) },
+        local_storage: ls,
+        session_storage: ss,
+        forms,
+      };
+    },
+    restoreState(snap = {}) {
+      let restoredFields = 0;
+      try {
+        if (snap.local_storage && typeof snap.local_storage === 'object') {
+          for (const [k, v] of Object.entries(snap.local_storage)) {
+            localStorage.setItem(k, String(v));
+          }
+        }
+      } catch (_) {}
+      try {
+        if (snap.session_storage && typeof snap.session_storage === 'object') {
+          for (const [k, v] of Object.entries(snap.session_storage)) {
+            sessionStorage.setItem(k, String(v));
+          }
+        }
+      } catch (_) {}
+      if (snap.scroll && typeof snap.scroll === 'object') {
+        try { window.scrollTo(Number(snap.scroll.x) || 0, Number(snap.scroll.y) || 0); } catch (_) {}
+      }
+      if (Array.isArray(snap.forms)) {
+        for (const f of snap.forms) {
+          if (!f || f.type === 'password') continue;
+          let el = f.id ? document.getElementById(f.id) : null;
+          if (!el && f.name) el = document.querySelector(`[name="${String(f.name).replace(/"/g, '')}"]`);
+          if (!el) continue;
+          if (f.type === 'checkbox' || f.type === 'radio') el.checked = Boolean(f.value);
+          else el.value = String(f.value ?? '');
+          el.dispatchEvent(new Event('input', { bubbles: true }));
+          el.dispatchEvent(new Event('change', { bubbles: true }));
+          restoredFields++;
+        }
+      }
+      const ripple = document.createElement('div');
+      ripple.style.cssText = 'position:fixed;left:50%;top:50%;width:90px;height:90px;transform:translate(-50%,-50%) scale(0.4);border-radius:50%;border:3px solid #22d3ee;box-shadow:0 0 36px rgba(34,211,238,0.85),inset 0 0 24px rgba(34,211,238,0.35);pointer-events:none;transition:transform .65s ease-out,opacity .65s ease-out;';
+      candLayer.appendChild(ripple);
+      requestAnimationFrame(() => {
+        ripple.style.transform = 'translate(-50%,-50%) scale(6.5)';
+        ripple.style.opacity = '0';
+      });
+      setTimeout(() => ripple.remove(), 700);
+      return { ok: true, restored_fields: restoredFields };
+    },
+    applyHotfix(hotfixId, cssText = '', revert = false) {
+      const safeId = '__psy_hotfix_' + String(hotfixId || 'default').replace(/[^a-zA-Z0-9_-]/g, '_');
+      let el = document.getElementById(safeId);
+      if (revert) {
+        if (el) el.remove();
+        return { ok: true, hotfix_id: safeId, active: false, reverted: true };
+      }
+      if (!el) {
+        el = document.createElement('style');
+        el.id = safeId;
+        document.head.appendChild(el);
+      }
+      el.textContent = String(cssText || '');
+      return { ok: true, hotfix_id: safeId, active: true, bytes: el.textContent.length };
+    },
+    a11yAudit(highlight = true) {
+      const parseRgb = (s) => {
+        const m = String(s || '').match(/rgba?\((\d+),\s*(\d+),\s*(\d+)(?:,\s*([0-9.]+))?\)/);
+        if (!m) return null;
+        return { r: Number(m[1]), g: Number(m[2]), b: Number(m[3]), a: m[4] === undefined ? 1 : Number(m[4]) };
+      };
+      const lum = (c) => {
+        const ch = [c.r, c.g, c.b].map((v) => {
+          const n = v / 255;
+          return n <= 0.03928 ? n / 12.92 : Math.pow((n + 0.055) / 1.055, 2.4);
+        });
+        return 0.2126 * ch[0] + 0.7152 * ch[1] + 0.0722 * ch[2];
+      };
+      const effBg = (el) => {
+        let cur = el;
+        while (cur && cur.nodeType === 1) {
+          const c = parseRgb(window.getComputedStyle(cur).backgroundColor);
+          if (c && c.a > 0.2) return c;
+          cur = cur.parentElement;
+        }
+        return { r: 255, g: 255, b: 255, a: 1 };
+      };
+      const sel = 'button, a, input, select, textarea, [role="button"]';
+      const nodes = Array.from(document.querySelectorAll(sel)).filter((el) => {
+        if (isOverlayNode(el)) return false;
+        const r = el.getBoundingClientRect();
+        if (r.width < 2 || r.height < 2) return false;
+        const st = window.getComputedStyle(el);
+        return st.display !== 'none' && st.visibility !== 'hidden' && Number(st.opacity) !== 0;
+      });
+      const issues = [];
+      let missingName = 0, contrastFail = 0, smallTarget = 0, tabHazard = 0;
+      for (const el of nodes) {
+        const r = el.getBoundingClientRect();
+        const st = window.getComputedStyle(el);
+        const label = (el.getAttribute('aria-label') || el.getAttribute('title') || el.getAttribute('placeholder') || el.textContent || '').trim();
+        const tag = (el.tagName || '').toLowerCase();
+        if (!label && (tag === 'button' || tag === 'a' || el.getAttribute('role') === 'button' || tag === 'input')) {
+          missingName++;
+          issues.push({ kind: 'missing_name', label: el.id || tag, bounds: { x: r.left, y: r.top, width: r.width, height: r.height } });
+        }
+        if ((tag === 'button' || tag === 'a' || el.getAttribute('role') === 'button') && (r.width < 24 || r.height < 24)) {
+          smallTarget++;
+          issues.push({ kind: 'small_target', label: label.slice(0, 24) || el.id || tag, bounds: { x: r.left, y: r.top, width: r.width, height: r.height } });
+        }
+        const ti = Number(el.getAttribute('tabindex') || '0');
+        if (ti > 0) {
+          tabHazard++;
+          issues.push({ kind: 'tabindex_hazard', label: el.id || tag, tabindex: ti, bounds: { x: r.left, y: r.top, width: r.width, height: r.height } });
+        }
+        const fg = parseRgb(st.color);
+        const bg = effBg(el);
+        if (fg && bg && label) {
+          const l1 = Math.max(lum(fg), lum(bg));
+          const l2 = Math.min(lum(fg), lum(bg));
+          const ratio = (l1 + 0.05) / (l2 + 0.05);
+          const fsz = parseFloat(st.fontSize || '12') || 12;
+          const bold = Number(st.fontWeight || '400') >= 700;
+          const threshold = (fsz >= 24 || (fsz >= 18.66 && bold)) ? 3.0 : 4.5;
+          if (ratio < threshold) {
+            contrastFail++;
+            issues.push({ kind: 'contrast_fail', label: label.slice(0, 24) || el.id || tag, ratio: Number(ratio.toFixed(2)), bounds: { x: r.left, y: r.top, width: r.width, height: r.height } });
+          }
+        }
+      }
+      if (highlight) {
+        for (const it of issues.slice(0, 20)) {
+          const b = it.bounds;
+          const box = document.createElement('div');
+          const col = it.kind === 'contrast_fail' ? '#f59e0b' : '#22d3ee';
+          box.style.cssText = `position:fixed;left:${b.x}px;top:${b.y}px;width:${Math.max(12, b.width)}px;height:${Math.max(12, b.height)}px;border:2px dashed ${col};background:${col}1f;border-radius:4px;pointer-events:none;box-shadow:0 0 10px ${col}aa;`;
+          candLayer.appendChild(box);
+          setTimeout(() => box.remove(), 3200);
+        }
+      }
+      const total = issues.length;
+      const score = Math.max(0, 100 - total * 6);
+      return {
+        issue_count: total,
+        missing_name_count: missingName,
+        contrast_fail_count: contrastFail,
+        small_target_count: smallTarget,
+        tabindex_hazard_count: tabHazard,
+        score,
+        issues: issues.slice(0, 20),
+      };
+    },
     clear() {
       if (observer) { observer.disconnect(); observer = null; }
       container.remove();
@@ -854,6 +1037,9 @@ class CdpMultiPointerBackend:
         self.network_errors: list[dict[str, Any]] = []
         self.dialog_events: list[dict[str, Any]] = []
         self._dialog_tasks: set[asyncio.Task[Any]] = set()
+        # v4.0 CDP Fetch chaos fault-injection rules
+        self._fault_rules: list[dict[str, Any]] = []
+        self._fault_hits: int = 0
 
     def is_available(self) -> bool:
         return self._ws is not None and self._ws.is_connected
@@ -900,6 +1086,184 @@ class CdpMultiPointerBackend:
         task = asyncio.create_task(_dismiss())
         self._dialog_tasks.add(task)
         task.add_done_callback(self._dialog_tasks.discard)
+
+    def _schedule_fault_handler(self, params: dict[str, Any]) -> None:
+        async def _handle() -> None:
+            req_id = params.get("requestId")
+            req = params.get("request") or {}
+            url = str(req.get("url") or "")
+            if not req_id:
+                return
+            matched: dict[str, Any] | None = None
+            for rule in list(self._fault_rules):
+                pattern = str(rule.get("url_pattern") or "*")
+                if fnmatch.fnmatch(url, pattern):
+                    matched = rule
+                    break
+            try:
+                if matched is None:
+                    await self.send("Fetch.continueRequest", {"requestId": req_id})
+                    return
+                matched["hits"] = int(matched.get("hits", 0)) + 1
+                self._fault_hits += 1
+                delay_ms = int(matched.get("delay_ms", 0) or 0)
+                if delay_ms > 0:
+                    await asyncio.sleep(delay_ms / 1000.0)
+                fail_reason = matched.get("fail_reason")
+                if fail_reason:
+                    await self.send(
+                        "Fetch.failRequest",
+                        {"requestId": req_id, "errorReason": str(fail_reason)},
+                    )
+                    return
+                status = matched.get("status")
+                if status is not None:
+                    body_raw = str(matched.get("body", "")).encode("utf-8")
+                    headers = [
+                        {
+                            "name": "Content-Type",
+                            "value": str(matched.get("content_type") or "application/json"),
+                        }
+                    ]
+                    await self.send(
+                        "Fetch.fulfillRequest",
+                        {
+                            "requestId": req_id,
+                            "responseCode": int(status),
+                            "responseHeaders": headers,
+                            "body": base64.b64encode(body_raw).decode("ascii"),
+                        },
+                    )
+                    return
+                await self.send("Fetch.continueRequest", {"requestId": req_id})
+            except Exception:
+                pass
+
+        task = asyncio.create_task(_handle())
+        self._dialog_tasks.add(task)
+        task.add_done_callback(self._dialog_tasks.discard)
+
+    async def set_network_faults(self, rules: list[dict[str, Any]]) -> dict[str, Any]:
+        normalized: list[dict[str, Any]] = []
+        for idx, r in enumerate(rules or []):
+            if not isinstance(r, dict):
+                continue
+            normalized.append(
+                {
+                    "id": str(r.get("id") or f"fault-{idx + 1}"),
+                    "url_pattern": str(r.get("url_pattern") or "*"),
+                    "status": int(r["status"]) if r.get("status") is not None else None,
+                    "body": str(r.get("body") or '{"error":"psycursis_injected_fault"}'),
+                    "content_type": str(r.get("content_type") or "application/json"),
+                    "delay_ms": max(0, int(r.get("delay_ms", 0) or 0)),
+                    "fail_reason": str(r["fail_reason"]) if r.get("fail_reason") else None,
+                    "hits": 0,
+                }
+            )
+        self._fault_rules = normalized
+        try:
+            if normalized:
+                await self.send("Fetch.enable", {"patterns": [{"urlPattern": "*"}]})
+            else:
+                await self.send("Fetch.disable", {})
+        except Exception:
+            pass
+        return self.list_network_faults()
+
+    async def clear_network_faults(self) -> dict[str, Any]:
+        self._fault_rules.clear()
+        try:
+            await self.send("Fetch.disable", {})
+        except Exception:
+            pass
+        return self.list_network_faults()
+
+    def list_network_faults(self) -> dict[str, Any]:
+        return {
+            "active": bool(self._fault_rules),
+            "rule_count": len(self._fault_rules),
+            "total_hits": self._fault_hits,
+            "rules": list(self._fault_rules),
+        }
+
+    async def capture_state(self) -> dict[str, Any]:
+        resp = await self._eval_runtime("window.__psycursis.captureState()")
+        data = self._extract_eval_value(resp)
+        state = dict(data) if isinstance(data, dict) else {}
+        cookies: list[dict[str, Any]] = []
+        try:
+            cresp = await self.send("Network.getCookies", {})
+            if isinstance(cresp.get("cookies"), list):
+                cookies = list(cresp["cookies"])
+        except Exception:
+            pass
+        state["cookies"] = cookies
+        return state
+
+    async def restore_state(self, snap: dict[str, Any]) -> dict[str, Any]:
+        cookies = snap.get("cookies")
+        if isinstance(cookies, list) and cookies:
+            try:
+                await self.send("Network.setCookies", {"cookies": cookies})
+            except Exception:
+                pass
+        dom_snap = {
+            "local_storage": snap.get("local_storage") or {},
+            "session_storage": snap.get("session_storage") or {},
+            "scroll": snap.get("scroll") or {"x": 0, "y": 0},
+            "forms": snap.get("forms") or [],
+        }
+        resp = await self._eval_runtime(f"window.__psycursis.restoreState({json.dumps(dom_snap)})")
+        val = self._extract_eval_value(resp)
+        return val if isinstance(val, dict) else {"ok": True}
+
+    async def apply_hotfix(
+        self, hotfix_id: str, css_text: str = "", revert: bool = False
+    ) -> dict[str, Any]:
+        expr = (
+            f"window.__psycursis.applyHotfix({json.dumps(hotfix_id)}, "
+            f"{json.dumps(css_text)}, {json.dumps(bool(revert))})"
+        )
+        resp = await self._eval_runtime(expr)
+        val = self._extract_eval_value(resp)
+        return val if isinstance(val, dict) else {"ok": True}
+
+    async def a11y_audit(self, highlight: bool = True) -> dict[str, Any]:
+        expr = f"window.__psycursis.a11yAudit({json.dumps(bool(highlight))})"
+        resp = await self._eval_runtime(expr)
+        val = self._extract_eval_value(resp)
+        return val if isinstance(val, dict) else {"issue_count": 0, "score": 100, "issues": []}
+
+    async def set_viewport(
+        self,
+        width: int,
+        height: int,
+        mobile: bool = False,
+        color_scheme: str | None = None,
+    ) -> dict[str, Any]:
+        out: dict[str, Any] = {"width": int(width), "height": int(height), "mobile": bool(mobile)}
+        try:
+            await self.send(
+                "Emulation.setDeviceMetricsOverride",
+                {
+                    "width": int(width),
+                    "height": int(height),
+                    "deviceScaleFactor": 2 if mobile else 1,
+                    "mobile": bool(mobile),
+                },
+            )
+        except Exception as exc:
+            out["viewport_error"] = str(exc)
+        if color_scheme:
+            out["color_scheme"] = str(color_scheme)
+            try:
+                await self.send(
+                    "Emulation.setEmulatedMedia",
+                    {"features": [{"name": "prefers-color-scheme", "value": str(color_scheme)}]},
+                )
+            except Exception:
+                pass
+        return out
 
     def get_telemetry(self, clear: bool = False) -> dict[str, Any]:
         snap = {
@@ -991,6 +1355,8 @@ class CdpMultiPointerBackend:
                             "type": params.get("type"),
                         }
                     )
+                elif method == "Fetch.requestPaused":
+                    self._schedule_fault_handler(params)
         except Exception as exc:
             for fut in self._pending.values():
                 if not fut.done():

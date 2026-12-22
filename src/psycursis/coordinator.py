@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import hashlib
 import time
 from contextlib import asynccontextmanager
 from typing import Any, AsyncIterator
@@ -35,6 +36,14 @@ from .models import (
     RegionBounds,
     SwarmTuning,
     TargetWindow,
+)
+from .orbital import (
+    CognitiveSketchBoard,
+    EventBus,
+    FrictionHeatmap,
+    PlaybookStore,
+    StateCheckpointStore,
+    compute_matrix_diff,
 )
 from .policy import (
     SecurityPolicy,
@@ -103,6 +112,12 @@ class MultiCursorCoordinator:
         self.reflexes: ReflexCompiler = ReflexCompiler()
         self.human_bubble: HumanBubble = HumanBubble()
         self.mesh: FleetMesh = FleetMesh()
+        # v4.0.0 Orbital primitives
+        self.event_bus: EventBus = EventBus()
+        self.sketch_board: CognitiveSketchBoard = CognitiveSketchBoard()
+        self.checkpoints: StateCheckpointStore = StateCheckpointStore()
+        self.playbooks: PlaybookStore = PlaybookStore()
+        self.heatmap: FrictionHeatmap = FrictionHeatmap()
         self._escalations: dict[str, dict[str, Any]] = {}
         self.tuning: SwarmTuning = TUNING_PRESETS["balanced"]
         self.default_target: TargetWindow = TargetWindow()
@@ -959,6 +974,11 @@ class MultiCursorCoordinator:
                 last_result = await self.primary_backend.move_cursor(slot, resolved, nx, ny)
             if step_sleep > 0 and step < total_steps:
                 await asyncio.sleep(step_sleep)
+        self.heatmap.record(slot.x, slot.y, weight=0.4, kind="move", cursor_id=slot.cursor_id)
+        self.event_bus.publish(
+            "cursor_move",
+            {"cursor_id": slot.cursor_id, "label": slot.label, "color": slot.color, "x": slot.x, "y": slot.y},
+        )
         return last_result
 
     async def click(
@@ -998,6 +1018,18 @@ class MultiCursorCoordinator:
         self.tracer.record(
             "click",
             {"cursor_id": slot.cursor_id, "x": cx, "y": cy, "ref": ref, "element_token": element_token},
+        )
+        self.heatmap.record(cx, cy, weight=1.0, kind="click", cursor_id=slot.cursor_id)
+        self.event_bus.publish(
+            "cursor_click",
+            {
+                "cursor_id": slot.cursor_id,
+                "label": slot.label,
+                "color": slot.color,
+                "x": cx,
+                "y": cy,
+                "ref": ref,
+            },
         )
 
         self._check_lease_access(
@@ -1668,8 +1700,22 @@ class MultiCursorCoordinator:
                     "reason": decision.escalation_reason,
                     "created_at": time.time(),
                 }
+                self.heatmap.record(slot.x, slot.y, weight=3.0, kind="esc", cursor_id=slot.cursor_id)
             else:
                 self._escalations.pop(slot.cursor_id, None)
+            self.event_bus.publish(
+                "swarm_step",
+                {
+                    "cursor_id": slot.cursor_id,
+                    "label": slot.label,
+                    "color": slot.color,
+                    "status": status,
+                    "confidence": decision.confidence,
+                    "goal": goal[:80],
+                    "x": slot.x,
+                    "y": slot.y,
+                },
+            )
             self.tracer.record(
                 "swarm_step",
                 {
@@ -1979,6 +2025,15 @@ class MultiCursorCoordinator:
                 "collapsed_count": collapsed_count,
             },
         )
+        self.event_bus.publish(
+            "swarm_fork",
+            {
+                "winning_cursor": winner["cursor_id"],
+                "branch_count": len(ranked),
+                "collapsed_count": collapsed_count,
+                "elapsed_ms": outcome["elapsed_ms"],
+            },
+        )
         return outcome
 
     async def swarm_relay(
@@ -2155,6 +2210,14 @@ class MultiCursorCoordinator:
                 "verdict": (findings["jev_verdict"] or {}).get("verdict"),
             },
         )
+        self.event_bus.publish(
+            "qa_chaos_swarm",
+            {
+                "error_count": findings["error_count"],
+                "overlap_count": audit.get("overlap_count", 0),
+                "verdict": (findings["jev_verdict"] or {}).get("verdict"),
+            },
+        )
         return findings
 
     async def coop_set_human_bubble(
@@ -2280,6 +2343,20 @@ class MultiCursorCoordinator:
             result = self.set_policy(block_destructive=params["block_destructive"])
         elif intent == "reflex":
             result = await self.reflex_manage(action=params["action"], target=target)
+        elif intent == "a11y_audit":
+            result = await self.cdp_a11y_audit(highlight=bool(params.get("highlight", True)))
+        elif intent == "auto_heal":
+            result = await self.cdp_hotfix_preview(hotfix_id="voice-heal", css="button{min-height:28px;}")
+        elif intent == "sketch":
+            result = self.blackboard_sketch(action=str(params.get("action", "get")))
+        elif intent == "matrix":
+            result = await self.swarm_matrix(realities=list(params.get("realities", [])), target=target)
+        elif intent == "checkpoint":
+            result = await self.cdp_state_checkpoint(action=str(params.get("action", "list")), name="latest")
+        elif intent == "fault":
+            result = await self.cdp_network_fault(action=str(params.get("action", "list")))
+        elif intent == "playbook":
+            result = await self.playbook_manage(action=str(params.get("action", "list")), target=target)
         else:
             result = self.status()
         self.tracer.record("swarm_command", {"utterance": utterance, "intent": intent})
@@ -2342,6 +2419,14 @@ class MultiCursorCoordinator:
             "paste_result": paste_res,
         }
         self.tracer.record("portal_teleport", outcome)
+        self.event_bus.publish(
+            "portal_teleport",
+            {
+                "key": str(key),
+                "source_cursor_id": src.cursor_id,
+                "dest_cursor_id": dst.cursor_id,
+            },
+        )
         return outcome
 
     def ghost_compare(
@@ -2390,6 +2475,345 @@ class MultiCursorCoordinator:
                 raise ValueError("mesh_dispatch dispatch requires 'tool_name'")
             return await self.mesh.dispatch_tool(tool_name, arguments_list=calls)
         raise ValueError(f"Unsupported mesh_dispatch action: {action!r}")
+
+    # ------------------------------------------------------------------
+    # Orbital v4.0: Cognitive Whiteboard, Chaos Proxy, Checkpoints,
+    # Reality Matrix, Auto-Heal, A11y Radar, Playbooks & Mission Control
+    # ------------------------------------------------------------------
+
+    def _active_cdp(self, cursor_id: str | None = None, target: TargetWindow | None = None) -> CdpMultiPointerBackend | None:
+        resolved = self._resolve_target(target)
+        if cursor_id is not None:
+            slot = self._resolve_slot(cursor_id)
+            return self._cdp_for_cursor(slot, resolved)
+        if self._cdp_active_for(resolved):
+            return self.cdp_backend
+        pooled = self.cdp_pool.all_backends()
+        return pooled[0] if pooled else None
+
+    def blackboard_sketch(
+        self,
+        action: str = "draw",
+        title: str | None = None,
+        nodes: list[dict[str, Any]] | None = None,
+        edges: list[dict[str, Any]] | None = None,
+        callouts: list[dict[str, Any]] | None = None,
+    ) -> dict[str, Any]:
+        """Draw, read, or clear a live architecture/thinking diagram on the AI Blackboard."""
+        if action == "get":
+            return self.sketch_board.snapshot()
+        if action == "clear":
+            snap = self.sketch_board.clear()
+            self.event_bus.publish("blackboard_sketch", {"action": "clear", "sketch": snap})
+            return snap
+        if action == "draw":
+            snap = self.sketch_board.sketch(
+                title=title or "Agent Cognitive Diagram",
+                nodes=list(nodes or []),
+                edges=list(edges or []),
+                callouts=list(callouts or []),
+            )
+            self.tracer.record(
+                "blackboard_sketch",
+                {"title": snap["title"], "node_count": len(snap["nodes"]), "edge_count": len(snap["edges"])},
+            )
+            self.event_bus.publish("blackboard_sketch", {"action": "draw", "sketch": snap})
+            return snap
+        raise ValueError(f"Unsupported blackboard_sketch action: {action!r} (expected draw|get|clear)")
+
+    async def cdp_network_fault(
+        self,
+        action: str = "list",
+        cursor_id: str | None = None,
+        rules: list[dict[str, Any]] | None = None,
+        target: TargetWindow | None = None,
+    ) -> dict[str, Any]:
+        """Inject, list, or clear CDP Fetch fault-injection rules (503, delay, offline drops)."""
+        cdp = self._active_cdp(cursor_id=cursor_id, target=target)
+        if cdp is None:
+            return {"active": False, "rule_count": 0, "total_hits": 0, "rules": [], "cdp_attached": False}
+        if action == "set":
+            res = await cdp.set_network_faults(list(rules or []))
+        elif action == "clear":
+            res = await cdp.clear_network_faults()
+        elif action == "list":
+            res = cdp.list_network_faults()
+        else:
+            raise ValueError(f"Unsupported cdp_network_fault action: {action!r} (expected set|clear|list)")
+        res["cdp_attached"] = True
+        self.event_bus.publish("network_fault", {"action": action, "active": res["active"], "rule_count": res["rule_count"]})
+        return res
+
+    async def cdp_state_checkpoint(
+        self,
+        action: str = "list",
+        name: str | None = None,
+        cursor_id: str | None = None,
+        dest_cursor_ids: list[str] | None = None,
+        target: TargetWindow | None = None,
+    ) -> dict[str, Any]:
+        """Save, restore, clone, list, or delete named browser state checkpoints."""
+        if action == "list":
+            items = self.checkpoints.list_checkpoints()
+            return {"count": len(items), "checkpoints": items}
+        if action == "delete":
+            if not name:
+                raise ValueError("cdp_state_checkpoint delete requires 'name'")
+            return {"deleted": self.checkpoints.delete(name), "name": name}
+        if action == "save":
+            if not name:
+                raise ValueError("cdp_state_checkpoint save requires 'name'")
+            cdp = self._active_cdp(cursor_id=cursor_id, target=target)
+            if cdp is not None:
+                state = await cdp.capture_state()
+            else:
+                state = {
+                    "url": str(self.default_target.cdp_url or "mock://local"),
+                    "title": "Psycursis Session",
+                    "cookies": [],
+                    "local_storage": dict(self.blackboard.snapshot().get("keys") or {}),
+                    "session_storage": {},
+                    "scroll": {"x": 0, "y": 0},
+                    "forms": [],
+                }
+            summary = self.checkpoints.save(name, state)
+            self.event_bus.publish("checkpoint", {"action": "save", "name": name})
+            return {"saved": True, "checkpoint": summary}
+        if action in {"restore", "clone"}:
+            if not name:
+                raise ValueError(f"cdp_state_checkpoint {action} requires 'name'")
+            snap = self.checkpoints.get(name)
+            if snap is None:
+                raise KeyError(f"Unknown checkpoint: {name!r}")
+            targets = (
+                list(dest_cursor_ids)
+                if dest_cursor_ids
+                else ([cursor_id] if cursor_id else [None])
+            )
+            results: list[dict[str, Any]] = []
+            for cid in targets:
+                cdp = self._active_cdp(cursor_id=cid, target=target)
+                if cdp is not None:
+                    res = await cdp.restore_state(snap)
+                else:
+                    res = {"ok": True, "mode": "simulated", "restored_fields": len(snap.get("forms") or [])}
+                results.append({"cursor_id": cid, "result": res})
+            self.event_bus.publish("checkpoint", {"action": action, "name": name, "targets": len(results)})
+            return {"restored": True, "name": name, "count": len(results), "results": results}
+        raise ValueError(
+            f"Unsupported cdp_state_checkpoint action: {action!r} (expected save|restore|clone|list|delete)"
+        )
+
+    async def swarm_matrix(
+        self,
+        realities: list[dict[str, Any]],
+        actions: list[dict[str, Any]] | None = None,
+        target: TargetWindow | None = None,
+    ) -> dict[str, Any]:
+        """Run the same flow across parallel realities (viewports/themes/URLs) and diff divergences."""
+        if not realities:
+            raise ValueError("swarm_matrix requires at least one reality definition")
+        resolved = self._resolve_target(target)
+        cdp = self._active_cdp(target=resolved)
+        per_reality: list[dict[str, Any]] = []
+
+        for idx, real in enumerate(realities):
+            t0 = time.monotonic()
+            label = str(real.get("label") or f"reality-{idx + 1}")
+            width = int(real.get("width", 1440))
+            height = int(real.get("height", 900))
+            mobile = bool(real.get("mobile", width < 640))
+            color_scheme = real.get("color_scheme")
+            url = real.get("url")
+            ok = True
+            layout_overlaps = 0
+            a11y_issues = 0
+            net_errs = 0
+            con_errs = 0
+            extract_hash: str | None = None
+
+            if cdp is not None:
+                try:
+                    await cdp.set_viewport(width, height, mobile=mobile, color_scheme=color_scheme)
+                    if url:
+                        await self.cdp_navigate(str(url))
+                    if actions and self.slots:
+                        await self.batch(actions, target=resolved, observe=False)
+                    layout = await cdp.layout_audit(highlight=False)
+                    a11y = await cdp.a11y_audit(highlight=False)
+                    tel = cdp.get_telemetry(clear=False)
+                    layout_overlaps = int(layout.get("overlap_count", 0) or 0)
+                    a11y_issues = int(a11y.get("issue_count", 0) or 0)
+                    net_errs = len(tel.get("network_errors") or [])
+                    con_errs = len(tel.get("console_errors") or [])
+                    ex = await cdp.extract_content("text", max_chars=800)
+                    txt = str(ex.get("text") or "") if isinstance(ex, dict) else ""
+                    extract_hash = hashlib.sha256(txt.encode("utf-8")).hexdigest()[:12] if txt else None
+                except Exception:
+                    ok = False
+            else:
+                # Deterministic dry-run/mock mode honoring optional injected test expectations
+                layout_overlaps = int(real.get("simulated_overlaps", 0) or 0)
+                a11y_issues = int(real.get("simulated_a11y_issues", 0) or 0)
+                net_errs = int(real.get("simulated_network_errors", 0) or 0)
+                con_errs = int(real.get("simulated_console_errors", 0) or 0)
+                ok = bool(real.get("simulated_ok", True))
+                if real.get("simulated_text") is not None:
+                    extract_hash = hashlib.sha256(str(real["simulated_text"]).encode("utf-8")).hexdigest()[:12]
+
+            per_reality.append(
+                {
+                    "label": label,
+                    "url": str(url or resolved.cdp_url or "mock://local"),
+                    "viewport": f"{width}x{height}",
+                    "mobile": mobile,
+                    "color_scheme": color_scheme,
+                    "ok": ok,
+                    "layout_overlaps": layout_overlaps,
+                    "a11y_issues": a11y_issues,
+                    "network_errors": net_errs,
+                    "console_errors": con_errs,
+                    "extract_hash": extract_hash,
+                    "elapsed_ms": round((time.monotonic() - t0) * 1000.0, 2),
+                }
+            )
+
+        diff = compute_matrix_diff(per_reality)
+        self.event_bus.publish(
+            "swarm_matrix",
+            {"verdict": diff["verdict"], "reality_count": diff["reality_count"], "divergence_count": diff["divergence_count"]},
+        )
+        return diff
+
+    async def cdp_hotfix_preview(
+        self,
+        hotfix_id: str,
+        css: str = "",
+        revert: bool = False,
+        cursor_id: str | None = None,
+        verify_audit: bool = True,
+        target: TargetWindow | None = None,
+    ) -> dict[str, Any]:
+        """Inject or revert a live CSS hotfix preview and optionally verify layout/a11y delta."""
+        cdp = self._active_cdp(cursor_id=cursor_id, target=target)
+        if cdp is None:
+            return {
+                "ok": True,
+                "hotfix_id": str(hotfix_id),
+                "active": not revert,
+                "reverted": bool(revert),
+                "cdp_attached": False,
+                "patch_preview": "" if revert else f"/* {hotfix_id} */\n{css}",
+            }
+        before = await cdp.layout_audit(highlight=False) if verify_audit and not revert else None
+        applied = await cdp.apply_hotfix(hotfix_id, css_text=css, revert=revert)
+        after = await cdp.layout_audit(highlight=False) if verify_audit and not revert else None
+        out = {
+            **applied,
+            "cdp_attached": True,
+            "before_layout": before,
+            "after_layout": after,
+            "patch_preview": "" if revert else f"/* {hotfix_id} */\n{css}",
+        }
+        self.event_bus.publish("hotfix_preview", {"hotfix_id": hotfix_id, "active": not revert})
+        return out
+
+    async def cdp_a11y_audit(
+        self,
+        cursor_id: str | None = None,
+        highlight: bool = True,
+        include_heatmap: bool = True,
+        target: TargetWindow | None = None,
+    ) -> dict[str, Any]:
+        """Run WCAG contrast, missing accessible name, touch target, and focus audit."""
+        cdp = self._active_cdp(cursor_id=cursor_id, target=target)
+        if cdp is not None:
+            audit = await cdp.a11y_audit(highlight=highlight)
+        else:
+            audit = {
+                "issue_count": 0,
+                "missing_name_count": 0,
+                "contrast_fail_count": 0,
+                "small_target_count": 0,
+                "tabindex_hazard_count": 0,
+                "score": 100,
+                "issues": [],
+                "cdp_attached": False,
+            }
+        if include_heatmap:
+            audit["heatmap"] = self.heatmap.snapshot()
+        self.event_bus.publish("a11y_audit", {"score": audit.get("score", 100), "issue_count": audit.get("issue_count", 0)})
+        return audit
+
+    async def playbook_manage(
+        self,
+        action: str = "list",
+        name: str | None = None,
+        steps: list[dict[str, Any]] | None = None,
+        params: dict[str, Any] | None = None,
+        description: str = "",
+        fallback_to_jev: bool = True,
+        target: TargetWindow | None = None,
+    ) -> dict[str, Any]:
+        """Save, list, load, delete, or run persistent parameterized JSON swarm playbooks."""
+        if action == "list":
+            items = self.playbooks.list_playbooks()
+            return {"count": len(items), "playbooks": items}
+        if action == "save":
+            if not name:
+                raise ValueError("playbook_manage save requires 'name'")
+            source = steps if steps is not None else [
+                e for e in self.tracer.events if str(e.get("type")) in {"click", "type_text", "move"}
+            ]
+            saved = self.playbooks.save(name, source, description=description)
+            self.event_bus.publish("playbook", {"action": "save", "name": saved["name"]})
+            return {"saved": True, "playbook": saved}
+        if action == "load":
+            if not name:
+                raise ValueError("playbook_manage load requires 'name'")
+            pb = self.playbooks.load(name)
+            if pb is None:
+                raise KeyError(f"Unknown playbook: {name!r}")
+            return pb
+        if action == "delete":
+            if not name:
+                raise ValueError("playbook_manage delete requires 'name'")
+            return {"deleted": self.playbooks.delete(name), "name": name}
+        if action == "run":
+            if not name:
+                raise ValueError("playbook_manage run requires 'name'")
+            pb = self.playbooks.load(name)
+            if pb is None:
+                raise KeyError(f"Unknown playbook: {name!r}")
+            rendered = self.playbooks.render_steps(pb.get("steps") or [], params)
+            self.reflexes.compile(f"pb:{name}", rendered)
+            run_res = await self.reflex_manage(
+                action="run",
+                name=f"pb:{name}",
+                fallback_to_jev=fallback_to_jev,
+                target=target,
+            )
+            self.event_bus.publish(
+                "playbook",
+                {"action": "run", "name": name, "steps_run": run_res["steps_run"], "self_healed": run_res["self_healed_steps"]},
+            )
+            return {**run_res, "playbook": name, "rendered_steps": len(rendered)}
+        raise ValueError(
+            f"Unsupported playbook_manage action: {action!r} (expected save|list|load|run|delete)"
+        )
+
+    def mission_control_status(self) -> dict[str, Any]:
+        """Return live Mission Control telemetry summary."""
+        return {
+            "sse_subscribers": self.event_bus.subscriber_count,
+            "recent_event_count": len(self.event_bus.recent(120)),
+            "sketch_revision": self.sketch_board.snapshot().get("revision", 0),
+            "checkpoint_count": len(self.checkpoints.list_checkpoints()),
+            "playbook_count": len(self.playbooks.list_playbooks()),
+            "heatmap_points": self.heatmap.snapshot().get("total_points", 0),
+            "active_cursors": len(self.slots),
+            "open_escalations": len(self._escalations),
+        }
 
     async def window_state(
         self,
