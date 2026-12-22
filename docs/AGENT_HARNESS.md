@@ -1,0 +1,92 @@
+# Universal Agent Harness Guide (v6.1.0)
+
+Psycursis speaks standard **MCP JSON-RPC 2.0** (`2024-11-05`, `2025-03-26`, `2025-06-18`, and `2025-11-25`) over **stdio** and **Streamable HTTP (`Mcp-Session-Id` + `DELETE /mcp`)**, and ships a portable `SKILL.md` plus plugin manifests so it plugs cleanly into any agent harness.
+
+---
+
+## Quick Start: Generate Your Client Config
+
+```bash
+psycursis --print-config hermes
+psycursis --print-config openclaw
+psycursis --print-config codex
+psycursis --print-config claude
+psycursis --print-config cursor
+psycursis --print-config antigravity
+psycursis --print-config windsurf
+psycursis --print-config http
+
+# Trim token footprint for smaller/faster models:
+psycursis --print-config codex --tool-profile browser
+
+# Streamable HTTP variant for OpenClaw / Codex:
+psycursis --print-config openclaw --transport http --port 8790
+```
+
+Run a full self-test anytime (Python, Rust core, host capabilities, installed harness dirs, and in-process MCP handshake):
+
+```bash
+psycursis --doctor
+psycursis --backend mock --doctor --tool-profile browser
+```
+
+---
+
+## Tool Profiles (`--tool-profile`)
+
+| Profile | Tools | Recommended For |
+|---|---:|---|
+| `core` | **14** | Desktop cursor pool, leases, single/batch cursor control, `cursor_parallel_drag`. |
+| `browser` | **26** | `core` + CDP multi-tab, DOM ref snapshots, navigation, extraction, `fill_form_parallel`. |
+| `qa` | **35** | `browser` + race testing, chaos swarm, layout & WCAG A11y audits, HTTP fault proxy, checkpoints, hotfix preview, matrix diffs, traces. |
+| `full` | **61** | Everything (default): Jev System-1 loops, Cognitive Whiteboard, DAG planner, swarm memory, Rust Boids physics, System-0 vision, overlay renderer. |
+
+---
+
+## Harness-Specific Setup
+
+### Hermes Agent (Nous Research)
+Paste the output of `psycursis --print-config hermes` into `~/.hermes/config.yaml`, or add via CLI:
+```bash
+hermes mcp add psycursis -- psycursis --backend auto --tool-profile browser
+```
+
+### OpenClaw
+Paste `psycursis --print-config openclaw` (or `--transport http`) into `openclaw.json`, or load the bundled plugin manifest at [`openclaw.plugin.json`](../openclaw.plugin.json).
+
+### OpenAI Codex CLI
+Paste `psycursis --print-config codex` into `~/.codex/config.toml` (or project `.codex/config.toml`), or run:
+```bash
+codex mcp add psycursis -- psycursis --backend auto --tool-profile browser
+```
+
+### Claude Code / Claude Desktop / Cursor / Antigravity / Windsurf
+Paste `psycursis --print-config claude` (or `cursor` / `antigravity` / `windsurf`) into the client's MCP JSON configuration. Claude Code can also load [`.claude-plugin/plugin.json`](../.claude-plugin/plugin.json).
+
+### Streamable HTTP & Session Lifecycle
+Start the HTTP server:
+```bash
+psycursis --transport http --host 127.0.0.1 --port 8790 --tool-profile full
+```
+- `GET /health` returns version, active `tool_profile`, filtered `tools` count, active `sessions`, and `sse_subscribers`.
+- `POST /mcp` (`initialize`) mints and returns an `Mcp-Session-Id` response header (exposed via CORS `Access-Control-Expose-Headers`).
+- `DELETE /mcp` closes the session named by `Mcp-Session-Id` and returns `{"closed": true, "session_id": ...}`.
+- `GET /events` streams live Mission Control SSE events into the web decks.
+
+---
+
+## MCP Prompts (`prompts/list` & `prompts/get`)
+
+Psycursis exposes **5 built-in workflow prompts**:
+
+1. `psycursis_quickstart` — Fastest 1-turn batching workflow and profile guide.
+2. `parallel_form_fill` — Navigate, snapshot DOM refs, and populate fields concurrently.
+3. `chaos_qa_audit` — Checkpoint, A11y + layout audit, HTTP 503 fault injection, and race test.
+4. `dag_orchestration` — Dependency-wave execution visualized on the Cognitive Whiteboard.
+5. `vision_intercept` — Rust System-0 diff, template locate, optical flow lead, and Boids plan.
+
+---
+
+## Portable Skill
+
+The cross-agent skill lives at [`skills/psycursis/SKILL.md`](../skills/psycursis/SKILL.md) with standard YAML frontmatter (`name: psycursis`). Symlink or copy `skills/psycursis` into any skill-aware harness (`~/.hermes/skills/`, `~/.openclaw/skills/`, `~/.codex/skills/`, `~/.claude/skills/`, `~/.gemini/skills/`).

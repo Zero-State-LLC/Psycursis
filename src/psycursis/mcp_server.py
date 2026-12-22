@@ -8,10 +8,118 @@ import sys
 from typing import Any
 
 from .coordinator import MultiCursorCoordinator
+from .harness import filter_tools
 from .models import DragSpec, RegionBounds, TargetWindow
 from .wsl_bridge import get_host_bridge_status
 
-_SUPPORTED_PROTOCOLS = ("2024-11-05", "2025-03-26")
+_SUPPORTED_PROTOCOLS = ("2024-11-05", "2025-03-26", "2025-06-18", "2025-11-25")
+
+_PROMPT_DEFINITIONS: list[dict[str, Any]] = [
+    {
+        "name": "psycursis_quickstart",
+        "description": "Fastest 1-turn parallel multi-cursor workflow and tool profile guide.",
+        "arguments": [
+            {"name": "goal", "description": "Optional task objective.", "required": False},
+        ],
+    },
+    {
+        "name": "parallel_form_fill",
+        "description": "Navigate to a page, snapshot DOM refs, and fill multiple fields in parallel.",
+        "arguments": [
+            {"name": "url", "description": "Target page URL.", "required": True},
+            {"name": "fields_hint", "description": "Fields or values to populate.", "required": False},
+        ],
+    },
+    {
+        "name": "chaos_qa_audit",
+        "description": "Run WCAG A11y, layout overlap, race condition, and fault-injection QA checks.",
+        "arguments": [
+            {"name": "url", "description": "Target application URL.", "required": True},
+        ],
+    },
+    {
+        "name": "dag_orchestration",
+        "description": "Plan and execute a parallel topological DAG and sketch it to the Cognitive Whiteboard.",
+        "arguments": [
+            {"name": "objective", "description": "Mission objective to decompose into waves.", "required": True},
+        ],
+    },
+    {
+        "name": "vision_intercept",
+        "description": "Use Rust System-0 vision diff, template locate, and optical-flow intercept prediction.",
+        "arguments": [
+            {"name": "target_hint", "description": "Visual element or moving target to intercept.", "required": False},
+        ],
+    },
+]
+
+
+def _render_prompt(name: str, arguments: dict[str, Any]) -> dict[str, Any]:
+    """Render an MCP prompt definition into a user prompt message."""
+    goal = str(arguments.get("goal") or "explore and automate the active target")
+    url = str(arguments.get("url") or "http://127.0.0.1:8789/swarm_playground.html")
+    fields_hint = str(arguments.get("fields_hint") or "all visible form inputs")
+    objective = str(arguments.get("objective") or "audit, optimize, and verify the workspace")
+    target_hint = str(arguments.get("target_hint") or "primary moving target")
+
+    prompts: dict[str, tuple[str, str]] = {
+        "psycursis_quickstart": (
+            "Fastest 1-turn parallel multi-cursor workflow and tool profile guide.",
+            (
+                f"Use Psycursis to {goal}. Start with `pool_init` (5-8 cursors, e.g. AI-01..AI-08) "
+                "and `pool_capabilities` to verify the active backend tier. For web/Electron targets, "
+                "call `cdp_snapshot` once to stamp compact DOM refs (`e1`, `e2`, ...), then batch "
+                "concurrent work via `cursor_batch` or `fill_form_parallel` with `observe: true`. "
+                "Finish with `pool_close`. Use `--tool-profile core|browser|qa|full` to trim token cost."
+            ),
+        ),
+        "parallel_form_fill": (
+            "Navigate to a page, snapshot DOM refs, and fill multiple fields in parallel.",
+            (
+                f"1. Call `pool_init` with `cdp_url` attached and 4-6 cursors.\n"
+                f"2. Call `cdp_navigate` to `{url}` and `cdp_snapshot` to collect DOM refs.\n"
+                f"3. Call `fill_form_parallel` to populate {fields_hint} simultaneously with one cursor per field.\n"
+                "4. Verify state via `cdp_extract` or `observe: true` and finish with `pool_close`."
+            ),
+        ),
+        "chaos_qa_audit": (
+            "Run WCAG A11y, layout overlap, race condition, and fault-injection QA checks.",
+            (
+                f"Audit `{url}` with Psycursis QA swarm:\n"
+                "1. Call `cdp_state_checkpoint` to capture a clean baseline.\n"
+                "2. Run `cdp_a11y_audit` and `cdp_layout_audit` to detect contrast, ARIA, target-size, and overlap issues.\n"
+                "3. Run `cdp_network_fault` (e.g. HTTP 503 on API routes) to verify graceful degradation, then clear faults.\n"
+                "4. Run `qa_race_test` on submit/checkout controls to catch double-submit bugs.\n"
+                "5. Restore state if needed via `cdp_state_checkpoint` and report verified findings."
+            ),
+        ),
+        "dag_orchestration": (
+            "Plan and execute a parallel topological DAG and sketch it to the Cognitive Whiteboard.",
+            (
+                f"Decompose `{objective}` into a dependency graph and call `swarm_plan_dag` with "
+                "`sketch: true` and `execute: true` so independent nodes run concurrently in waves "
+                "and visualize on the Cognitive Whiteboard (`psycursis://dag`, `psycursis://sketch`). "
+                "Persist outcomes with `memory_manage` (`psycursis://memory`)."
+            ),
+        ),
+        "vision_intercept": (
+            "Use Rust System-0 vision diff, template locate, and optical-flow intercept prediction.",
+            (
+                f"Track and intercept `{target_hint}` using the zero-crate Rust native engine:\n"
+                "1. Confirm acceleration via `native_engine_status` (`psycursis://native`).\n"
+                "2. Detect motion hotspots with `vision_diff_hotspots` or match regions with `vision_locate_template`.\n"
+                "3. Predict lead coordinates with `vision_predict_intercept` and avoid collisions via `swarm_physics_plan`.\n"
+                "4. Execute the intercept with `cursor_batch` or `cursor_click`."
+            ),
+        ),
+    }
+    if name not in prompts:
+        raise KeyError(f"Unknown prompt: {name!r}")
+    description, text = prompts[name]
+    return {
+        "description": description,
+        "messages": [{"role": "user", "content": {"type": "text", "text": text}}],
+    }
 
 _TARGET_SCHEMA: dict[str, Any] = {
     "type": "object",
@@ -1090,8 +1198,15 @@ def validate_tool_arguments(tool_name: str, args: dict[str, Any]) -> str | None:
 class MultiCursorMcpServer:
     """MCP server exposing the MultiCursorCoordinator over JSON-RPC 2.0."""
 
-    def __init__(self, coordinator: MultiCursorCoordinator) -> None:
+    def __init__(
+        self,
+        coordinator: MultiCursorCoordinator,
+        *,
+        tool_profile: str = "full",
+    ) -> None:
         self.coordinator = coordinator
+        self.tool_profile = tool_profile
+        self._tools = filter_tools(TOOL_DEFINITIONS, tool_profile)
 
     def _ok(self, req_id: Any, result: dict[str, Any]) -> dict[str, Any]:
         return {"jsonrpc": "2.0", "id": req_id, "result": result}
@@ -1608,20 +1723,20 @@ class MultiCursorMcpServer:
         params = msg.get("params") or {}
 
         # Notifications have no id and produce no response.
-        if method == "notifications/initialized" or req_id is None:
+        if (isinstance(method, str) and method.startswith("notifications/")) or req_id is None:
             return None
 
         if method == "initialize":
-            requested = str(params.get("protocolVersion", _SUPPORTED_PROTOCOLS[0]))
-            protocol = requested if requested in _SUPPORTED_PROTOCOLS else _SUPPORTED_PROTOCOLS[0]
+            requested = str(params.get("protocolVersion", _SUPPORTED_PROTOCOLS[-1]))
+            protocol = requested if requested in _SUPPORTED_PROTOCOLS else _SUPPORTED_PROTOCOLS[-1]
             return self._ok(
                 req_id,
                 {
                     "protocolVersion": protocol,
-                    "capabilities": {"tools": {}, "resources": {}},
+                    "capabilities": {"tools": {}, "resources": {}, "prompts": {}},
                     "serverInfo": {
                         "name": "psycursis",
-                        "version": "6.0.0",
+                        "version": "6.1.0",
                     },
                 },
             )
@@ -1630,7 +1745,22 @@ class MultiCursorMcpServer:
             return self._ok(req_id, {})
 
         if method == "tools/list":
-            return self._ok(req_id, {"tools": TOOL_DEFINITIONS})
+            return self._ok(req_id, {"tools": self._tools})
+
+        if method == "prompts/list":
+            return self._ok(req_id, {"prompts": _PROMPT_DEFINITIONS})
+
+        if method == "prompts/get":
+            prompt_name = params.get("name")
+            if not isinstance(prompt_name, str):
+                return self._err(req_id, -32602, "prompts/get requires string 'name'")
+            prompt_args = params.get("arguments") or {}
+            if not isinstance(prompt_args, dict):
+                return self._err(req_id, -32602, "prompts/get 'arguments' must be an object")
+            try:
+                return self._ok(req_id, _render_prompt(prompt_name, prompt_args))
+            except KeyError as exc:
+                return self._err(req_id, -32602, str(exc))
 
         if method == "resources/list":
             return self._ok(req_id, {"resources": _RESOURCE_DEFINITIONS})

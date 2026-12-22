@@ -4,9 +4,9 @@
 
 ### Cross-platform multi-cursor AI swarm MCP server
 
-[![Version](https://img.shields.io/badge/version-6.0.0-ec4899?style=for-the-badge)](./VERSION)
+[![Version](https://img.shields.io/badge/version-6.1.0-ec4899?style=for-the-badge)](./VERSION)
 [![CI](https://img.shields.io/github/actions/workflow/status/Zero-State-LLC/Psycursis/ci.yml?branch=main&label=CI&style=for-the-badge)](./.github/workflows/ci.yml)
-[![MCP Tools](https://img.shields.io/badge/MCP-61%20tools%20%2B%2013%20resources-0ea5e9?style=for-the-badge)](./docs/MCP_TOOLS.md)
+[![MCP Tools](https://img.shields.io/badge/MCP-61%20tools%20%C2%B7%2013%20resources%20%C2%B7%205%20prompts-0ea5e9?style=for-the-badge)](./docs/MCP_TOOLS.md)
 [![Platforms](https://img.shields.io/badge/platforms-Linux%20%7C%20macOS%20%7C%20Windows-14b8a6?style=for-the-badge)](./docs/ARCHITECTURE.md)
 [![License](https://img.shields.io/badge/license-MIT-22c55e?style=for-the-badge)](./LICENSE)
 
@@ -16,7 +16,7 @@
 
 Psycursis wraps [`cua-driver`](https://cua.ai) with a 4-tier execution engine — combining embedded `cua-driver` SDK control, Linux X11 MPX, OS multi-touch, and a zero-dependency Chromium/Electron CDP multi-tab & DOM-ref swarm — while reporting honest OS capabilities instead of pretending every native window supports 10 simultaneous mouse drags.
 
-[Install](#install) · [Architecture](./docs/ARCHITECTURE.md) · [MCP Tools](./docs/MCP_TOOLS.md) · [WSL2 Bridge](./docs/WSL2_BRIDGE.md) · [Playground](#22-swarm-playground) · [Changelog](./CHANGELOG.md)
+[Install](#install) · [Agent Harness](./docs/AGENT_HARNESS.md) · [Architecture](./docs/ARCHITECTURE.md) · [MCP Tools](./docs/MCP_TOOLS.md) · [WSL2 Bridge](./docs/WSL2_BRIDGE.md) · [Playground](#22-swarm-playground) · [Changelog](./CHANGELOG.md)
 
 </div>
 
@@ -95,6 +95,21 @@ Paste the generated block into your MCP client (`mcp_config.json`, `~/.cursor/mc
   }
 }
 ```
+
+### Works Across Every Agent Harness
+
+Generate ready-to-paste configs with trimmed `--tool-profile` presets (`core` 14 · `browser` 26 · `qa` 35 · `full` 61), portable [`skills/psycursis/SKILL.md`](./skills/psycursis/SKILL.md), and plugin manifests ([`openclaw.plugin.json`](./openclaw.plugin.json), [`.claude-plugin/plugin.json`](./.claude-plugin/plugin.json)):
+
+```bash
+.venv/bin/psycursis --print-config hermes
+.venv/bin/psycursis --print-config openclaw --transport http --port 8790
+.venv/bin/psycursis --print-config codex --tool-profile browser
+.venv/bin/psycursis --print-config claude
+.venv/bin/psycursis --print-config cursor
+.venv/bin/psycursis --doctor
+```
+
+See [docs/AGENT_HARNESS.md](./docs/AGENT_HARNESS.md) for the full setup matrix, MCP `prompts/list` guide, and Streamable HTTP `Mcp-Session-Id` lifecycle.
 
 ---
 

@@ -1,0 +1,20 @@
+{
+  "id": "psycursis",
+  "name": "Psycursis Multi-Cursor Swarm",
+  "version": "6.1.0",
+  "description": "Cross-platform multi-cursor AI swarm MCP server with tiered CDP, X11 MPX, OS multi-touch, and zero-crate Rust System-0 vision.",
+  "skills": [
+    "skills/psycursis"
+  ],
+  "mcpServers": {
+    "psycursis": {
+      "command": "psycursis",
+      "args": [
+        "--backend",
+        "auto",
+        "--tool-profile",
+        "browser"
+      ]
+    }
+  }
+}

@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8" />
-<title>Psycursis v6.0 — Singularity Lab &amp; Cognitive Whiteboard</title>
+<title>Psycursis v6.1 — Singularity Lab &amp; Cognitive Whiteboard</title>
 <style>
   :root {
     --bg: #040812;
@@ -252,12 +252,70 @@
   .handle { cursor: ew-resize; }
   .handle-v { cursor: ns-resize; }
   body.psy-promo header .psy-icon-btn:not(#btn-sfx) { opacity: 0.78; }
+  body.psy-clean-capture footer { display: none; }
+  body.psy-clean-capture main { padding-bottom: 14px; }
+  #psy-reel-banner {
+    position: fixed;
+    left: 50%;
+    bottom: 58px;
+    transform: translate(-50%, 16px);
+    z-index: 40;
+    min-width: min(680px, 90vw);
+    max-width: 92vw;
+    padding: 10px 18px 12px;
+    border-radius: 12px;
+    background: rgba(4, 10, 22, 0.92);
+    border: 1px solid rgba(34, 211, 238, 0.62);
+    box-shadow: 0 12px 40px rgba(0, 0, 0, 0.65), 0 0 28px rgba(34, 211, 238, 0.25);
+    backdrop-filter: blur(14px);
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity .28s ease, transform .28s ease;
+    text-align: center;
+  }
+  body.psy-clean-capture #psy-reel-banner { bottom: 20px; }
+  #psy-reel-banner.show {
+    opacity: 1;
+    transform: translate(-50%, 0);
+  }
+  #psy-reel-kicker {
+    font: 800 10px/1.2 ui-monospace, SFMono-Regular, Menlo, monospace;
+    letter-spacing: 0.14em;
+    color: #67e8f9;
+    text-transform: uppercase;
+  }
+  #psy-reel-title {
+    margin-top: 3px;
+    font: 800 15px/1.25 system-ui, -apple-system, sans-serif;
+    letter-spacing: 0.04em;
+    color: #f0f9ff;
+    text-shadow: 0 0 14px rgba(34, 211, 238, 0.45);
+  }
+  #psy-reel-sub {
+    margin-top: 2px;
+    font: 600 11px/1.25 ui-monospace, SFMono-Regular, Menlo, monospace;
+    color: #cbd5e1;
+  }
+  #psy-reel-prog {
+    margin-top: 8px;
+    height: 3px;
+    width: 100%;
+    border-radius: 999px;
+    background: rgba(56, 189, 248, 0.22);
+    overflow: hidden;
+  }
+  #psy-reel-prog-fill {
+    height: 100%;
+    width: 0%;
+    background: linear-gradient(90deg, #22d3ee, #a78bfa, #10b981);
+    transition: width .12s linear;
+  }
 </style>
 </head>
 <body class="psy-hud-left">
 <header>
   <div class="psy-hdr-group">
-    <span class="brand">PSYCURSIS <span>v6.0</span></span>
+    <span class="brand">PSYCURSIS <span>v6.1</span></span>
     <nav class="psy-nav-tabs" aria-label="Psycursis decks">
       <a href="obstacle_course.html">Obstacle Deck</a>
       <a href="swarm_playground.html" class="active">Playground &amp; Art</a>
@@ -301,7 +359,7 @@
     </div>
   </div>
   <div class="drawer-sec">
-    <div class="drawer-sec-title">Singularity v6.0 (12D+)</div>
+    <div class="drawer-sec-title">Singularity v6.1 (12D+)</div>
     <div class="drawer-grid">
       <button class="tool" id="btn-webgl-warp">🌌 WebGL2 Warp</button>
       <button class="tool" id="btn-lead-intercept">🎯 Predict Lead</button>
@@ -410,6 +468,13 @@
     </div>
   </section>
 </main>
+
+<div id="psy-reel-banner" role="status" aria-live="polite" aria-label="Promo Director Reel">
+  <div id="psy-reel-kicker">PSYCURSIS v6.1 · FULL-CAPACITY REEL</div>
+  <div id="psy-reel-title">READY</div>
+  <div id="psy-reel-sub">61 MCP Tools · 13 Resources · 5 Prompts · Rust abi=600</div>
+  <div id="psy-reel-prog"><div id="psy-reel-prog-fill"></div></div>
+</div>
 
 <footer>
   <strong style="color:#22d3ee;letter-spacing:0.05em;">TELEMETRY:</strong>
@@ -841,10 +906,10 @@
   });
   document.getElementById('btn-native-bench').addEventListener('click', () => {
     if (window.PsyFx) window.PsyFx.shockwave(window.innerWidth * 0.5, window.innerHeight * 0.5, '#fbbf24', 110);
-    log('[Rust Core v6.0] abi=600 · 64c Boids 6.95µs · Diff 89.6µs · OpticalFlow 49µs · 500-rect Sweep 12µs');
+    log('[Rust Core v6.1] abi=600 · 64c Boids 6.95µs · Diff 89.6µs · OpticalFlow 49µs · 500-rect Sweep 12µs');
   });
 
-  // Singularity v6.0 controls: WebGL2 Warp, Optical-Flow Predict Lead, DAG Mission, Swarm Memory
+  // Singularity v6.1 controls: WebGL2 Warp, Optical-Flow Predict Lead, DAG Mission, Swarm Memory
   document.getElementById('btn-webgl-warp').addEventListener('click', (e) => {
     if (!window.PsyWebGL) return;
     const on = window.PsyWebGL.toggle();
@@ -863,7 +928,7 @@
   });
   document.getElementById('btn-dag-mission').addEventListener('click', () => {
     const dagSketch = {
-      title: 'Live 3-Wave Swarm DAG · v6.0',
+      title: 'Live 3-Wave Swarm DAG · v6.1',
       nodes: [
         { id: 'scan', label: 'W1 · Sys-0 Scan', x: 0.28, y: 0.18, color: '#22d3ee' },
         { id: 'probe', label: 'W1 · CDP Probe', x: 0.72, y: 0.18, color: '#22d3ee' },
@@ -1076,16 +1141,147 @@
   };
   btnDemo.addEventListener('click', () => toggleDemo(false));
 
+  // 6-Act Full-Capacity Promo Director Reel (X launch capture ready via ?promo=1&clean=1)
+  const reelBanner = document.getElementById('psy-reel-banner');
+  const reelKicker = document.getElementById('psy-reel-kicker');
+  const reelTitle = document.getElementById('psy-reel-title');
+  const reelSub = document.getElementById('psy-reel-sub');
+  const reelFill = document.getElementById('psy-reel-prog-fill');
+  let promoToken = 0;
+  let reelProgTimer = null;
+
+  const setReelBanner = (act, total, title, sub, durMs) => {
+    reelKicker.textContent = `ACT 0${act} / 0${total} · PSYCURSIS v6.1`;
+    reelTitle.textContent = title;
+    reelSub.textContent = sub;
+    reelBanner.classList.add('show');
+    if (reelProgTimer) { clearInterval(reelProgTimer); reelProgTimer = null; }
+    const start = performance.now();
+    reelFill.style.width = '0%';
+    reelProgTimer = setInterval(() => {
+      const pct = Math.min(100, ((performance.now() - start) / durMs) * 100);
+      reelFill.style.width = `${pct.toFixed(1)}%`;
+      if (pct >= 100) {
+        clearInterval(reelProgTimer);
+        reelProgTimer = null;
+      }
+    }, 60);
+  };
+
+  const stopPromoReel = () => {
+    promoToken++;
+    promoMode = false;
+    document.body.classList.remove('psy-promo');
+    btnPromo.classList.remove('psy-promo-active');
+    btnPromo.textContent = '🎬 Promo';
+    reelBanner.classList.remove('show');
+    if (reelProgTimer) { clearInterval(reelProgTimer); reelProgTimer = null; }
+    reelFill.style.width = '0%';
+    if (psyLabOn) document.getElementById('btn-psy').click();
+    if (boidsOn) document.getElementById('btn-boids').click();
+    if (heatOn) document.getElementById('btn-heatmap').click();
+    if (window.PsyWebGL && document.getElementById('btn-webgl-warp').classList.contains('psy-overdrive-active')) {
+      document.getElementById('btn-webgl-warp').click();
+    }
+  };
+
+  const runPromoReel = async () => {
+    const tok = ++promoToken;
+    const ACT_MS = 4500;
+    const alive = () => tok === promoToken && promoMode;
+    window.__psycursis.setTrailLen(24);
+    if (!demoRunning) toggleDemo(true);
+
+    const acts = [
+      () => {
+        if (!boidsOn) document.getElementById('btn-boids').click();
+        if (window.PsyWebGL && !document.getElementById('btn-webgl-warp').classList.contains('psy-overdrive-active')) {
+          document.getElementById('btn-webgl-warp').click();
+        }
+        if (psyLabOn) document.getElementById('btn-psy').click();
+        if (heatOn) document.getElementById('btn-heatmap').click();
+        setReelBanner(1, 6, 'HYPER-SWARM + WEBGL2 12D WARP', '8-Cursor Swarm · 61 MCP Tools · 13 Resources · 5 Prompts', ACT_MS);
+        log('[Promo Act 1/6] 8-Cursor Swarm + WebGL2 12D spacetime gravity warp!');
+      },
+      () => {
+        if (!psyLabOn) document.getElementById('btn-psy').click();
+        if (window.PsyFx) window.PsyFx.launchHyperBurst(32);
+        setReelBanner(2, 6, '32-CURSOR RUST BOIDS BURST', '6.95 µs / step · libpsycursis_core.so · Zero External Crates', ACT_MS);
+        log('[Promo Act 2/6] 32-Cursor orbital starburst + Rust Boids separation!');
+      },
+      () => {
+        if (psyLabOn) document.getElementById('btn-psy').click();
+        document.getElementById('btn-sys0-vision').click();
+        setTimeout(() => { if (alive()) document.getElementById('btn-lead-intercept').click(); }, 950);
+        setReelBanner(3, 6, 'SYSTEM-0 LIDAR + OPTICAL FLOW', '49.08 µs Predictive Intercept · Frame Diff 89.55 µs', ACT_MS);
+        log('[Promo Act 3/6] System-0 vision LiDAR lock + Optical-Flow intercept!');
+      },
+      () => {
+        document.getElementById('btn-dag-mission').click();
+        setReelBanner(4, 6, '3-WAVE DAG + COGNITIVE WHITEBOARD', 'Kahn Topological Planner · ART-01..08 Live Architecture Sketch', ACT_MS);
+        log('[Promo Act 4/6] 3-Wave Swarm DAG sketched to Cognitive Whiteboard!');
+      },
+      () => {
+        if (window.PsyFx) {
+          const w = window.innerWidth, h = window.innerHeight;
+          window.PsyFx.networkPacket(w * 0.14, h * 0.24, w * 0.46, h * 0.46, 503, 'FAULT');
+          window.PsyFx.networkPacket(w * 0.84, h * 0.26, w * 0.52, h * 0.56, 503, 'CHAOS');
+        }
+        if (!heatOn) document.getElementById('btn-heatmap').click();
+        setTimeout(() => { if (alive()) document.getElementById('btn-autoheal').click(); }, 800);
+        setTimeout(() => {
+          if (alive() && window.PsyFx) window.PsyFx.rewindRipple(window.innerWidth * 0.5, window.innerHeight * 0.5);
+        }, 2100);
+        setReelBanner(5, 6, 'CHAOS FAULT · AUTO-HEAL · REWIND', 'HTTP 503 Proxy · Reversible CSS Hotfix · Tab State Checkpoint', ACT_MS);
+        log('[Promo Act 5/6] Chaos 503 fault injection → Auto-Heal weld → Time Rewind!');
+      },
+      () => {
+        if (heatOn) document.getElementById('btn-heatmap').click();
+        if (bbCtrl) {
+          bbCtrl.setMode('art');
+          document.getElementById('btn-bb-mode').textContent = '🧠 Sketch';
+          document.getElementById('btn-bb-mode').classList.remove('psy-v2-active');
+        }
+        if (!coopOn) document.getElementById('btn-coop').click();
+        const audit = window.PsyFx ? window.PsyFx.runA11yAudit() : { score: 100 };
+        setReelBanner(6, 6, 'GENERATIVE ART · 100/100 A11Y', `Score ${audit.score}/100 · Hermes · OpenClaw · Codex · Claude · Cursor`, ACT_MS);
+        log(`[Promo Act 6/6] Generative Swarm Art + Co-Op Shield · A11y ${audit.score}/100!`);
+      },
+    ];
+
+    let idx = 0;
+    while (alive()) {
+      acts[idx]();
+      await sleep(ACT_MS);
+      if (!alive()) break;
+      idx = (idx + 1) % acts.length;
+    }
+  };
+
   btnPromo.addEventListener('click', () => {
-    promoMode = !promoMode;
+    if (promoMode) {
+      stopPromoReel();
+      return;
+    }
+    promoMode = true;
     document.body.classList.toggle('psy-promo', promoMode);
     btnPromo.classList.toggle('psy-promo-active', promoMode);
-    btnPromo.textContent = promoMode ? '■ Exit Promo' : '🎬 Promo';
-    if (promoMode) {
-      window.__psycursis.setTrailLen(24);
-      toggleDemo(true);
-    }
+    btnPromo.textContent = '■ Exit Promo';
+    runPromoReel();
   });
+
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && promoMode) stopPromoReel();
+  });
+
+  // URL-driven clean recording: ?promo=1&clean=1
+  const qs = new URLSearchParams(window.location.search);
+  if (qs.get('clean') === '1') {
+    document.body.classList.add('psy-clean-capture');
+  }
+  if (qs.get('promo') === '1') {
+    setTimeout(() => { if (!promoMode) btnPromo.click(); }, 400);
+  }
 })();
 </script>
 </body>

@@ -1,6 +1,6 @@
-# MCP Tools & Resources Reference (v6.0.0)
+# MCP Tools, Resources & Prompts Reference (v6.1.0)
 
-Psycursis exposes **61 tools** and **13 live MCP resources** over both newline-delimited JSON-RPC 2.0 (`stdio`) and Streamable HTTP/SSE (`--transport http`). All tool arguments are validated against `TOOL_DEFINITIONS` schemas before execution.
+Psycursis exposes **61 tools**, **13 live MCP resources**, and **5 workflow prompts** over both newline-delimited JSON-RPC 2.0 (`stdio`) and Streamable HTTP/SSE (`--transport http`). All tool arguments are validated against `TOOL_DEFINITIONS` schemas before execution. Use `--tool-profile core|browser|qa|full` (14 / 26 / 35 / 61 tools) to trim prompt tokens.
 
 ## Tool Summary
 
@@ -173,3 +173,15 @@ Psycursis exposes **61 tools** and **13 live MCP resources** over both newline-d
 | **Overlay** | `overlay_render_frame` | Composite active cursors + Co-Op Shield into a transparent RGBA PNG via Rust native compositor |
 | **Resources** | `psycursis://memory` | Persistent SwarmMemory snapshot |
 | | `psycursis://dag` | Latest topological DAG execution & sketch snapshot |
+
+## Universal Agent Harness v6.1.0 Prompts (`prompts/list` & `prompts/get`)
+
+| Prompt | Arguments | Purpose |
+|---|---|---|
+| `psycursis_quickstart` | `goal?` | Fastest 1-turn batching workflow and `--tool-profile` guide |
+| `parallel_form_fill` | `url`, `fields_hint?` | Navigate, snapshot DOM refs, and populate fields concurrently |
+| `chaos_qa_audit` | `url` | Checkpoint, WCAG A11y + layout audit, HTTP 503 fault proxy, and race test |
+| `dag_orchestration` | `objective` | Dependency-wave execution visualized on the Cognitive Whiteboard |
+| `vision_intercept` | `target_hint?` | Rust System-0 diff, template locate, optical flow lead, and Boids plan |
+
+See [AGENT_HARNESS.md](./AGENT_HARNESS.md) for Hermes, OpenClaw, Codex CLI, Claude, Cursor, Antigravity, Windsurf, and Streamable HTTP (`Mcp-Session-Id` + `DELETE /mcp`) setup.

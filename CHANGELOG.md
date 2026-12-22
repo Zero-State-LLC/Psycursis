@@ -4,6 +4,22 @@ All notable changes to **Psycursis** are documented in this file.
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [6.1.0] - 2026-12-21
+
+### Added
+- **Universal Agent Harness (`src/psycursis/harness.py`):**
+  - `--tool-profile core|browser|qa|full` trims exposed MCP tools to reduce prompt tokens (**14 / 26 / 35 / 61** tools).
+  - `--print-config <client>` emits ready-to-paste configs for **Hermes Agent** (YAML), **OpenClaw** (JSON / Streamable HTTP), **OpenAI Codex CLI** (TOML), **Claude**, **Cursor**, **Antigravity**, **Windsurf**, and **HTTP**.
+  - `--doctor` runs environment, Rust core, capability, installed harness directory detection, and in-process MCP self-tests.
+- **MCP Protocol & Prompt Upgrades (`src/psycursis/mcp_server.py`):**
+  - Negotiates `2024-11-05`, `2025-03-26`, `2025-06-18`, and `2025-11-25`, advertises `prompts` capability, and cleanly ignores all `notifications/*` messages.
+  - Added **5 built-in workflow prompts** (`prompts/list` + `prompts/get`): `psycursis_quickstart`, `parallel_form_fill`, `chaos_qa_audit`, `dag_orchestration`, and `vision_intercept`.
+- **Streamable HTTP Session Lifecycle (`src/psycursis/http_transport.py`):**
+  - Mints and exposes `Mcp-Session-Id` on `initialize` (`Access-Control-Expose-Headers: Mcp-Session-Id`) and adds `DELETE /mcp` teardown plus `tool_profile`/`sessions` in `GET /health`.
+- **Portable Skill & Plugin Manifests:** added `skills/psycursis/SKILL.md`, `openclaw.plugin.json`, `.claude-plugin/plugin.json`, and `docs/AGENT_HARNESS.md`.
+- **6-Act Full-Capacity Promo Director Reel (`examples/swarm_playground.html`, `examples/obstacle_course.html`):**
+  - One-click choreographed 6-act reel (8-cursor swarm + WebGL2 12D warp → 32-cursor Rust Boids burst → System-0 LiDAR + optical flow → 3-wave DAG on Cognitive Whiteboard → chaos 503 fault + Auto-Heal + rewind → generative art + Co-Op Shield + 100/100 A11y) with floating `#psy-reel-banner` and URL flags (`?promo=1`, `?clean=1`).
+
 ## [6.0.0] - 2026-12-21
 
 ### Added

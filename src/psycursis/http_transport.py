@@ -4,10 +4,11 @@ from __future__ import annotations
 
 import asyncio
 import json
+import uuid
 from typing import Any
 
 from . import __version__
-from .mcp_server import TOOL_DEFINITIONS, MultiCursorMcpServer
+from .mcp_server import MultiCursorMcpServer
 
 
 class StreamableHttpMcpServer:
@@ -26,6 +27,7 @@ class StreamableHttpMcpServer:
         self.bound_port: int | None = None
         self._sse_stop = asyncio.Event()
         self._sse_writers: set[asyncio.StreamWriter] = set()
+        self._sessions: set[str] = set()
 
     async def start(self) -> tuple[str, int]:
         self._sse_stop.clear()
@@ -67,15 +69,22 @@ class StreamableHttpMcpServer:
         reason: str,
         content_type: str,
         body: bytes,
+        extra_headers: dict[str, str] | None = None,
     ) -> None:
+        extra = ""
+        if extra_headers:
+            for k, v in extra_headers.items():
+                extra += f"{k}: {v}\r\n"
         header = (
             f"HTTP/1.1 {status} {reason}\r\n"
             f"Content-Type: {content_type}\r\n"
             f"Content-Length: {len(body)}\r\n"
             "Cache-Control: no-cache\r\n"
             "Access-Control-Allow-Origin: *\r\n"
-            "Access-Control-Allow-Methods: GET, POST, OPTIONS\r\n"
-            "Access-Control-Allow-Headers: Content-Type, Accept\r\n"
+            "Access-Control-Allow-Methods: GET, POST, DELETE, OPTIONS\r\n"
+            "Access-Control-Allow-Headers: Content-Type, Accept, Mcp-Session-Id\r\n"
+            "Access-Control-Expose-Headers: Mcp-Session-Id\r\n"
+            f"{extra}"
             "Connection: close\r\n\r\n"
         ).encode("ascii")
         writer.write(header + body)
@@ -162,7 +171,9 @@ class StreamableHttpMcpServer:
                         "name": "psycursis",
                         "version": __version__,
                         "transport": "streamable-http",
-                        "tools": len(TOOL_DEFINITIONS),
+                        "tools": len(self.mcp_server._tools),
+                        "tool_profile": self.mcp_server.tool_profile,
+                        "sessions": len(self._sessions),
                         "sse_subscribers": coord.event_bus.subscriber_count,
                     }
                 ).encode("utf-8")
@@ -187,6 +198,14 @@ class StreamableHttpMcpServer:
                 await self._stream_events(writer)
                 return
 
+            if method == "DELETE" and path == "/mcp":
+                sid = headers.get("mcp-session-id", "").strip()
+                if sid:
+                    self._sessions.discard(sid)
+                payload = json.dumps({"closed": True, "session_id": sid or None}).encode("utf-8")
+                await self._write_response(writer, 200, "OK", "application/json", payload)
+                return
+
             if method == "POST" and path == "/mcp":
                 try:
                     msg: dict[str, Any] = json.loads(body.decode("utf-8"))
@@ -201,19 +220,37 @@ class StreamableHttpMcpServer:
                     await self._write_response(writer, 400, "Bad Request", "application/json", err)
                     return
 
+                extra_headers: dict[str, str] | None = None
+                req_sid = headers.get("mcp-session-id", "").strip()
+                if msg.get("method") == "initialize":
+                    sid = uuid.uuid4().hex
+                    self._sessions.add(sid)
+                    extra_headers = {"Mcp-Session-Id": sid}
+                elif req_sid and req_sid in self._sessions:
+                    extra_headers = {"Mcp-Session-Id": req_sid}
+
                 resp = await self.mcp_server.handle_message(msg)
                 if resp is None:
-                    await self._write_response(writer, 202, "Accepted", "application/json", b"")
+                    await self._write_response(
+                        writer, 202, "Accepted", "application/json", b"", extra_headers=extra_headers
+                    )
                     return
 
                 accept = headers.get("accept", "")
                 encoded = json.dumps(resp)
                 if "text/event-stream" in accept:
                     sse = f"event: message\ndata: {encoded}\n\n".encode("utf-8")
-                    await self._write_response(writer, 200, "OK", "text/event-stream", sse)
+                    await self._write_response(
+                        writer, 200, "OK", "text/event-stream", sse, extra_headers=extra_headers
+                    )
                 else:
                     await self._write_response(
-                        writer, 200, "OK", "application/json", encoded.encode("utf-8")
+                        writer,
+                        200,
+                        "OK",
+                        "application/json",
+                        encoded.encode("utf-8"),
+                        extra_headers=extra_headers,
                     )
                 return
 

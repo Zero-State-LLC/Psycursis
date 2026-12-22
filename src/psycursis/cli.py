@@ -16,6 +16,7 @@ from .backends.mock import MockMultiCursorBackend
 from .backends.multitouch import create_os_multitouch_backend
 from .browser_launcher import launch_browser_cdp
 from .coordinator import MultiCursorCoordinator
+from .harness import SUPPORTED_CLIENTS, render_client_config, run_doctor
 from .http_transport import StreamableHttpMcpServer
 from .jev import JevClient
 from .mcp_server import MultiCursorMcpServer
@@ -87,6 +88,23 @@ def build_parser() -> argparse.ArgumentParser:
         "--print-mcp-config",
         action="store_true",
         help="Print a ready-to-paste mcpServers JSON block and exit 0.",
+    )
+    parser.add_argument(
+        "--tool-profile",
+        choices=["full", "core", "browser", "qa"],
+        default="full",
+        help="Restrict exposed MCP tools to reduce prompt tokens (default: full).",
+    )
+    parser.add_argument(
+        "--print-config",
+        choices=list(SUPPORTED_CLIENTS),
+        default=None,
+        help="Print ready-to-paste MCP config for a specific agent harness and exit 0.",
+    )
+    parser.add_argument(
+        "--doctor",
+        action="store_true",
+        help="Run environment, Rust core, capability, and MCP self-test diagnostics as JSON and exit 0.",
     )
     parser.add_argument(
         "--wsl-bridge",
@@ -163,6 +181,8 @@ def build_mcp_config(args: argparse.Namespace) -> dict[str, object]:
         cli_args.extend(["--label-prefix", args.label_prefix])
     if args.enable_multitouch:
         cli_args.append("--enable-multitouch")
+    if args.tool_profile != "full":
+        cli_args.extend(["--tool-profile", args.tool_profile])
     if args.cdp_url:
         cli_args.extend(["--cdp-url", args.cdp_url, "--cdp-mode", args.cdp_mode])
     return {
@@ -211,6 +231,19 @@ def _create_coordinator(args: argparse.Namespace) -> MultiCursorCoordinator:
 
 
 async def _run_async(args: argparse.Namespace) -> int:
+    if args.print_config:
+        sys.stdout.write(
+            render_client_config(
+                args.print_config,
+                backend=args.backend,
+                tool_profile=args.tool_profile,
+                transport=args.transport,
+                host=args.host,
+                port=args.port,
+                cdp_url=args.cdp_url,
+            )
+        )
+        return 0
     if args.print_mcp_config:
         sys.stdout.write(json.dumps(build_mcp_config(args), indent=2) + "\n")
         return 0
@@ -227,12 +260,20 @@ async def _run_async(args: argparse.Namespace) -> int:
 
     coordinator = _create_coordinator(args)
 
+    if args.doctor:
+        try:
+            report = await run_doctor(coordinator, tool_profile=args.tool_profile)
+            sys.stdout.write(json.dumps(report, indent=2) + "\n")
+            return 0 if report.get("ok") else 1
+        finally:
+            await coordinator.close_pool()
+
     if args.check_capabilities:
         caps = coordinator.capabilities()
         sys.stdout.write(json.dumps(caps.to_dict(), indent=2) + "\n")
         return 0
 
-    server = MultiCursorMcpServer(coordinator)
+    server = MultiCursorMcpServer(coordinator, tool_profile=args.tool_profile)
     try:
         if args.transport == "http":
             http_srv = StreamableHttpMcpServer(server, host=args.host, port=args.port)
