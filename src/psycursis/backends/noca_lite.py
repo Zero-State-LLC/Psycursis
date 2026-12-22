@@ -349,9 +349,67 @@ class NocaLiteBackend(CursorBackend):
                     )
                 detail = redact_sensitive_text(json.dumps(envelope.get("body", {})))
                 raise RuntimeError(f"NOCA Lite {method} {path} returned HTTP {status_code}: {detail}")
-            return state_id, envelope
+            succ_sid = self._adopt_successor_state(mode, envelope)
+            return succ_sid or state_id, envelope
 
         raise RuntimeError("NOCA Lite state retry exhausted")
+
+    def _adopt_successor_state(self, mode: str, envelope: dict[str, Any]) -> str | None:
+        """Adopt `body.data.final_successor` returned by mutating NOCA Lite actions."""
+        body = envelope.get("body")
+        if not isinstance(body, dict):
+            return None
+        data = body.get("data")
+        if not isinstance(data, dict):
+            return None
+        succ = data.get("final_successor")
+        if not isinstance(succ, dict):
+            return None
+        raw_sid = succ.get("state_id")
+        if not raw_sid:
+            return None
+        new_sid = str(raw_sid)
+        lane = str(succ.get("lane") or "").lower()
+
+        if mode == "visual" or lane == "visual":
+            state: dict[str, Any] = dict(self._visual_state) if self._visual_state is not None else {
+                "width": 0,
+                "height": 0,
+                "screenshot_png": b"",
+                "path": None,
+            }
+            state["state_id"] = new_sid
+            visual = succ.get("visual")
+            if isinstance(visual, dict):
+                geom = visual.get("geometry")
+                if isinstance(geom, dict):
+                    if isinstance(geom.get("image_width_px"), int):
+                        state["width"] = geom["image_width_px"]
+                    if isinstance(geom.get("image_height_px"), int):
+                        state["height"] = geom["image_height_px"]
+                image = visual.get("image")
+                if isinstance(image, dict):
+                    b64_img = image.get("base64")
+                    if isinstance(b64_img, str) and b64_img:
+                        try:
+                            state["screenshot_png"] = base64.b64decode(b64_img, validate=True)
+                        except ValueError:
+                            pass
+            self._visual_state = state
+            self._visual_ts = time.monotonic()
+            return new_sid
+
+        if mode == "ax" or lane in {"ax", "accessibility"}:
+            ax_state: dict[str, Any] = dict(self._ax_state) if self._ax_state is not None else {
+                "status_code": 200,
+                "body": {},
+            }
+            ax_state["state_id"] = new_sid
+            self._ax_state = ax_state
+            self._ax_ts = time.monotonic()
+            return new_sid
+
+        return None
 
     async def capture_screenshot_png(self) -> bytes:
         """Capture a fresh PNG frame from the linked NOCA Lite VM."""
@@ -372,11 +430,7 @@ class NocaLiteBackend(CursorBackend):
         pt = _point_target(x, y)
         state_id, env = await self._send_with_state_retry(
             "visual",
-            lambda sid: (
-                "POST",
-                "/actions",
-                {"state_id": sid, "actions": [{"action": "move_to", "target": pt}]},
-            ),
+            lambda sid: ("POST", "/mouse/moveTo", {"state_id": sid, "target": pt}),
         )
         return {
             "backend": self.name,
@@ -448,18 +502,17 @@ class NocaLiteBackend(CursorBackend):
         button: str = "left",
         delivery_mode: str = "background",
     ) -> dict[str, Any]:
-        action_item: dict[str, Any] = {
-            "action": "drag",
-            "from": _point_target(from_x, from_y),
-            "to": _point_target(to_x, to_y),
-        }
-        if button != "left":
-            action_item["button"] = button
+        def _build_drag(sid: str) -> tuple[str, str, dict[str, Any]]:
+            body: dict[str, Any] = {
+                "state_id": sid,
+                "from": _point_target(from_x, from_y),
+                "to": _point_target(to_x, to_y),
+            }
+            if button != "left":
+                body["button"] = button
+            return "POST", "/mouse/drag", body
 
-        state_id, env = await self._send_with_state_retry(
-            "visual",
-            lambda sid: ("POST", "/actions", {"state_id": sid, "actions": [action_item]}),
-        )
+        state_id, env = await self._send_with_state_retry("visual", _build_drag)
         return {
             "backend": self.name,
             "action": "drag",

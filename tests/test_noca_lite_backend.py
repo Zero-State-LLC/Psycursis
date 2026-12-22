@@ -234,16 +234,18 @@ def test_move_drag_scroll_and_window_state() -> None:
         mv = await backend.move_cursor(_slot(), _target(), x=12, y=34)
         assert mv["action"] == "move"
         mv_cmd = runner.calls[-1]
-        assert mv_cmd[mv_cmd.index("--path") + 1] == "/actions"
+        assert mv_cmd[mv_cmd.index("--path") + 1] == "/mouse/moveTo"
         mv_body = json.loads(mv_cmd[mv_cmd.index("--json") + 1])
-        assert mv_body["actions"][0]["action"] == "move_to"
+        assert mv_body["target"] == {"point": {"space": "capture_px", "x": 12, "y": 34}}
 
         dr = await backend.drag(_slot(), _target(), from_x=1, from_y=2, to_x=30, to_y=40, button="right")
         assert dr["action"] == "drag"
         dr_cmd = runner.calls[-1]
+        assert dr_cmd[dr_cmd.index("--path") + 1] == "/mouse/drag"
         dr_body = json.loads(dr_cmd[dr_cmd.index("--json") + 1])
-        assert dr_body["actions"][0]["action"] == "drag"
-        assert dr_body["actions"][0]["button"] == "right"
+        assert dr_body["from"] == {"point": {"space": "capture_px", "x": 1, "y": 2}}
+        assert dr_body["to"] == {"point": {"space": "capture_px", "x": 30, "y": 40}}
+        assert dr_body["button"] == "right"
 
         s_down = await backend.scroll(_slot(), _target(), 10, 10, dx=0, dy=4.2)
         s_up = await backend.scroll(_slot(), _target(), 10, 10, dx=0, dy=-3)
@@ -365,3 +367,67 @@ def test_cli_harness_and_capabilities_integration() -> None:
     caps = detect_capabilities(backend)
     assert BackendTier.NOCA_LITE.value in caps.available_tiers
     assert any("NOCA Lite" in note for note in caps.notes)
+
+
+def test_adopts_final_successor_state_and_inline_png() -> None:
+    async def _run() -> None:
+        succ_png = _solid_rgb_png(16, 12, (90, 180, 220))
+        view_calls = 0
+        sent_state_ids: list[str] = []
+
+        def runner(cmd: list[str], _timeout: float) -> tuple[int, str, str]:
+            nonlocal view_calls
+            args = cmd[1:]
+            if args[:2] == ["task", "view"]:
+                view_calls += 1
+                png = _solid_rgb_png(16, 12, (1, 2, 3))
+                return (
+                    0,
+                    json.dumps(
+                        {
+                            "state_id": "vis-init",
+                            "width": 16,
+                            "height": 12,
+                            "screenshot": base64.b64encode(png).decode("ascii"),
+                        }
+                    ),
+                    "",
+                )
+            if args[:2] == ["task", "send"]:
+                body = json.loads(args[args.index("--json") + 1])
+                sent_state_ids.append(body["state_id"])
+                return (
+                    0,
+                    json.dumps(
+                        {
+                            "status_code": 200,
+                            "body": {
+                                "data": {
+                                    "final_successor": {
+                                        "state_id": "vis-succ-1",
+                                        "lane": "visual",
+                                        "visual": {
+                                            "geometry": {"image_width_px": 16, "image_height_px": 12},
+                                            "image": {"base64": base64.b64encode(succ_png).decode("ascii")},
+                                        },
+                                    }
+                                }
+                            },
+                        }
+                    ),
+                    "",
+                )
+            return 1, "", f"unexpected: {cmd}"
+
+        backend = NocaLiteBackend(sandbox="my-lite", noca_bin="noca", runner=runner)
+        mv = await backend.move_cursor(_slot(), _target(), x=10, y=20)
+        assert mv["state_id"] == "vis-succ-1"
+        dr = await backend.drag(_slot(), _target(), from_x=10, from_y=20, to_x=30, to_y=40)
+        assert dr["state_id"] == "vis-succ-1"
+        assert sent_state_ids == ["vis-init", "vis-succ-1"]
+        assert view_calls == 1
+        assert backend._visual_state is not None
+        assert backend._visual_state["screenshot_png"] == succ_png
+        assert (backend._visual_state["width"], backend._visual_state["height"]) == (16, 12)
+
+    asyncio.run(_run())
