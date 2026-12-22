@@ -274,8 +274,9 @@ def test_live_chromium_multi_window_spawn_and_session_wormhole() -> None:
         def log_message(self, format: str, *args: Any) -> None:  # noqa: A002
             return
 
-    class _Srv(socketserver.TCPServer):
+    class _Srv(socketserver.ThreadingTCPServer):
         allow_reuse_address = True
+        daemon_threads = True
 
     page_srv = _Srv(("127.0.0.1", 0), _Handler)
     page_url = f"http://127.0.0.1:{page_srv.server_address[1]}/"
@@ -326,6 +327,16 @@ def test_live_chromium_multi_window_spawn_and_session_wormhole() -> None:
             c2_cdp = coord.cdp_pool.backend_for_cursor("c2")
             assert spawn["spawned"] == 2
             assert c1_cdp is not None and c2_cdp is not None
+
+            # Wait for both isolated windows to finish navigating off about:blank
+            for _b in (c1_cdp, c2_cdp):
+                nav_deadline = time.monotonic() + 10.0
+                while time.monotonic() < nav_deadline:
+                    href_resp = await _b._eval_runtime("location.href + '|' + document.readyState")
+                    href_val = str(_b._extract_eval_value(href_resp) or "")
+                    if href_val.startswith("http://127.0.0.1:") and href_val.endswith("|complete"):
+                        break
+                    await asyncio.sleep(0.1)
 
             await c1_cdp.set_wormhole_nexus(True, 320.0, 240.0, {"label": "MW-NEXUS"})
             wh = await coord.portal_teleport(
