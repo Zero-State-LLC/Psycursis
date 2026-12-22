@@ -11,6 +11,7 @@ from pathlib import Path
 
 import pytest
 
+from psycursis import __version__
 from psycursis.backends.mock import MockMultiCursorBackend
 from psycursis.coordinator import MultiCursorCoordinator
 from psycursis.harness import SUPPORTED_CLIENTS, TOOL_PROFILES, filter_tools, render_client_config
@@ -82,7 +83,7 @@ def test_mcp_protocol_prompts_profiles_and_notifications() -> None:
                 assert init_resp is not None
                 res = init_resp["result"]
                 assert res["protocolVersion"] == proto
-                assert res["serverInfo"]["version"] == "6.1.0"
+                assert res["serverInfo"]["version"] == __version__
                 assert "prompts" in res["capabilities"]
                 assert "tools" in res["capabilities"]
                 assert "resources" in res["capabilities"]
@@ -135,7 +136,7 @@ def test_http_session_lifecycle_and_health_profile() -> None:
             st, _hdrs, raw = await asyncio.to_thread(_http_req, f"{base}/health")
             health = json.loads(raw)
             assert st == 200
-            assert health["version"] == "6.1.0"
+            assert health["version"] == __version__
             assert health["tools"] == 35
             assert health["tool_profile"] == "qa"
             assert health["sessions"] == 0
@@ -230,7 +231,7 @@ def test_cli_print_config_and_doctor_subprocess() -> None:
     )
     report = json.loads(doc.stdout)
     assert report["ok"] is True
-    assert report["version"] == "6.1.0"
+    assert report["version"] == __version__
     assert report["tool_profile"] == "browser"
     assert report["self_test"]["tools"] == 26
     assert report["self_test"]["prompts"] == 5
@@ -241,16 +242,16 @@ def test_portable_harness_assets_valid() -> None:
     skill_path = REPO_ROOT / "skills" / "psycursis" / "SKILL.md"
     skill_text = skill_path.read_text(encoding="utf-8")
     assert skill_text.startswith("---\nname: psycursis\n")
-    assert "version: 6.1.0" in skill_text
+    assert f"version: {__version__}" in skill_text
 
     openclaw = json.loads((REPO_ROOT / "openclaw.plugin.json").read_text(encoding="utf-8"))
     assert openclaw["id"] == "psycursis"
-    assert openclaw["version"] == "6.1.0"
+    assert openclaw["version"] == __version__
     assert "skills/psycursis" in openclaw["skills"]
 
     claude = json.loads((REPO_ROOT / ".claude-plugin" / "plugin.json").read_text(encoding="utf-8"))
     assert claude["name"] == "psycursis"
-    assert claude["version"] == "6.1.0"
+    assert claude["version"] == __version__
 
     guide = (REPO_ROOT / "docs" / "AGENT_HARNESS.md").read_text(encoding="utf-8")
     assert "Hermes Agent" in guide and "OpenClaw" in guide and "Codex CLI" in guide

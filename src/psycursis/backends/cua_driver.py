@@ -9,6 +9,7 @@ import shutil
 import sys
 from typing import Any
 
+from .._version import __version__
 from ..models import BackendTier, CursorSlot, DragSpec, TargetWindow
 from .base import CursorBackend
 
@@ -128,7 +129,7 @@ class CuaDriverBackend(CursorBackend):
             {
                 "protocolVersion": "2024-11-05",
                 "capabilities": {},
-                "clientInfo": {"name": "psycursis", "version": "6.1.0"},
+                "clientInfo": {"name": "psycursis", "version": __version__},
             },
         )
         await self._notify("notifications/initialized", {})

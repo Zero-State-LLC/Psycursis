@@ -7,6 +7,7 @@ import json
 import sys
 from typing import Any
 
+from ._version import __version__
 from .coordinator import MultiCursorCoordinator
 from .models import DragSpec, RegionBounds, TargetWindow
 from .wsl_bridge import get_host_bridge_status
@@ -1806,7 +1807,7 @@ class MultiCursorMcpServer:
                     "capabilities": {"tools": {}, "resources": {}, "prompts": {}},
                     "serverInfo": {
                         "name": "psycursis",
-                        "version": "6.1.0",
+                        "version": __version__,
                     },
                 },
             )
