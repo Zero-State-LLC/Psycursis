@@ -102,6 +102,12 @@ def build_parser() -> argparse.ArgumentParser:
         default="https://api.typesafe.ai/v1/systemone",
         help="TypeSafe Jev /v1/systemone endpoint URL.",
     )
+    parser.add_argument(
+        "--preset",
+        choices=["turbo", "balanced", "careful", "showcase"],
+        default="balanced",
+        help="Initial SwarmTuning preset (default: balanced).",
+    )
     return parser
 
 
@@ -153,6 +159,7 @@ def _create_coordinator(args: argparse.Namespace) -> MultiCursorCoordinator:
         cdp_backend=cdp_backend,
         jev_client=JevClient(mode=args.jev_mode, api_url=args.jev_url),
     )
+    coordinator.set_tuning(preset=args.preset)
     coordinator.conflict_policy = ConflictPolicy(args.conflict_policy)
     if args.cdp_url:
         coordinator.default_target = TargetWindow(cdp_url=args.cdp_url)

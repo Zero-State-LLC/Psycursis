@@ -792,6 +792,10 @@ class CdpMultiPointerBackend:
         self._runtime_injected = False
         self._ref_cache: dict[str, dict[str, Any]] = {}
         self._load_event = asyncio.Event()
+        self._snapshot_lock = asyncio.Lock()
+        self._last_snapshot: dict[str, Any] | None = None
+        self._last_snapshot_ts: float = 0.0
+        self.snapshot_eval_count: int = 0
 
     def is_available(self) -> bool:
         return self._ws is not None
@@ -839,9 +843,11 @@ class CdpMultiPointerBackend:
                     frame = params.get("frame") or {}
                     if not frame.get("parentId"):
                         self._ref_cache.clear()
+                        self._last_snapshot = None
                         self._runtime_injected = False
                 elif method == "Runtime.executionContextDestroyed":
                     self._ref_cache.clear()
+                    self._last_snapshot = None
                     self._runtime_injected = False
                 elif method == "Page.loadEventFired":
                     self._load_event.set()
@@ -900,16 +906,34 @@ class CdpMultiPointerBackend:
             return result["value"]
         return resp
 
-    async def snapshot_dom(self, max_elements: int = 120) -> dict[str, Any]:
-        resp = await self._eval_runtime(f"window.__psycursis.snapshot({int(max_elements)})")
-        data = self._extract_eval_value(resp)
-        if isinstance(data, dict) and isinstance(data.get("elements"), list):
-            self._ref_cache.clear()
-            for el in data["elements"]:
-                if isinstance(el, dict) and "ref" in el:
-                    self._ref_cache[str(el["ref"])] = el
-            return data
-        return {"elements": [], "raw": data}
+    async def snapshot_dom(
+        self,
+        max_elements: int = 120,
+        ttl_ms: int = 0,
+        force: bool = False,
+    ) -> dict[str, Any]:
+        """Scan interactive DOM elements, with optional TTL coalescing across concurrent cursors."""
+        async with self._snapshot_lock:
+            now = time.monotonic()
+            if (
+                not force
+                and ttl_ms > 0
+                and self._last_snapshot is not None
+                and (now - self._last_snapshot_ts) * 1000.0 <= ttl_ms
+            ):
+                return self._last_snapshot
+            resp = await self._eval_runtime(f"window.__psycursis.snapshot({int(max_elements)})")
+            self.snapshot_eval_count += 1
+            data = self._extract_eval_value(resp)
+            if isinstance(data, dict) and isinstance(data.get("elements"), list):
+                self._ref_cache.clear()
+                for el in data["elements"]:
+                    if isinstance(el, dict) and "ref" in el:
+                        self._ref_cache[str(el["ref"])] = el
+                self._last_snapshot = data
+                self._last_snapshot_ts = time.monotonic()
+                return data
+            return {"elements": [], "raw": data}
 
     async def resolve_ref(self, ref: str) -> tuple[float, float]:
         resp = await self._eval_runtime(
@@ -1032,6 +1056,7 @@ class CdpMultiPointerBackend:
     async def navigate(self, url: str, wait_ms: int = 8000) -> dict[str, Any]:
         self._load_event.clear()
         self._ref_cache.clear()
+        self._last_snapshot = None
         self._runtime_injected = False
         resp = await self.send("Page.navigate", {"url": url})
         timed_out = False
@@ -1277,6 +1302,7 @@ class CdpMultiPointerBackend:
             self._ws = None
         self._runtime_injected = False
         self._ref_cache.clear()
+        self._last_snapshot = None
 
 
 class CdpMultiTabPool:

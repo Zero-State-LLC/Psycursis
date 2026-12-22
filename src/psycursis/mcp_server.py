@@ -573,6 +573,32 @@ TOOL_DEFINITIONS: list[dict[str, Any]] = [
             },
         },
     },
+    {
+        "name": "tuning_set",
+        "description": "Apply a named tuning preset (turbo, balanced, careful, showcase) and/or override numeric parameters.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "preset": {"type": "string", "enum": ["turbo", "balanced", "careful", "showcase"]},
+                "overrides": {"type": "object"},
+            },
+        },
+    },
+    {
+        "name": "course_benchmark",
+        "description": (
+            "Run the 6-stage scored Psycursis benchmark suite (snapshot coalescing, parallel form fill, "
+            "parallel multi-drag, lease isolation, destructive guardrail, race harness) and return recommendations."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "cdp_url": {"type": "string"},
+                "preset": {"type": "string", "enum": ["turbo", "balanced", "careful", "showcase"]},
+                "target": _TARGET_SCHEMA,
+            },
+        },
+    },
 ]
 
 
@@ -805,6 +831,17 @@ class MultiCursorMcpServer:
                 full_page=bool(args.get("full_page", False)),
                 out_path=args.get("out_path"),
             )
+        if name == "tuning_set":
+            return self.coordinator.set_tuning(
+                preset=args.get("preset"),
+                overrides=args.get("overrides"),
+            )
+        if name == "course_benchmark":
+            return await self.coordinator.course_benchmark(
+                cdp_url=args.get("cdp_url"),
+                preset=args.get("preset"),
+                target=target,
+            )
         raise KeyError(f"Unknown tool: {name!r}")
 
     async def handle_message(self, msg: dict[str, Any]) -> dict[str, Any] | None:
@@ -827,7 +864,7 @@ class MultiCursorMcpServer:
                     "capabilities": {"tools": {}},
                     "serverInfo": {
                         "name": "psycursis",
-                        "version": "0.4.0",
+                        "version": "0.5.0",
                     },
                 },
             )

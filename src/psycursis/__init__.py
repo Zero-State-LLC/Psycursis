@@ -17,10 +17,12 @@ from .models import (
     CursorSlot,
     DragSpec,
     RegionBounds,
+    SwarmTuning,
     TargetWindow,
 )
+from .tuning import TUNING_PRESETS, recommend_tuning, resolve_tuning
 
-__version__ = "0.4.0"
+__version__ = "0.5.0"
 
 __all__ = [
     "__version__",
@@ -35,8 +37,12 @@ __all__ = [
     "LegalAction",
     "MultiCursorCoordinator",
     "RegionBounds",
+    "SwarmTuning",
+    "TUNING_PRESETS",
     "TargetWindow",
     "build_legal_action_table",
     "is_url_allowed",
+    "recommend_tuning",
+    "resolve_tuning",
     "sanitize_untrusted_text",
 ]

@@ -204,3 +204,38 @@ class Capabilities:
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)
+
+
+@dataclass(frozen=True)
+class SwarmTuning:
+    """Tunable speed, smoothness, safety, and caching parameters for Psycursis."""
+
+    preset: str = "balanced"
+    confidence_threshold: float = 0.65
+    stuck_threshold: int = 3
+    drag_steps: int = 12
+    drag_duration_ms: int = 250
+    move_steps: int = 1
+    move_duration_ms: int = 0
+    snapshot_ttl_ms: int = 100
+    max_actions_per_cursor: int = 12
+    max_elements_per_snapshot: int = 120
+    wait_poll_ms: int = 120
+
+    def to_dict(self) -> dict[str, Any]:
+        return asdict(self)
+
+    def merged(self, overrides: dict[str, Any]) -> SwarmTuning:
+        data = self.to_dict()
+        for key, val in overrides.items():
+            if key in data and val is not None:
+                cur = data[key]
+                if isinstance(cur, bool):
+                    data[key] = bool(val)
+                elif isinstance(cur, int):
+                    data[key] = int(val)
+                elif isinstance(cur, float):
+                    data[key] = float(val)
+                else:
+                    data[key] = str(val)
+        return SwarmTuning(**data)

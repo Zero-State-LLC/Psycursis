@@ -84,6 +84,8 @@ def test_mcp_server_stdio_end_to_end() -> None:
             "cdp_wait_for",
             "cdp_extract",
             "cdp_screenshot",
+            "tuning_set",
+            "course_benchmark",
         }
         assert set(tool_names) == expected
 
@@ -279,6 +281,34 @@ def test_mcp_server_stdio_end_to_end() -> None:
         assert run_resp["result"]["isError"] is False
         run_data = json.loads(run_resp["result"]["content"][0]["text"])
         assert run_data["steps_run"] >= 1
+
+        # 10c. Tuning & benchmark tools
+        tune_resp = _rpc(
+            proc,
+            {
+                "jsonrpc": "2.0",
+                "id": 142,
+                "method": "tools/call",
+                "params": {"name": "tuning_set", "arguments": {"preset": "turbo", "overrides": {"drag_steps": 5}}},
+            },
+        )
+        assert tune_resp["result"]["isError"] is False
+        tune_data = json.loads(tune_resp["result"]["content"][0]["text"])
+        assert tune_data["preset"] == "turbo"
+        assert tune_data["drag_steps"] == 5
+
+        bench_resp = _rpc(
+            proc,
+            {
+                "jsonrpc": "2.0",
+                "id": 143,
+                "method": "tools/call",
+                "params": {"name": "course_benchmark", "arguments": {}},
+            },
+        )
+        assert bench_resp["result"]["isError"] is False
+        bench_data = json.loads(bench_resp["result"]["content"][0]["text"])
+        assert bench_data["passed_stages"] == 6
 
         # 11. pool_close
         close_resp = _rpc(

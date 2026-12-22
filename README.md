@@ -4,9 +4,9 @@
 
 ### Cross-platform multi-cursor AI swarm MCP server
 
-[![Version](https://img.shields.io/badge/version-0.4.0-7c3aed?style=for-the-badge)](./VERSION)
+[![Version](https://img.shields.io/badge/version-0.5.0-7c3aed?style=for-the-badge)](./VERSION)
 [![CI](https://img.shields.io/github/actions/workflow/status/Zero-State-LLC/Psycursis/ci.yml?branch=main&label=CI&style=for-the-badge)](./.github/workflows/ci.yml)
-[![MCP Tools](https://img.shields.io/badge/MCP-30%20tools-0ea5e9?style=for-the-badge)](./docs/MCP_TOOLS.md)
+[![MCP Tools](https://img.shields.io/badge/MCP-32%20tools-0ea5e9?style=for-the-badge)](./docs/MCP_TOOLS.md)
 [![Platforms](https://img.shields.io/badge/platforms-Linux%20%7C%20macOS%20%7C%20Windows-14b8a6?style=for-the-badge)](./docs/ARCHITECTURE.md)
 [![License](https://img.shields.io/badge/license-MIT-22c55e?style=for-the-badge)](./LICENSE)
 
@@ -87,9 +87,16 @@ Paste the generated block into your MCP client (`mcp_config.json`, `~/.cursor/mc
 
 ---
 
-## 2×2 Swarm Playground
+## Obstacle Course & 2×2 Swarm Playground
 
-Open [`examples/swarm_playground.html`](./examples/swarm_playground.html) in a browser and click **Run Built-in 8-Cursor Swarm Demo** to watch 8 colored `AI-01`..`AI-08` cursors independently drag-select cell ranges in `Book1` / `Book2`, slide dual peak cursors in `Graph1`, and move the FWHM threshold in `Graph2` simultaneously.
+- **6-Stage Browser-Use Obstacle Course:** open [`examples/obstacle_course.html`](./examples/obstacle_course.html) to test and tune 8 cursors against a Controlled Form Gauntlet, Open Shadow DOM Vault, Same-Origin `<iframe>`, 4-Pointer Sync Multi-Drag, Async SPA Loader + Below-Fold Scroll, and Race Trap + Destructive Safety Gate — complete with live **Preset / Step Delay / Confidence / Arc Curve / Trail** controls.
+- **2×2 MDI Swarm Playground:** open [`examples/swarm_playground.html`](./examples/swarm_playground.html) and click **Run Built-in 8-Cursor Swarm Demo**.
+
+Run the scored benchmark from the CLI:
+
+```bash
+.venv/bin/python examples/run_obstacle_course.py --dry-run --preset turbo
+```
 
 To drive the playground externally over live CDP:
 
@@ -116,7 +123,7 @@ google-chrome --remote-debugging-port=9222 examples/swarm_playground.html
 ## Documentation
 
 - [Architecture & 4-Tier Model](./docs/ARCHITECTURE.md)
-- [MCP Tools Reference (30 Tools)](./docs/MCP_TOOLS.md)
+- [MCP Tools Reference (32 Tools)](./docs/MCP_TOOLS.md)
 - [WSL2 → Windows Host Bridge](./docs/WSL2_BRIDGE.md)
 - [Contributing & Versioning Checklist](./CONTRIBUTING.md)
 - [Changelog](./CHANGELOG.md)

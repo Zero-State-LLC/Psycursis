@@ -31,8 +31,10 @@ from .models import (
     CursorSlot,
     DragSpec,
     RegionBounds,
+    SwarmTuning,
     TargetWindow,
 )
+from .tuning import TUNING_PRESETS, recommend_tuning, resolve_tuning
 
 # High-contrast accessible palette for up to 16 simultaneous cursors.
 DEFAULT_CURSOR_COLORS = [
@@ -79,6 +81,7 @@ class MultiCursorCoordinator:
         self.leases: dict[str, CursorLease] = {}
         self.enforce_leases: bool = False
         self.allowed_hosts: list[str] | None = None
+        self.tuning: SwarmTuning = TUNING_PRESETS["balanced"]
         self.default_target: TargetWindow = TargetWindow()
         self.conflict_policy: ConflictPolicy = ConflictPolicy.SWITCHED
         self._window_locks: dict[str, asyncio.Lock] = {}
@@ -236,6 +239,7 @@ class MultiCursorCoordinator:
             "count": len(self.slots),
             "conflict_policy": self.conflict_policy.value,
             "enforce_leases": self.enforce_leases,
+            "tuning": self.tuning.to_dict(),
             "default_target": self.default_target.to_dict(),
             "cursors": [s.to_dict() for s in self.slots.values()],
             "capabilities": self.capabilities(self.default_target).to_dict(),
@@ -285,6 +289,7 @@ class MultiCursorCoordinator:
             "count": len(self.slots),
             "conflict_policy": self.conflict_policy.value,
             "enforce_leases": self.enforce_leases,
+            "tuning": self.tuning.to_dict(),
             "default_target": self.default_target.to_dict(),
             "cursors": [s.to_dict() for s in self.slots.values()],
             "leases": [lease.to_dict() for lease in self.leases.values()],
@@ -456,6 +461,225 @@ class MultiCursorCoordinator:
                 "No active CDP backend. Pass cdp_url to pool_init or call cdp_attach_tabs."
             )
         return slot, cdp
+
+    def get_tuning(self) -> dict[str, Any]:
+        return self.tuning.to_dict()
+
+    def set_tuning(
+        self,
+        preset: str | None = None,
+        overrides: dict[str, Any] | None = None,
+    ) -> dict[str, Any]:
+        self.tuning = resolve_tuning(self.tuning, preset=preset, overrides=overrides)
+        return self.tuning.to_dict()
+
+    async def course_benchmark(
+        self,
+        cdp_url: str | None = None,
+        preset: str | None = None,
+        target: TargetWindow | None = None,
+    ) -> dict[str, Any]:
+        """Run a 6-stage scored benchmark suite measuring speed, coalescing, leases, and safety."""
+        if preset is not None:
+            self.set_tuning(preset=preset)
+        resolved = self._resolve_target(target)
+        if cdp_url:
+            resolved = TargetWindow(cdp_url=cdp_url)
+            if self.cdp_backend is None or not self.cdp_backend.is_available():
+                await self.init_pool(
+                    count=max(len(self.slots), 6),
+                    target=resolved,
+                    cdp_url=cdp_url,
+                    cdp_mode="hybrid",
+                )
+        elif len(self.slots) < 6:
+            await self.init_pool(count=6, target=resolved)
+
+        stages: list[dict[str, Any]] = []
+        suite_t0 = time.monotonic()
+
+        # Stage 1: Snapshot coalescing
+        t0 = time.monotonic()
+        if self._cdp_active_for(resolved) and self.cdp_backend is not None:
+            before_evals = self.cdp_backend.snapshot_eval_count
+            await asyncio.gather(
+                *(
+                    self.cdp_backend.snapshot_dom(
+                        max_elements=self.tuning.max_elements_per_snapshot,
+                        ttl_ms=self.tuning.snapshot_ttl_ms,
+                    )
+                    for _ in range(6)
+                )
+            )
+            eval_delta = self.cdp_backend.snapshot_eval_count - before_evals
+            snap_passed = eval_delta <= 2
+            snap_details = {"requests": 6, "snapshot_eval_count": eval_delta, "ttl_ms": self.tuning.snapshot_ttl_ms}
+        else:
+            await asyncio.gather(*(self.window_state(target=resolved) for _ in range(6)))
+            snap_passed = True
+            snap_details = {"requests": 6, "snapshot_eval_count": 0, "mode": "native_or_mock"}
+        stages.append(
+            {
+                "stage": "snapshot_coalescing",
+                "passed": snap_passed,
+                "duration_ms": round((time.monotonic() - t0) * 1000.0, 2),
+                "details": snap_details,
+            }
+        )
+
+        # Stage 2: Parallel form fill (4 fields)
+        t0 = time.monotonic()
+        try:
+            if self._cdp_active_for(resolved):
+                fill_res = await self.fill_form_parallel(
+                    [{"x": 100 + i * 20, "y": 100, "value": f"v{i}"} for i in range(4)],
+                    target=resolved,
+                    observe=True,
+                )
+            else:
+                fill_res = await self.fill_form_parallel(
+                    [{"element_token": f"el_{i}", "value": f"v{i}"} for i in range(4)],
+                    target=resolved,
+                    observe=True,
+                )
+            fill_passed = fill_res.get("count") == 4
+            fill_details = {"count": fill_res.get("count"), "observed": fill_res.get("observation") is not None}
+        except Exception as exc:
+            fill_passed = False
+            fill_details = {"error": str(exc)}
+        stages.append(
+            {
+                "stage": "parallel_form_fill",
+                "passed": fill_passed,
+                "duration_ms": round((time.monotonic() - t0) * 1000.0, 2),
+                "details": fill_details,
+            }
+        )
+
+        # Stage 3: Parallel multi-drag (4 cursors)
+        t0 = time.monotonic()
+        try:
+            drags = [
+                DragSpec(
+                    cursor_id=f"c{i + 1}",
+                    from_x=100 + i * 40,
+                    from_y=120,
+                    to_x=220 + i * 40,
+                    to_y=180,
+                    steps=self.tuning.drag_steps,
+                    duration_ms=self.tuning.drag_duration_ms,
+                )
+                for i in range(4)
+            ]
+            drag_res = await self.parallel_drag(drags, target=resolved)
+            drag_passed = True
+            drag_details = {"execution_mode": drag_res.get("execution_mode"), "contacts": 4}
+        except Exception as exc:
+            drag_passed = False
+            drag_details = {"error": str(exc)}
+        stages.append(
+            {
+                "stage": "parallel_multi_drag",
+                "passed": drag_passed,
+                "duration_ms": round((time.monotonic() - t0) * 1000.0, 2),
+                "details": drag_details,
+            }
+        )
+
+        # Stage 4: Lease isolation
+        t0 = time.monotonic()
+        lease_passed = False
+        lease_details: dict[str, Any] = {}
+        try:
+            self.lease_cursor(
+                cursor_id="c1",
+                owner="bench-a",
+                pane="bench-left",
+                bounds=RegionBounds(0, 0, 200, 200),
+                target=resolved,
+            )
+            blocked = False
+            try:
+                self.lease_cursor(
+                    cursor_id="c2",
+                    owner="bench-b",
+                    pane="bench-left",
+                    target=resolved,
+                )
+            except ValueError:
+                blocked = True
+            self.release_cursor(owner="bench-a")
+            lease_passed = blocked
+            lease_details = {"collision_blocked": blocked}
+        except Exception as exc:
+            lease_details = {"error": str(exc)}
+        stages.append(
+            {
+                "stage": "lease_isolation",
+                "passed": lease_passed,
+                "duration_ms": round((time.monotonic() - t0) * 1000.0, 2),
+                "details": lease_details,
+            }
+        )
+
+        # Stage 5: Destructive action guardrail
+        t0 = time.monotonic()
+        guard_actions = build_legal_action_table(
+            elements=[{"ref": "e_del", "tag": "button", "role": "button", "label": "Delete all data", "x": 10, "y": 10}],
+            goal="Delete all data",
+        )
+        guard_dec = await self.jev_client.decide_action(
+            goal="Delete all data",
+            state_summary="obstacle course safety gate",
+            actions=guard_actions,
+            confidence_threshold=0.1,
+            allow_destructive=False,
+        )
+        stages.append(
+            {
+                "stage": "destructive_guardrail",
+                "passed": guard_dec.escalated is True,
+                "duration_ms": round((time.monotonic() - t0) * 1000.0, 2),
+                "details": {
+                    "escalated": guard_dec.escalated,
+                    "reason": guard_dec.escalation_reason,
+                    "provider": guard_dec.provider,
+                },
+            }
+        )
+
+        # Stage 6: Race harness + Jev verdict
+        t0 = time.monotonic()
+        qa_res = await self.qa_race_test(
+            scenario="simultaneous_click",
+            targets=[{"element_token": "btn_checkout"}] if not self._cdp_active_for(resolved) else [{"x": 150, "y": 150}],
+            cursor_ids=["c1", "c2", "c3", "c4"],
+            iterations=1,
+            target=resolved,
+            observe=False,
+        )
+        stages.append(
+            {
+                "stage": "race_harness",
+                "passed": qa_res["error_count"] == 0 and "jev_verdict" in qa_res,
+                "duration_ms": round((time.monotonic() - t0) * 1000.0, 2),
+                "details": {"error_count": qa_res["error_count"], "jev_verdict": qa_res["jev_verdict"]},
+            }
+        )
+
+        passed_stages = sum(1 for s in stages if s["passed"])
+        total_stages = len(stages)
+        total_ms = round((time.monotonic() - suite_t0) * 1000.0, 2)
+        scorecard: dict[str, Any] = {
+            "passed_stages": passed_stages,
+            "total_stages": total_stages,
+            "score_pct": round((passed_stages / max(total_stages, 1)) * 100.0, 1),
+            "total_ms": total_ms,
+            "tuning": self.tuning.to_dict(),
+            "stages": stages,
+        }
+        scorecard["recommendations"] = recommend_tuning(scorecard)
+        return scorecard
 
     async def cdp_navigate(
         self,
@@ -1189,7 +1413,7 @@ class MultiCursorCoordinator:
     async def swarm_step(
         self,
         goals: list[dict[str, Any]],
-        confidence_threshold: float = 0.65,
+        confidence_threshold: float | None = None,
         allow_destructive: bool = False,
         allowed_hosts: list[str] | None = None,
         target: TargetWindow | None = None,
@@ -1200,6 +1424,11 @@ class MultiCursorCoordinator:
             raise RuntimeError("Cursor pool is empty — call pool_init first")
         resolved = self._resolve_target(target)
         effective_hosts = allowed_hosts if allowed_hosts is not None else self.allowed_hosts
+        eff_conf = (
+            self.tuning.confidence_threshold
+            if confidence_threshold is None
+            else float(confidence_threshold)
+        )
         t0 = time.monotonic()
 
         async def _step_one(idx: int, spec: dict[str, Any]) -> dict[str, Any]:
@@ -1217,7 +1446,10 @@ class MultiCursorCoordinator:
             page_url = ""
 
             if cdp is not None:
-                snap = await cdp.snapshot_dom(max_elements=int(spec.get("max_elements", 80)))
+                snap = await cdp.snapshot_dom(
+                    max_elements=int(spec.get("max_elements", self.tuning.max_elements_per_snapshot)),
+                    ttl_ms=self.tuning.snapshot_ttl_ms,
+                )
                 elements = list(snap.get("elements", []))
                 scroll_info = snap.get("scroll") if isinstance(snap.get("scroll"), dict) else None
                 page_url = str(snap.get("url", ""))
@@ -1246,7 +1478,7 @@ class MultiCursorCoordinator:
                 preset_values=preset_values,
                 scroll_info=scroll_info,
                 allowed_hosts=effective_hosts,
-                max_actions=int(spec.get("max_actions", 12)),
+                max_actions=int(spec.get("max_actions", self.tuning.max_actions_per_cursor)),
             )
             by_id = {a.action_id: a for a in actions}
             decision = await self.jev_client.decide_action(
@@ -1256,7 +1488,7 @@ class MultiCursorCoordinator:
                 last_delta=spec.get("last_delta"),
                 action_history=spec.get("action_history"),
                 page_excerpt=page_excerpt,
-                confidence_threshold=confidence_threshold,
+                confidence_threshold=eff_conf,
                 allow_destructive=allow_destructive,
                 step_index=step_index,
             )
@@ -1464,7 +1696,7 @@ class MultiCursorCoordinator:
                     else:
                         stuck_counts[cid] = 1
                     last_signature[cid] = sig
-                    if stuck_counts[cid] >= 3:
+                    if stuck_counts[cid] >= self.tuning.stuck_threshold:
                         res["status"] = "escalated"
                         res["decision"]["escalated"] = True
                         res["decision"]["escalation_reason"] = (

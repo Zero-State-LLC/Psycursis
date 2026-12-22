@@ -1,6 +1,6 @@
-# MCP Tools Reference (v0.4.0)
+# MCP Tools Reference (v0.5.0)
 
-Psycursis exposes **30 tools** over newline-delimited JSON-RPC 2.0 (`stdio`).
+Psycursis exposes **32 tools** over newline-delimited JSON-RPC 2.0 (`stdio`).
 
 ## Tool Summary
 
@@ -36,6 +36,8 @@ Psycursis exposes **30 tools** over newline-delimited JSON-RPC 2.0 (`stdio`).
 | **WSL2 Bridge** | `host_bridge_status` | Detect mirrored vs. NAT WSL2 networking, probe CDP ports, emit PowerShell helpers |
 | **Jev Swarm** | `swarm_step` | One parallel System-1 Jev decision + execution cycle with heatmaps, lock-on reticles, and HUD update |
 | | `swarm_run` | Autonomous parallel System-1 Jev loops until done, escalated, or `max_steps` |
+| **Tuning & QA** | `tuning_set` | Apply named preset (`turbo`/`balanced`/`careful`/`showcase`) and/or overrides |
+| | `course_benchmark` | Run the 6-stage scored benchmark suite and return tuning recommendations |
 
 ## Common Workflows
 

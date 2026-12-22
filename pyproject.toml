@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "psycursis"
-version = "0.4.0"
+version = "0.5.0"
 description = "Psycursis — cross-platform multi-cursor MCP server wrapping cua-driver with tiered X11 MPX, OS multi-touch, and CDP browser/Electron backends."
 readme = "README.md"
 requires-python = ">=3.10"

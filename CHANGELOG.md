@@ -4,6 +4,16 @@ All notable changes to **Psycursis** are documented in this file.
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.5.0] - 2026-12-21
+
+### Added
+- **6-Stage Browser-Use Obstacle Course (`examples/obstacle_course.html`):** interactive testing & tuning arena covering (1) Controlled Form Gauntlet, (2) Open Shadow DOM Vault (`<psy-shadow-vault>`), (3) Same-Origin `<iframe>` Sandbox, (4) 4-Pointer Sync Multi-Drag, (5) Async SPA Loader & Below-Fold Scroll, and (6) Double-Submit Race Trap + Destructive Safety Gate — complete with live tuning bar (Preset, Step Delay, Confidence, Arc Curve, Trail Length) and 8-cursor runner.
+- **Swarm Tuning Engine (`src/psycursis/tuning.py`):** `SwarmTuning` dataclass, named presets (`turbo`, `balanced`, `careful`, `showcase`), `--preset` CLI flag, `tuning_set` MCP tool, and benchmark-driven `recommend_tuning()`.
+- **Scored Benchmark Tool:** `course_benchmark` MCP tool (now **32 tools total**) and `examples/run_obstacle_course.py` runner measuring snapshot coalescing, parallel form fill, multi-drag, lease isolation, destructive guardrail, and race harness.
+
+### Changed
+- **Coalesced same-tab CDP snapshot cache:** `CdpMultiPointerBackend.snapshot_dom(ttl_ms=...)` dedupes concurrent same-tab snapshot calls behind an `asyncio.Lock` (invalidating automatically on `force=True`, `navigate()`, `Page.frameNavigated`, and `Runtime.executionContextDestroyed`), cutting redundant DOM walks when 5–10 cursors share a tab.
+
 ## [0.4.0] - 2026-12-21
 
 ### Added
