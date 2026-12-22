@@ -4,29 +4,15 @@ from __future__ import annotations
 
 import asyncio
 import json
-import urllib.request
 
+from _http_helpers import http_request
+from psycursis import __version__
 from psycursis.backends.mock import MockMultiCursorBackend
 from psycursis.backends.mpx_x11 import LinuxMpxBackend
 from psycursis.browser_launcher import discover_browsers
 from psycursis.coordinator import MultiCursorCoordinator
 from psycursis.http_transport import StreamableHttpMcpServer
 from psycursis.mcp_server import MultiCursorMcpServer, validate_tool_arguments
-
-
-def _http_req(
-    url: str,
-    method: str = "GET",
-    body: dict | None = None,
-    headers: dict[str, str] | None = None,
-) -> tuple[int, str, str]:
-    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
-    data = json.dumps(body).encode("utf-8") if body is not None else None
-    req = urllib.request.Request(url, data=data, method=method, headers=headers or {})
-    if data is not None and "Content-Type" not in (headers or {}):
-        req.add_header("Content-Type", "application/json")
-    with opener.open(req, timeout=5.0) as resp:
-        return resp.status, resp.headers.get("Content-Type", ""), resp.read().decode("utf-8")
 
 
 def test_streamable_http_mcp_health_json_sse_and_resources() -> None:
@@ -37,34 +23,37 @@ def test_streamable_http_mcp_health_json_sse_and_resources() -> None:
         host, port = await srv.start()
         base = f"http://{host}:{port}"
         try:
-            st, ct, raw = await asyncio.to_thread(_http_req, f"{base}/health")
+            st, hdrs, raw = await asyncio.to_thread(http_request, f"{base}/health")
+            ct = hdrs.get("content-type", "")
             assert st == 200
             assert "application/json" in ct
             health = json.loads(raw)
             assert health["ok"] is True
-            assert health["version"] == "6.1.0"
+            assert health["version"] == __version__
             assert health["tools"] == 61
 
             # JSON response mode
-            st, ct, raw = await asyncio.to_thread(
-                _http_req,
+            st, hdrs, raw = await asyncio.to_thread(
+                http_request,
                 f"{base}/mcp",
                 "POST",
                 {"jsonrpc": "2.0", "id": 1, "method": "resources/list", "params": {}},
             )
+            ct = hdrs.get("content-type", "")
             assert st == 200 and "application/json" in ct
             uris = [r["uri"] for r in json.loads(raw)["result"]["resources"]]
             assert "psycursis://status" in uris
             assert "psycursis://trace/latest" in uris
 
             # SSE response mode
-            st, ct, raw = await asyncio.to_thread(
-                _http_req,
+            st, hdrs, raw = await asyncio.to_thread(
+                http_request,
                 f"{base}/mcp",
                 "POST",
                 {"jsonrpc": "2.0", "id": 2, "method": "resources/read", "params": {"uri": "psycursis://tuning"}},
                 {"Accept": "text/event-stream"},
             )
+            ct = hdrs.get("content-type", "")
             assert st == 200 and "text/event-stream" in ct
             assert raw.startswith("event: message\ndata: ")
             data_line = raw.split("data: ", 1)[1].strip()
@@ -72,8 +61,8 @@ def test_streamable_http_mcp_health_json_sse_and_resources() -> None:
             assert json.loads(parsed["result"]["contents"][0]["text"])["preset"] == "balanced"
 
             # Notification returns 202 Accepted
-            st, _ct, raw = await asyncio.to_thread(
-                _http_req,
+            st, _hdrs, raw = await asyncio.to_thread(
+                http_request,
                 f"{base}/mcp",
                 "POST",
                 {"jsonrpc": "2.0", "method": "notifications/initialized", "params": {}},

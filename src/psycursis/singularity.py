@@ -2,14 +2,13 @@
 
 from __future__ import annotations
 
-import json
-import os
 import time
 from collections import deque
 from pathlib import Path
 from typing import Any
 
 from .policy import redact_sensitive_data
+from .storage import atomic_write_json, read_json_safe
 
 
 class SwarmMemory:
@@ -25,21 +24,11 @@ class SwarmMemory:
         self._load()
 
     def _load(self) -> None:
-        if not self.storage_path.is_file():
-            self._data = {}
-            return
-        try:
-            raw = json.loads(self.storage_path.read_text(encoding="utf-8"))
-            if isinstance(raw, dict):
-                self._data = raw
-        except Exception:
-            self._data = {}
+        raw = read_json_safe(self.storage_path, default={})
+        self._data = raw if isinstance(raw, dict) else {}
 
     def _save(self) -> None:
-        self.storage_path.parent.mkdir(parents=True, exist_ok=True)
-        tmp = self.storage_path.with_suffix(".json.tmp")
-        tmp.write_text(json.dumps(self._data, indent=2), encoding="utf-8")
-        os.replace(tmp, self.storage_path)
+        atomic_write_json(self.storage_path, self._data)
 
     def record(
         self,

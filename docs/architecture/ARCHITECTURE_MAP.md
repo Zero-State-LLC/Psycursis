@@ -1,0 +1,67 @@
+# Psycursis Architecture Map
+
+Updated by the entropy-reduction refactor on branch `refactor/entropy-reduction` (from `main` @ `c6dfee5`).
+
+## Module Ownership & Dependency DAG (0 Circular Imports)
+
+| Layer | Module | Approx LOC | Authoritative Responsibility |
+|---|---|---:|---|
+| **Foundation** | `src/psycursis/_version.py` | 22 | Single source of truth for `__version__` (reads `VERSION` file). |
+| **Foundation** | `src/psycursis/models.py` | 251 | Shared dataclasses & enums (`BackendTier`, `Capabilities`, `ConflictPolicy`, `CursorSlot`, `CursorLease`, `DragSpec`, `RegionBounds`, `SwarmTuning`, `TargetWindow`). |
+| **Foundation** | `src/psycursis/storage.py` | 35 | Canonical PID-scoped atomic JSON persistence (`atomic_write_json`, `read_json_safe`). |
+| **Foundation** | `src/psycursis/vision.py` | 134 | Zero-dep stdlib PNG codec (`encode_rgb_png`, `encode_rgba_png`, `decode_png_to_rgb`). |
+| **Foundation** | `src/psycursis/native_bridge.py` | 776 | `ctypes` auto-loader for `libpsycursis_core` (`abi=600`) with exact Python fallbacks. |
+| **Foundation** | `src/psycursis/conductor.py` | 201 | Natural-language swarm intent parser & ghost trace comparator. |
+| **Foundation** | `src/psycursis/browser_launcher.py` | 138 | Local Chromium/Chrome CDP launcher discovery. |
+| **Foundation** | `src/psycursis/wsl_bridge.py` | 205 | WSL2 networking & Windows host CDP bridge detection. |
+| **Policy & Decision** | `src/psycursis/jev.py` | 558 | Jev System-1 decision client, legal action table, URL allowlist & untrusted text sanitization. |
+| **Policy & Decision** | `src/psycursis/policy.py` | 89 | Secret redaction (`redact_sensitive_text`, `redact_sensitive_data`) & `SecurityPolicy`. |
+| **Domain Primitives** | `src/psycursis/tuning.py` | 120 | `TUNING_PRESETS`, `resolve_tuning`, `recommend_tuning`. |
+| **Domain Primitives** | `src/psycursis/trace.py` | 114 | Redacted JSONL `TraceRecorder`. |
+| **Domain Primitives** | `src/psycursis/swarm_ops.py` | 194 | `SwarmBlackboard`, `HumanBubble`, `ReflexCompiler`. |
+| **Domain Primitives** | `src/psycursis/orbital.py` | 475 | `EventBus`, `CognitiveSketchBoard`, `StateCheckpointStore`, `PlaybookStore` (uses `storage.py`), `FrictionHeatmap`, `compute_matrix_diff`. |
+| **Domain Primitives** | `src/psycursis/singularity.py` | 199 | `SwarmMemory` (uses `storage.py`), Kahn `plan_dag_waves`, `dag_to_sketch`. |
+| **Domain Primitives** | `src/psycursis/mesh.py` | 99 | Distributed `FleetMesh` HTTP/WS node registry. |
+| **Backends** | `src/psycursis/backends/base.py` | 157 | `CursorBackend` abstract base contract. |
+| **Backends** | `src/psycursis/backends/cdp_ws.py` | 194 | Zero-dep RFC 6455 WebSocket client. |
+| **Backends** | `src/psycursis/backends/cdp.py` | 2083 | Chromium/Electron CDP multi-pointer/touch, OOPIF, Fetch fault proxy, checkpoints, hotfixes, A11y audit, CSP-safe overlay. |
+| **Backends** | `src/psycursis/backends/cua_driver.py` | 579 | `cua-driver` SDK / stdio MCP / CLI adapter (uses `.._version`). |
+| **Backends** | `src/psycursis/backends/mock.py` | 245 | Deterministic offline mock backend for tests & `--doctor`. |
+| **Backends** | `src/psycursis/backends/mpx_x11.py` | 114 | Linux X11 MPX master pointer backend. |
+| **Backends** | `src/psycursis/backends/multitouch.py` | 413 | Windows `PT_TOUCH` / Linux `/dev/uinput` MT Protocol B backend. |
+| **Capabilities** | `src/psycursis/capabilities.py` | 150 | Honest host/target tier & parallel-drag capability probe. |
+| **Orchestration** | `src/psycursis/coordinator.py` | 3229 | `MultiCursorCoordinator` owning pool, leases, conflict policy, backends, EventBus, Playbooks, Memory, DAGs. |
+| **Protocol** | `src/psycursis/mcp_server.py` | 1934 | `TOOL_DEFINITIONS` (61), `TOOL_PROFILES`, `filter_tools`, `_RESOURCE_DEFINITIONS` (13), `_PROMPT_DEFINITIONS` (5), JSON-RPC 2.0 `MultiCursorMcpServer` (uses `_version`). |
+| **Protocol** | `src/psycursis/http_transport.py` | 271 | `StreamableHttpMcpServer` (`GET /health`, `GET /events`, `GET /events/recent`, `POST /mcp`, `DELETE /mcp`, `Mcp-Session-Id`). |
+| **Harness & CLI** | `src/psycursis/harness.py` | 268 | `build_stdio_server_entry`, `render_client_config` (8 clients), `detect_installed_harnesses`, `run_doctor` (imports `TOOL_PROFILES`/`filter_tools` one-way from `mcp_server`). |
+| **Harness & CLI** | `src/psycursis/cli.py` | 290 | `psycursis` CLI entrypoint (delegates `build_mcp_config` to `harness.build_stdio_server_entry`). |
+
+## State Ownership Map
+
+| State | Single Owner | Backing Store |
+|---|---|---|
+| Package version | `src/psycursis/_version.py` | `VERSION` file |
+| Tool definitions, schemas, profiles | `src/psycursis/mcp_server.py` | Module constants |
+| Stdio MCP config construction | `src/psycursis/harness.py` | `build_stdio_server_entry()` |
+| Atomic JSON disk I/O | `src/psycursis/storage.py` | `atomic_write_json` / `read_json_safe` |
+| Playbooks | `PlaybookStore` (`orbital.py`) | `~/.psycursis/playbooks/*.json` via `storage.py` |
+| Episodic swarm memory | `SwarmMemory` (`singularity.py`) | `~/.psycursis/memory.json` via `storage.py` |
+| Redaction rules | `src/psycursis/policy.py` | `_SECRET_PATTERNS` |
+| Cursor pool, leases, conflict locks | `MultiCursorCoordinator` (`coordinator.py`) | In-memory |
+| HTTP MCP sessions | `StreamableHttpMcpServer` (`http_transport.py`) | `self._sessions: set[str]` |
+| Loopback test HTTP client | `tests/_http_helpers.py` | `http_raw` / `http_request` / `http_json` |
+
+## Native Crates & Web Decks
+
+- `rust/psycursis-core/` (`lib.rs`, `main.rs`, `net_engine.rs`) — zero external crates, `abi=600`.
+- `rust/psycursis-overlay/` (`main.rs`) — zero external crates click-through overlay daemon.
+- `examples/psycursis_fx.js`, `examples/psycursis_webgl.js`, `examples/swarm_blackboard.js`, `examples/swarm_playground.html`, `examples/obstacle_course.html`, `examples/trace_cinema.html`.
+
+## Machine-Enforced Invariants (`tests/test_architecture_governance.py`)
+
+1. **Zero circular imports** across `src/psycursis/**/*.py` (with negative detector self-test).
+2. **Single source of truth for version** — no hardcoded semver literals in `src/` outside `_version.py`, synced with `VERSION`, `pyproject.toml`, `openclaw.plugin.json`, `.claude-plugin/plugin.json`, and `skills/psycursis/SKILL.md` (with negative detector self-test).
+3. **Canonical atomic storage** — no direct `os.replace` outside `storage.py` (with negative detector self-test).
+4. **Single HTTP loopback test helper** — no duplicate `ProxyHandler` helpers in `tests/test_*.py`.
+5. **100% MCP parity** — `TOOL_DEFINITIONS` == `_call_tool`, `_RESOURCE_DEFINITIONS` == `_read_resource`, `TOOL_PROFILES <= TOOL_DEFINITIONS`, and all `_PROMPT_DEFINITIONS` render cleanly.
+6. **CSP / Trusted-Types safety** — `_OVERLAY_RUNTIME_JS` contains zero `.innerHTML`.

@@ -6,11 +6,12 @@ import asyncio
 import json
 import subprocess
 import sys
-import urllib.request
 from pathlib import Path
 
 import pytest
 
+from _http_helpers import http_request
+from psycursis import __version__
 from psycursis.backends.mock import MockMultiCursorBackend
 from psycursis.coordinator import MultiCursorCoordinator
 from psycursis.harness import SUPPORTED_CLIENTS, TOOL_PROFILES, filter_tools, render_client_config
@@ -18,21 +19,6 @@ from psycursis.http_transport import StreamableHttpMcpServer
 from psycursis.mcp_server import TOOL_DEFINITIONS, MultiCursorMcpServer
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
-
-
-def _http_req(
-    url: str,
-    method: str = "GET",
-    body: dict | None = None,
-    headers: dict[str, str] | None = None,
-) -> tuple[int, dict[str, str], str]:
-    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
-    data = json.dumps(body).encode("utf-8") if body is not None else None
-    req = urllib.request.Request(url, data=data, method=method, headers=headers or {})
-    if data is not None and "Content-Type" not in (headers or {}):
-        req.add_header("Content-Type", "application/json")
-    with opener.open(req, timeout=5.0) as resp:
-        return resp.status, {k.lower(): v for k, v in resp.headers.items()}, resp.read().decode("utf-8")
 
 
 def test_tool_profiles_counts_and_validation() -> None:
@@ -82,7 +68,7 @@ def test_mcp_protocol_prompts_profiles_and_notifications() -> None:
                 assert init_resp is not None
                 res = init_resp["result"]
                 assert res["protocolVersion"] == proto
-                assert res["serverInfo"]["version"] == "6.1.0"
+                assert res["serverInfo"]["version"] == __version__
                 assert "prompts" in res["capabilities"]
                 assert "tools" in res["capabilities"]
                 assert "resources" in res["capabilities"]
@@ -132,16 +118,16 @@ def test_http_session_lifecycle_and_health_profile() -> None:
         host, port = await srv.start()
         base = f"http://{host}:{port}"
         try:
-            st, _hdrs, raw = await asyncio.to_thread(_http_req, f"{base}/health")
+            st, _hdrs, raw = await asyncio.to_thread(http_request, f"{base}/health")
             health = json.loads(raw)
             assert st == 200
-            assert health["version"] == "6.1.0"
+            assert health["version"] == __version__
             assert health["tools"] == 35
             assert health["tool_profile"] == "qa"
             assert health["sessions"] == 0
 
             st, hdrs, raw = await asyncio.to_thread(
-                _http_req,
+                http_request,
                 f"{base}/mcp",
                 "POST",
                 {
@@ -158,7 +144,7 @@ def test_http_session_lifecycle_and_health_profile() -> None:
 
             # Delete closes the session
             st, _hdrs, raw = await asyncio.to_thread(
-                _http_req,
+                http_request,
                 f"{base}/mcp",
                 "DELETE",
                 None,
@@ -169,7 +155,7 @@ def test_http_session_lifecycle_and_health_profile() -> None:
             assert deleted["closed"] is True
             assert deleted["session_id"] == sid
 
-            st, _hdrs, raw = await asyncio.to_thread(_http_req, f"{base}/health")
+            st, _hdrs, raw = await asyncio.to_thread(http_request, f"{base}/health")
             assert json.loads(raw)["sessions"] == 0
         finally:
             await srv.stop()
@@ -230,7 +216,7 @@ def test_cli_print_config_and_doctor_subprocess() -> None:
     )
     report = json.loads(doc.stdout)
     assert report["ok"] is True
-    assert report["version"] == "6.1.0"
+    assert report["version"] == __version__
     assert report["tool_profile"] == "browser"
     assert report["self_test"]["tools"] == 26
     assert report["self_test"]["prompts"] == 5
@@ -241,16 +227,16 @@ def test_portable_harness_assets_valid() -> None:
     skill_path = REPO_ROOT / "skills" / "psycursis" / "SKILL.md"
     skill_text = skill_path.read_text(encoding="utf-8")
     assert skill_text.startswith("---\nname: psycursis\n")
-    assert "version: 6.1.0" in skill_text
+    assert f"version: {__version__}" in skill_text
 
     openclaw = json.loads((REPO_ROOT / "openclaw.plugin.json").read_text(encoding="utf-8"))
     assert openclaw["id"] == "psycursis"
-    assert openclaw["version"] == "6.1.0"
+    assert openclaw["version"] == __version__
     assert "skills/psycursis" in openclaw["skills"]
 
     claude = json.loads((REPO_ROOT / ".claude-plugin" / "plugin.json").read_text(encoding="utf-8"))
     assert claude["name"] == "psycursis"
-    assert claude["version"] == "6.1.0"
+    assert claude["version"] == __version__
 
     guide = (REPO_ROOT / "docs" / "AGENT_HARNESS.md").read_text(encoding="utf-8")
     assert "Hermes Agent" in guide and "OpenClaw" in guide and "Codex CLI" in guide

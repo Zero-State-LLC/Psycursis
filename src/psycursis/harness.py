@@ -7,65 +7,10 @@ import sys
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
+from .mcp_server import TOOL_PROFILES, filter_tools
+
 if TYPE_CHECKING:
     from .coordinator import MultiCursorCoordinator
-
-_CORE_TOOLS: frozenset[str] = frozenset(
-    {
-        "pool_init",
-        "pool_status",
-        "pool_capabilities",
-        "pool_close",
-        "cursor_move",
-        "cursor_click",
-        "cursor_drag",
-        "cursor_scroll",
-        "cursor_type",
-        "cursor_batch",
-        "cursor_parallel_drag",
-        "window_state",
-        "cursor_lease",
-        "cursor_release",
-    }
-)
-
-_BROWSER_TOOLS: frozenset[str] = _CORE_TOOLS | frozenset(
-    {
-        "cdp_snapshot",
-        "cdp_list_tabs",
-        "cdp_attach_tabs",
-        "cdp_navigate",
-        "cdp_new_tab",
-        "cdp_close_tab",
-        "cdp_press_key",
-        "cdp_select_option",
-        "cdp_wait_for",
-        "cdp_extract",
-        "cdp_screenshot",
-        "fill_form_parallel",
-    }
-)
-
-_QA_TOOLS: frozenset[str] = _BROWSER_TOOLS | frozenset(
-    {
-        "qa_race_test",
-        "qa_chaos_swarm",
-        "cdp_layout_audit",
-        "cdp_a11y_audit",
-        "cdp_network_fault",
-        "cdp_state_checkpoint",
-        "cdp_hotfix_preview",
-        "swarm_matrix",
-        "trace_control",
-    }
-)
-
-TOOL_PROFILES: dict[str, frozenset[str] | None] = {
-    "core": _CORE_TOOLS,
-    "browser": _BROWSER_TOOLS,
-    "qa": _QA_TOOLS,
-    "full": None,
-}
 
 SUPPORTED_CLIENTS: tuple[str, ...] = (
     "hermes",
@@ -88,18 +33,44 @@ _HARNESS_DIRS: dict[str, str] = {
 }
 
 
-def filter_tools(
-    tool_definitions: list[dict[str, Any]],
-    profile: str = "full",
-) -> list[dict[str, Any]]:
-    """Return tools permitted by `profile`, preserving declaration order."""
-    if profile not in TOOL_PROFILES:
+def build_stdio_server_entry(
+    *,
+    backend: str = "auto",
+    cua_transport: str = "auto",
+    conflict_policy: str = "switched",
+    label_prefix: str = "AI-",
+    enable_multitouch: bool = False,
+    tool_profile: str = "full",
+    cdp_url: str | None = None,
+    cdp_mode: str = "hybrid",
+    python_exe: str | None = None,
+) -> dict[str, Any]:
+    """Canonical builder for stdio MCP server configuration entries."""
+    if tool_profile not in TOOL_PROFILES:
         valid = ", ".join(TOOL_PROFILES.keys())
-        raise ValueError(f"Unknown tool_profile {profile!r}; expected one of: {valid}")
-    allow = TOOL_PROFILES[profile]
-    if allow is None:
-        return list(tool_definitions)
-    return [tool for tool in tool_definitions if tool.get("name") in allow]
+        raise ValueError(f"Unknown tool_profile {tool_profile!r}; expected one of: {valid}")
+    exe = python_exe or sys.executable
+    src_path = str(Path(__file__).resolve().parent.parent)
+    cli_args: list[str] = ["-m", "psycursis.cli", "--backend", backend]
+    if cua_transport != "auto":
+        cli_args.extend(["--cua-transport", cua_transport])
+    if conflict_policy != "switched":
+        cli_args.extend(["--conflict-policy", conflict_policy])
+    if label_prefix != "AI-":
+        cli_args.extend(["--label-prefix", label_prefix])
+    if enable_multitouch:
+        cli_args.append("--enable-multitouch")
+    if tool_profile != "full":
+        cli_args.extend(["--tool-profile", tool_profile])
+    if cdp_url:
+        cli_args.extend(["--cdp-url", cdp_url])
+        if cdp_mode != "hybrid":
+            cli_args.extend(["--cdp-mode", cdp_mode])
+    return {
+        "command": exe,
+        "args": cli_args,
+        "env": {"PYTHONPATH": src_path},
+    }
 
 
 def _toml_quote(value: str) -> str:
@@ -129,13 +100,15 @@ def render_client_config(
         valid = ", ".join(TOOL_PROFILES.keys())
         raise ValueError(f"Unknown tool_profile {tool_profile!r}; expected one of: {valid}")
 
-    exe = python_exe or sys.executable
-    src_path = str(Path(__file__).resolve().parent.parent)
-    cli_args: list[str] = ["-m", "psycursis.cli", "--backend", backend]
-    if tool_profile != "full":
-        cli_args.extend(["--tool-profile", tool_profile])
-    if cdp_url:
-        cli_args.extend(["--cdp-url", cdp_url])
+    stdio_entry = build_stdio_server_entry(
+        backend=backend,
+        tool_profile=tool_profile,
+        cdp_url=cdp_url,
+        python_exe=python_exe,
+    )
+    exe = str(stdio_entry["command"])
+    cli_args = list(stdio_entry["args"])
+    src_path = str(stdio_entry["env"]["PYTHONPATH"])
 
     http_url = f"http://{host}:{port}/mcp"
 
@@ -187,14 +160,11 @@ def render_client_config(
         return "\n".join(lines) + "\n"
 
     if client == "openclaw":
-        if transport == "http":
-            entry: dict[str, Any] = {"transport": "streamable-http", "url": http_url}
-        else:
-            entry = {
-                "command": exe,
-                "args": cli_args,
-                "env": {"PYTHONPATH": src_path},
-            }
+        entry: dict[str, Any] = (
+            {"transport": "streamable-http", "url": http_url}
+            if transport == "http"
+            else stdio_entry
+        )
         return json.dumps({"mcp": {"servers": {"psycursis": entry}}}, indent=2) + "\n"
 
     if client == "codex":
@@ -217,14 +187,7 @@ def render_client_config(
         return "\n".join(lines) + "\n"
 
     # claude, cursor, antigravity, windsurf -> standard mcpServers JSON
-    if transport == "http":
-        server_entry: dict[str, Any] = {"url": http_url}
-    else:
-        server_entry = {
-            "command": exe,
-            "args": cli_args,
-            "env": {"PYTHONPATH": src_path},
-        }
+    server_entry: dict[str, Any] = {"url": http_url} if transport == "http" else stdio_entry
     return json.dumps({"mcpServers": {"psycursis": server_entry}}, indent=2) + "\n"
 
 

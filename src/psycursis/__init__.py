@@ -22,7 +22,7 @@ from .models import (
 )
 from .tuning import TUNING_PRESETS, recommend_tuning, resolve_tuning
 
-__version__ = "6.1.0"
+from ._version import __version__
 
 from .conductor import compare_ghost_traces, parse_swarm_command
 from .http_transport import StreamableHttpMcpServer

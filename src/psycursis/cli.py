@@ -7,7 +7,6 @@ import asyncio
 import json
 import sys
 from collections.abc import Sequence
-from pathlib import Path
 
 from . import __version__
 from .backends.cdp import CdpMultiPointerBackend
@@ -16,7 +15,7 @@ from .backends.mock import MockMultiCursorBackend
 from .backends.multitouch import create_os_multitouch_backend
 from .browser_launcher import launch_browser_cdp
 from .coordinator import MultiCursorCoordinator
-from .harness import SUPPORTED_CLIENTS, render_client_config, run_doctor
+from .harness import SUPPORTED_CLIENTS, build_stdio_server_entry, render_client_config, run_doctor
 from .http_transport import StreamableHttpMcpServer
 from .jev import JevClient
 from .mcp_server import MultiCursorMcpServer
@@ -171,29 +170,21 @@ def build_parser() -> argparse.ArgumentParser:
 
 def build_mcp_config(args: argparse.Namespace) -> dict[str, object]:
     """Generate a ready-to-paste mcpServers configuration dictionary."""
-    src_path = str(Path(__file__).resolve().parent.parent)
-    cli_args: list[str] = ["-m", "psycursis.cli", "--backend", args.backend]
-    if args.cua_transport != "auto":
-        cli_args.extend(["--cua-transport", args.cua_transport])
-    if args.conflict_policy != "switched":
-        cli_args.extend(["--conflict-policy", args.conflict_policy])
-    if args.label_prefix != "AI-":
-        cli_args.extend(["--label-prefix", args.label_prefix])
-    if args.enable_multitouch:
-        cli_args.append("--enable-multitouch")
-    if args.tool_profile != "full":
-        cli_args.extend(["--tool-profile", args.tool_profile])
-    if args.cdp_url:
-        cli_args.extend(["--cdp-url", args.cdp_url, "--cdp-mode", args.cdp_mode])
-    return {
-        "mcpServers": {
-            "psycursis": {
-                "command": sys.executable,
-                "args": cli_args,
-                "env": {"PYTHONPATH": src_path},
-            }
-        }
-    }
+    entry = build_stdio_server_entry(
+        backend=args.backend,
+        cua_transport=args.cua_transport,
+        conflict_policy=args.conflict_policy,
+        label_prefix=args.label_prefix,
+        enable_multitouch=bool(args.enable_multitouch),
+        tool_profile=getattr(args, "tool_profile", "full"),
+        cdp_url=args.cdp_url,
+        cdp_mode=args.cdp_mode,
+        python_exe=sys.executable,
+    )
+    if args.cdp_url and args.cdp_mode == "hybrid":
+        # Preserve historical explicit --cdp-mode inclusion when --cdp-url is passed.
+        entry["args"].extend(["--cdp-mode", args.cdp_mode])
+    return {"mcpServers": {"psycursis": entry}}
 
 
 def _create_coordinator(args: argparse.Namespace) -> MultiCursorCoordinator:

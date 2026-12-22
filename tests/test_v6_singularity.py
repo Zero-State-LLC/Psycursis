@@ -7,11 +7,11 @@ import base64
 import json
 import subprocess
 import time
-import urllib.request
 from pathlib import Path
 
 import pytest
 
+from _http_helpers import http_json
 from psycursis.backends.cdp import _OVERLAY_RUNTIME_JS
 from psycursis.backends.mock import MockMultiCursorBackend
 from psycursis.conductor import parse_swarm_command
@@ -22,15 +22,6 @@ from psycursis.singularity import SwarmMemory, plan_dag_waves
 from psycursis.vision import decode_png_to_rgb, encode_rgb_png
 
 ROOT = Path(__file__).resolve().parent.parent
-
-
-def _http_call(url: str, method: str = "GET", payload: dict | None = None) -> dict:
-    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
-    data = json.dumps(payload).encode("utf-8") if payload is not None else None
-    headers = {"Content-Type": "application/json"} if data is not None else {}
-    req = urllib.request.Request(url, data=data, headers=headers, method=method)
-    with opener.open(req, timeout=4.0) as resp:
-        return json.loads(resp.read().decode("utf-8"))
 
 
 def test_optical_flow_predict_rust_matches_python_and_mcp_click() -> None:
@@ -165,18 +156,18 @@ def test_standalone_rust_server_and_overlay_binary(tmp_path: Path) -> None:
         port = int(ready["addr"].rsplit(":", 1)[1])
         time.sleep(0.05)
 
-        health = _http_call(f"http://127.0.0.1:{port}/health")
+        health = http_json(f"http://127.0.0.1:{port}/health")
         assert health["ok"] is True
         assert health["runtime"] == "rust_standalone"
 
-        init = _http_call(
+        init = http_json(
             f"http://127.0.0.1:{port}/mcp",
             method="POST",
             payload={"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {}},
         )
         assert init["result"]["serverInfo"]["name"] == "psycursis-core"
 
-        bench = _http_call(
+        bench = http_json(
             f"http://127.0.0.1:{port}/mcp",
             method="POST",
             payload={"jsonrpc": "2.0", "id": 2, "method": "tools/call", "params": {"name": "native_bench", "arguments": {}}},
