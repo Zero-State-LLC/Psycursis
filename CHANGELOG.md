@@ -4,6 +4,24 @@ All notable changes to **Psycursis** are documented in this file.
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [7.2.0] - 2026-12-22
+
+### Added
+- **Per-Cursor Isolated Browser Contexts (`src/psycursis/backends/cdp.py`, `src/psycursis/coord_cdp.py`, `src/psycursis/coordinator.py`):**
+  - Added `create_isolated_cdp_tab()` combining `Target.createBrowserContext` + `Target.createTarget` so every cursor can own a dedicated cookie and `localStorage` jar.
+  - Added `isolate_contexts` + `url` to `cdp_attach_tabs` and `isolated` + `context_id` to `cdp_new_tab`, with automatic `Target.disposeBrowserContext` cleanup on `close_pool()`.
+  - Fixed live CDP `swarm_matrix` screenshot & extract calls (`cdp.extract(...)`, `cdp.screenshot(fmt="png")`).
+- **Live Tab Streaming & Trace Cinema Preview (`src/psycursis/http_transport.py`, `examples/trace_cinema.html`):**
+  - Added `GET /stream` JSON cursor stream index (including `context_id` and `stream_url`).
+  - Upgraded `GET /stream/<cursor_id>` to support `?format=png|jpeg` with `Cache-Control: no-store`.
+  - Added a live **Tab Preview** panel (`#sel-stream-cursor`, `#btn-stream-watch`, `#stream-preview-box`) inside Trace Cinema's Controls drawer (zero `.innerHTML`, `100/100` WCAG A11y).
+- **Shared Web-Deck Chrome (`P3`) & Static Quality Gate (`P4`):**
+  - Extracted shared design tokens, header, brand, and responsive wrap rules into `examples/psycursis_chrome.css` across all 3 HTML decks.
+  - Added `test_static_code_quality_ast_gate()` (zero wildcard imports, zero bare `except:`, clean AST compile) and `test_web_decks_use_shared_chrome_css()` to `tests/test_architecture_governance.py` (**12 governance checks**).
+- **Live Real-Chromium Isolation & Stream Tests:**
+  - Added `test_real_chromium_isolated_persona_tabs_and_live_ssim_matrix()` proving zero cookie/`localStorage` leakage between `c1` (`alice`/`admin`) and `c2` (`bob`/`guest`) plus live Chromium SSIM matrix diffing.
+  - Added `tests/test_v7_2_isolation_and_stream.py` verifying `GET /stream`, `?format=jpeg|png`, `Cache-Control: no-store`, and isolated-tab tool schema validation.
+
 ## [7.1.0] - 2026-12-22
 
 ### Added

@@ -2,18 +2,10 @@
 <html lang="en">
 <head>
 <meta charset="utf-8" />
-<title>Psycursis v7.1 — Apex Lab &amp; Cognitive Whiteboard</title>
+<title>Psycursis v7.2 — Apex Lab &amp; Cognitive Whiteboard</title>
+<link rel="stylesheet" href="psycursis_chrome.css" />
 <style>
-  :root {
-    --bg: #040812;
-    --panel: rgba(11,19,34,0.78);
-    --border: rgba(56,189,248,0.24);
-    --text: #e6f4ff;
-    --muted: #8aa4c2;
-    --accent: #22d3ee;
-    --grid-line: rgba(34,211,238,0.14);
-  }
-  * { box-sizing: border-box; user-select: none; }
+  * { user-select: none; }
   body {
     margin: 0;
     height: 100vh;
@@ -24,34 +16,8 @@
     font: 12px/1.35 system-ui, -apple-system, sans-serif;
     overflow: hidden;
   }
-  header, main, footer { position: relative; z-index: 4; }
-  header {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 10px;
-    padding: 7px 14px;
-    background: rgba(6,13,26,0.88);
-    backdrop-filter: blur(12px);
-    border-bottom: 1px solid rgba(34,211,238,0.28);
-    min-height: 48px;
-  }
+  header { background: rgba(6,13,26,0.88); }
   .toolbar { display: flex; align-items: center; gap: 6px; flex-wrap: nowrap; }
-  .brand {
-    font-weight: 800;
-    font-size: 13px;
-    color: #f0f9ff;
-    margin-right: 4px;
-    letter-spacing: 0.06em;
-    text-transform: uppercase;
-    white-space: nowrap;
-    text-shadow: 0 0 12px rgba(34,211,238,0.5);
-  }
-  .brand span { color: var(--accent); font-size: 11px; }
-  @media (max-width: 960px) {
-    header { flex-wrap: wrap; }
-    .psy-hdr-group { flex-wrap: wrap; }
-  }
   button.tool, a.tool {
     background: rgba(18,30,52,0.85);
     color: var(--text);
@@ -356,7 +322,7 @@
 <body class="psy-hud-left">
 <header>
   <div class="psy-hdr-group">
-    <span class="brand">PSYCURSIS <span>v7.1</span></span>
+    <span class="brand">PSYCURSIS <span>v7.2</span></span>
     <nav class="psy-nav-tabs" aria-label="Psycursis decks">
       <a href="obstacle_course.html">Obstacle Deck</a>
       <a href="swarm_playground.html" class="active">Playground &amp; Art</a>
@@ -400,7 +366,7 @@
     </div>
   </div>
   <div class="drawer-sec">
-    <div class="drawer-sec-title">Apex v7.1 (12D+)</div>
+    <div class="drawer-sec-title">Apex v7.2 (12D+)</div>
     <div class="drawer-grid">
       <button class="tool" id="btn-webgl-warp">🌌 WebGL2 Warp</button>
       <button class="tool" id="btn-lead-intercept">🎯 Predict Lead</button>
@@ -528,7 +494,7 @@
 </main>
 
 <div id="psy-reel-banner" role="status" aria-live="polite" aria-label="Promo Director Reel">
-  <div id="psy-reel-kicker">PSYCURSIS v7.1 · FULL-CAPACITY REEL</div>
+  <div id="psy-reel-kicker">PSYCURSIS v7.2 · FULL-CAPACITY REEL</div>
   <div id="psy-reel-title">READY</div>
   <div id="psy-reel-sub">71 MCP Tools · 14 Resources · 5 Prompts · Rust abi=700</div>
   <div id="psy-reel-prog"><div id="psy-reel-prog-fill"></div></div>
@@ -1143,7 +1109,7 @@
   });
   document.getElementById('btn-native-bench').addEventListener('click', () => {
     if (window.PsyFx) window.PsyFx.shockwave(window.innerWidth * 0.5, window.innerHeight * 0.5, '#fbbf24', 110);
-    log('[Rust Core v7.1] abi=700 · 64c Boids 6.68µs · Diff 83.3µs · OpticalFlow 48.8µs · SSIM 208.8µs · Sweep 12.3µs');
+    log('[Rust Core v7.2] abi=700 · 64c Boids 6.68µs · Diff 83.3µs · OpticalFlow 48.8µs · SSIM 208.8µs · Sweep 12.3µs');
   });
 
   // Apex v7.0 controls: WebGL2 Warp, Optical-Flow Predict Lead, DAG Mission, Swarm Memory
@@ -1441,7 +1407,7 @@
   let reelProgTimer = null;
 
   const setReelBanner = (act, total, title, sub, durMs) => {
-    reelKicker.textContent = `ACT 0${act} / 0${total} · PSYCURSIS v7.1`;
+    reelKicker.textContent = `ACT 0${act} / 0${total} · PSYCURSIS v7.2`;
     reelTitle.textContent = title;
     reelSub.textContent = sub;
     reelBanner.classList.add('show');

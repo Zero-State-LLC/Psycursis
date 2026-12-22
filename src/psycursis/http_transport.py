@@ -72,14 +72,18 @@ class StreamableHttpMcpServer:
         extra_headers: dict[str, str] | None = None,
     ) -> None:
         extra = ""
+        has_cc = False
         if extra_headers:
             for k, v in extra_headers.items():
+                if k.lower() == "cache-control":
+                    has_cc = True
                 extra += f"{k}: {v}\r\n"
+        cc_line = "" if has_cc else "Cache-Control: no-cache\r\n"
         header = (
             f"HTTP/1.1 {status} {reason}\r\n"
             f"Content-Type: {content_type}\r\n"
             f"Content-Length: {len(body)}\r\n"
-            "Cache-Control: no-cache\r\n"
+            f"{cc_line}"
             "Access-Control-Allow-Origin: *\r\n"
             "Access-Control-Allow-Methods: GET, POST, DELETE, OPTIONS\r\n"
             "Access-Control-Allow-Headers: Content-Type, Accept, Mcp-Session-Id\r\n"
@@ -182,24 +186,76 @@ class StreamableHttpMcpServer:
                 await self._write_response(writer, 200, "OK", "application/json", payload)
                 return
 
-            if method == "GET" and path.startswith("/stream/"):
-                cid = path.split("/stream/", 1)[1].strip()
+            path_only, _qsep, query_str = raw_path.partition("?")
+            if method == "GET" and path_only == "/stream":
+                coord = self.mcp_server.coordinator
+                ctx_map: dict[str, str] = {}
+                try:
+                    for ctx in coord.context_registry.list().get("contexts", []):
+                        for bound in ctx.get("cursor_ids", []):
+                            ctx_map[str(bound)] = str(ctx.get("context_id", ""))
+                except Exception:
+                    pass
+                cursors = [
+                    {
+                        "cursor_id": cid,
+                        "label": slot.label,
+                        "color": slot.color,
+                        "cdp_target_id": slot.cdp_target_id,
+                        "context_id": ctx_map.get(cid),
+                        "stream_url": f"/stream/{cid}",
+                    }
+                    for cid, slot in coord.slots.items()
+                ]
+                payload = json.dumps(
+                    {
+                        "ok": True,
+                        "version": __version__,
+                        "count": len(cursors),
+                        "cursors": cursors,
+                    }
+                ).encode("utf-8")
+                await self._write_response(writer, 200, "OK", "application/json", payload)
+                return
+
+            if method == "GET" and path_only.startswith("/stream/"):
+                import urllib.parse as _uparse
+
+                cid = path_only.split("/stream/", 1)[1].strip()
+                qs = _uparse.parse_qs(query_str)
+                req_fmt = (qs.get("format", ["jpeg"])[0] or "jpeg").lower()
+                fmt = "png" if req_fmt == "png" else "jpeg"
+                mime = "image/png" if fmt == "png" else "image/jpeg"
                 coord = self.mcp_server.coordinator
                 cdp = coord.cdp_pool.backend_for_cursor(cid) or coord.cdp_backend
                 if cdp is not None and cdp.is_available():
                     try:
-                        shot = await cdp.screenshot(fmt="jpeg", quality=70)
-                        b64 = shot.get("data_base64")
+                        shot = await cdp.screenshot(fmt=fmt, quality=72)
+                        b64 = shot.get("data_base64") or shot.get("data")
                         if b64:
                             import base64 as _b64
 
                             raw = _b64.b64decode(b64)
-                            await self._write_response(writer, 200, "OK", "image/jpeg", raw)
+                            await self._write_response(
+                                writer,
+                                200,
+                                "OK",
+                                mime,
+                                raw,
+                                extra_headers={"Cache-Control": "no-store"},
+                            )
                             return
                     except Exception:
                         pass
                 payload = json.dumps({"ok": False, "cursor_id": cid, "reason": "no_live_cdp_tab"}).encode("utf-8")
-                await self._write_response(writer, 200, "OK", "application/json", payload)
+                await self._write_response(
+                    writer,
+                    200,
+                    "OK",
+                    "application/json",
+                    payload,
+                    extra_headers={"Cache-Control": "no-store"},
+                )
                 return
 
             if method == "POST" and path.startswith("/control/"):

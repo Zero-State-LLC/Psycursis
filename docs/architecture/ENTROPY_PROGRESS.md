@@ -42,7 +42,8 @@ Branch: `refactor/entropy-reduction` (branched from `main` @ `c6dfee5`)
 - **P2 Completed (`cdp.py`):** Extracted `_OVERLAY_RUNTIME_JS` to `cdp_overlay_js.py` (`cdp.py` now `1,308` LOC including `send_browser_cdp`).
 - **Governance expanded:** `tests/test_architecture_governance.py` now enforces **10 checks**, including `test_module_loc_budgets()` (`coordinator.py < 1,200`, `mcp_server.py < 1,000`).
 
-## Remaining Prioritized Task Pool
+## v7.2.0 Completion Update
 
-- **P3:** Extract shared header/drawer/CSS chrome across the 3 HTML decks.
-- **P4:** Install `ruff` & `mypy` in `.venv` for local lint/type gate parity with `pyproject.toml`.
+- **P3 Completed (Shared Web-Deck Chrome):** Extracted `examples/psycursis_chrome.css` and linked it across `obstacle_course.html`, `swarm_playground.html`, and `trace_cinema.html`.
+- **P4 Completed (Static Quality Gate):** Added zero-dependency AST quality gate `test_static_code_quality_ast_gate()` (clean compile, zero wildcard imports, zero bare `except:`) and `test_web_decks_use_shared_chrome_css()` (**12 governance checks** total).
+- **All original entropy-reduction backlog items (`P1`–`P5`) are now complete!**

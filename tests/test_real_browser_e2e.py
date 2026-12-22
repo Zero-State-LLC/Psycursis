@@ -191,3 +191,105 @@ def test_real_chromium_apex_contexts_mock_capture_upload_and_healer() -> None:
         proc.wait(timeout=5)
         httpd.shutdown()
         httpd.server_close()
+
+
+@pytest.mark.skipif(_find_runnable_browser() is None, reason="No runnable native Chromium/Chrome binary installed")
+def test_real_chromium_isolated_persona_tabs_and_live_ssim_matrix() -> None:
+    binary = _find_runnable_browser()
+    assert binary is not None
+
+    handler = functools.partial(http.server.SimpleHTTPRequestHandler, directory=str(EXAMPLES_DIR))
+    httpd = socketserver.TCPServer(("127.0.0.1", 0), handler)
+    port = httpd.server_address[1]
+    thread = threading.Thread(target=httpd.serve_forever, daemon=True)
+    thread.start()
+
+    target_url = f"http://127.0.0.1:{port}/obstacle_course.html"
+    browser = launch_browser_cdp(
+        port=9335,
+        url=target_url,
+        headless=True,
+        binary=binary,
+    )
+    proc = browser["process"]
+    try:
+        time.sleep(1.2)
+
+        async def _run() -> None:
+            cdp = CdpMultiPointerBackend(browser["cdp_url"], mode="hybrid")
+            coord = MultiCursorCoordinator(primary_backend=MockMultiCursorBackend(), cdp_backend=cdp)
+            try:
+                await coord.init_pool(count=2, cdp_url=browser["cdp_url"], cdp_mode="hybrid")
+
+                # 1. Per-cursor isolated browser contexts in cdp_attach_tabs
+                att = await coord.cdp_attach_tabs(
+                    isolate_contexts=True,
+                    url=target_url,
+                    mode="hybrid",
+                )
+                assert att["isolated"] is True
+                assert att["attached_tabs"] == 2
+                a1, a2 = att["assignments"]
+                assert a1["browser_context_id"] != a2["browser_context_id"]
+                assert a1["target_id"] != a2["target_id"]
+
+                b1 = coord.cdp_pool.backend_for_cursor("c1")
+                b2 = coord.cdp_pool.backend_for_cursor("c2")
+                assert b1 is not None and b2 is not None
+
+                # Wait briefly for both isolated tabs to finish loading the HTTP origin
+                for b in (b1, b2):
+                    for _ in range(25):
+                        r = await b.send("Runtime.evaluate", {"expression": "location.origin", "returnByValue": True})
+                        origin = str(r.get("result", {}).get("value") or "")
+                        if origin.startswith(f"http://127.0.0.1:{port}"):
+                            break
+                        await asyncio.sleep(0.1)
+
+                # Write distinct cookie + localStorage per cursor
+                await b1.send(
+                    "Runtime.evaluate",
+                    {"expression": "document.cookie = 'persona=alice; path=/'; localStorage.setItem('role', 'admin'); true"},
+                )
+                await b2.send(
+                    "Runtime.evaluate",
+                    {"expression": "document.cookie = 'persona=bob; path=/'; localStorage.setItem('role', 'guest'); true"},
+                )
+
+                r1 = await b1.send(
+                    "Runtime.evaluate",
+                    {"expression": "({cookie: document.cookie, role: localStorage.getItem('role')})", "returnByValue": True},
+                )
+                r2 = await b2.send(
+                    "Runtime.evaluate",
+                    {"expression": "({cookie: document.cookie, role: localStorage.getItem('role')})", "returnByValue": True},
+                )
+                v1 = r1.get("result", {}).get("value") or {}
+                v2 = r2.get("result", {}).get("value") or {}
+                assert "persona=alice" in v1.get("cookie", "")
+                assert "persona=bob" not in v1.get("cookie", "")
+                assert v1.get("role") == "admin"
+                assert "persona=bob" in v2.get("cookie", "")
+                assert "persona=alice" not in v2.get("cookie", "")
+                assert v2.get("role") == "guest"
+
+                # 2. Live CDP SSIM matrix check (verifies fmt="png" fix on real Chromium)
+                diff = await coord.swarm_matrix(
+                    realities=[
+                        {"label": "desktop-dark", "width": 1280, "height": 800, "color_scheme": "dark"},
+                        {"label": "desktop-same", "width": 1280, "height": 800, "color_scheme": "dark"},
+                    ],
+                    capture_ssim=True,
+                )
+                assert diff["realities"][0]["ssim"] == 1.0
+                assert diff["realities"][1]["ssim"] >= 0.90
+            finally:
+                await coord.close_pool()
+                assert coord._auto_isolated_contexts == []
+
+        asyncio.run(_run())
+    finally:
+        proc.terminate()
+        proc.wait(timeout=5)
+        httpd.shutdown()
+        httpd.server_close()

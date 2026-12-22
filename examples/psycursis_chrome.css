@@ -1,0 +1,44 @@
+/* Psycursis v7.2 — Shared Web Deck Chrome & Design Tokens */
+:root {
+  --bg: #040812;
+  --panel: rgba(11,19,34,0.78);
+  --panel-head: rgba(16,28,48,0.82);
+  --border: rgba(56,189,248,0.24);
+  --pass: #10b981;
+  --warn: #f59e0b;
+  --danger: #f43f5e;
+  --accent: #22d3ee;
+  --text: #e6f4ff;
+  --muted: #8aa4c2;
+  --grid-line: rgba(34,211,238,0.14);
+}
+* { box-sizing: border-box; }
+header, main, footer { position: relative; z-index: 4; }
+header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 7px 14px;
+  min-height: 48px;
+  background: rgba(6,13,26,0.9);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border-bottom: 1px solid rgba(34,211,238,0.28);
+}
+.row { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.brand {
+  font-weight: 800;
+  font-size: 13px;
+  letter-spacing: 0.06em;
+  color: #f0f9ff;
+  margin-right: 4px;
+  text-transform: uppercase;
+  white-space: nowrap;
+  text-shadow: 0 0 12px rgba(34,211,238,0.5);
+}
+.brand span { color: var(--accent); font-size: 11px; }
+@media (max-width: 960px) {
+  header { flex-wrap: wrap; }
+  .psy-hdr-group { flex-wrap: wrap; }
+}

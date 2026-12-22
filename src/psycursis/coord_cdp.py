@@ -10,6 +10,7 @@ from .backends.cdp import (
     CdpMultiPointerBackend,
     close_cdp_tab,
     create_cdp_tab,
+    create_isolated_cdp_tab,
     list_cdp_targets,
     send_browser_cdp,
 )
@@ -43,24 +44,60 @@ class CoordinatorCdpMixin:
         cdp_url: str | None = None,
         mapping: dict[str, str] | None = None,
         mode: str = "pointer",
+        isolate_contexts: bool = False,
+        url: str = "about:blank",
     ) -> dict[str, Any]:
-        """Attach pool cursors to individual browser tabs (1 cursor = 1 tab)."""
+        """Attach pool cursors to individual browser tabs (1 cursor = 1 tab, optionally isolated contexts)."""
         if not self.slots:
             raise RuntimeError("Cursor pool is empty — call pool_init first")
-        url = cdp_url or self.default_target.cdp_url or (
+        base_url = cdp_url or self.default_target.cdp_url or (
             self.cdp_backend.cdp_url if self.cdp_backend else None
         )
-        if not url:
+        if not base_url:
             raise ValueError("cdp_url is required (no active CDP endpoint configured)")
+
+        cursor_ids = list(self.slots.keys())
+        if isolate_contexts:
+            if url and url != "about:blank":
+                self._assert_url_allowed(url)
+            assignments: list[dict[str, Any]] = []
+            for cid in cursor_ids:
+                meta = await create_isolated_cdp_tab(base_url, url=url)
+                ctx_id = str(meta["browser_context_id"])
+                self.context_registry.register(
+                    ctx_id,
+                    label=cid,
+                    cursor_ids=[cid],
+                    isolated=True,
+                )
+                self._auto_isolated_contexts.append((base_url, ctx_id))
+                await self.cdp_pool.attach_single_cursor(cid, meta, mode=mode)
+                self.slots[cid].cdp_target_id = meta["target_id"]
+                assignments.append(
+                    {
+                        "cursor_id": cid,
+                        "target_id": meta["target_id"],
+                        "browser_context_id": ctx_id,
+                        "isolated": True,
+                        "title": meta.get("title", ""),
+                        "url": meta.get("url", url),
+                    }
+                )
+            return {
+                "cdp_url": base_url,
+                "mode": mode,
+                "isolated": True,
+                "attached_tabs": len(assignments),
+                "assignments": assignments,
+            }
 
         resolved_mapping: dict[str, str] | None = None
         if mapping:
             resolved_mapping = {
                 self._resolve_slot(k).cursor_id: str(v) for k, v in mapping.items()
             }
-        cursor_ids = list(self.slots.keys())
         result = await self.cdp_pool.attach_tabs(
-            cdp_url=url,
+            cdp_url=base_url,
             cursor_ids=cursor_ids,
             mapping=resolved_mapping,
             mode=mode,
@@ -120,6 +157,8 @@ class CoordinatorCdpMixin:
         cdp_url: str | None = None,
         cursor_id: str | None = None,
         mode: str = "hybrid",
+        isolated: bool = False,
+        context_id: str | None = None,
     ) -> dict[str, Any]:
         self._assert_url_allowed(url)
         base_url = cdp_url or self.default_target.cdp_url or (
@@ -127,7 +166,21 @@ class CoordinatorCdpMixin:
         )
         if not base_url:
             raise ValueError("cdp_url is required (no active CDP endpoint configured)")
-        meta = await create_cdp_tab(base_url, url=url)
+        if isolated or context_id:
+            meta = await create_isolated_cdp_tab(
+                base_url, url=url, browser_context_id=context_id
+            )
+            ctx_id = str(meta["browser_context_id"])
+            self.context_registry.register(
+                ctx_id,
+                label=cursor_id or ctx_id,
+                cursor_ids=[cursor_id] if cursor_id else [],
+                isolated=True,
+            )
+            if meta.get("created_context"):
+                self._auto_isolated_contexts.append((base_url, ctx_id))
+        else:
+            meta = await create_cdp_tab(base_url, url=url)
         if cursor_id is not None:
             slot = self._resolve_slot(cursor_id)
             await self.cdp_pool.attach_single_cursor(slot.cursor_id, meta, mode=mode)

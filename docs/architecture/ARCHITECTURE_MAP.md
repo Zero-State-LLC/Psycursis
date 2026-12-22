@@ -61,7 +61,7 @@ Updated by the entropy-reduction refactor on branch `refactor/entropy-reduction`
 
 - `rust/psycursis-core/` (`lib.rs`, `main.rs`, `net_engine.rs`) — zero external crates, `abi=600`.
 - `rust/psycursis-overlay/` (`main.rs`) — zero external crates click-through overlay daemon.
-- `examples/psycursis_fx.js`, `examples/psycursis_webgl.js`, `examples/swarm_blackboard.js`, `examples/swarm_playground.html`, `examples/obstacle_course.html`, `examples/trace_cinema.html`.
+- `examples/psycursis_chrome.css` (shared tokens/header/brand chrome), `examples/psycursis_fx.js`, `examples/psycursis_webgl.js`, `examples/swarm_blackboard.js`, `examples/swarm_playground.html`, `examples/obstacle_course.html`, `examples/trace_cinema.html`.
 
 ## Machine-Enforced Invariants (`tests/test_architecture_governance.py`)
 

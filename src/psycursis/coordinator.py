@@ -8,7 +8,7 @@ from contextlib import asynccontextmanager
 from typing import Any, AsyncIterator
 
 from .backends.base import CursorBackend
-from .backends.cdp import CdpMultiPointerBackend, CdpMultiTabPool
+from .backends.cdp import CdpMultiPointerBackend, CdpMultiTabPool, send_browser_cdp
 from .backends.cdp_extensions import CdpContextRegistry, SessionVault
 from .backends.mpx_x11 import LinuxMpxBackend
 from .backends.multitouch import (
@@ -97,6 +97,7 @@ class MultiCursorCoordinator(CoordinatorCdpMixin, CoordinatorSwarmMixin, Coordin
         self.paused: bool = False
         self._pause_event: asyncio.Event | None = None
         self._watcher_tasks: dict[str, asyncio.Task[Any]] = {}
+        self._auto_isolated_contexts: list[tuple[str, str]] = []
         self._escalations: dict[str, dict[str, Any]] = {}
         self.tuning: SwarmTuning = TUNING_PRESETS["balanced"]
         self.default_target: TargetWindow = TargetWindow()
@@ -290,6 +291,19 @@ class MultiCursorCoordinator(CoordinatorCdpMixin, CoordinatorSwarmMixin, Coordin
         if self.cdp_backend is not None:
             await self.cdp_backend.close()
             self.cdp_backend = None
+        if self._auto_isolated_contexts:
+            contexts = list(self._auto_isolated_contexts)
+            self._auto_isolated_contexts.clear()
+            for base_url, ctx_id in contexts:
+                try:
+                    await send_browser_cdp(
+                        base_url,
+                        "Target.disposeBrowserContext",
+                        {"browserContextId": ctx_id},
+                    )
+                except Exception:
+                    pass
+                self.context_registry.remove(ctx_id)
         if self.touch_backend is not None:
             self.touch_backend.close()
             self.touch_backend = None

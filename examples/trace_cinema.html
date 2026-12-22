@@ -2,20 +2,14 @@
 <html lang="en">
 <head>
 <meta charset="utf-8" />
-<title>Psycursis v7.1 — Trace Cinema &amp; Speculative Fork Studio</title>
+<title>Psycursis v7.2 — Trace Cinema &amp; Speculative Fork Studio</title>
+<link rel="stylesheet" href="psycursis_chrome.css" />
 <style>
   :root {
-    --bg: #040812;
     --panel: rgba(8,15,28,0.88);
     --border: rgba(56,189,248,0.28);
-    --accent: #22d3ee;
-    --pass: #10b981;
-    --warn: #f59e0b;
-    --danger: #f43f5e;
-    --text: #e6f4ff;
     --muted: #94a3b8;
   }
-  * { box-sizing: border-box; }
   body {
     margin: 0;
     min-height: 100vh;
@@ -41,37 +35,13 @@
     font: 800 16px/1.4 system-ui, sans-serif;
     pointer-events: none;
   }
-  header, main, footer { position: relative; z-index: 4; }
-  header {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    flex-wrap: nowrap;
-    gap: 8px;
-    padding: 7px 12px;
-    min-height: 48px;
-    background: rgba(6,13,26,0.92);
-    backdrop-filter: blur(12px);
-    border-bottom: 1px solid rgba(34,211,238,0.28);
-  }
+  header { flex-wrap: nowrap; gap: 8px; padding: 7px 12px; background: rgba(6,13,26,0.92); }
   header .psy-hdr-group { flex-shrink: 0; gap: 6px; }
   #source-pill { max-width: 132px; overflow: hidden; text-overflow: ellipsis; display: inline-block; }
   @media (max-width: 1040px) {
     header { flex-wrap: wrap; }
     .psy-hdr-group { flex-wrap: wrap; }
   }
-  .row { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
-  .brand {
-    font-weight: 800;
-    font-size: 13px;
-    letter-spacing: 0.06em;
-    color: #f0f9ff;
-    margin-right: 4px;
-    text-transform: uppercase;
-    white-space: nowrap;
-    text-shadow: 0 0 12px rgba(34,211,238,0.5);
-  }
-  .brand span { color: var(--accent); font-size: 11px; }
   button.btn, a.btn, select.btn {
     background: rgba(18,30,52,0.9);
     color: var(--text);
@@ -348,7 +318,7 @@
 <body>
 <header>
   <div class="psy-hdr-group">
-    <span class="brand">PSYCURSIS <span>v7.1</span></span>
+    <span class="brand">PSYCURSIS <span>v7.2</span></span>
     <nav class="psy-nav-tabs" aria-label="Psycursis decks">
       <a href="obstacle_course.html">Obstacle Deck</a>
       <a href="swarm_playground.html">Playground &amp; Art</a>
@@ -402,6 +372,23 @@
     <div class="drawer-grid">
       <button class="btn" id="btn-mc-pause">⏸ Pause Swarm</button>
       <button class="btn" id="btn-mc-approve-esc">✅ Approve ESC</button>
+    </div>
+    <div class="row" style="margin-top:6px;">
+      <select class="btn" id="sel-stream-cursor" aria-label="Select live stream cursor" style="flex:1;">
+        <option value="c1">c1 (AI-01)</option>
+        <option value="c2">c2 (AI-02)</option>
+        <option value="c3">c3 (AI-03)</option>
+        <option value="c4">c4 (AI-04)</option>
+        <option value="c5">c5 (AI-05)</option>
+        <option value="c6">c6 (AI-06)</option>
+        <option value="c7">c7 (AI-07)</option>
+        <option value="c8">c8 (AI-08)</option>
+      </select>
+      <button class="btn" id="btn-stream-watch">📺 Watch</button>
+    </div>
+    <div id="stream-preview-box" style="margin-top:6px;height:112px;border-radius:6px;background:#020617;border:1px solid rgba(56,189,248,0.22);display:flex;align-items:center;justify-content:center;overflow:hidden;position:relative;">
+      <img id="stream-preview-img" alt="Live cursor tab stream preview" style="display:none;width:100%;height:100%;object-fit:contain;" />
+      <span id="stream-preview-status" style="font:600 10px/1.3 ui-monospace,SFMono-Regular,Menlo,monospace;color:#94a3b8;padding:0 8px;text-align:center;">Stream idle (:8790/stream/c1)</span>
     </div>
   </div>
   <div class="drawer-hint">
@@ -507,7 +494,7 @@
 </main>
 
 <footer>
-  <span id="cinema-log">Trace Cinema v7.1 ready. Drop any .jsonl trace or click ▶ Play.</span>
+  <span id="cinema-log">Trace Cinema v7.2 ready. Drop any .jsonl trace or click ▶ Play.</span>
   <span style="color:#94a3b8;">Zero-innerHTML XSS-safe · 100% client-side</span>
 </footer>
 
@@ -1323,6 +1310,60 @@
     } catch (err) {
       log(`Mission Control offline (${err.message}). Start: psycursis --transport http --port 8790`);
     }
+  });
+
+  // Live cursor tab stream preview (/stream/<cursor_id>)
+  const selStreamCursor = document.getElementById('sel-stream-cursor');
+  const btnStreamWatch = document.getElementById('btn-stream-watch');
+  const streamImg = document.getElementById('stream-preview-img');
+  const streamStatus = document.getElementById('stream-preview-status');
+  let streamTimer = null;
+  let streamObjUrl = null;
+  const stopStreamWatch = (msg) => {
+    if (streamTimer) { clearInterval(streamTimer); streamTimer = null; }
+    btnStreamWatch.classList.remove('psy-v2-active');
+    btnStreamWatch.textContent = '📺 Watch';
+    if (msg) {
+      streamImg.style.display = 'none';
+      streamStatus.style.display = 'block';
+      streamStatus.textContent = msg;
+    }
+  };
+  const pollStreamFrame = async () => {
+    const cid = selStreamCursor.value || 'c1';
+    try {
+      const resp = await fetch(`http://127.0.0.1:8790/stream/${encodeURIComponent(cid)}?format=jpeg&t=${Date.now()}`);
+      const ctype = (resp.headers.get('content-type') || '').toLowerCase();
+      if (resp.ok && ctype.startsWith('image/')) {
+        const blob = await resp.blob();
+        const nextUrl = URL.createObjectURL(blob);
+        if (streamObjUrl) URL.revokeObjectURL(streamObjUrl);
+        streamObjUrl = nextUrl;
+        streamImg.src = nextUrl;
+        streamImg.style.display = 'block';
+        streamStatus.style.display = 'none';
+      } else {
+        streamImg.style.display = 'none';
+        streamStatus.style.display = 'block';
+        streamStatus.textContent = `No live CDP tab for ${cid}`;
+      }
+    } catch (_) {
+      stopStreamWatch('Mission Control offline (:8790)');
+    }
+  };
+  btnStreamWatch.addEventListener('click', () => {
+    if (streamTimer) {
+      stopStreamWatch(`Stream paused (:8790/stream/${selStreamCursor.value || 'c1'})`);
+      return;
+    }
+    btnStreamWatch.classList.add('psy-v2-active');
+    btnStreamWatch.textContent = '⏹ Stop';
+    pollStreamFrame();
+    streamTimer = setInterval(pollStreamFrame, 1000);
+  });
+  selStreamCursor.addEventListener('change', () => {
+    if (streamTimer) pollStreamFrame();
+    else streamStatus.textContent = `Stream idle (:8790/stream/${selStreamCursor.value || 'c1'})`;
   });
 
   document.getElementById('btn-copy-frame').addEventListener('click', async () => {

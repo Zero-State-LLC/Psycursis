@@ -173,6 +173,8 @@ class MultiCursorMcpServer:
                 cdp_url=args.get("cdp_url"),
                 mapping=args.get("mapping"),
                 mode=str(args.get("mode", "pointer")),
+                isolate_contexts=bool(args.get("isolate_contexts", False)),
+                url=str(args.get("url", "about:blank")),
             )
         if name == "fill_form_parallel":
             return await self.coordinator.fill_form_parallel(
@@ -235,6 +237,8 @@ class MultiCursorMcpServer:
                 cdp_url=args.get("cdp_url"),
                 cursor_id=args.get("cursor_id"),
                 mode=str(args.get("mode", "hybrid")),
+                isolated=bool(args.get("isolated", False)),
+                context_id=args.get("context_id"),
             )
         if name == "cdp_close_tab":
             return await self.coordinator.cdp_close_tab(

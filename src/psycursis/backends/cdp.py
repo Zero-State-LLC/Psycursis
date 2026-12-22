@@ -28,6 +28,7 @@ __all__ = [
     "_is_local_host",
     "close_cdp_tab",
     "create_cdp_tab",
+    "create_isolated_cdp_tab",
     "list_cdp_targets",
     "resolve_cdp_ws_url",
     "send_browser_cdp",
@@ -118,6 +119,68 @@ async def create_cdp_tab(
         "title": str(item.get("title") or ""),
         "url": str(item.get("url") or url),
         "ws_url": str(item.get("webSocketDebuggerUrl") or ""),
+    }
+
+
+async def create_isolated_cdp_tab(
+    cdp_url: str,
+    url: str = "about:blank",
+    browser_context_id: str | None = None,
+    timeout: float = 5.0,
+) -> dict[str, Any]:
+    """Create a tab inside an isolated Chromium BrowserContext (dedicated cookie/storage jar)."""
+    created_context = False
+    if browser_context_id:
+        ctx_id = str(browser_context_id)
+    else:
+        ctx_res = await send_browser_cdp(cdp_url, "Target.createBrowserContext", {}, timeout=timeout)
+        ctx_id = str(ctx_res.get("browserContextId") or "")
+        if not ctx_id:
+            raise RuntimeError(f"Target.createBrowserContext returned no browserContextId: {ctx_res}")
+        created_context = True
+
+    tgt_res = await send_browser_cdp(
+        cdp_url,
+        "Target.createTarget",
+        {"url": url, "browserContextId": ctx_id},
+        timeout=timeout,
+    )
+    tid = str(tgt_res.get("targetId") or "")
+    if not tid:
+        raise RuntimeError(f"Target.createTarget returned no targetId: {tgt_res}")
+
+    meta: dict[str, Any] | None = None
+    for _ in range(10):
+        try:
+            targets = await list_cdp_targets(cdp_url, timeout=timeout)
+            for t in targets:
+                if t.get("target_id") == tid and t.get("ws_url"):
+                    meta = t
+                    break
+        except Exception:
+            pass
+        if meta is not None:
+            break
+        await asyncio.sleep(0.05)
+
+    if meta is None:
+        ws_url = ""
+        if not cdp_url.startswith(("ws://", "wss://")):
+            try:
+                info = await asyncio.to_thread(_http_get_json, cdp_url.rstrip("/") + "/json/version", timeout)
+                bws = str(info.get("webSocketDebuggerUrl") or "")
+                parsed = urllib.parse.urlparse(bws)
+                if parsed.scheme and parsed.netloc:
+                    ws_url = f"{parsed.scheme}://{parsed.netloc}/devtools/page/{tid}"
+            except Exception:
+                pass
+        meta = {"target_id": tid, "type": "page", "title": "", "url": url, "ws_url": ws_url}
+
+    return {
+        **meta,
+        "browser_context_id": ctx_id,
+        "created_context": created_context,
+        "isolated": True,
     }
 
 

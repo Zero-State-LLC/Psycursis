@@ -4,11 +4,11 @@ version = 4
 
 [[package]]
 name = "psycursis-core"
-version = "7.1.0"
+version = "7.2.0"
 
 [[package]]
 name = "psycursis-overlay"
-version = "7.1.0"
+version = "7.2.0"
 dependencies = [
  "psycursis-core",
 ]

@@ -235,3 +235,30 @@ def test_module_loc_budgets() -> None:
     assert coord_loc < 1200, f"coordinator.py exceeded LOC budget: {coord_loc} >= 1200"
     assert mcp_loc < 1000, f"mcp_server.py exceeded LOC budget: {mcp_loc} >= 1000"
 
+
+def test_static_code_quality_ast_gate() -> None:
+    wildcards: list[str] = []
+    bare_excepts: list[str] = []
+    for path in sorted(SRC_ROOT.rglob("*.py")):
+        src = path.read_text(encoding="utf-8")
+        tree = ast.parse(src, filename=str(path))
+        compile(tree, filename=str(path), mode="exec")
+        rel = str(path.relative_to(REPO_ROOT))
+        for node in ast.walk(tree):
+            if isinstance(node, ast.ImportFrom):
+                if any(alias.name == "*" for alias in node.names):
+                    wildcards.append(f"{rel}:{node.lineno}")
+            elif isinstance(node, ast.ExceptHandler) and node.type is None:
+                bare_excepts.append(f"{rel}:{node.lineno}")
+    assert wildcards == [], f"Wildcard imports detected: {wildcards}"
+    assert bare_excepts == [], f"Bare except clauses detected: {bare_excepts}"
+
+
+def test_web_decks_use_shared_chrome_css() -> None:
+    examples_dir = REPO_ROOT / "examples"
+    chrome = examples_dir / "psycursis_chrome.css"
+    assert chrome.is_file(), "Missing shared examples/psycursis_chrome.css"
+    for deck in ("obstacle_course.html", "swarm_playground.html", "trace_cinema.html"):
+        html = (examples_dir / deck).read_text(encoding="utf-8")
+        assert 'href="psycursis_chrome.css"' in html, f"{deck} does not link psycursis_chrome.css"
+

@@ -2,21 +2,9 @@
 <html lang="en">
 <head>
 <meta charset="utf-8" />
-<title>Psycursis v7.1 — Apex Hyper-Swarm Obstacle Deck</title>
+<title>Psycursis v7.2 — Apex Hyper-Swarm Obstacle Deck</title>
+<link rel="stylesheet" href="psycursis_chrome.css" />
 <style>
-  :root {
-    --bg: #040812;
-    --panel: rgba(11,19,34,0.78);
-    --panel-head: rgba(16,28,48,0.82);
-    --border: rgba(56,189,248,0.24);
-    --pass: #10b981;
-    --warn: #f59e0b;
-    --danger: #f43f5e;
-    --accent: #22d3ee;
-    --text: #e6f4ff;
-    --muted: #8aa4c2;
-  }
-  * { box-sizing: border-box; }
   body {
     margin: 0;
     height: 100vh;
@@ -27,19 +15,12 @@
     font: 12px/1.35 system-ui, -apple-system, sans-serif;
     overflow-x: hidden;
   }
-  header, .score-strip, .tuning-bar, main, footer { position: relative; z-index: 4; }
+  .score-strip, .tuning-bar { position: relative; z-index: 4; }
   header {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
     flex-wrap: nowrap;
-    gap: 10px;
     padding: 5px 14px;
     min-height: 44px;
     background: rgba(6,13,26,0.88);
-    backdrop-filter: blur(12px);
-    -webkit-backdrop-filter: blur(12px);
-    border-bottom: 1px solid rgba(34,211,238,0.28);
     box-shadow: 0 4px 24px rgba(0,0,0,0.45);
   }
   .score-strip {
@@ -53,22 +34,6 @@
     -webkit-backdrop-filter: blur(10px);
     border-bottom: 1px solid rgba(34,211,238,0.18);
   }
-  @media (max-width: 960px) {
-    header { flex-wrap: wrap; }
-    .psy-hdr-group { flex-wrap: wrap; }
-  }
-  .row { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
-  .brand {
-    font-weight: 800;
-    font-size: 13px;
-    letter-spacing: 0.06em;
-    color: #f0f9ff;
-    margin-right: 4px;
-    text-transform: uppercase;
-    white-space: nowrap;
-    text-shadow: 0 0 12px rgba(34,211,238,0.55);
-  }
-  .brand span { color: var(--accent); font-size: 11px; }
   button.btn, a.btn {
     background: rgba(18,30,52,0.85);
     color: var(--text);
@@ -410,7 +375,7 @@
 <body class="psy-hud-compact">
 <header>
   <div class="psy-hdr-group">
-    <span class="brand">PSYCURSIS <span>v7.1</span></span>
+    <span class="brand">PSYCURSIS <span>v7.2</span></span>
     <nav class="psy-nav-tabs" aria-label="Psycursis decks">
       <a href="obstacle_course.html" class="active">Obstacle Deck</a>
       <a href="swarm_playground.html">Playground &amp; Art</a>
@@ -467,7 +432,7 @@
     </div>
   </div>
   <div class="drawer-sec">
-    <div class="drawer-sec-title">Apex v7.1 (12D+)</div>
+    <div class="drawer-sec-title">Apex v7.2 (12D+)</div>
     <div class="drawer-grid">
       <button class="btn" id="btn-webgl-warp">🌌 WebGL2 Warp</button>
       <button class="btn" id="btn-lead-intercept">🎯 Predict Lead</button>
@@ -1349,7 +1314,7 @@
   });
   document.getElementById('btn-native-bench').addEventListener('click', () => {
     if (window.PsyFx) window.PsyFx.shockwave(window.innerWidth * 0.5, window.innerHeight * 0.5, '#fbbf24', 110);
-    log('[Rust Core v7.1] abi=700 · 64c Boids 6.68µs · Diff 83.3µs · OpticalFlow 48.8µs · SSIM 208.8µs · Sweep 12.3µs');
+    log('[Rust Core v7.2] abi=700 · 64c Boids 6.68µs · Diff 83.3µs · OpticalFlow 48.8µs · SSIM 208.8µs · Sweep 12.3µs');
   });
 
   // Apex v7.0 controls: WebGL2 Warp, Predict Lead, DAG Mission, Swarm Memory

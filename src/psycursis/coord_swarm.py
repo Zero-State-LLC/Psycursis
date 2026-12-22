@@ -1511,11 +1511,11 @@ class CoordinatorSwarmMixin:
                     a11y_issues = int(a11y.get("issue_count", 0) or 0)
                     net_errs = len(tel.get("network_errors") or [])
                     con_errs = len(tel.get("console_errors") or [])
-                    ex = await cdp.extract_content("text", max_chars=800)
+                    ex = await cdp.extract("text", max_chars=800)
                     txt = str(ex.get("text") or "") if isinstance(ex, dict) else ""
                     extract_hash = hashlib.sha256(txt.encode("utf-8")).hexdigest()[:12] if txt else None
                     if capture_ssim:
-                        shot = await cdp.screenshot(format="png")
+                        shot = await cdp.screenshot(fmt="png")
                         b64 = shot.get("data") or shot.get("data_base64")
                         if isinstance(b64, str) and b64:
                             frame_data = load_image_rgb(b64_png=b64)
