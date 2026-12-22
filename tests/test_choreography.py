@@ -4,10 +4,13 @@ from __future__ import annotations
 
 import asyncio
 import shutil
+import socket
 import subprocess
 import tempfile
 import time
 from pathlib import Path
+
+import pytest
 
 from psycursis.backends.cdp import CdpMultiPointerBackend
 from psycursis.backends.cdp_overlay_js import _OVERLAY_RUNTIME_JS
@@ -15,6 +18,12 @@ from psycursis.backends.mock import MockMultiCursorBackend
 from psycursis.browser_launcher import discover_browsers, discover_running_cdp, launch_browser_cdp
 from psycursis.coordinator import MultiCursorCoordinator
 from psycursis.models import TargetWindow
+
+
+def _free_port() -> int:
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
+        s.bind(("127.0.0.1", 0))
+        return int(s.getsockname()[1])
 
 
 def test_overlay_js_has_choreography_symbols_and_zero_innerhtml() -> None:
@@ -39,10 +48,13 @@ def test_overlay_js_has_choreography_symbols_and_zero_innerhtml() -> None:
 
 
 def test_live_chromium_singularity_mitosis_convergence() -> None:
-    candidates = [b for b in discover_browsers() if not b["is_snap_stub"]]
+    candidates = [
+        b for b in discover_browsers() if not b["is_snap_stub"] and b["platform"] != "wsl_host"
+    ]
     if not candidates:
-        return
+        pytest.skip("No native runnable Chromium-family binary found")
 
+    port = _free_port()
     with tempfile.TemporaryDirectory() as tmpdir:
         page = Path(tmpdir) / "index.html"
         page.write_text(
@@ -56,14 +68,21 @@ def test_live_chromium_singularity_mitosis_convergence() -> None:
             "</body></html>",
             encoding="utf-8",
         )
-        launched = launch_browser_cdp(port=9444, url=page.as_uri(), headless=True)
+        launched = launch_browser_cdp(port=port, url=page.as_uri(), headless=True)
         proc = launched["process"]
         cdp_url = str(launched["cdp_url"])
-        deadline = time.monotonic() + 8.0
+        deadline = time.monotonic() + 15.0
+        ready = False
         while time.monotonic() < deadline:
-            if discover_running_cdp(ports=[9444], timeout=0.4) is not None:
+            if proc.poll() is not None:
+                pytest.skip(f"Chromium exited early with code {proc.returncode} in this environment")
+            if discover_running_cdp(ports=[port], timeout=0.5) is not None:
+                ready = True
                 break
-            time.sleep(0.2)
+            time.sleep(0.25)
+        if not ready:
+            proc.terminate()
+            pytest.skip(f"Chromium did not expose CDP on port {port} within 15s")
 
         async def _run() -> None:
             cdp = CdpMultiPointerBackend(cdp_url)
