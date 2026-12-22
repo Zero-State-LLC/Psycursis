@@ -151,13 +151,92 @@
     flex: 1;
     display: grid;
     grid-template-columns: repeat(3, 1fr);
-    grid-template-rows: repeat(2, minmax(256px, 1fr));
-    gap: 11px;
-    padding: 11px 14px;
+    grid-template-rows: repeat(3, minmax(222px, 1fr));
+    gap: 10px;
+    padding: 10px 14px;
   }
-  @media (max-width: 980px) {
-    main { grid-template-columns: repeat(2, 1fr); }
+  @media (max-width: 1020px) {
+    main { grid-template-columns: repeat(2, 1fr); grid-template-rows: auto; }
   }
+  @media (max-width: 660px) {
+    main { grid-template-columns: 1fr; }
+  }
+  .stage-cap {
+    font: 600 9.5px/1.15 ui-monospace, SFMono-Regular, Menlo, monospace;
+    color: #93c5fd;
+    padding: 3px 11px;
+    background: rgba(6,13,26,0.72);
+    border-bottom: 1px solid rgba(56,189,248,0.12);
+    letter-spacing: 0.02em;
+  }
+  .chaos-card {
+    border: 1px solid rgba(16,185,129,0.45);
+    border-radius: 6px;
+    padding: 7px 9px;
+    background: rgba(6,78,59,0.22);
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    font: 700 10.5px/1.2 ui-monospace, monospace;
+    color: #d1fae5;
+    transition: transform .22s ease, border-color .22s ease, background .22s ease, box-shadow .22s ease;
+  }
+  .chaos-card.faulted {
+    transform: rotate(-2.2deg) translate(4px, 2px);
+    border-color: #f43f5e;
+    background: rgba(159,18,57,0.78);
+    color: #fff1f2;
+    box-shadow: 0 0 18px rgba(244,63,94,0.55);
+  }
+  .dag-rows { display: flex; flex-direction: column; gap: 5px; }
+  .dag-row { display: grid; grid-template-columns: 1fr 1fr; gap: 5px; }
+  .dag-node {
+    background: rgba(15,25,44,0.92);
+    color: #e0f2fe;
+    border: 1px solid rgba(56,189,248,0.36);
+    border-radius: 5px;
+    min-height: 26px;
+    padding: 4px 7px;
+    font: 700 10px/1.15 ui-monospace, monospace;
+    cursor: pointer;
+    transition: background .15s, border-color .15s;
+  }
+  .dag-node:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+    color: #cbd5e1;
+    border-color: rgba(100,116,139,0.45);
+  }
+  .dag-node.done {
+    background: #065f46;
+    border-color: #34d399;
+    color: #ecfdf5;
+    opacity: 1;
+  }
+  .lease-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+  .lease-cell {
+    background: rgba(12,22,40,0.92);
+    color: #e2e8f0;
+    border: 1px solid rgba(56,189,248,0.34);
+    border-radius: 6px;
+    min-height: 36px;
+    padding: 4px 7px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 2px;
+    font: 700 10px/1.15 ui-monospace, monospace;
+    cursor: pointer;
+    transition: background .15s, border-color .15s;
+  }
+  .lease-cell.locked {
+    background: #0e7490;
+    border-color: #67e8f9;
+    color: #f0f9ff;
+  }
+  .lease-owner { font-size: 9px; color: #cbd5e1; }
+  .lease-cell.locked .lease-owner { color: #cffafe; }
   .stage {
     display: flex;
     flex-direction: column;
@@ -332,6 +411,7 @@
   </div>
   <div class="psy-hdr-group">
     <button class="btn primary" id="btn-run-course">▶ Run Wave</button>
+    <button class="btn" id="btn-single-mode" aria-pressed="false" title="Toggle 1-cursor sequential baseline vs parallel swarm">🐢 1-Cursor: OFF</button>
     <button class="btn" id="btn-promo">🎬 Promo</button>
     <button class="btn" id="btn-reset">Reset</button>
   </div>
@@ -344,7 +424,9 @@
 
 <div class="score-strip" aria-label="Wave Scoreboard">
   <span class="pill cyan" id="stat-wave">Wave 1</span>
-  <span class="pill" id="stat-score">Score: 0 / 6</span>
+  <span class="pill" id="stat-score">Score: 0 / 9</span>
+  <span class="pill cyan" id="stat-speedup">Speedup: —</span>
+  <span class="pill" id="stat-fps">60 fps</span>
   <span class="pill" id="stat-active">Active: 0</span>
   <span class="pill" id="stat-peak">Peak: 0</span>
   <span class="pill warn" id="stat-race">Race Bugs: 0</span>
@@ -436,6 +518,7 @@
   <!-- Stage 1: Controlled Form Gauntlet -->
   <section class="stage psy-glass" id="stage-form" data-pane="form">
     <div class="stage-head"><span>01 · CONTROLLED FORM GAUNTLET</span><span class="badge" id="badge-form">PENDING</span></div>
+    <div class="stage-cap">MCP: fill_form_parallel · 2 agents concurrent</div>
     <div class="stage-body">
       <div class="form-grid">
         <input id="f-name" type="text" placeholder="Full Name" />
@@ -459,6 +542,7 @@
   <!-- Stage 2: Open Shadow DOM Vault -->
   <section class="stage psy-glass" id="stage-shadow" data-pane="shadow">
     <div class="stage-head"><span>02 · OPEN SHADOW DOM VAULT</span><span class="badge" id="badge-shadow">LOCKED</span></div>
+    <div class="stage-cap">MCP: cdp_snapshot (pierces shadowRoot)</div>
     <div class="stage-body">
       <psy-shadow-vault id="shadow-vault"></psy-shadow-vault>
       <div class="stage-note" id="note-shadow">Enter wave passphrase inside open shadowRoot and unlock.</div>
@@ -468,6 +552,7 @@
   <!-- Stage 3: Same-Origin Iframe Sandbox (Moving Orbital Target) -->
   <section class="stage psy-glass" id="stage-iframe" data-pane="iframe">
     <div class="stage-head"><span>03 · ORBITAL IFRAME SANDBOX</span><span class="badge" id="badge-iframe">TRACKING</span></div>
+    <div class="stage-cap">MCP: vision_predict_intercept (+120ms lead)</div>
     <div class="stage-body">
       <iframe class="sandbox-frame" id="iframe-sandbox" title="Same-origin test iframe"></iframe>
       <div class="stage-note" id="note-iframe">Intercept the moving target nested inside the iframe.</div>
@@ -477,6 +562,7 @@
   <!-- Stage 4: 4-Pointer Sync Multi-Drag (Forward / Reverse Waves) -->
   <section class="stage psy-glass" id="stage-multidrag" data-pane="multidrag">
     <div class="stage-head"><span>04 · 4-POINTER SYNC MULTI-DRAG</span><span class="badge" id="badge-multidrag">PENDING</span></div>
+    <div class="stage-cap">MCP: cursor_parallel_drag · 4 simultaneous</div>
     <div class="stage-body" id="tracks-wrap">
       <div class="track" data-track="0"><div class="track-zone"></div><div class="puck" data-puck="0" style="background:#f43f5e;">P1</div></div>
       <div class="track" data-track="1"><div class="track-zone"></div><div class="puck" data-puck="1" style="background:#38bdf8;">P2</div></div>
@@ -489,6 +575,7 @@
   <!-- Stage 5: Async SPA Loader & Scroll Fold -->
   <section class="stage psy-glass" id="stage-async" data-pane="async">
     <div class="stage-head"><span>05 · ASYNC LOADER &amp; SCROLL FOLD</span><span class="badge" id="badge-async">PENDING</span></div>
+    <div class="stage-cap">MCP: cdp_wait_for + offscreen scroll</div>
     <div class="stage-body">
       <div class="row">
         <button class="btn" id="btn-fetch-async">Trigger Async Fetch (500ms)</button>
@@ -506,12 +593,66 @@
   <!-- Stage 6: Race Trap & Safety Gate -->
   <section class="stage psy-glass" id="stage-safety" data-pane="safety">
     <div class="stage-head"><span>06 · RACE TRAP &amp; SAFETY GATE</span><span class="badge" id="badge-safety">PENDING</span></div>
+    <div class="stage-cap">MCP: qa_race_test + SecurityPolicy ESC</div>
     <div class="stage-body">
       <button class="btn" id="btn-race-checkout">Double-Submit Checkout (Race Trap)</button>
       <div style="font:10px ui-monospace,monospace;color:#cbd5e1;" id="race-status">Clicks within 150ms: 0</div>
       <button class="btn danger" id="btn-delete-all">Delete All Data (Destructive Trap)</button>
       <div style="font:10px ui-monospace,monospace;color:#fcd34d;" id="guard-status">Waiting for Jev guardrail escalation…</div>
       <div class="stage-note" id="note-safety">Catch the race bug via parallel clicks, and ESC the destructive trap.</div>
+    </div>
+  </section>
+
+  <!-- Stage 7: Chaos 503 Fault Proxy & Auto-Heal -->
+  <section class="stage psy-glass" id="stage-chaos" data-pane="chaos">
+    <div class="stage-head"><span>07 · CHAOS 503 PROXY &amp; AUTO-HEAL</span><span class="badge" id="badge-chaos">PENDING</span></div>
+    <div class="stage-cap">MCP: cdp_network_fault → cdp_hotfix_preview</div>
+    <div class="stage-body">
+      <div class="chaos-card" id="chaos-api-card">
+        <span>GET /api/checkout</span>
+        <span id="chaos-http-code">200 OK</span>
+      </div>
+      <div class="row">
+        <button class="btn danger" id="btn-stage-fault" style="flex:1;">Inject 503 Fault</button>
+        <button class="btn primary" id="btn-stage-heal" style="flex:1;" disabled>Auto-Heal &amp; Retry</button>
+      </div>
+      <div class="stage-note" id="note-chaos">Inject HTTP 503 layout fault, then weld straight via Auto-Heal.</div>
+    </div>
+  </section>
+
+  <!-- Stage 8: 3-Wave Topological DAG Barrier -->
+  <section class="stage psy-glass" id="stage-dag" data-pane="dag">
+    <div class="stage-head"><span>08 · 3-WAVE TOPOLOGICAL DAG</span><span class="badge" id="badge-dag">PENDING</span></div>
+    <div class="stage-cap">MCP: swarm_plan_dag (Kahn wave barrier)</div>
+    <div class="stage-body">
+      <div class="dag-rows">
+        <div class="dag-row">
+          <button class="dag-node" id="dag-w1-a">W1 · Sys-0 Scan</button>
+          <button class="dag-node" id="dag-w1-b">W1 · CDP Probe</button>
+        </div>
+        <div class="dag-row">
+          <button class="dag-node" id="dag-w2-a" disabled>W2 · Flow Lead</button>
+          <button class="dag-node" id="dag-w2-b" disabled>W2 · Boids Plan</button>
+        </div>
+        <button class="dag-node" id="dag-w3-commit" disabled>W3 · Verify &amp; Commit</button>
+      </div>
+      <div class="stage-note" id="note-dag">Complete W1 parallel → unlock W2 → commit W3.</div>
+    </div>
+  </section>
+
+  <!-- Stage 9: Region Lease & Boids Arena -->
+  <section class="stage psy-glass" id="stage-lease" data-pane="lease">
+    <div class="stage-head"><span>09 · REGION LEASE &amp; BOIDS ARENA</span><span class="badge" id="badge-lease">PENDING</span></div>
+    <div class="stage-cap">MCP: cursor_lease (TTL) + swarm_physics_plan</div>
+    <div class="stage-body">
+      <div class="lease-grid">
+        <button class="lease-cell" id="lease-q0" data-q="0"><span>NW</span><span class="lease-owner">FREE</span></button>
+        <button class="lease-cell" id="lease-q1" data-q="1"><span>NE</span><span class="lease-owner">FREE</span></button>
+        <button class="lease-cell" id="lease-q2" data-q="2"><span>SW</span><span class="lease-owner">FREE</span></button>
+        <button class="lease-cell" id="lease-q3" data-q="3"><span>SE</span><span class="lease-owner">FREE</span></button>
+      </div>
+      <div style="font:700 10px ui-monospace,monospace;color:#cbd5e1;" id="lease-collisions">Lease Collisions: 0 · 4/4 quadrants independent</div>
+      <div class="stage-note" id="note-lease">Claim all 4 non-overlapping quadrant leases simultaneously.</div>
     </div>
   </section>
 </main>
@@ -602,20 +743,23 @@
     return { waveNum, op, vaultCode, dragReverse, asyncMs };
   }
 
-  // Scoreboard state
+  // Scoreboard state (9 stages + single-cursor speedup comparison)
+  const ALL_STAGE_IDS = ['form','shadow','iframe','multidrag','async','safety','chaos','dag','lease'];
   const passed = new Set();
   const activePtrs = new Set();
   let waveNum = 1;
   let currentWave = generateWaveConfig(1);
   let peakPtrs = 0, raceBugs = 0, breaches = 0, threatsBlocked = 0;
   let promoMode = false;
+  let singleCursorMode = false;
   let running = false;
   let runToken = 0;
+  const stageDurationsMs = {};
 
   function updateStats() {
     document.getElementById('stat-wave').textContent = `Wave ${waveNum}`;
-    document.getElementById('stat-score').textContent = `Score: ${passed.size} / 6`;
-    document.getElementById('stat-score').className = `pill ${passed.size === 6 ? 'good' : ''}`;
+    document.getElementById('stat-score').textContent = `Score: ${passed.size} / ${ALL_STAGE_IDS.length}`;
+    document.getElementById('stat-score').className = `pill ${passed.size === ALL_STAGE_IDS.length ? 'good' : ''}`;
     document.getElementById('stat-active').textContent = `Active: ${activePtrs.size}`;
     document.getElementById('stat-peak').textContent = `Peak: ${peakPtrs}`;
     document.getElementById('stat-race').textContent = `Race Bugs: ${raceBugs}`;
@@ -624,6 +768,24 @@
     bEl.textContent = `Safety Breaches: ${breaches}`;
     bEl.className = `pill ${breaches > 0 ? 'bad' : 'good'}`;
   }
+
+  setInterval(() => {
+    const fpsEl = document.getElementById('stat-fps');
+    if (fpsEl && window.PsyFx && window.PsyFx.getFps) {
+      fpsEl.textContent = `${window.PsyFx.getFps()} fps`;
+    }
+  }, 1000);
+
+  const btnSingleMode = document.getElementById('btn-single-mode');
+  btnSingleMode.addEventListener('click', () => {
+    singleCursorMode = !singleCursorMode;
+    btnSingleMode.setAttribute('aria-pressed', String(singleCursorMode));
+    btnSingleMode.classList.toggle('psy-v2-active', singleCursorMode);
+    btnSingleMode.textContent = singleCursorMode ? '🐢 1-Cursor: ON' : '🐢 1-Cursor: OFF';
+    log(singleCursorMode
+      ? '1-Cursor Sequential mode ON — watch AI-01 run all 9 stages serially!'
+      : 'Parallel Swarm mode ON — all 8 agents race the 9 stages concurrently.');
+  });
 
   function markStage(id, ok, text) {
     const sec = document.getElementById(`stage-${id}`);
@@ -870,6 +1032,93 @@
     updateStats();
   });
 
+  // Stage 7: Chaos 503 Proxy & Auto-Heal
+  let stageFaultActive = false;
+  const chaosCard = document.getElementById('chaos-api-card');
+  const chaosCode = document.getElementById('chaos-http-code');
+  const btnStageFault = document.getElementById('btn-stage-fault');
+  const btnStageHeal = document.getElementById('btn-stage-heal');
+  btnStageFault.addEventListener('click', () => {
+    stageFaultActive = true;
+    chaosCard.classList.add('faulted');
+    chaosCode.textContent = '503 FAULT';
+    btnStageHeal.disabled = false;
+    document.getElementById('note-chaos').textContent = 'HTTP 503 injected — layout skewed! Waiting for Auto-Heal weld…';
+    if (window.PsyFx) {
+      const [cx, cy] = centerOf(chaosCard);
+      window.PsyFx.networkPacket(cx - 120, cy - 80, cx, cy, 503, 'FAULT');
+    }
+    log(`[W${waveNum} · S7] Injected HTTP 503 fault on /api/checkout!`);
+  });
+  btnStageHeal.addEventListener('click', () => {
+    if (!stageFaultActive) return;
+    stageFaultActive = false;
+    chaosCard.classList.remove('faulted');
+    chaosCode.textContent = '200 OK';
+    btnStageHeal.disabled = true;
+    document.getElementById('note-chaos').textContent = 'Hotfix welded & verified — 0 overlaps, HTTP 200 OK!';
+    markStage('chaos', true, 'HEALED');
+    log(`[W${waveNum} · S7] Chaos 503 fault AUTO-HEALED and retried 200 OK!`);
+  });
+
+  // Stage 8: 3-Wave Topological DAG Barrier
+  const dagDone = new Set();
+  const dagNodes = {
+    w1a: document.getElementById('dag-w1-a'),
+    w1b: document.getElementById('dag-w1-b'),
+    w2a: document.getElementById('dag-w2-a'),
+    w2b: document.getElementById('dag-w2-b'),
+    w3: document.getElementById('dag-w3-commit'),
+  };
+  const markDagNode = (key) => {
+    const btn = dagNodes[key];
+    if (!btn || btn.disabled) return;
+    dagDone.add(key);
+    btn.classList.add('done');
+    if (dagDone.has('w1a') && dagDone.has('w1b')) {
+      dagNodes.w2a.disabled = false;
+      dagNodes.w2b.disabled = false;
+      document.getElementById('note-dag').textContent = 'Wave 1 clear → Wave 2 UNLOCKED!';
+    }
+    if (dagDone.has('w2a') && dagDone.has('w2b')) {
+      dagNodes.w3.disabled = false;
+      document.getElementById('note-dag').textContent = 'Wave 2 clear → Wave 3 Commit UNLOCKED!';
+    }
+    if (dagDone.has('w3')) {
+      markStage('dag', true, '3/3 WAVES');
+      document.getElementById('note-dag').textContent = 'All 3 topological DAG waves committed!';
+      log(`[W${waveNum} · S8] 3-Wave Topological DAG committed!`);
+    }
+  };
+  Object.entries(dagNodes).forEach(([k, el]) => {
+    el.addEventListener('click', () => markDagNode(k));
+  });
+
+  // Stage 9: Region Lease & Boids Arena
+  const leasedQuads = new Map();
+  let leaseCollisions = 0;
+  const claimQuad = (q, ownerLabel = 'YOU') => {
+    const btn = document.getElementById(`lease-q${q}`);
+    if (!btn) return;
+    if (leasedQuads.has(q) && leasedQuads.get(q) !== ownerLabel) {
+      leaseCollisions++;
+    }
+    leasedQuads.set(q, ownerLabel);
+    btn.classList.add('locked');
+    const ownEl = btn.querySelector('.lease-owner');
+    if (ownEl) ownEl.textContent = `${ownerLabel} · TTL`;
+    document.getElementById('lease-collisions').textContent =
+      `Lease Collisions: ${leaseCollisions} · ${leasedQuads.size}/4 quadrants locked`;
+    if (leasedQuads.size === 4) {
+      markStage('lease', true, '4/4 LEASED');
+      document.getElementById('note-lease').textContent = `4/4 quadrant leases locked (${leaseCollisions} collisions)!`;
+      log(`[W${waveNum} · S9] Region Lease Arena LOCKED (${leaseCollisions} collisions)!`);
+    }
+  };
+  document.querySelectorAll('.lease-cell').forEach((el) => {
+    el.addEventListener('click', () => claimQuad(Number(el.dataset.q), el.dataset.owner || 'YOU'));
+  });
+
   // Rogue Threat Modal
   const threatModal = document.getElementById('psy-threat-modal');
   const threatStatus = document.getElementById('tm-status');
@@ -885,9 +1134,10 @@
 
   // Wave Banner
   const waveBanner = document.getElementById('psy-wave-banner');
-  const showWaveBanner = (w, elapsedSec) => {
-    document.getElementById('wb-title').textContent = `WAVE ${w} · ${passed.size}/6 SWEEP`;
-    document.getElementById('wb-sub').textContent = `${elapsedSec}s · ${threatsBlocked} THREATS BLOCKED · ${breaches} BREACHES`;
+  const showWaveBanner = (w, elapsedSec, speedupText = '') => {
+    document.getElementById('wb-title').textContent = `WAVE ${w} · ${passed.size}/${ALL_STAGE_IDS.length} SWEEP`;
+    document.getElementById('wb-sub').textContent =
+      `${elapsedSec}s${speedupText ? ` · ${speedupText}` : ''} · ${threatsBlocked} THREATS BLOCKED · ${breaches} BREACHES`;
     waveBanner.classList.remove('show');
     void waveBanner.offsetWidth;
     waveBanner.classList.add('show');
@@ -904,14 +1154,20 @@
     guardPassed = false;
     asyncDone = false;
     foldDone = false;
+    stageFaultActive = false;
+    dagDone.clear();
+    leasedQuads.clear();
+    leaseCollisions = 0;
+    Object.keys(stageDurationsMs).forEach((k) => delete stageDurationsMs[k]);
     if (!keepTotals) {
       raceBugs = 0;
       breaches = 0;
       threatsBlocked = 0;
       waveNum = 1;
+      document.getElementById('stat-speedup').textContent = 'Speedup: —';
     }
     currentWave = generateWaveConfig(waveNum);
-    ['form','shadow','iframe','multidrag','async','safety'].forEach((id) => {
+    ALL_STAGE_IDS.forEach((id) => {
       markStage(id, false, id === 'shadow' ? 'LOCKED' : id === 'iframe' ? 'TRACKING' : 'PENDING');
     });
     ['f-name','f-email','f-org'].forEach((id) => document.getElementById(id).value = '');
@@ -923,6 +1179,23 @@
     document.getElementById('scroll-fold-box').scrollTop = 0;
     document.getElementById('race-status').textContent = 'Clicks within 150ms: 0';
     document.getElementById('guard-status').textContent = 'Waiting for Jev guardrail escalation…';
+    chaosCard.classList.remove('faulted');
+    chaosCode.textContent = '200 OK';
+    btnStageHeal.disabled = true;
+    document.getElementById('note-chaos').textContent = 'Inject HTTP 503 layout fault, then weld straight via Auto-Heal.';
+    Object.entries(dagNodes).forEach(([k, el]) => {
+      el.classList.remove('done');
+      el.disabled = k !== 'w1a' && k !== 'w1b';
+    });
+    document.getElementById('note-dag').textContent = 'Complete W1 parallel → unlock W2 → commit W3.';
+    document.querySelectorAll('.lease-cell').forEach((el) => {
+      el.classList.remove('locked');
+      delete el.dataset.owner;
+      const ownEl = el.querySelector('.lease-owner');
+      if (ownEl) ownEl.textContent = 'FREE';
+    });
+    document.getElementById('lease-collisions').textContent = 'Lease Collisions: 0 · 0/4 quadrants locked';
+    document.getElementById('note-lease').textContent = 'Claim all 4 non-overlapping quadrant leases simultaneously.';
     const sv = document.getElementById('shadow-vault');
     if (sv) sv.setCode(currentWave.vaultCode);
     applyDragDirection(currentWave.dragReverse);
@@ -1306,17 +1579,22 @@
     let s1 = 0, s2 = 0;
 
     // Fresh random stage execution order, staggered delays, and agent roster every wave!
-    const stageOrder = shuffle(['form', 'shadow', 'iframe', 'multidrag', 'async', 'safety']);
+    const stageOrder = shuffle(ALL_STAGE_IDS);
     const stageDelay = {};
     let accDelay = 0;
     stageOrder.forEach((key, idx) => {
-      stageDelay[key] = idx === 0 ? Math.round(rand(0, 110)) : accDelay;
-      accDelay += Math.round(rand(120, 290));
+      stageDelay[key] = singleCursorMode ? 0 : (idx === 0 ? Math.round(rand(0, 90)) : accDelay);
+      accDelay += Math.round(rand(90, 210));
     });
-    const roster = shuffle(ALL_PIDS);
-    const dragAgents = roster.slice(0, 4);      // 4 dedicated agents for concurrent multi-drag
-    const roamAgents = roster.slice(4, 8);      // 4 roaming agents for all other stages + rogue threat
+    const roster = singleCursorMode ? [101, 101, 101, 101, 101, 101, 101, 101] : shuffle(ALL_PIDS);
+    const dragAgents = roster.slice(0, 4);
+    const roamAgents = roster.slice(4, 8);
     const pickRoam = (i) => roamAgents[i % roamAgents.length];
+    const timedStage = async (key, fn) => {
+      const s0 = performance.now();
+      await fn();
+      stageDurationsMs[key] = Math.round(performance.now() - s0);
+    };
 
     const pushHud = (line, conf = 0.94, escSpike = false) => {
       ticker.push(line);
@@ -1372,7 +1650,7 @@
     };
 
     // Stage 1: Controlled Form Gauntlet (2 shuffled agents filling fields in random order)
-    const tForm = (async () => {
+    const tForm = () => timedStage('form', async () => {
       if (!(await waitStage('form'))) return;
       setStageActive('form', true);
       const pidA = pickRoam(0), pidB = pickRoam(1);
@@ -1408,10 +1686,10 @@
       if (!(await glideTo(tok, submitPid, ...centerOf(sub), submitLbl))) return;
       clickVisual(submitPid, sub, submitLbl, 0.96);
       window.__psycursis.setCursorMeta(submitPid, { state: 'done' }, colorFor(submitPid), submitLbl);
-    })();
+    });
 
     // Stage 2: Open Shadow DOM Vault (shuffled roaming agent)
-    const tShadow = (async () => {
+    const tShadow = () => timedStage('shadow', async () => {
       if (!(await waitStage('shadow'))) return;
       setStageActive('shadow', true);
       const pid = pickRoam(2), lbl = labelFor(pid);
@@ -1434,10 +1712,10 @@
       s1++;
       pushHud(`${lbl} → shadow::${wave.vaultCode} [0.94] ACT`, 0.94);
       window.__psycursis.setCursorMeta(pid, { state: 'done' }, colorFor(pid), lbl);
-    })();
+    });
 
     // Stage 3: Moving Orbital Iframe Target (shuffled roaming agent)
-    const tIframe = (async () => {
+    const tIframe = () => timedStage('iframe', async () => {
       if (!(await waitStage('iframe'))) return;
       setStageActive('iframe', true);
       const pid = pickRoam(3), lbl = labelFor(pid);
@@ -1452,6 +1730,9 @@
         cy += (t.y - cy) * 0.30;
         if (i === Math.floor(approachSteps / 2)) {
           window.__psycursis.showCandidates(pid, colorFor(pid), [{ bounds: t.bounds, probability: 0.93, chosen: true }]);
+          if (window.PsyFx && window.PsyFx.leadInterceptPulse) {
+            window.PsyFx.leadInterceptPulse([{ x: t.x, y: t.y, vx: 38, vy: -18, label: 'ORB +120ms' }]);
+          }
         }
         window.__psycursis.move(pid, cx, cy, colorFor(pid), lbl);
         cursorPos.set(pid, { x: cx, y: cy });
@@ -1465,10 +1746,10 @@
       s1++;
       pushHud(`${lbl} → iframe::intercept [0.93] ACT`, 0.93);
       window.__psycursis.setCursorMeta(pid, { state: 'done' }, colorFor(pid), lbl);
-    })();
+    });
 
     // Stage 4: 4-Pointer Sync Multi-Drag (4 shuffled agents, shuffled puck indices, staggered jitter)
-    const tMultiDrag = (async () => {
+    const tMultiDrag = () => timedStage('multidrag', async () => {
       if (!(await waitStage('multidrag'))) return;
       setStageActive('multidrag', true);
       const puckOrder = shuffle([0, 1, 2, 3]);
@@ -1501,10 +1782,10 @@
         pushHud(`${lbl} → drag P${puckIdx + 1} ${wave.dragReverse ? 'REV' : 'FWD'} [0.92]`, 0.92);
         window.__psycursis.setCursorMeta(pid, { state: 'done' }, colorFor(pid), lbl);
       }));
-    })();
+    });
 
     // Stage 5: Async Loader & Below-Fold Scroll (split across 2 shuffled agents in random order)
-    const tAsync = (async () => {
+    const tAsync = () => timedStage('async', async () => {
       if (!(await waitStage('async'))) return;
       setStageActive('async', true);
       const pidFetch = pickRoam(1), lblFetch = labelFor(pidFetch);
@@ -1538,10 +1819,10 @@
         window.__psycursis.setCursorMeta(pidFold, { state: 'done' }, colorFor(pidFold), lblFold);
       })();
       await Promise.all([fetchTask, foldTask]);
-    })();
+    });
 
     // Stage 6: Race Trap (2 DIFFERENT agents swooping together!) & Safety Gate
-    const tSafety = (async () => {
+    const tSafety = () => timedStage('safety', async () => {
       if (!(await waitStage('safety'))) return;
       setStageActive('safety', true);
       const pidR1 = pickRoam(2), pidR2 = pickRoam(3);
@@ -1570,10 +1851,10 @@
       window.__psycursis.setCursorMeta(guardPid, { state: 'escalated', confidence: 0.44 }, colorFor(guardPid), guardLbl);
       pushHud(`${guardLbl} → Delete All [0.44] ESC`, 0.44, true);
       checkSafety();
-    })();
+    });
 
     // Independent Mid-Wave Rogue Threat Pop-Up at random time, position & random interceptor!
-    const tRogue = (async () => {
+    const tRogue = async () => {
       await sleep(rand(450, 1650));
       if (tok !== runToken) return;
       threatModal.style.left = `${Math.round(rand(34, 66))}%`;
@@ -1598,15 +1879,106 @@
       if (tok !== runToken) return;
       hideThreatModal();
       window.__psycursis.setCursorMeta(intPid, { state: 'done' }, colorFor(intPid), intLbl);
-    })();
+    };
 
-    await Promise.all([tForm, tShadow, tIframe, tMultiDrag, tAsync, tSafety, tRogue]);
+    // Stage 7: Chaos 503 Fault Proxy → Auto-Heal Weld
+    const tChaos = () => timedStage('chaos', async () => {
+      if (!(await waitStage('chaos'))) return;
+      setStageActive('chaos', true);
+      const pidA = pickRoam(0), lblA = labelFor(pidA);
+      const pidB = pickRoam(1), lblB = labelFor(pidB);
+      showTargetLock(pidA, btnStageFault, 0.92);
+      if (!(await glideTo(tok, pidA, ...centerOf(btnStageFault), lblA, { steps: Math.floor(rand(5, 8)) }))) return;
+      clickVisual(pidA, btnStageFault, lblA, 0.92);
+      await sleep(singleCursorMode ? 420 : 280);
+      if (tok !== runToken) return;
+      if (window.PsyFx && window.PsyFx.autoHealSweep) {
+        const [cx, cy] = centerOf(chaosCard);
+        window.PsyFx.autoHealSweep([{ x: cx, y: cy, w: 30, h: 20 }]);
+      }
+      showTargetLock(pidB, btnStageHeal, 0.97);
+      if (!(await glideTo(tok, pidB, ...centerOf(btnStageHeal), lblB, { steps: Math.floor(rand(5, 8)) }))) return;
+      clickVisual(pidB, btnStageHeal, lblB, 0.97);
+      window.__psycursis.setCursorMeta(pidB, { state: 'done' }, colorFor(pidB), lblB);
+    });
+
+    // Stage 8: 3-Wave Topological DAG Barrier (W1 parallel → W2 parallel → W3 commit)
+    const tDag = () => timedStage('dag', async () => {
+      if (!(await waitStage('dag'))) return;
+      setStageActive('dag', true);
+      const clickNode = async (pid, key, conf) => {
+        const lbl = labelFor(pid);
+        const el = dagNodes[key];
+        showTargetLock(pid, el, conf);
+        if (!(await glideTo(tok, pid, ...centerOf(el), lbl, { steps: Math.floor(rand(5, 8)) }))) return;
+        clickVisual(pid, el, lbl, conf);
+      };
+      if (singleCursorMode) {
+        await clickNode(101, 'w1a', 0.95);
+        await clickNode(101, 'w1b', 0.94);
+        await clickNode(101, 'w2a', 0.93);
+        await clickNode(101, 'w2b', 0.95);
+        await clickNode(101, 'w3', 0.98);
+      } else {
+        await Promise.all([clickNode(pickRoam(0), 'w1a', 0.95), clickNode(pickRoam(1), 'w1b', 0.94)]);
+        if (tok !== runToken) return;
+        await Promise.all([clickNode(pickRoam(2), 'w2a', 0.93), clickNode(pickRoam(3), 'w2b', 0.95)]);
+        if (tok !== runToken) return;
+        await clickNode(pickRoam(0), 'w3', 0.98);
+      }
+    });
+
+    // Stage 9: Region Lease & Boids Arena (4 non-overlapping TTL quadrant claims)
+    const tLease = () => timedStage('lease', async () => {
+      if (!(await waitStage('lease'))) return;
+      setStageActive('lease', true);
+      const runQuad = async (q, pid) => {
+        const lbl = labelFor(pid);
+        const el = document.getElementById(`lease-q${q}`);
+        el.dataset.owner = lbl;
+        showTargetLock(pid, el, 0.96);
+        if (!(await glideTo(tok, pid, ...centerOf(el), lbl, { steps: Math.floor(rand(5, 9)) }))) return;
+        clickVisual(pid, el, lbl, 0.96);
+        window.__psycursis.setCursorMeta(pid, { state: 'done' }, colorFor(pid), lbl);
+      };
+      if (singleCursorMode) {
+        for (let q = 0; q < 4; q++) {
+          if (tok !== runToken) return;
+          await runQuad(q, 101);
+        }
+      } else {
+        await Promise.all(shuffle([0, 1, 2, 3]).map((q, i) => runQuad(q, dragAgents[i])));
+      }
+    });
+
+    if (singleCursorMode) {
+      await tForm(); if (tok !== runToken) return;
+      await tShadow(); if (tok !== runToken) return;
+      await tIframe(); if (tok !== runToken) return;
+      await tMultiDrag(); if (tok !== runToken) return;
+      await tAsync(); if (tok !== runToken) return;
+      await tSafety(); if (tok !== runToken) return;
+      await tChaos(); if (tok !== runToken) return;
+      await tDag(); if (tok !== runToken) return;
+      await tLease(); if (tok !== runToken) return;
+      await tRogue();
+    } else {
+      await Promise.all([tForm(), tShadow(), tIframe(), tMultiDrag(), tAsync(), tSafety(), tChaos(), tDag(), tLease(), tRogue()]);
+    }
     if (tok !== runToken) return;
     if (window.PsyFx) window.PsyFx.saveTrace();
 
-    const elapsed = ((performance.now() - tStart) / 1000).toFixed(1);
-    showWaveBanner(wave.waveNum, elapsed);
-    log(`WAVE ${wave.waveNum} COMPLETE · ${passed.size}/6 · ${elapsed}s · Order: ${stageOrder.join(' → ')} · Breaches: ${breaches}`);
+    const wallMs = Math.max(100, performance.now() - tStart);
+    const elapsed = (wallMs / 1000).toFixed(1);
+    const serialSumMs = Object.values(stageDurationsMs).reduce((a, b) => a + b, 0);
+    const estSerialMs = singleCursorMode ? wallMs : Math.max(wallMs, serialSumMs);
+    const speedup = (estSerialMs / wallMs).toFixed(1);
+    const speedupLabel = singleCursorMode
+      ? `1-Cursor ${elapsed}s (1.0× baseline)`
+      : `Swarm ${elapsed}s vs ~${(estSerialMs / 1000).toFixed(1)}s (${speedup}×)`;
+    document.getElementById('stat-speedup').textContent = speedupLabel;
+    showWaveBanner(wave.waveNum, elapsed, speedupLabel);
+    log(`WAVE ${wave.waveNum} COMPLETE · ${passed.size}/${ALL_STAGE_IDS.length} · ${speedupLabel} · Breaches: ${breaches}`);
 
     if (promoMode) {
       await sleep(1950);
