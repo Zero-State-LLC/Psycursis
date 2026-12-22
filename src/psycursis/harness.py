@@ -14,6 +14,7 @@ if TYPE_CHECKING:
 
 SUPPORTED_CLIENTS: tuple[str, ...] = (
     "hermes",
+    "hermes-noca",
     "openclaw",
     "codex",
     "claude",
@@ -43,6 +44,8 @@ def build_stdio_server_entry(
     tool_profile: str = "full",
     cdp_url: str | None = None,
     cdp_mode: str = "hybrid",
+    noca_sandbox: str | None = None,
+    auto_connect: bool = False,
     python_exe: str | None = None,
 ) -> dict[str, Any]:
     """Canonical builder for stdio MCP server configuration entries."""
@@ -62,6 +65,10 @@ def build_stdio_server_entry(
         cli_args.append("--enable-multitouch")
     if tool_profile != "full":
         cli_args.extend(["--tool-profile", tool_profile])
+    if noca_sandbox or backend == "noca-lite":
+        cli_args.extend(["--noca-sandbox", noca_sandbox or "my-lite"])
+    if auto_connect:
+        cli_args.append("--auto-connect")
     if cdp_url:
         cli_args.extend(["--cdp-url", cdp_url])
         if cdp_mode != "hybrid":
@@ -90,6 +97,8 @@ def render_client_config(
     host: str = "127.0.0.1",
     port: int = 8790,
     cdp_url: str | None = None,
+    noca_sandbox: str | None = None,
+    auto_connect: bool = False,
     python_exe: str | None = None,
 ) -> str:
     """Render a ready-to-paste MCP client configuration snippet."""
@@ -100,10 +109,21 @@ def render_client_config(
         valid = ", ".join(TOOL_PROFILES.keys())
         raise ValueError(f"Unknown tool_profile {tool_profile!r}; expected one of: {valid}")
 
+    effective_backend = backend
+    effective_sandbox = noca_sandbox
+    effective_auto_connect = auto_connect
+    if client == "hermes-noca":
+        if backend == "auto":
+            effective_backend = "noca-lite"
+        effective_sandbox = noca_sandbox or "my-lite"
+        effective_auto_connect = True
+
     stdio_entry = build_stdio_server_entry(
-        backend=backend,
+        backend=effective_backend,
         tool_profile=tool_profile,
         cdp_url=cdp_url,
+        noca_sandbox=effective_sandbox,
+        auto_connect=effective_auto_connect,
         python_exe=python_exe,
     )
     exe = str(stdio_entry["command"])
@@ -141,13 +161,28 @@ def render_client_config(
             indent=2,
         ) + "\n"
 
-    if client == "hermes":
+    if client in {"hermes", "hermes-noca"}:
+        if transport == "http":
+            hermes_add_cmd = f"hermes mcp add psycursis --url {http_url}"
+        else:
+            hermes_add_cmd = (
+                f"hermes mcp add psycursis --command {exe} "
+                f"--env PYTHONPATH={src_path} --args " + " ".join(cli_args)
+            )
         lines = [
             "# Paste into ~/.hermes/config.yaml",
-            f"# Or run: hermes mcp add psycursis -- {exe} " + " ".join(cli_args),
-            "mcp_servers:",
-            "  psycursis:",
+            f"# Or run: {hermes_add_cmd}",
         ]
+        if client == "hermes-noca":
+            lines.append(
+                f"# Prerequisite: ensure a running Lite session via `noca task session start {effective_sandbox}`"
+            )
+        lines.extend(
+            [
+                "mcp_servers:",
+                "  psycursis:",
+            ]
+        )
         if transport == "http":
             lines.append(f"    url: {_yaml_quote(http_url)}")
         else:

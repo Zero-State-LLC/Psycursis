@@ -131,6 +131,18 @@ class CoordinatorVisionMixin:
             "trajectory": trajectory,
         }
 
+    async def _capture_frame_png_b64(self, cursor_id: str | None = None) -> str:
+        """Capture a PNG frame via CDP if attached, else via primary_backend if supported."""
+        if getattr(self, "cdp_backend", None) is not None:
+            shot = await self.cdp_screenshot(cursor_id=cursor_id, fmt="png")
+            return str(shot.get("data") or "")
+        capture_fn = getattr(getattr(self, "primary_backend", None), "capture_screenshot_png", None)
+        if callable(capture_fn):
+            png = await capture_fn()
+            return base64.b64encode(png).decode("ascii")
+        shot = await self.cdp_screenshot(cursor_id=cursor_id, fmt="png")
+        return str(shot.get("data") or "")
+
     async def vision_diff_hotspots(
         self,
         image_a_path: str | None = None,
@@ -149,11 +161,11 @@ class CoordinatorVisionMixin:
             rgb_a, wa, ha = load_image_rgb(path=image_a_path, b64_png=image_a_b64)
             rgb_b, wb, hb = load_image_rgb(path=image_b_path, b64_png=image_b_b64)
         else:
-            shot_a = await self.cdp_screenshot(cursor_id=cursor_id, fmt="png")
+            shot_a_b64 = await self._capture_frame_png_b64(cursor_id=cursor_id)
             await asyncio.sleep(max(20, int(delay_ms)) / 1000.0)
-            shot_b = await self.cdp_screenshot(cursor_id=cursor_id, fmt="png")
-            rgb_a, wa, ha = load_image_rgb(b64_png=shot_a.get("data"))
-            rgb_b, wb, hb = load_image_rgb(b64_png=shot_b.get("data"))
+            shot_b_b64 = await self._capture_frame_png_b64(cursor_id=cursor_id)
+            rgb_a, wa, ha = load_image_rgb(b64_png=shot_a_b64)
+            rgb_b, wb, hb = load_image_rgb(b64_png=shot_b_b64)
 
         if (wa, ha) != (wb, hb):
             raise ValueError(f"Frame dimensions must match: {(wa, ha)} != {(wb, hb)}")
@@ -184,8 +196,8 @@ class CoordinatorVisionMixin:
         if screen_path or screen_b64:
             scr_rgb, sw, sh = load_image_rgb(path=screen_path, b64_png=screen_b64)
         else:
-            shot = await self.cdp_screenshot(cursor_id=cursor_id, fmt="png")
-            scr_rgb, sw, sh = load_image_rgb(b64_png=shot.get("data"))
+            shot_b64 = await self._capture_frame_png_b64(cursor_id=cursor_id)
+            scr_rgb, sw, sh = load_image_rgb(b64_png=shot_b64)
 
         res = native_locate_template(scr_rgb, sw, sh, tpl_rgb, tw, th)
         res["matched"] = bool(res.get("found")) and float(res.get("score", 0.0)) >= float(min_score)
@@ -326,8 +338,14 @@ class CoordinatorVisionMixin:
     ) -> dict[str, Any]:
         from .vision import load_image_rgb
 
-        rgb_a, wa, ha = load_image_rgb(path=image_a_path, b64_png=image_a_b64)
-        rgb_b, wb, hb = load_image_rgb(path=image_b_path, b64_png=image_b_b64)
+        if image_a_path or image_a_b64:
+            rgb_a, wa, ha = load_image_rgb(path=image_a_path, b64_png=image_a_b64)
+        else:
+            rgb_a, wa, ha = load_image_rgb(b64_png=await self._capture_frame_png_b64())
+        if image_b_path or image_b_b64:
+            rgb_b, wb, hb = load_image_rgb(path=image_b_path, b64_png=image_b_b64)
+        else:
+            rgb_b, wb, hb = load_image_rgb(b64_png=await self._capture_frame_png_b64())
         if (wa, ha) != (wb, hb):
             raise ValueError(f"Image dimensions must match for SSIM: {(wa, ha)} vs {(wb, hb)}")
         return {"width": wa, "height": ha, **native_ssim_diff(rgb_a, rgb_b, wa, ha)}

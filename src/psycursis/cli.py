@@ -20,6 +20,7 @@ from .backends.cdp import CdpMultiPointerBackend
 from .backends.cua_driver import CuaDriverBackend
 from .backends.mock import MockMultiCursorBackend
 from .backends.multitouch import create_os_multitouch_backend
+from .backends.noca_lite import NocaLiteBackend
 from .browser_launcher import discover_running_cdp, launch_browser_cdp
 from .coordinator import MultiCursorCoordinator
 from .harness import SUPPORTED_CLIENTS, build_stdio_server_entry, render_client_config, run_doctor
@@ -42,9 +43,19 @@ def build_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument(
         "--backend",
-        choices=["auto", "cua-driver", "mock"],
+        choices=["auto", "cua-driver", "noca-lite", "mock"],
         default="auto",
         help="Primary desktop automation backend (default: auto).",
+    )
+    parser.add_argument(
+        "--noca-sandbox",
+        default=None,
+        help="Target NOCA Lite sandbox name (falls back to PSYCURSIS_NOCA_SANDBOX or 'my-lite').",
+    )
+    parser.add_argument(
+        "--noca-bin",
+        default=None,
+        help="Path to the `noca` CLI binary (falls back to PSYCURSIS_NOCA_BIN / auto-discovery).",
     )
     parser.add_argument(
         "--cua-transport",
@@ -242,6 +253,8 @@ def build_mcp_config(args: argparse.Namespace) -> dict[str, object]:
         tool_profile=getattr(args, "tool_profile", "full"),
         cdp_url=args.cdp_url,
         cdp_mode=args.cdp_mode,
+        noca_sandbox=getattr(args, "noca_sandbox", None),
+        auto_connect=bool(getattr(args, "auto_connect", False)),
         python_exe=sys.executable,
     )
     if args.cdp_url and args.cdp_mode == "hybrid":
@@ -254,6 +267,16 @@ def _create_coordinator(args: argparse.Namespace) -> MultiCursorCoordinator:
     primary: CursorBackend
     if args.backend == "mock":
         primary = MockMultiCursorBackend()
+    elif args.backend == "noca-lite":
+        sandbox = (
+            getattr(args, "noca_sandbox", None)
+            or os.environ.get("PSYCURSIS_NOCA_SANDBOX")
+            or "my-lite"
+        )
+        primary = NocaLiteBackend(
+            sandbox=sandbox,
+            noca_bin=getattr(args, "noca_bin", None),
+        )
     elif args.backend == "cua-driver":
         primary = CuaDriverBackend(transport=args.cua_transport)
     else:
@@ -296,6 +319,8 @@ async def _run_async(args: argparse.Namespace) -> int:
                 host=args.host,
                 port=args.port,
                 cdp_url=args.cdp_url,
+                noca_sandbox=getattr(args, "noca_sandbox", None),
+                auto_connect=bool(getattr(args, "auto_connect", False)),
             )
         )
         return 0

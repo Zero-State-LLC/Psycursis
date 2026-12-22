@@ -29,6 +29,7 @@ Updated by the entropy-reduction refactor on branch `refactor/entropy-reduction`
 | **Backends** | `src/psycursis/backends/cdp_extensions.py` | — | Isolated contexts, `SessionVault`, upload/download helpers, network capture & mock registries. |
 | **Backends** | `src/psycursis/backends/cua_driver.py` | 579 | `cua-driver` SDK / stdio MCP / CLI adapter (uses `.._version`). |
 | **Backends** | `src/psycursis/backends/mock.py` | 245 | Deterministic offline mock backend for tests & `--doctor`. |
+| **Backends** | `src/psycursis/backends/noca_lite.py` | — | Zero-dep NOCA Lite CLI backend (20-action batching, 30s `state_id` refresh, AX snapshots, secret-redacted typing, VM PNG capture). |
 | **Backends** | `src/psycursis/backends/mpx_x11.py` | 114 | Linux X11 MPX master pointer backend. |
 | **Backends** | `src/psycursis/backends/multitouch.py` | 413 | Windows `PT_TOUCH` / Linux `/dev/uinput` MT Protocol B backend. |
 | **Capabilities** | `src/psycursis/capabilities.py` | 150 | Honest host/target tier & parallel-drag capability probe. |
@@ -40,7 +41,7 @@ Updated by the entropy-reduction refactor on branch `refactor/entropy-reduction`
 | **Protocol** | `src/psycursis/mcp_server.py` | 792 | JSON-RPC 2.0 `MultiCursorMcpServer` (`_call_tool`, `_read_resource`, stdio loop) re-exporting schemas. |
 | **Protocol** | `src/psycursis/mcp_schemas.py` | 1,415 | `TOOL_DEFINITIONS` (73, annotated), `TOOL_PROFILES` (`15/34/46/73`), `filter_tools`, `_RESOURCE_DEFINITIONS` (14), `_PROMPT_DEFINITIONS` (5), validation. |
 | **Protocol** | `src/psycursis/http_transport.py` | 271 | `StreamableHttpMcpServer` (`GET /`, `/health`, `/metrics`, `/events`, `/events/recent`, `POST/DELETE /mcp`, `Mcp-Session-Id`, `Mcp-Protocol-Version`, Origin/Bearer hardening). |
-| **Harness & CLI** | `src/psycursis/harness.py` | 268 | `build_stdio_server_entry`, `render_client_config` (8 clients), `detect_installed_harnesses`, `run_doctor` (imports `TOOL_PROFILES`/`filter_tools` one-way from `mcp_server`). |
+| **Harness & CLI** | `src/psycursis/harness.py` | — | `build_stdio_server_entry`, `render_client_config` (9 clients incl. `hermes-noca`), `detect_installed_harnesses`, `run_doctor` (imports `TOOL_PROFILES`/`filter_tools` one-way from `mcp_server`). |
 | **Harness & CLI** | `src/psycursis/cli.py` | 290 | `psycursis` CLI entrypoint (`--auto-connect`, `--serve-decks`, delegates `build_mcp_config` to `harness.build_stdio_server_entry`). |
 
 ## State Ownership Map

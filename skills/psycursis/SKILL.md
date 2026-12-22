@@ -32,6 +32,14 @@ Pass `--tool-profile` when launching the MCP server to minimize prompt token cos
 - **Planning & Visualization:** `swarm_plan_dag` executes dependency waves in parallel and sketches the DAG to the Cognitive Whiteboard (`psycursis://dag`, `psycursis://sketch`). Persist learned selectors and latency history with `memory_manage` (`psycursis://memory`).
 - **Rust System-0 Vision (`abi=750`):** `vision_diff_hotspots`, `vision_locate_template`, `vision_predict_intercept` (optical flow lead), `vision_ssim_diff` (SSIM/dHash), `cursor_trajectory_plan` (minimum-jerk kinematics), and `swarm_physics_plan` (Boids separation).
 
+## NOCA Lite + Hermes
+
+Run Psycursis directly against an audited **NOCA Lite** sandbox (`noca task view` / `noca task send`, 20-action batching, 30s `state_id` auto-refresh, VM PNGs piped straight into Rust `abi=750` vision):
+
+- Config snippet: `psycursis --print-config hermes-noca --noca-sandbox my-lite --tool-profile browser`
+- CLI flags: `--backend noca-lite --noca-sandbox my-lite --auto-connect` (layers 64-cursor CDP swarms alongside NOCA desktop)
+- Keep credentials out of `type_text` / `--json` / `--param` (Lite logs requests to `lite.sqlite3`). See `docs/NOCA_HERMES.md`.
+
 ## Safety Rules
 
 - Enable `policy_set(block_destructive=true)` or launch with `--block-destructive` before running autonomous swarms on sensitive apps.

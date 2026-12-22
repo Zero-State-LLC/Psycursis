@@ -1,4 +1,4 @@
-# Universal Agent Harness Guide (v7.0.0)
+# Universal Agent Harness Guide (v8.0.0)
 
 Psycursis speaks standard **MCP JSON-RPC 2.0** (`2024-11-05`, `2025-03-26`, `2025-06-18`, and `2025-11-25`) over **stdio** and **Streamable HTTP (`Mcp-Session-Id` + `DELETE /mcp`)**, and ships a portable `SKILL.md` plus plugin manifests so it plugs cleanly into any agent harness.
 
@@ -8,6 +8,7 @@ Psycursis speaks standard **MCP JSON-RPC 2.0** (`2024-11-05`, `2025-03-26`, `202
 
 ```bash
 psycursis --print-config hermes
+psycursis --print-config hermes-noca --noca-sandbox my-lite
 psycursis --print-config openclaw
 psycursis --print-config codex
 psycursis --print-config claude
@@ -36,10 +37,10 @@ psycursis --backend mock --doctor --tool-profile browser
 
 | Profile | Tools | Recommended For |
 |---|---:|---|
-| `core` | **14** | Desktop cursor pool, leases, single/batch cursor control, `cursor_parallel_drag`. |
-| `browser` | **33** | `core` + CDP multi-tab, isolated contexts, session vault, uploads/downloads, wire API capture/mock, 5-anchor self-healing locator. |
-| `qa` | **44** | `browser` + race tests, chaos swarm, layout & WCAG A11y audits, HTTP fault proxy, checkpoints, hotfix preview, matrix diffs, traces, playbook compiler, SSIM/dHash diff. |
-| `full` | **71** | Everything (default): Jev System-1 loops, Cognitive Whiteboard, DAG planner, swarm memory, Rust Boids physics, System-0 vision & ROI watchers, overlay renderer. |
+| `core` | **15** | Desktop cursor pool, leases, single/batch cursor control, `cursor_parallel_drag`, minimum-jerk kinematics. |
+| `browser` | **34** | `core` + CDP multi-tab, isolated contexts, session vault, uploads/downloads, wire API capture/mock, 5-anchor self-healing locator. |
+| `qa` | **46** | `browser` + race tests, chaos swarm, layout, WCAG A11y & `cdp_perf_audit` Core Web Vitals audits, HTTP fault proxy, checkpoints, hotfix preview, matrix diffs, traces, playbook compiler, SSIM/dHash diff. |
+| `full` | **73** | Everything (default): Jev System-1 loops, Cognitive Whiteboard, DAG planner, swarm memory, Rust Boids physics, System-0 vision & ROI watchers, overlay renderer. All 73 tools emit MCP `annotations`. |
 
 ---
 
@@ -48,7 +49,12 @@ psycursis --backend mock --doctor --tool-profile browser
 ### Hermes Agent (Nous Research)
 Paste the output of `psycursis --print-config hermes` into `~/.hermes/config.yaml`, or add via CLI:
 ```bash
-hermes mcp add psycursis -- psycursis --backend auto --tool-profile browser
+hermes mcp add psycursis --command python3 --env PYTHONPATH=/path/to/Psycursis/src --args -m psycursis.cli --backend auto --tool-profile browser
+```
+
+For audited desktop control on a **NOCA Lite** sandbox (optionally paired with a 64-cursor CDP swarm via `--auto-connect`), use the `hermes-noca` preset — see [`docs/NOCA_HERMES.md`](NOCA_HERMES.md):
+```bash
+psycursis --print-config hermes-noca --noca-sandbox my-lite --tool-profile browser
 ```
 
 ### OpenClaw

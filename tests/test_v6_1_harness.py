@@ -168,9 +168,13 @@ def test_render_client_config_all_clients() -> None:
     for client in SUPPORTED_CLIENTS:
         out = render_client_config(client, backend="auto", tool_profile="browser", python_exe="/usr/bin/python3")
         assert "psycursis" in out
-        if client == "hermes":
+        if client in {"hermes", "hermes-noca"}:
             assert "mcp_servers:" in out
             assert "--tool-profile" in out
+            if client == "hermes-noca":
+                assert "--backend" in out
+                assert "noca-lite" in out
+                assert "--auto-connect" in out
         elif client == "codex":
             assert "[mcp_servers.psycursis]" in out
             assert "PYTHONPATH" in out
