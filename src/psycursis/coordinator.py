@@ -18,6 +18,7 @@ from .backends.multitouch import (
 )
 from .capabilities import detect_capabilities
 from .coord_cdp import CoordinatorCdpMixin
+from .coord_qa import CoordinatorQaMixin
 from .coord_swarm import CoordinatorSwarmMixin
 from .coord_vision import CoordinatorVisionMixin, DEFAULT_CURSOR_COLORS
 from .jev import JevClient
@@ -51,7 +52,7 @@ from .trace import TraceRecorder
 from .tuning import TUNING_PRESETS, recommend_tuning, resolve_tuning
 from .watchers import VisionWatcherManager
 
-class MultiCursorCoordinator(CoordinatorCdpMixin, CoordinatorSwarmMixin, CoordinatorVisionMixin):
+class MultiCursorCoordinator(CoordinatorCdpMixin, CoordinatorSwarmMixin, CoordinatorQaMixin, CoordinatorVisionMixin):
     """Coordinates 1-64 virtual cursors against one or more windows or browser tabs."""
 
     def __init__(

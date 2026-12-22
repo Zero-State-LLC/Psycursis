@@ -4,9 +4,14 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import functools
+import http.server
 import json
+import socketserver
 import sys
+import threading
 from collections.abc import Sequence
+from pathlib import Path
 
 from . import __version__
 from .backends.cdp import CdpMultiPointerBackend
@@ -165,7 +170,41 @@ def build_parser() -> argparse.ArgumentParser:
         default=True,
         help="Launch browser in headless mode when --launch-browser is set (default: true).",
     )
+    parser.add_argument(
+        "--serve-decks",
+        action="store_true",
+        help="Also serve interactive web decks (examples/) over local HTTP alongside MCP.",
+    )
+    parser.add_argument(
+        "--decks-port",
+        type=int,
+        default=8789,
+        help="Bind port for --serve-decks HTTP server (default: 8789).",
+    )
     return parser
+
+
+def start_decks_http_server(
+    directory: Path | None = None,
+    host: str = "127.0.0.1",
+    port: int = 8789,
+) -> tuple[socketserver.TCPServer, threading.Thread, str]:
+    """Start a quiet daemon HTTP server serving Psycursis interactive web decks."""
+    decks_dir = directory if directory is not None else Path(__file__).resolve().parents[2] / "examples"
+
+    class _QuietHandler(http.server.SimpleHTTPRequestHandler):
+        def log_message(self, format: str, *args: object) -> None:  # noqa: A002
+            return None
+
+    class _ReusableTCPServer(socketserver.TCPServer):
+        allow_reuse_address = True
+
+    handler = functools.partial(_QuietHandler, directory=str(decks_dir))
+    httpd = _ReusableTCPServer((host, int(port)), handler)
+    actual_port = httpd.server_address[1]
+    thread = threading.Thread(target=httpd.serve_forever, daemon=True)
+    thread.start()
+    return httpd, thread, f"http://{host}:{actual_port}/swarm_playground.html"
 
 
 def build_mcp_config(args: argparse.Namespace) -> dict[str, object]:
@@ -265,6 +304,19 @@ async def _run_async(args: argparse.Namespace) -> int:
         return 0
 
     server = MultiCursorMcpServer(coordinator, tool_profile=args.tool_profile)
+    decks_httpd = None
+    if getattr(args, "serve_decks", False):
+        decks_httpd, _decks_thread, decks_url = start_decks_http_server(
+            host=args.host,
+            port=int(getattr(args, "decks_port", 8789)),
+        )
+        base = decks_url.rsplit("/", 1)[0]
+        sys.stderr.write(
+            f"[psycursis] Web decks ready:\n"
+            f"  • Obstacle Deck: {base}/obstacle_course.html\n"
+            f"  • Playground:    {base}/swarm_playground.html\n"
+            f"  • Trace Cinema:  {base}/trace_cinema.html\n"
+        )
     try:
         if args.transport == "http":
             http_srv = StreamableHttpMcpServer(server, host=args.host, port=args.port)
@@ -275,6 +327,9 @@ async def _run_async(args: argparse.Namespace) -> int:
             await server.run_stdio()
     finally:
         await coordinator.close_pool()
+        if decks_httpd is not None:
+            decks_httpd.shutdown()
+            decks_httpd.server_close()
         if launched_proc is not None:
             launched_proc.terminate()
     return 0

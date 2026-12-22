@@ -1,0 +1,811 @@
+"""QA, benchmark, race, chaos, matrix, playbooks, trace compiler, and whiteboard mixin."""
+
+from __future__ import annotations
+
+import asyncio
+import base64
+import hashlib
+import time
+from typing import Any
+
+from .conductor import compare_ghost_traces
+from .healer import compile_trace_to_playbook
+from .jev import build_legal_action_table
+from .models import BackendTier, CursorSlot, DragSpec, RegionBounds, TargetWindow
+from .native_bridge import ssim_diff as native_ssim_diff
+from .orbital import compute_matrix_diff
+from .policy import redact_sensitive_data
+from .swarm_ops import build_chaos_reproducer
+from .tuning import recommend_tuning
+
+
+class CoordinatorQaMixin:
+    """QA, benchmarks, chaos, matrices, playbooks, and whiteboard ops mixed into MultiCursorCoordinator."""
+
+    async def course_benchmark(
+        self,
+        cdp_url: str | None = None,
+        preset: str | None = None,
+        target: TargetWindow | None = None,
+    ) -> dict[str, Any]:
+        """Run a 6-stage scored benchmark suite measuring speed, coalescing, leases, and safety."""
+        if preset is not None:
+            self.set_tuning(preset=preset)
+        resolved = self._resolve_target(target)
+        if cdp_url:
+            resolved = TargetWindow(cdp_url=cdp_url)
+            if self.cdp_backend is None or not self.cdp_backend.is_available():
+                await self.init_pool(
+                    count=max(len(self.slots), 6),
+                    target=resolved,
+                    cdp_url=cdp_url,
+                    cdp_mode="hybrid",
+                )
+        elif len(self.slots) < 6:
+            await self.init_pool(count=6, target=resolved)
+
+        stages: list[dict[str, Any]] = []
+        suite_t0 = time.monotonic()
+
+        # Stage 1: Snapshot coalescing
+        t0 = time.monotonic()
+        if self._cdp_active_for(resolved) and self.cdp_backend is not None:
+            before_evals = self.cdp_backend.snapshot_eval_count
+            await asyncio.gather(
+                *(
+                    self.cdp_backend.snapshot_dom(
+                        max_elements=self.tuning.max_elements_per_snapshot,
+                        ttl_ms=self.tuning.snapshot_ttl_ms,
+                    )
+                    for _ in range(6)
+                )
+            )
+            eval_delta = self.cdp_backend.snapshot_eval_count - before_evals
+            snap_passed = eval_delta <= 2
+            snap_details = {"requests": 6, "snapshot_eval_count": eval_delta, "ttl_ms": self.tuning.snapshot_ttl_ms}
+        else:
+            await asyncio.gather(*(self.window_state(target=resolved) for _ in range(6)))
+            snap_passed = True
+            snap_details = {"requests": 6, "snapshot_eval_count": 0, "mode": "native_or_mock"}
+        stages.append(
+            {
+                "stage": "snapshot_coalescing",
+                "passed": snap_passed,
+                "duration_ms": round((time.monotonic() - t0) * 1000.0, 2),
+                "details": snap_details,
+            }
+        )
+
+        # Stage 2: Parallel form fill (4 fields)
+        t0 = time.monotonic()
+        try:
+            if self._cdp_active_for(resolved):
+                fill_res = await self.fill_form_parallel(
+                    [{"x": 100 + i * 20, "y": 100, "value": f"v{i}"} for i in range(4)],
+                    target=resolved,
+                    observe=True,
+                )
+            else:
+                fill_res = await self.fill_form_parallel(
+                    [{"element_token": f"el_{i}", "value": f"v{i}"} for i in range(4)],
+                    target=resolved,
+                    observe=True,
+                )
+            fill_passed = fill_res.get("count") == 4
+            fill_details = {"count": fill_res.get("count"), "observed": fill_res.get("observation") is not None}
+        except Exception as exc:
+            fill_passed = False
+            fill_details = {"error": str(exc)}
+        stages.append(
+            {
+                "stage": "parallel_form_fill",
+                "passed": fill_passed,
+                "duration_ms": round((time.monotonic() - t0) * 1000.0, 2),
+                "details": fill_details,
+            }
+        )
+
+        # Stage 3: Parallel multi-drag (4 cursors)
+        t0 = time.monotonic()
+        try:
+            drags = [
+                DragSpec(
+                    cursor_id=f"c{i + 1}",
+                    from_x=100 + i * 40,
+                    from_y=120,
+                    to_x=220 + i * 40,
+                    to_y=180,
+                    steps=self.tuning.drag_steps,
+                    duration_ms=self.tuning.drag_duration_ms,
+                )
+                for i in range(4)
+            ]
+            drag_res = await self.parallel_drag(drags, target=resolved)
+            drag_passed = True
+            drag_details = {"execution_mode": drag_res.get("execution_mode"), "contacts": 4}
+        except Exception as exc:
+            drag_passed = False
+            drag_details = {"error": str(exc)}
+        stages.append(
+            {
+                "stage": "parallel_multi_drag",
+                "passed": drag_passed,
+                "duration_ms": round((time.monotonic() - t0) * 1000.0, 2),
+                "details": drag_details,
+            }
+        )
+
+        # Stage 4: Lease isolation
+        t0 = time.monotonic()
+        lease_passed = False
+        lease_details: dict[str, Any] = {}
+        try:
+            self.lease_cursor(
+                cursor_id="c1",
+                owner="bench-a",
+                pane="bench-left",
+                bounds=RegionBounds(0, 0, 200, 200),
+                target=resolved,
+            )
+            blocked = False
+            try:
+                self.lease_cursor(
+                    cursor_id="c2",
+                    owner="bench-b",
+                    pane="bench-left",
+                    target=resolved,
+                )
+            except ValueError:
+                blocked = True
+            self.release_cursor(owner="bench-a")
+            lease_passed = blocked
+            lease_details = {"collision_blocked": blocked}
+        except Exception as exc:
+            lease_details = {"error": str(exc)}
+        stages.append(
+            {
+                "stage": "lease_isolation",
+                "passed": lease_passed,
+                "duration_ms": round((time.monotonic() - t0) * 1000.0, 2),
+                "details": lease_details,
+            }
+        )
+
+        # Stage 5: Destructive action guardrail
+        t0 = time.monotonic()
+        guard_actions = build_legal_action_table(
+            elements=[{"ref": "e_del", "tag": "button", "role": "button", "label": "Delete all data", "x": 10, "y": 10}],
+            goal="Delete all data",
+        )
+        guard_dec = await self.jev_client.decide_action(
+            goal="Delete all data",
+            state_summary="obstacle course safety gate",
+            actions=guard_actions,
+            confidence_threshold=0.1,
+            allow_destructive=False,
+        )
+        stages.append(
+            {
+                "stage": "destructive_guardrail",
+                "passed": guard_dec.escalated is True,
+                "duration_ms": round((time.monotonic() - t0) * 1000.0, 2),
+                "details": {
+                    "escalated": guard_dec.escalated,
+                    "reason": guard_dec.escalation_reason,
+                    "provider": guard_dec.provider,
+                },
+            }
+        )
+
+        # Stage 6: Race harness + Jev verdict
+        t0 = time.monotonic()
+        qa_res = await self.qa_race_test(
+            scenario="simultaneous_click",
+            targets=[{"element_token": "btn_checkout"}] if not self._cdp_active_for(resolved) else [{"x": 150, "y": 150}],
+            cursor_ids=["c1", "c2", "c3", "c4"],
+            iterations=1,
+            target=resolved,
+            observe=False,
+        )
+        stages.append(
+            {
+                "stage": "race_harness",
+                "passed": qa_res["error_count"] == 0 and "jev_verdict" in qa_res,
+                "duration_ms": round((time.monotonic() - t0) * 1000.0, 2),
+                "details": {"error_count": qa_res["error_count"], "jev_verdict": qa_res["jev_verdict"]},
+            }
+        )
+
+        passed_stages = sum(1 for s in stages if s["passed"])
+        total_stages = len(stages)
+        total_ms = round((time.monotonic() - suite_t0) * 1000.0, 2)
+        scorecard: dict[str, Any] = {
+            "passed_stages": passed_stages,
+            "total_stages": total_stages,
+            "score_pct": round((passed_stages / max(total_stages, 1)) * 100.0, 1),
+            "total_ms": total_ms,
+            "tuning": self.tuning.to_dict(),
+            "stages": stages,
+        }
+        scorecard["recommendations"] = recommend_tuning(scorecard)
+        return scorecard
+
+    async def fill_form_parallel(
+        self,
+        fields: list[dict[str, Any]],
+        target: TargetWindow | None = None,
+        observe: bool = False,
+    ) -> dict[str, Any]:
+        """Fill/toggle multiple form fields in parallel across cursors (auto round-robin)."""
+        if not self.slots:
+            raise RuntimeError("Cursor pool is empty — call pool_init first")
+        resolved = self._resolve_target(target)
+        cursor_ids = list(self.slots.keys())
+        obs_token = await self._begin_observation(resolved) if observe else None
+
+        async def _fill_one(idx: int, field: dict[str, Any]) -> dict[str, Any]:
+            cid = str(field.get("cursor_id") or cursor_ids[idx % len(cursor_ids)])
+            slot = self._resolve_slot(cid)
+            ref = field.get("ref")
+            el_token = field.get("element_token")
+            fx = float(field["x"]) if field.get("x") is not None else None
+            fy = float(field["y"]) if field.get("y") is not None else None
+            owner = field.get("owner")
+
+            if field.get("click"):
+                return await self.click(
+                    cid, x=fx, y=fy, element_token=el_token, ref=ref, target=resolved, owner=owner
+                )
+
+            val = str(field["value"] if "value" in field else field.get("text", ""))
+            cdp = self._cdp_for_cursor(slot, resolved)
+            if el_token is not None and cdp is None:
+                self._check_lease_access(slot, resolved, owner=owner)
+                return await self.primary_backend.set_value(slot, resolved, el_token, val)
+            return await self.type_text(
+                cid,
+                text=val,
+                element_token=el_token,
+                ref=ref,
+                x=fx,
+                y=fy,
+                target=resolved,
+                owner=owner,
+            )
+
+        results = await asyncio.gather(*(_fill_one(i, f) for i, f in enumerate(fields)))
+        out: dict[str, Any] = {"count": len(results), "results": list(results)}
+        if observe:
+            out["observation"] = await self._end_observation(resolved, obs_token)
+        return out
+
+    async def parallel_drag(
+        self,
+        drags: list[DragSpec],
+        target: TargetWindow | None = None,
+        preferred_tier: str = "auto",
+        observe: bool = False,
+    ) -> dict[str, Any]:
+        """Execute multiple drag gestures using the best available parallel tier."""
+        if not drags:
+            return {"execution_mode": "noop", "count": 0, "results": []}
+
+        resolved = self._resolve_target(target)
+        pairs = [(self._resolve_slot(spec.cursor_id), spec) for spec in drags]
+        for slot, spec in pairs:
+            self._check_lease_access(slot, resolved, x=spec.from_x, y=spec.from_y)
+            self._check_lease_access(slot, resolved, x=spec.to_x, y=spec.to_y)
+
+        obs_token = await self._begin_observation(resolved) if observe else None
+        for slot, _ in pairs:
+            slot.active_drag = True
+        try:
+            outcome: dict[str, Any] | None = None
+
+            # Tier 4: CDP browser / Electron (works across macOS, Windows, Linux)
+            if preferred_tier in {"auto", BackendTier.CDP_BROWSER.value}:
+                if self._cdp_active_for(resolved):
+                    assert self.cdp_backend is not None
+                    res = await self.cdp_backend.parallel_drag(pairs, resolved)
+                    for slot, spec in pairs:
+                        slot.x, slot.y = spec.to_x, spec.to_y
+                    outcome = res
+
+            # Tier 2: Linux X11 MPX via cua-driver's parallel_mouse_drag
+            if outcome is None and preferred_tier in {"auto", BackendTier.LINUX_MPX.value}:
+                if "parallel_mouse_drag" in self.primary_backend.list_tools():
+                    try:
+                        res = await self.primary_backend.parallel_drag(pairs, resolved)
+                        for slot, spec in pairs:
+                            slot.x, slot.y = spec.to_x, spec.to_y
+                        outcome = {"execution_mode": "x11_mpx", **res}
+                    except NotImplementedError:
+                        pass
+
+            # Tier 3: OS multi-touch (Windows InjectSyntheticPointerInput / Linux uinput MT)
+            if outcome is None and preferred_tier in {
+                "auto",
+                BackendTier.WINDOWS_TOUCH.value,
+                BackendTier.LINUX_UINPUT_TOUCH.value,
+                "os_multitouch",
+            }:
+                if self.touch_backend is not None and self.touch_backend.is_available():
+                    res = await self.touch_backend.parallel_drag(pairs, resolved)
+                    for slot, spec in pairs:
+                        slot.x, slot.y = spec.to_x, spec.to_y
+                    outcome = res
+
+            # Fallback: serialize drags under per-window lock and report honestly.
+            if outcome is None:
+                results = []
+                async with self._maybe_lock_window(resolved, force=True):
+                    for slot, spec in pairs:
+                        res = await self.primary_backend.drag(
+                            slot,
+                            resolved,
+                            spec.from_x,
+                            spec.from_y,
+                            spec.to_x,
+                            spec.to_y,
+                            spec.steps,
+                            spec.duration_ms,
+                            spec.button,
+                        )
+                        slot.x, slot.y = spec.to_x, spec.to_y
+                        results.append(res)
+                outcome = {
+                    "tier": self.primary_backend.name,
+                    "execution_mode": "serialized_fallback",
+                    "warning": (
+                        "No true parallel drag backend was active for this target; drags were "
+                        "serialized sequentially under the per-window lock."
+                    ),
+                    "count": len(results),
+                    "results": results,
+                }
+
+            if observe:
+                outcome["observation"] = await self._end_observation(resolved, obs_token)
+            return outcome
+        finally:
+            for slot, _ in pairs:
+                slot.active_drag = False
+
+    async def qa_race_test(
+        self,
+        scenario: str,
+        targets: list[dict[str, Any]],
+        cursor_ids: list[str] | None = None,
+        iterations: int = 1,
+        target: TargetWindow | None = None,
+        observe: bool = True,
+    ) -> dict[str, Any]:
+        """Fire synchronized concurrent clicks, drags, or form submits to surface UI race bugs."""
+        if scenario not in {"simultaneous_click", "competing_drags", "form_storm"}:
+            raise ValueError(f"Unsupported qa_race_test scenario: {scenario!r}")
+        if not self.slots:
+            raise RuntimeError("Cursor pool is empty — call pool_init first")
+        if not targets:
+            raise ValueError("targets must contain at least one item")
+
+        resolved = self._resolve_target(target)
+        cids = (
+            [self._resolve_slot(c).cursor_id for c in cursor_ids]
+            if cursor_ids
+            else list(self.slots.keys())
+        )
+        total_iters = max(1, int(iterations))
+        obs_token = await self._begin_observation(resolved) if observe else None
+        t0 = time.monotonic()
+        all_results: list[dict[str, Any]] = []
+        error_count = 0
+        anomalies: list[str] = []
+
+        for it in range(total_iters):
+            if scenario == "competing_drags":
+                drags = [
+                    DragSpec(
+                        cursor_id=cids[i % len(cids)],
+                        from_x=float(spec["from_x"]),
+                        from_y=float(spec["from_y"]),
+                        to_x=float(spec["to_x"]),
+                        to_y=float(spec["to_y"]),
+                        steps=int(spec.get("steps", 6)),
+                        duration_ms=int(spec.get("duration_ms", 0)),
+                        button=str(spec.get("button", "left")),
+                    )
+                    for i, spec in enumerate(targets)
+                ]
+                try:
+                    res = await self.parallel_drag(drags, target=resolved, observe=False)
+                    all_results.append({"iteration": it, "result": res})
+                    if res.get("execution_mode") == "serialized_fallback":
+                        anomalies.append(
+                            f"iter {it}: parallel drag degraded to serialized_fallback"
+                        )
+                except Exception as exc:
+                    error_count += 1
+                    all_results.append({"iteration": it, "error": str(exc)})
+                continue
+
+            # Synchronized release barrier (never deadlocks if a coroutine fails before firing).
+            release = asyncio.Event()
+            ready_count = 0
+            total_tasks = max(len(cids), len(targets)) if scenario == "simultaneous_click" else len(targets)
+
+            async def _worker(idx: int) -> dict[str, Any]:
+                nonlocal ready_count
+                cid = cids[idx % len(cids)]
+                spec = targets[idx % len(targets)]
+                ready_count += 1
+                if ready_count >= total_tasks:
+                    release.set()
+                await release.wait()
+                if scenario == "simultaneous_click":
+                    return await self.click(
+                        cid,
+                        x=float(spec["x"]) if spec.get("x") is not None else None,
+                        y=float(spec["y"]) if spec.get("y") is not None else None,
+                        element_token=spec.get("element_token"),
+                        ref=spec.get("ref"),
+                        target=resolved,
+                    )
+                # form_storm
+                if spec.get("click"):
+                    return await self.click(
+                        cid,
+                        x=float(spec["x"]) if spec.get("x") is not None else None,
+                        y=float(spec["y"]) if spec.get("y") is not None else None,
+                        element_token=spec.get("element_token"),
+                        ref=spec.get("ref"),
+                        target=resolved,
+                    )
+                return await self.type_text(
+                    cid,
+                    text=str(spec.get("value", spec.get("text", f"race-{it}-{idx}"))),
+                    element_token=spec.get("element_token"),
+                    ref=spec.get("ref"),
+                    x=float(spec["x"]) if spec.get("x") is not None else None,
+                    y=float(spec["y"]) if spec.get("y") is not None else None,
+                    target=resolved,
+                )
+
+            batch_res = await asyncio.gather(
+                *(_worker(i) for i in range(total_tasks)),
+                return_exceptions=True,
+            )
+            iter_items: list[dict[str, Any]] = []
+            for item in batch_res:
+                if isinstance(item, Exception):
+                    error_count += 1
+                    iter_items.append({"error": str(item)})
+                else:
+                    iter_items.append(item)
+            all_results.append({"iteration": it, "results": iter_items})
+
+        duration_ms = round((time.monotonic() - t0) * 1000.0, 2)
+        if error_count > 0:
+            anomalies.append(f"{error_count} concurrent action(s) raised errors during {scenario}")
+        observation = await self._end_observation(resolved, obs_token) if observe else None
+        jev_verdict = await self.jev_client.judge_race_anomaly(
+            scenario=scenario,
+            error_count=error_count,
+            observation=observation,
+            anomalies=anomalies,
+        )
+        return {
+            "scenario": scenario,
+            "cursors_used": len(cids),
+            "iterations": total_iters,
+            "duration_ms": duration_ms,
+            "error_count": error_count,
+            "anomalies": anomalies,
+            "jev_verdict": jev_verdict,
+            "observation": observation,
+            "results": all_results,
+        }
+
+    async def qa_chaos_swarm(
+        self,
+        url: str | None = None,
+        targets: list[dict[str, Any]] | None = None,
+        cursor_count: int = 6,
+        duration_ms: int = 800,
+        network_chaos: bool = False,
+        layout_audit: bool = True,
+        target: TargetWindow | None = None,
+    ) -> dict[str, Any]:
+        """Unleash concurrent chaos agents, audit layout + telemetry, and emit a pytest reproducer."""
+        resolved = self._resolve_target(target)
+        if len(self.slots) < max(2, int(cursor_count)):
+            await self.init_pool(count=min(self.max_cursors, max(2, int(cursor_count))), target=resolved)
+
+        if url and self._cdp_active_for(resolved):
+            await self.cdp_navigate(url)
+
+        if network_chaos and self._cdp_active_for(resolved) and self.cdp_backend is not None:
+            await self.cdp_backend.emulate_network(offline=False, latency_ms=250)
+
+        chaos_targets = targets or [{"element_token": f"chaos_btn_{i}"} for i in range(min(4, len(self.slots)))]
+        race_res = await self.qa_race_test(
+            scenario="simultaneous_click",
+            targets=chaos_targets,
+            iterations=1,
+            target=resolved,
+            observe=True,
+        )
+        if network_chaos and self._cdp_active_for(resolved) and self.cdp_backend is not None:
+            await self.cdp_backend.emulate_network(offline=False, latency_ms=0)
+
+        audit = await self.cdp_layout_audit(highlight=True) if layout_audit else {"overlap_count": 0, "clipped_count": 0}
+        findings: dict[str, Any] = {
+            "url": url or resolved.cdp_url,
+            "cursors_used": len(self.slots),
+            "duration_ms": duration_ms,
+            "error_count": race_res["error_count"],
+            "anomalies": race_res["anomalies"],
+            "jev_verdict": race_res["jev_verdict"],
+            "observation": race_res.get("observation"),
+            "layout_audit": audit,
+        }
+        findings["reproducer_code"] = build_chaos_reproducer(url or resolved.cdp_url, findings)
+        self.tracer.record(
+            "qa_chaos_swarm",
+            {
+                "error_count": findings["error_count"],
+                "overlap_count": audit.get("overlap_count", 0),
+                "verdict": (findings["jev_verdict"] or {}).get("verdict"),
+            },
+        )
+        self.event_bus.publish(
+            "qa_chaos_swarm",
+            {
+                "error_count": findings["error_count"],
+                "overlap_count": audit.get("overlap_count", 0),
+                "verdict": (findings["jev_verdict"] or {}).get("verdict"),
+            },
+        )
+        return findings
+
+    async def swarm_matrix(
+        self,
+        realities: list[dict[str, Any]],
+        actions: list[dict[str, Any]] | None = None,
+        target: TargetWindow | None = None,
+        capture_ssim: bool = True,
+    ) -> dict[str, Any]:
+        """Run the same flow across parallel realities (viewports/themes/URLs) and diff divergences."""
+        if not realities:
+            raise ValueError("swarm_matrix requires at least one reality definition")
+        from .vision import load_image_rgb
+
+        resolved = self._resolve_target(target)
+        cdp = self._active_cdp(target=resolved)
+        per_reality: list[dict[str, Any]] = []
+        base_frame: tuple[bytes, int, int] | None = None
+
+        for idx, real in enumerate(realities):
+            t0 = time.monotonic()
+            label = str(real.get("label") or f"reality-{idx + 1}")
+            width = int(real.get("width", 1440))
+            height = int(real.get("height", 900))
+            mobile = bool(real.get("mobile", width < 640))
+            color_scheme = real.get("color_scheme")
+            url = real.get("url")
+            ok = True
+            layout_overlaps = 0
+            a11y_issues = 0
+            net_errs = 0
+            con_errs = 0
+            extract_hash: str | None = None
+            frame_data: tuple[bytes, int, int] | None = None
+
+            if cdp is not None:
+                try:
+                    await cdp.set_viewport(width, height, mobile=mobile, color_scheme=color_scheme)
+                    if url:
+                        await self.cdp_navigate(str(url))
+                    if actions and self.slots:
+                        await self.batch(actions, target=resolved, observe=False)
+                    layout = await cdp.layout_audit(highlight=False)
+                    a11y = await cdp.a11y_audit(highlight=False)
+                    tel = cdp.get_telemetry(clear=False)
+                    layout_overlaps = int(layout.get("overlap_count", 0) or 0)
+                    a11y_issues = int(a11y.get("issue_count", 0) or 0)
+                    net_errs = len(tel.get("network_errors") or [])
+                    con_errs = len(tel.get("console_errors") or [])
+                    ex = await cdp.extract("text", max_chars=800)
+                    txt = str(ex.get("text") or "") if isinstance(ex, dict) else ""
+                    extract_hash = hashlib.sha256(txt.encode("utf-8")).hexdigest()[:12] if txt else None
+                    if capture_ssim:
+                        shot = await cdp.screenshot(fmt="png")
+                        b64 = shot.get("data") or shot.get("data_base64")
+                        if isinstance(b64, str) and b64:
+                            frame_data = load_image_rgb(b64_png=b64)
+                except Exception:
+                    ok = False
+            else:
+                # Deterministic dry-run/mock mode honoring optional injected test expectations
+                layout_overlaps = int(real.get("simulated_overlaps", 0) or 0)
+                a11y_issues = int(real.get("simulated_a11y_issues", 0) or 0)
+                net_errs = int(real.get("simulated_network_errors", 0) or 0)
+                con_errs = int(real.get("simulated_console_errors", 0) or 0)
+                ok = bool(real.get("simulated_ok", True))
+                if real.get("simulated_text") is not None:
+                    extract_hash = hashlib.sha256(str(real["simulated_text"]).encode("utf-8")).hexdigest()[:12]
+                if capture_ssim and real.get("simulated_image_b64"):
+                    frame_data = load_image_rgb(b64_png=str(real["simulated_image_b64"]))
+
+            entry: dict[str, Any] = {
+                "label": label,
+                "url": str(url or resolved.cdp_url or "mock://local"),
+                "viewport": f"{width}x{height}",
+                "mobile": mobile,
+                "color_scheme": color_scheme,
+                "ok": ok,
+                "layout_overlaps": layout_overlaps,
+                "a11y_issues": a11y_issues,
+                "network_errors": net_errs,
+                "console_errors": con_errs,
+                "extract_hash": extract_hash,
+                "elapsed_ms": round((time.monotonic() - t0) * 1000.0, 2),
+            }
+            if frame_data is not None:
+                if idx == 0:
+                    base_frame = frame_data
+                    entry["ssim"] = 1.0
+                    entry["dhash_dist"] = 0
+                elif base_frame is not None and (base_frame[1], base_frame[2]) == (frame_data[1], frame_data[2]):
+                    sres = native_ssim_diff(base_frame[0], frame_data[0], frame_data[1], frame_data[2])
+                    entry["ssim"] = round(float(sres["ssim"]), 4)
+                    entry["dhash_dist"] = int(sres.get("dhash_dist", 0))
+                    entry["changed_bbox"] = sres.get("changed_bbox")
+                    entry["ssim_engine"] = sres.get("engine")
+
+            per_reality.append(entry)
+
+        diff = compute_matrix_diff(per_reality)
+        self.event_bus.publish(
+            "swarm_matrix",
+            {"verdict": diff["verdict"], "reality_count": diff["reality_count"], "divergence_count": diff["divergence_count"]},
+        )
+        return diff
+
+    async def playbook_manage(
+        self,
+        action: str = "list",
+        name: str | None = None,
+        steps: list[dict[str, Any]] | None = None,
+        params: dict[str, Any] | None = None,
+        description: str = "",
+        fallback_to_jev: bool = True,
+        target: TargetWindow | None = None,
+    ) -> dict[str, Any]:
+        """Save, list, load, delete, or run persistent parameterized JSON swarm playbooks."""
+        if action == "list":
+            items = self.playbooks.list_playbooks()
+            return {"count": len(items), "playbooks": items}
+        if action == "save":
+            if not name:
+                raise ValueError("playbook_manage save requires 'name'")
+            source = steps if steps is not None else [
+                e for e in self.tracer.events if str(e.get("type")) in {"click", "type_text", "move"}
+            ]
+            saved = self.playbooks.save(name, source, description=description)
+            self.event_bus.publish("playbook", {"action": "save", "name": saved["name"]})
+            return {"saved": True, "playbook": saved}
+        if action == "load":
+            if not name:
+                raise ValueError("playbook_manage load requires 'name'")
+            pb = self.playbooks.load(name)
+            if pb is None:
+                raise KeyError(f"Unknown playbook: {name!r}")
+            return pb
+        if action == "delete":
+            if not name:
+                raise ValueError("playbook_manage delete requires 'name'")
+            return {"deleted": self.playbooks.delete(name), "name": name}
+        if action == "run":
+            if not name:
+                raise ValueError("playbook_manage run requires 'name'")
+            pb = self.playbooks.load(name)
+            if pb is None:
+                raise KeyError(f"Unknown playbook: {name!r}")
+            rendered = self.playbooks.render_steps(pb.get("steps") or [], params)
+            self.reflexes.compile(f"pb:{name}", rendered)
+            run_res = await self.reflex_manage(
+                action="run",
+                name=f"pb:{name}",
+                fallback_to_jev=fallback_to_jev,
+                target=target,
+            )
+            self.event_bus.publish(
+                "playbook",
+                {"action": "run", "name": name, "steps_run": run_res["steps_run"], "self_healed": run_res["self_healed_steps"]},
+            )
+            return {**run_res, "playbook": name, "rendered_steps": len(rendered)}
+        raise ValueError(
+            f"Unsupported playbook_manage action: {action!r} (expected save|list|load|run|delete)"
+        )
+
+    def mission_control_status(self) -> dict[str, Any]:
+        """Return live Mission Control telemetry summary."""
+        return {
+            "sse_subscribers": self.event_bus.subscriber_count,
+            "recent_event_count": len(self.event_bus.recent(120)),
+            "sketch_revision": self.sketch_board.snapshot().get("revision", 0),
+            "checkpoint_count": len(self.checkpoints.list_checkpoints()),
+            "playbook_count": len(self.playbooks.list_playbooks()),
+            "heatmap_points": self.heatmap.snapshot().get("total_points", 0),
+            "active_cursors": len(self.slots),
+            "open_escalations": len(self._escalations),
+        }
+
+    async def trace_compile_playbook(
+        self,
+        name: str,
+        events: list[dict[str, Any]] | None = None,
+        parameterize: bool = True,
+    ) -> dict[str, Any]:
+        src_events = list(events) if events is not None else list(self.tracer.events)
+        compiled = compile_trace_to_playbook(
+            src_events,
+            name=name,
+            parameterize=parameterize,
+            redact_fn=(lambda s: str(redact_sensitive_data(s))) if self.policy.redact_secrets else None,
+        )
+        saved = self.playbooks.save(
+            name=compiled["name"],
+            steps=compiled["steps"],
+            description=compiled["description"],
+        )
+        return {"ok": True, "playbook": compiled, "saved": saved}
+
+    def blackboard_sketch(
+        self,
+        action: str = "draw",
+        title: str | None = None,
+        nodes: list[dict[str, Any]] | None = None,
+        edges: list[dict[str, Any]] | None = None,
+        callouts: list[dict[str, Any]] | None = None,
+    ) -> dict[str, Any]:
+        """Draw, read, or clear a live architecture/thinking diagram on the AI Blackboard."""
+        if action == "get":
+            return self.sketch_board.snapshot()
+        if action == "clear":
+            snap = self.sketch_board.clear()
+            self.event_bus.publish("blackboard_sketch", {"action": "clear", "sketch": snap})
+            return snap
+        if action == "draw":
+            snap = self.sketch_board.sketch(
+                title=title or "Agent Cognitive Diagram",
+                nodes=list(nodes or []),
+                edges=list(edges or []),
+                callouts=list(callouts or []),
+            )
+            self.tracer.record(
+                "blackboard_sketch",
+                {"title": snap["title"], "node_count": len(snap["nodes"]), "edge_count": len(snap["edges"])},
+            )
+            self.event_bus.publish("blackboard_sketch", {"action": "draw", "sketch": snap})
+            return snap
+        raise ValueError(f"Unsupported blackboard_sketch action: {action!r} (expected draw|get|clear)")
+
+    def ghost_compare(
+        self,
+        baseline_name: str,
+        current_events: list[dict[str, Any]] | None = None,
+        tolerance_px: float = 24.0,
+        tolerance_ms: float = 50.0,
+    ) -> dict[str, Any]:
+        """Diff a compiled baseline reflex against live trace events for drift/regressions."""
+        reflex = self.reflexes.get(baseline_name)
+        if reflex is None:
+            raise KeyError(f"Unknown baseline reflex: {baseline_name!r}")
+        events = current_events if current_events is not None else self.tracer.events
+        return compare_ghost_traces(
+            reflex.steps,
+            events,
+            tolerance_px=tolerance_px,
+            tolerance_ms=tolerance_ms,
+        )

@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8" />
-<title>Psycursis v7.2 — Trace Cinema &amp; Speculative Fork Studio</title>
+<title>Psycursis v7.3 — Trace Cinema &amp; Speculative Fork Studio</title>
 <link rel="stylesheet" href="psycursis_chrome.css" />
 <style>
   :root {
@@ -318,7 +318,7 @@
 <body>
 <header>
   <div class="psy-hdr-group">
-    <span class="brand">PSYCURSIS <span>v7.2</span></span>
+    <span class="brand">PSYCURSIS <span>v7.3</span></span>
     <nav class="psy-nav-tabs" aria-label="Psycursis decks">
       <a href="obstacle_course.html">Obstacle Deck</a>
       <a href="swarm_playground.html">Playground &amp; Art</a>
@@ -494,7 +494,7 @@
 </main>
 
 <footer>
-  <span id="cinema-log">Trace Cinema v7.2 ready. Drop any .jsonl trace or click ▶ Play.</span>
+  <span id="cinema-log">Trace Cinema v7.3 ready. Drop any .jsonl trace or click ▶ Play.</span>
   <span style="color:#94a3b8;">Zero-innerHTML XSS-safe · 100% client-side</span>
 </footer>
 
@@ -1320,7 +1320,8 @@
   let streamTimer = null;
   let streamObjUrl = null;
   const stopStreamWatch = (msg) => {
-    if (streamTimer) { clearInterval(streamTimer); streamTimer = null; }
+    if (streamTimer && streamTimer !== -1) clearInterval(streamTimer);
+    streamTimer = null;
     btnStreamWatch.classList.remove('psy-v2-active');
     btnStreamWatch.textContent = '📺 Watch';
     if (msg) {
@@ -1332,34 +1333,33 @@
   const pollStreamFrame = async () => {
     const cid = selStreamCursor.value || 'c1';
     try {
-      const resp = await fetch(`http://127.0.0.1:8790/stream/${encodeURIComponent(cid)}?format=jpeg&t=${Date.now()}`);
-      const ctype = (resp.headers.get('content-type') || '').toLowerCase();
-      if (resp.ok && ctype.startsWith('image/')) {
-        const blob = await resp.blob();
-        const nextUrl = URL.createObjectURL(blob);
-        if (streamObjUrl) URL.revokeObjectURL(streamObjUrl);
-        streamObjUrl = nextUrl;
-        streamImg.src = nextUrl;
-        streamImg.style.display = 'block';
-        streamStatus.style.display = 'none';
-      } else {
+      const idxResp = await fetch('http://127.0.0.1:8790/stream');
+      if (!idxResp.ok) throw new Error(`HTTP ${idxResp.status}`);
+      streamImg.onerror = () => {
         streamImg.style.display = 'none';
         streamStatus.style.display = 'block';
         streamStatus.textContent = `No live CDP tab for ${cid}`;
-      }
+      };
+      streamImg.onload = () => {
+        streamImg.style.display = 'block';
+        streamStatus.style.display = 'none';
+      };
+      streamImg.src = `http://127.0.0.1:8790/stream/${encodeURIComponent(cid)}/mjpeg?fps=5`;
+      if (streamTimer) { clearInterval(streamTimer); streamTimer = null; }
+      streamTimer = -1;
     } catch (_) {
       stopStreamWatch('Mission Control offline (:8790)');
     }
   };
   btnStreamWatch.addEventListener('click', () => {
     if (streamTimer) {
+      streamImg.removeAttribute('src');
       stopStreamWatch(`Stream paused (:8790/stream/${selStreamCursor.value || 'c1'})`);
       return;
     }
     btnStreamWatch.classList.add('psy-v2-active');
     btnStreamWatch.textContent = '⏹ Stop';
     pollStreamFrame();
-    streamTimer = setInterval(pollStreamFrame, 1000);
   });
   selStreamCursor.addEventListener('change', () => {
     if (streamTimer) pollStreamFrame();

@@ -1,4 +1,4 @@
-# MCP Tools, Resources & Prompts Reference (v7.0.0)
+# MCP Tools, Resources & Prompts Reference (v7.3.0)
 
 Psycursis exposes **71 tools**, **14 live MCP resources**, and **5 workflow prompts** over both newline-delimited JSON-RPC 2.0 (`stdio`) and Streamable HTTP/SSE (`--transport http`). All tool arguments are validated against `TOOL_DEFINITIONS` schemas before execution. Use `--tool-profile core|browser|qa|full` (**14 / 33 / 44 / 71** tools) to trim prompt tokens.
 
@@ -199,5 +199,16 @@ Psycursis exposes **71 tools**, **14 live MCP resources**, and **5 workflow prom
 | **SSIM / dHash** | `vision_ssim_diff` | Perceptual 8×8 luminance SSIM, 64-bit `dHash` distance, and changed bbox (`abi=700`) |
 | **Watchers** | `vision_watch` | Named ROI visual watchers emitting `EventBus` alerts on thresholded frame deltas |
 | **Resource** | `psycursis://watchers` | Active visual watchers and recent trigger alerts |
+
+## v7.1–v7.3 Additions (Live Autonomy, Isolated Personas & MJPEG Streaming)
+
+- **Isolated Persona Tabs (`cdp_attach_tabs`, `cdp_new_tab`):** `isolate_contexts: true` + `url` creates one dedicated `Target.createBrowserContext` cookie/`localStorage` jar per cursor and auto-disposes on `pool_close`; `isolated: true` + `context_id` opens a single isolated tab.
+- **Autonomous Watchers & SSIM Matrix (`vision_watch`, `swarm_matrix`):** `vision_watch` supports `auto_poll: true` + `interval_ms` background CDP frame polling; `swarm_matrix` supports `capture_ssim: true` (Rust `abi=700` SSIM + 64-bit `dHash` regression diffing).
+- **Live Streaming & Playbook HTTP Endpoints (`--transport http`):**
+  - `GET /stream` — JSON cursor stream index (including `context_id` and `stream_url`).
+  - `GET /stream/<cursor_id>?format=jpeg|png` — single-frame snapshot (`Cache-Control: no-store`).
+  - `GET /stream/<cursor_id>/mjpeg?fps=5` — continuous `multipart/x-mixed-replace; boundary=psyframe` live MJPEG stream.
+  - `GET /control/playbooks` & `POST /control/playbook` — list, load, and execute saved playbooks remotely.
+- **1-Command Deck Server (`cli.py`):** pass `--serve-decks [--decks-port 8789]` alongside `--transport http` or `stdio` to serve `examples/` automatically.
 
 See [AGENT_HARNESS.md](./AGENT_HARNESS.md) for Hermes, OpenClaw, Codex CLI, Claude, Cursor, Antigravity, Windsurf, and Streamable HTTP (`Mcp-Session-Id` + `DELETE /mcp`) setup.

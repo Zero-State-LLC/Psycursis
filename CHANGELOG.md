@@ -4,6 +4,20 @@ All notable changes to **Psycursis** are documented in this file.
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [7.3.0] - 2026-12-22
+
+### Added
+- **Real MJPEG Live Cursor Streaming & Playbook HTTP Control (`src/psycursis/http_transport.py`):**
+  - Added `GET /stream/<cursor_id>/mjpeg?fps=1..15` continuous `multipart/x-mixed-replace; boundary=psyframe` streaming with `Cache-Control: no-store` and clean writer tracking on `stop()`.
+  - Added `GET /control/playbooks` and `POST /control/playbook` (`list | load | run`) endpoints.
+- **Closed-Loop 5-Anchor Self-Healing, DAG Pause Gate & `coord_qa.py` Split:**
+  - `reflex_manage(action="run", fallback_to_jev=True)` now attempts 5-anchor `cdp_locate_healed` recovery before falling back to Jev (`mode: "anchor_self_heal"`).
+  - `swarm_plan_dag(..., pause_wait_s=...)` now honors `self.paused` between waves, returning `paused_stopped: true` on timeout.
+  - Split `coord_swarm.py` (`1,766` → **`1,003` LOC**) into `coord_swarm.py` + `coord_qa.py` (`810` LOC), keeping **every orchestration module under 1,050 LOC** and enforcing `coord_swarm.py < 1,200` / `coord_qa.py < 1,200` in `test_module_loc_budgets()`.
+- **1-Command `--serve-decks` CLI & Multi-Cursor Stream Wall UI (`src/psycursis/cli.py`, `examples/`):**
+  - Added `--serve-decks [--decks-port 8789]` (`start_decks_http_server()`) to serve `examples/` alongside MCP in a single command.
+  - Upgraded Trace Cinema `#btn-stream-watch` to mount live MJPEG (`:8790/stream/<cid>/mjpeg?fps=5`) and added a **`📺 Stream Wall (c1–c4 MJPEG)`** `2×2` preview panel in Swarm Playground's Controls drawer (zero `.innerHTML`, zero load-time console errors).
+
 ## [7.2.0] - 2026-12-22
 
 ### Added

@@ -136,6 +136,60 @@ class StreamableHttpMcpServer:
             bus.unsubscribe(queue)
             self._sse_writers.discard(writer)
 
+    async def _stream_mjpeg(
+        self,
+        writer: asyncio.StreamWriter,
+        cursor_id: str,
+        fps: float = 5.0,
+        max_frames: int = 0,
+    ) -> None:
+        import base64 as _b64
+
+        coord = self.mcp_server.coordinator
+        clamped_fps = max(1.0, min(15.0, float(fps)))
+        interval = 1.0 / clamped_fps
+        self._sse_writers.add(writer)
+        sent = 0
+        try:
+            head = (
+                "HTTP/1.1 200 OK\r\n"
+                "Content-Type: multipart/x-mixed-replace; boundary=psyframe\r\n"
+                "Cache-Control: no-store\r\n"
+                "Access-Control-Allow-Origin: *\r\n"
+                "Connection: close\r\n\r\n"
+            ).encode("ascii")
+            writer.write(head)
+            await writer.drain()
+            while max_frames <= 0 or sent < max_frames:
+                cdp = coord.cdp_pool.backend_for_cursor(cursor_id) or coord.cdp_backend
+                if cdp is None or not cdp.is_available():
+                    break
+                try:
+                    shot = await cdp.screenshot(fmt="jpeg", quality=68)
+                    b64 = shot.get("data_base64") or shot.get("data")
+                    if not b64:
+                        break
+                    raw = _b64.b64decode(b64)
+                    part = (
+                        f"--psyframe\r\n"
+                        f"Content-Type: image/jpeg\r\n"
+                        f"Content-Length: {len(raw)}\r\n\r\n"
+                    ).encode("ascii") + raw + b"\r\n"
+                    writer.write(part)
+                    await writer.drain()
+                    sent += 1
+                except (ConnectionError, BrokenPipeError, asyncio.CancelledError):
+                    break
+                except Exception:
+                    break
+                if max_frames > 0 and sent >= max_frames:
+                    break
+                await asyncio.sleep(interval)
+        except (ConnectionError, BrokenPipeError, asyncio.CancelledError):
+            pass
+        finally:
+            self._sse_writers.discard(writer)
+
     async def _handle_client(
         self, reader: asyncio.StreamReader, writer: asyncio.StreamWriter
     ) -> None:
@@ -218,6 +272,23 @@ class StreamableHttpMcpServer:
                 await self._write_response(writer, 200, "OK", "application/json", payload)
                 return
 
+            if method == "GET" and path_only.startswith("/stream/") and path_only.endswith("/mjpeg"):
+                import urllib.parse as _uparse
+
+                inner = path_only.split("/stream/", 1)[1]
+                cid = inner[: -len("/mjpeg")].strip("/")
+                qs = _uparse.parse_qs(query_str)
+                try:
+                    fps = float(qs.get("fps", ["5"])[0])
+                except ValueError:
+                    fps = 5.0
+                try:
+                    max_frames = int(qs.get("max_frames", ["0"])[0])
+                except ValueError:
+                    max_frames = 0
+                await self._stream_mjpeg(writer, cid, fps=fps, max_frames=max(0, max_frames))
+                return
+
             if method == "GET" and path_only.startswith("/stream/"):
                 import urllib.parse as _uparse
 
@@ -258,6 +329,13 @@ class StreamableHttpMcpServer:
                 )
                 return
 
+            if method == "GET" and path_only == "/control/playbooks":
+                coord = self.mcp_server.coordinator
+                items = coord.playbooks.list_playbooks()
+                payload = json.dumps({"ok": True, "count": len(items), "playbooks": items}).encode("utf-8")
+                await self._write_response(writer, 200, "OK", "application/json", payload)
+                return
+
             if method == "POST" and path.startswith("/control/"):
                 coord = self.mcp_server.coordinator
                 sub = path.split("/control/", 1)[1].strip()
@@ -281,6 +359,13 @@ class StreamableHttpMcpServer:
                 elif sub == "command":
                     text = str(data.get("text") or "").strip()
                     res = await coord.swarm_command(text)
+                elif sub == "playbook":
+                    res = await coord.playbook_manage(
+                        action=str(data.get("action") or "list"),
+                        name=data.get("name"),
+                        params=data.get("params"),
+                        fallback_to_jev=bool(data.get("fallback_to_jev", True)),
+                    )
                 else:
                     await self._write_response(writer, 404, "Not Found", "application/json", b'{"error":"Unknown control endpoint"}')
                     return

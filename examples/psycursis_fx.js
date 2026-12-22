@@ -1,4 +1,4 @@
-/* Psycursis v7.2.0 ("Isolated Personas, Live Tab Streaming & Shared Deck Chrome") — Shared Sci-Fi FX, Boids, Sys-0 LiDAR, Lead Intercept, SSE & WebAudio
+/* Psycursis v7.3.0 ("MJPEG Live Streaming, Self-Healing Playbooks & 1-Command Mission Control") — Shared Sci-Fi FX, Boids, Sys-0 LiDAR, Lead Intercept, SSE & WebAudio
  * Zero external dependencies. Works over http://127.0.0.1 and file://.
  */
 (() => {
@@ -2309,7 +2309,7 @@
     modal.innerHTML = `
       <div class="help-card">
         <div class="help-head">
-          <h3>Psycursis · Quick Guide (v7.2 Apex)</h3>
+          <h3>Psycursis · Quick Guide (v7.3 Apex)</h3>
           <button class="drawer-close" data-help-close aria-label="Close">✕</button>
         </div>
         <div class="help-grid">
@@ -2333,7 +2333,7 @@
           <li><strong>⛶ Art Studio</strong> (Playground) expands the autonomous AI Blackboard full-screen; <strong>🧠 Sketch</strong> switches to the AI Cognitive Architecture Whiteboard.</li>
           <li><strong>Orbital v4.0:</strong> Open <strong>⚙ Controls</strong> for <strong>🔥 Heatmap</strong>, <strong>🩹 Auto-Heal</strong>, <strong>♿ A11y Radar</strong>, <strong>⚡ Fault Proxy</strong>, <strong>💾 Checkpoint / Restore</strong>, <strong>🪞 Reality Matrix</strong>, and <strong>📡 Live MCP</strong> (SSE <code>/events</code>).</li>
           <li><strong>Dimension-11 v5.0:</strong> Zero-dependency Rust native core (<code>libpsycursis_core</code>) powering <strong>👁 Sys-0 Vision</strong> (LiDAR frame-diff &amp; template match), <strong>🧲 Boids Physics</strong> (real-time cursor separation), <strong>💥 32-Cursor Burst</strong>, and <strong>🦀 Native Core</strong> micro-benchmarks.</li>
-          <li><strong>Apex v7.2 (12D+):</strong> Real GPU <strong>🌌 WebGL2 Warp</strong> shader, optical-flow <strong>🎯 Predict Lead</strong> intercepts, parallel <strong>🕸 DAG Mission</strong> execution (auto-sketched live on Whiteboard), and persistent <strong>🧠 Swarm Memory</strong>.</li>
+          <li><strong>Apex v7.3 (12D+):</strong> Real GPU <strong>🌌 WebGL2 Warp</strong> shader, optical-flow <strong>🎯 Predict Lead</strong> intercepts, parallel <strong>🕸 DAG Mission</strong> execution (auto-sketched live on Whiteboard), and persistent <strong>🧠 Swarm Memory</strong>.</li>
         </ul>
         <div class="help-section-label">Shortcuts</div>
         <ul class="help-list">

@@ -34,7 +34,8 @@ Updated by the entropy-reduction refactor on branch `refactor/entropy-reduction`
 | **Capabilities** | `src/psycursis/capabilities.py` | 150 | Honest host/target tier & parallel-drag capability probe. |
 | **Orchestration** | `src/psycursis/coordinator.py` | 848 | Slim core `MultiCursorCoordinator` (pool, leases, policy, primitive ops, live pause gate) inheriting 3 domain mixins. |
 | **Orchestration** | `src/psycursis/coord_cdp.py` | 606 | `CoordinatorCdpMixin`: CDP tabs, DOM, audits, contexts, vault, uploads, network mock/capture, self-healing locators. |
-| **Orchestration** | `src/psycursis/coord_swarm.py` | 1,765 | `CoordinatorSwarmMixin`: Jev loops (honoring pause gate), fork/relay, QA/chaos, playbooks, DAGs, SSIM `swarm_matrix`. |
+| **Orchestration** | `src/psycursis/coord_swarm.py` | 1,003 | `CoordinatorSwarmMixin`: Jev loops (honoring pause gate), fork/relay, closed-loop self-healing reflexes, DAGs (pause gate), memory, mesh. |
+| **Orchestration** | `src/psycursis/coord_qa.py` | 810 | `CoordinatorQaMixin`: benchmarks, race/chaos QA, SSIM `swarm_matrix`, playbooks, trace compiler, whiteboard, ghost diff. |
 | **Orchestration** | `src/psycursis/coord_vision.py` | 434 | `CoordinatorVisionMixin`: Rust System-0 physics, vision diff/flow/SSIM, auto-polling `vision_watch`, overlay, window state. |
 | **Protocol** | `src/psycursis/mcp_server.py` | 792 | JSON-RPC 2.0 `MultiCursorMcpServer` (`_call_tool`, `_read_resource`, stdio loop) re-exporting schemas. |
 | **Protocol** | `src/psycursis/mcp_schemas.py` | 1,415 | `TOOL_DEFINITIONS` (71), `TOOL_PROFILES`, `filter_tools`, `_RESOURCE_DEFINITIONS` (14), `_PROMPT_DEFINITIONS` (5), validation. |

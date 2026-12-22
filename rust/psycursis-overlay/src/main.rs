@@ -1,4 +1,4 @@
-//! Psycursis v7.2.0 ("Isolated Personas, Live Tab Streaming & Shared Deck Chrome") native desktop click-through overlay daemon.
+//! Psycursis v7.3.0 ("MJPEG Live Streaming, Self-Healing Playbooks & 1-Command Mission Control") native desktop click-through overlay daemon.
 //!
 //! Subscribes to `GET /events` SSE stream from Psycursis and composites glowing multi-cursor
 //! arrows, halos, and Co-Op Shield via `psycursis_core::render_overlay_rgba`.
@@ -196,7 +196,7 @@ fn run_headless(width: usize, height: usize, dump_ppm: Option<&str>) {
         }
     }
     println!(
-        "{{\"ok\":true,\"mode\":\"headless\",\"version\":\"7.2.0\",\"abi_version\":{},\"width\":{},\"height\":{},\"cursors\":{},\"opaque_pixels\":{},\"dump_ppm\":\"{}\"}}",
+        "{{\"ok\":true,\"mode\":\"headless\",\"version\":\"7.3.0\",\"abi_version\":{},\"width\":{},\"height\":{},\"cursors\":{},\"opaque_pixels\":{},\"dump_ppm\":\"{}\"}}",
         PSY_ABI_VERSION,
         width,
         height,
@@ -281,7 +281,7 @@ fn main() {
 
     if args.iter().any(|a| a == "--probe" || a == "probe") {
         println!(
-            "{{\"ok\":true,\"name\":\"psycursis-overlay\",\"version\":\"7.2.0\",\"abi_version\":{},\"os\":\"{}\",\"click_through_backend\":\"{}\",\"sse_target\":\"http://{}:{}/events\"}}",
+            "{{\"ok\":true,\"name\":\"psycursis-overlay\",\"version\":\"7.3.0\",\"abi_version\":{},\"os\":\"{}\",\"click_through_backend\":\"{}\",\"sse_target\":\"http://{}:{}/events\"}}",
             PSY_ABI_VERSION,
             env::consts::OS,
             detect_backend(),
