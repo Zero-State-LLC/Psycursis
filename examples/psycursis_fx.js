@@ -1026,7 +1026,7 @@
       if (Number(el.getAttribute('tabindex') || '0') > 0) tabHazard++;
       const fg = parseRgb(st.color);
       const bg = effBg(el);
-      if (fg && bg && label) {
+      if (fg && bg && label && !['checkbox', 'radio', 'range', 'color'].includes((el.getAttribute('type') || '').toLowerCase())) {
         const l1 = Math.max(lum(fg), lum(bg));
         const l2 = Math.min(lum(fg), lum(bg));
         const ratio = (l1 + 0.05) / (l2 + 0.05);
