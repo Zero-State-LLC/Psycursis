@@ -189,6 +189,33 @@
         right: auto;
         bottom: 52px;
       }
+      body.psy-hud-compact #__psycursis_hud {
+        bottom: 36px;
+        padding: 5px 10px;
+        width: auto;
+        min-width: 196px;
+      }
+      body.psy-hud-compact #__psycursis_hud:not(.is-collapsed) {
+        width: 256px;
+        padding: 8px 10px;
+      }
+      #__psycursis_hud.is-collapsed .psy-hud-head {
+        margin-bottom: 0;
+        gap: 10px;
+      }
+      #__psycursis_hud [data-hud-hz-mini] {
+        display: none;
+        font: 700 10px/1 ui-monospace, SFMono-Regular, Menlo, monospace;
+        color: #67e8f9;
+        margin-right: 6px;
+      }
+      #__psycursis_hud.is-collapsed [data-hud-hz-mini] {
+        display: inline-block;
+      }
+      body.psy-hud-compact #__psy_cmd_bar {
+        bottom: 34px;
+        padding: 3px 7px;
+      }
       /* v3.2.0 Clean Command UX: Nav Tabs, Control Drawer & Quick Guide Modal */
       .psy-hdr-group {
         display: flex;
@@ -501,7 +528,7 @@
       }
       #psy-wave-banner {
         position: fixed;
-        top: 96px;
+        top: 50%;
         left: 50%;
         transform: translate(-50%, -50%);
         z-index: 2147483644;
@@ -2177,15 +2204,17 @@
     },
     updateHud(stats = {}) {
       if (!hudEl) {
+        const startCollapsed = document.body.classList.contains('psy-hud-compact');
         hudEl = document.createElement('div');
         hudEl.id = '__psycursis_hud';
+        if (startCollapsed) hudEl.classList.add('is-collapsed');
         const title = stats.title || 'SWARM BRAIN · JEV S1';
         hudEl.innerHTML = `
           <div class="psy-hud-head">
             <span><i class="psy-led"></i><span data-hud-title>${title}</span></span>
-            <span><span class="psy-wave-pill" data-hud-wave style="display:none;">W1</span><span data-hud-toggle>▾</span></span>
+            <span style="display:inline-flex;align-items:center;white-space:nowrap;"><span data-hud-hz-mini>0.0 Hz</span><span class="psy-wave-pill" data-hud-wave style="display:none;">W1</span><span data-hud-toggle>${startCollapsed ? '▸' : '▾'}</span></span>
           </div>
-          <div data-hud-body>
+          <div data-hud-body style="${startCollapsed ? 'display:none;' : ''}">
             <div class="psy-stats-row">
               <span data-hud-hz style="color:#67e8f9;">0.0 Hz</span>
               <span data-hud-lat>avg — ms</span>
@@ -2200,6 +2229,7 @@
           const tog = hudEl.querySelector('[data-hud-toggle]');
           const hidden = body.style.display === 'none';
           body.style.display = hidden ? 'block' : 'none';
+          hudEl.classList.toggle('is-collapsed', !hidden);
           tog.textContent = hidden ? '▾' : '▸';
         });
         container.appendChild(hudEl);
@@ -2222,6 +2252,8 @@
       const s2 = Number(stats.escalations || 0);
       const s1Pct = Math.round((s1 / Math.max(s1 + s2, 1)) * 100);
       hudEl.querySelector('[data-hud-hz]').textContent = `${hz.toFixed(1)} Hz`;
+      const hzMini = hudEl.querySelector('[data-hud-hz-mini]');
+      if (hzMini) hzMini.textContent = `${hz.toFixed(1)} Hz`;
       hudEl.querySelector('[data-hud-lat]').textContent = `avg ${Math.round(Number(stats.avg_latency_ms || 0))}ms`;
       hudEl.querySelector('[data-hud-split]').textContent = `${s1Pct}% Jev`;
       hudEl.querySelector('.psy-bar-s1').style.width = `${s1Pct}%`;

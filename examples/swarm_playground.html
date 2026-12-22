@@ -142,12 +142,25 @@
     display: flex;
     justify-content: space-between;
     align-items: center;
-    padding: 6px 11px;
+    gap: 8px;
+    flex-wrap: nowrap;
+    min-height: 36px;
+    padding: 5px 11px;
     background: linear-gradient(90deg, rgba(14,28,50,0.9), rgba(10,18,34,0.75));
     border-bottom: 1px solid rgba(34,211,238,0.2);
     font: 700 11px/1.2 ui-monospace, SFMono-Regular, Menlo, monospace;
     color: #e0f2fe;
     letter-spacing: 0.03em;
+  }
+  #pane-blackboard .pane-head > span:first-child {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  #pane-blackboard .pane-head button {
+    white-space: nowrap;
+    flex-shrink: 0;
   }
   .pane-sub { color: #67e8f9; font-weight: 500; font-size: 10px; opacity: 0.8; }
   .pane-body { flex: 1; position: relative; overflow: hidden; padding: 7px; min-height: 0; }
@@ -500,10 +513,10 @@
   <section class="pane psy-glass" data-pane="Blackboard" id="pane-blackboard">
     <div class="pane-head">
       <span>AI BLACKBOARD · <span id="bb-title" style="color:#67e8f9;">Initializing…</span></span>
-      <span style="display:flex;gap:4px;">
-        <button class="tool" id="btn-bb-mode" style="padding:3px 9px;min-height:24px;font-size:10px;">🧠 Sketch</button>
-        <button class="tool" id="btn-new-art" style="padding:3px 9px;min-height:24px;font-size:10px;">🎨 Next Vision</button>
-        <button class="tool" id="btn-save-art" aria-label="Save artwork as PNG" style="padding:3px 9px;min-height:24px;font-size:10px;">⬇ PNG</button>
+      <span style="display:flex;gap:4px;flex-shrink:0;flex-wrap:nowrap;">
+        <button class="tool" id="btn-bb-mode" style="padding:3px 8px;min-height:24px;font-size:10px;">🧠 Sketch</button>
+        <button class="tool" id="btn-new-art" style="padding:3px 8px;min-height:24px;font-size:10px;">🎨 Next</button>
+        <button class="tool" id="btn-save-art" aria-label="Save artwork as PNG" style="padding:3px 8px;min-height:24px;font-size:10px;">⬇ PNG</button>
       </span>
     </div>
     <div class="pane-body" style="padding:6px;">
