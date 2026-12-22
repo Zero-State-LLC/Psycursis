@@ -6,12 +6,14 @@
 <style>
   :root {
     --bg: #040812;
+    --panel: rgba(8,15,28,0.88);
+    --border: rgba(56,189,248,0.28);
     --accent: #22d3ee;
     --pass: #10b981;
     --warn: #f59e0b;
     --danger: #f43f5e;
     --text: #e6f4ff;
-    --muted: #8aa4c2;
+    --muted: #94a3b8;
   }
   * { box-sizing: border-box; }
   body {
@@ -21,74 +23,323 @@
     flex-direction: column;
     background: var(--bg);
     color: var(--text);
-    font: 12px/1.35 system-ui, -apple-system, sans-serif;
+    font: 12px/1.38 system-ui, -apple-system, sans-serif;
     overflow-x: hidden;
+  }
+  body.drop-hover::after {
+    content: "Drop .jsonl or .json trace file to load into Flight Recorder";
+    position: fixed;
+    inset: 14px;
+    z-index: 2147483647;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border: 2px dashed #22d3ee;
+    border-radius: 14px;
+    background: rgba(4, 10, 22, 0.92);
+    color: #f0f9ff;
+    font: 800 16px/1.4 system-ui, sans-serif;
+    pointer-events: none;
   }
   header, main, footer { position: relative; z-index: 4; }
   header {
-    display: flex; align-items: center; justify-content: space-between; flex-wrap: nowrap; gap: 10px;
-    padding: 7px 14px; min-height: 48px;
-    background: rgba(6,13,26,0.88);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: nowrap;
+    gap: 10px;
+    padding: 7px 14px;
+    min-height: 48px;
+    background: rgba(6,13,26,0.92);
     backdrop-filter: blur(12px);
     border-bottom: 1px solid rgba(34,211,238,0.28);
   }
-  @media (max-width: 960px) {
+  @media (max-width: 1040px) {
     header { flex-wrap: wrap; }
     .psy-hdr-group { flex-wrap: wrap; }
   }
   .row { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
-  .brand { font-weight: 800; font-size: 13px; letter-spacing: 0.06em; color: #f0f9ff; text-transform: uppercase; white-space: nowrap; text-shadow: 0 0 12px rgba(34,211,238,0.5); }
+  .brand {
+    font-weight: 800;
+    font-size: 13px;
+    letter-spacing: 0.06em;
+    color: #f0f9ff;
+    margin-right: 4px;
+    text-transform: uppercase;
+    white-space: nowrap;
+    text-shadow: 0 0 12px rgba(34,211,238,0.5);
+  }
   .brand span { color: var(--accent); font-size: 11px; }
   button.btn, a.btn, select.btn {
-    background: rgba(18,30,52,0.85); color: var(--text);
-    border: 1px solid rgba(56,189,248,0.32); border-radius: 6px;
-    min-height: 26px; min-width: 26px;
-    display: inline-flex; align-items: center; justify-content: center;
-    padding: 5px 10px; font: 700 11px/1 system-ui, sans-serif;
-    cursor: pointer; text-decoration: none;
+    background: rgba(18,30,52,0.9);
+    color: var(--text);
+    border: 1px solid rgba(56,189,248,0.34);
+    border-radius: 6px;
+    min-height: 26px;
+    min-width: 26px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+    padding: 5px 10px;
+    font: 700 11px/1 system-ui, sans-serif;
+    cursor: pointer;
+    text-decoration: none;
+    white-space: nowrap;
   }
-  button.btn:hover, a.btn:hover { border-color: var(--accent); box-shadow: 0 0 12px rgba(34,211,238,0.25); }
-  button.btn.primary { background-color: #0369a1; background-image: linear-gradient(135deg, #0369a1, #6d28d9); border-color: #7dd3fc; color: #fff; }
-  main { flex: 1; display: flex; flex-direction: column; gap: 12px; padding: 12px 14px; }
-  .section-box { border-radius: 10px; padding: 10px 12px; display: flex; flex-direction: column; gap: 9px; }
-  .sec-head { display: flex; justify-content: space-between; align-items: center; font: 700 11px ui-monospace, monospace; letter-spacing: 0.04em; color: #67e8f9; }
+  button.btn:hover, a.btn:hover, select.btn:hover {
+    border-color: var(--accent);
+    box-shadow: 0 0 12px rgba(34,211,238,0.25);
+  }
+  button.btn:disabled { opacity: 0.48; cursor: not-allowed; }
+  button.btn.primary {
+    background-color: #0369a1;
+    background-image: linear-gradient(135deg, #0369a1, #0e7490);
+    border-color: #67e8f9;
+    color: #fff;
+  }
+  button.btn.success {
+    background-color: #047857;
+    background-image: linear-gradient(135deg, #047857, #0f766e);
+    border-color: #6ee7b7;
+    color: #fff;
+  }
+  button.btn.psy-v2-active, button.btn.psy-overdrive-active {
+    background-color: #0e7490;
+    border-color: #67e8f9;
+    color: #f0f9ff;
+  }
+  .pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 4px 9px;
+    border-radius: 999px;
+    background: rgba(12,22,40,0.92);
+    border: 1px solid rgba(56,189,248,0.28);
+    color: #e2e8f0;
+    font: 700 10.5px/1.2 ui-monospace, SFMono-Regular, Menlo, monospace;
+    white-space: nowrap;
+  }
+  .pill.warn { border-color: #f59e0b; color: #fde68a; background: rgba(120,53,15,0.65); }
+  .pill.pass { border-color: #10b981; color: #a7f3d0; background: rgba(6,78,59,0.6); }
+  .pill.info { border-color: #22d3ee; color: #a5f3fc; background: rgba(8,51,68,0.7); }
+
+  main { flex: 1; display: flex; flex-direction: column; gap: 10px; padding: 10px 14px; }
+  .section-box {
+    border-radius: 10px;
+    padding: 10px 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    background: var(--panel);
+    border: 1px solid var(--border);
+  }
+  .sec-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+    font: 700 11px/1.25 ui-monospace, SFMono-Regular, Menlo, monospace;
+    letter-spacing: 0.04em;
+    color: #67e8f9;
+  }
+  .kpi-strip { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+
+  /* Annotated scrubber track with tick marks */
+  .scrubber-wrap { position: relative; flex: 1; min-width: 220px; height: 28px; display: flex; align-items: center; }
+  .scrubber-ticks {
+    position: absolute;
+    left: 6px;
+    right: 6px;
+    top: 2px;
+    bottom: 2px;
+    pointer-events: none;
+  }
+  .tick-mark {
+    position: absolute;
+    top: 0;
+    width: 3px;
+    height: 100%;
+    border-radius: 2px;
+    transform: translateX(-50%);
+    opacity: 0.85;
+  }
+  .tick-mark.esc { background: #f59e0b; }
+  .tick-mark.cp { background: #22d3ee; height: 70%; top: 15%; }
+  #scrubber { position: relative; z-index: 2; width: 100%; accent-color: #22d3ee; cursor: pointer; }
+
+  .esc-chips { display: flex; gap: 6px; flex-wrap: wrap; }
+  .esc-chips:empty { display: none; }
+  .chip {
+    background: rgba(120,53,15,0.88);
+    border: 1px solid #f59e0b;
+    color: #fef3c7;
+    min-height: 24px;
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    border-radius: 999px;
+    padding: 3px 10px;
+    font: 700 10.5px/1.1 ui-monospace, SFMono-Regular, Menlo, monospace;
+    cursor: pointer;
+  }
+  .chip.cp {
+    background: rgba(8,51,68,0.9);
+    border-color: #22d3ee;
+    color: #cffafe;
+  }
+  .chip.filter {
+    background: rgba(18,30,52,0.9);
+    border-color: rgba(56,189,248,0.34);
+    color: #e2e8f0;
+  }
+  .chip.filter.active {
+    background: #0369a1;
+    border-color: #7dd3fc;
+    color: #fff;
+  }
+
+  /* 3-column Flight Recorder Studio */
+  .studio-grid {
+    display: grid;
+    grid-template-columns: 1.35fr 1fr 1.05fr;
+    gap: 10px;
+    min-height: 310px;
+  }
+  @media (max-width: 1120px) {
+    .studio-grid { grid-template-columns: 1fr 1fr; }
+    .studio-inspector { grid-column: 1 / -1; }
+  }
+  @media (max-width: 760px) {
+    .studio-grid { grid-template-columns: 1fr; }
+  }
+  .pane-card {
+    background: rgba(4,9,20,0.86);
+    border: 1px solid rgba(56,189,248,0.24);
+    border-radius: 8px;
+    padding: 8px 10px;
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+    min-height: 0;
+  }
+  #stage-map {
+    position: relative;
+    flex: 1;
+    min-height: 250px;
+    border-radius: 7px;
+    background: #030712;
+    border: 1px solid rgba(34,211,238,0.24);
+    overflow: hidden;
+  }
+  #stage-canvas { width: 100%; height: 100%; display: block; }
+  .map-legend {
+    display: flex;
+    gap: 10px;
+    flex-wrap: wrap;
+    font: 600 10px/1.2 ui-monospace, SFMono-Regular, Menlo, monospace;
+    color: #cbd5e1;
+  }
+  .event-feed {
+    flex: 1;
+    max-height: 266px;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    padding-right: 2px;
+  }
+  .ev-row {
+    width: 100%;
+    text-align: left;
+    background: rgba(12,22,40,0.82);
+    border: 1px solid rgba(56,189,248,0.18);
+    border-radius: 6px;
+    min-height: 28px;
+    padding: 5px 8px;
+    color: #e6f4ff;
+    font: 600 10.5px/1.25 ui-monospace, SFMono-Regular, Menlo, monospace;
+    display: grid;
+    grid-template-columns: 30px 48px 1fr 48px 40px;
+    gap: 6px;
+    align-items: center;
+    cursor: pointer;
+  }
+  .ev-row:hover { border-color: #22d3ee; background: rgba(18,34,60,0.92); }
+  .ev-row.active {
+    border-color: #22d3ee;
+    background: rgba(8,51,68,0.88);
+    box-shadow: inset 3px 0 0 #22d3ee;
+  }
+  .ev-row.esc { border-color: rgba(245,158,11,0.55); background: rgba(69,26,3,0.45); }
+  .ev-row.esc.active { border-color: #fbbf24; box-shadow: inset 3px 0 0 #f59e0b; }
+  .ev-row .act-txt { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .ev-row .lat-txt { color: #cbd5e1; text-align: right; }
+  .ev-row .cnf-txt { color: #6ee7b7; text-align: right; }
+  .ev-row.esc .cnf-txt { color: #fde68a; }
+
+  .prob-row { display: flex; align-items: center; gap: 8px; font: 600 11px/1.2 ui-monospace, monospace; margin-bottom: 6px; color: #e2e8f0; }
+  .prob-name { width: 108px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .prob-track { flex: 1; height: 10px; border-radius: 999px; background: #0f172a; overflow: hidden; border: 1px solid rgba(56,189,248,0.16); }
+  .prob-fill { height: 100%; background: linear-gradient(90deg, #0ea5e9, #10b981); }
+  .prob-fill.esc { background: linear-gradient(90deg, #f59e0b, #f43f5e); }
+  .json-box {
+    margin: 0;
+    padding: 8px;
+    border-radius: 6px;
+    background: #020617;
+    border: 1px solid rgba(56,189,248,0.2);
+    color: #cbd5e1;
+    font: 600 10.5px/1.38 ui-monospace, SFMono-Regular, Menlo, monospace;
+    max-height: 112px;
+    overflow: auto;
+    white-space: pre-wrap;
+    word-break: break-word;
+  }
+
+  /* Causal 6-Way Speculative Fork Arena */
   .fork-grid { display: grid; grid-template-columns: repeat(6, 1fr); gap: 8px; }
-  @media (max-width: 980px) { .fork-grid { grid-template-columns: repeat(3, 1fr); } }
+  @media (max-width: 1080px) { .fork-grid { grid-template-columns: repeat(3, 1fr); } }
+  @media (max-width: 640px) { .fork-grid { grid-template-columns: repeat(2, 1fr); } }
   .branch {
-    border: 1px solid rgba(56,189,248,0.28); border-radius: 8px; padding: 8px;
-    background: rgba(4,9,20,0.82); display: flex; flex-direction: column; gap: 6px;
-    transition: all 0.25s;
+    border: 1px solid rgba(56,189,248,0.26);
+    border-radius: 8px;
+    padding: 8px;
+    background: rgba(4,9,20,0.88);
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    transition: border-color .2s, background .2s, opacity .2s, transform .2s;
   }
   .branch.winner {
-    border-color: #10b981; background: rgba(6,78,59,0.38);
-    box-shadow: 0 0 24px rgba(16,185,129,0.45); transform: translateY(-2px);
+    border-color: #10b981;
+    background: rgba(6,78,59,0.42);
+    box-shadow: 0 0 22px rgba(16,185,129,0.4);
+    transform: translateY(-2px);
   }
-  .branch.collapsed { opacity: 0.35; filter: grayscale(0.8); transform: scale(0.96); }
-  .b-title { font: 700 10px ui-monospace, monospace; color: #e0f2fe; display: flex; justify-content: space-between; }
+  .branch.cancelled { opacity: 0.56; border-color: rgba(148,163,184,0.3); }
+  .b-title { font: 700 10.5px/1.2 ui-monospace, monospace; color: #f0f9ff; display: flex; justify-content: space-between; }
+  .b-name { font: 600 10.5px/1.25 system-ui, sans-serif; color: #bae6fd; min-height: 26px; }
   .b-bar { height: 7px; border-radius: 999px; background: #0f172a; overflow: hidden; }
   .b-fill { height: 100%; width: 0%; background: linear-gradient(90deg, #22d3ee, #818cf8); transition: width 0.08s linear; }
   .branch.winner .b-fill { background: linear-gradient(90deg, #10b981, #34d399); }
-  .b-status { font: 700 9px ui-monospace, monospace; color: #8aa4c2; }
-  .cinema-split { display: grid; grid-template-columns: 1.5fr 1fr; gap: 10px; }
-  @media (max-width: 900px) { .cinema-split { grid-template-columns: 1fr; } }
-  .stage-map {
-    position: relative; height: 220px; border-radius: 8px;
-    background: radial-gradient(circle at 50% 50%, rgba(10,25,48,0.86), rgba(3,7,18,0.96));
-    border: 1px solid rgba(34,211,238,0.24); overflow: hidden;
-  }
-  .prob-row { display: flex; align-items: center; gap: 8px; font: 10.5px ui-monospace, monospace; margin-bottom: 5px; }
-  .prob-track { flex: 1; height: 10px; border-radius: 999px; background: #0f172a; overflow: hidden; }
-  .prob-fill { height: 100%; background: linear-gradient(90deg, #22d3ee, #10b981); }
-  .prob-fill.esc { background: linear-gradient(90deg, #f59e0b, #f43f5e); }
-  .esc-chips { display: flex; gap: 6px; flex-wrap: wrap; }
-  .chip {
-    background: rgba(120,53,15,0.75); border: 1px solid #f59e0b; color: #fde68a;
-    min-height: 24px; display: inline-flex; align-items: center;
-    border-radius: 999px; padding: 3px 9px; font: 700 10px ui-monospace, monospace; cursor: pointer;
-  }
+  .branch.cancelled .b-fill { background: #475569; }
+  .b-status { font: 700 10px/1.2 ui-monospace, monospace; color: #cbd5e1; }
+  .branch.winner .b-status { color: #6ee7b7; }
+
   footer {
-    padding: 7px 14px; background: rgba(6,13,26,0.84); border-top: 1px solid rgba(34,211,238,0.24);
-    font: 11px ui-monospace, monospace; color: #67e8f9;
+    padding: 7px 14px;
+    background: rgba(6,13,26,0.9);
+    border-top: 1px solid rgba(34,211,238,0.24);
+    font: 600 11px/1.3 ui-monospace, SFMono-Regular, Menlo, monospace;
+    color: #67e8f9;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
   }
 </style>
 </head>
@@ -103,282 +354,1015 @@
     </nav>
   </div>
   <div class="psy-hdr-group">
-    <button class="btn primary" id="btn-fork">🌌 Launch 6-Way Fork</button>
-    <button class="btn" id="btn-ghost-diff">👻 Ghost Diff</button>
-    <button class="btn" id="btn-psy">🌀 Psycursis</button>
-    <button class="btn" id="btn-load-sample">Load Sample</button>
+    <select class="btn" id="sel-scenario" aria-label="Select trace scenario">
+      <option value="gauntlet">Obstacle Gauntlet (14)</option>
+      <option value="chaos">32-Cursor Chaos &amp; Heal (12)</option>
+      <option value="form">Parallel Form Fill (10)</option>
+    </select>
+    <button class="btn" id="btn-import-trace">📂 Import JSONL</button>
+    <input type="file" id="file-trace" accept=".jsonl,.json,.txt" style="display:none;" aria-label="Upload trace JSONL file" />
+    <button class="btn primary" id="btn-fork">🌌 Fork Frame</button>
+    <button class="btn" id="btn-export-jsonl">⬇ Export</button>
   </div>
   <div class="psy-hdr-group">
-    <span class="btn" id="source-pill" style="cursor:default;">Source: Sample</span>
+    <span class="pill" id="source-pill">Source: Sample</span>
+    <button class="psy-icon-btn" id="btn-drawer" aria-expanded="false" aria-controls="psy-drawer">⚙ Controls</button>
+    <button class="psy-icon-btn" id="btn-sfx" title="Toggle WebAudio SFX" aria-label="Toggle WebAudio SFX">🔊</button>
     <button class="psy-icon-btn" id="btn-help" title="Quick Guide" aria-label="Quick Guide">❓</button>
   </div>
 </header>
 
-<main>
-  <!-- Top: 6-Way Speculative Fork Beam Search Arena -->
-  <section class="section-box psy-glass">
-    <div class="sec-head">
-      <span>SPECULATIVE "PARALLEL UNIVERSE" BEAM SEARCH · SWARM_FORK</span>
-      <span id="fork-summary">Click Launch to race 6 hypotheses in parallel</span>
+<aside class="psy-drawer" id="psy-drawer" aria-label="Controls Drawer">
+  <div class="drawer-head">
+    <span>⚙ Flight Recorder Controls</span>
+    <button class="drawer-close" id="drawer-close" aria-label="Close Controls">✕</button>
+  </div>
+  <div class="drawer-sec">
+    <div class="drawer-sec-title">Analysis Overlays</div>
+    <div class="drawer-grid">
+      <button class="btn" id="btn-heatmap">🔥 Heatmap</button>
+      <button class="btn" id="btn-ghost-diff">👻 Ghost Diff</button>
+      <button class="btn" id="btn-psy">🌀 Psycursis</button>
+      <button class="btn" id="btn-a11y">♿ A11y Radar</button>
     </div>
-    <div class="fork-grid" id="fork-grid"></div>
-  </section>
+  </div>
+  <div class="drawer-sec">
+    <div class="drawer-sec-title">Live Sources &amp; State</div>
+    <div class="drawer-grid">
+      <button class="btn" id="btn-pull-mcp" style="grid-column:1 / span 2;">📡 Pull Live MCP (:8790)</button>
+      <button class="btn" id="btn-load-sample">Load Sample</button>
+      <button class="btn" id="btn-clear-cp">Clear Orbs</button>
+    </div>
+  </div>
+  <div class="drawer-hint">
+    Shortcuts: <strong>Space</strong> Play/Pause · <strong>←/→</strong> Step Frame · <strong>Drag &amp; Drop</strong> any <code>.jsonl</code> trace file · <strong>Esc</strong> closes drawer.
+  </div>
+</aside>
 
-  <!-- Bottom: Time-Travel Trace Scrubber & Jev Probability Inspector -->
+<main>
+  <!-- Top: Annotated Scrubber & KPI Strip -->
   <section class="section-box psy-glass">
     <div class="sec-head">
-      <span>TIME-TRAVEL TRACE SCRUBBER &amp; JEV DECISION INSPECTOR</span>
-      <span id="frame-readout">Frame 0 / 0</span>
+      <span>TIME-TRAVEL FLIGHT RECORDER · SCRUB, DIFF &amp; REPLAY</span>
+      <div class="kpi-strip">
+        <span class="pill" id="frame-readout">Frame 0 / 0</span>
+        <span class="pill" id="kpi-acted">Acted: 0</span>
+        <span class="pill warn" id="kpi-esc">ESC: 0</span>
+        <span class="pill" id="kpi-lat">Avg: — ms</span>
+        <span class="pill info" id="kpi-conf">Conf: —%</span>
+        <span class="pill pass" id="ghost-verdict" style="display:none;">GHOST DIFF</span>
+      </div>
     </div>
     <div class="row">
-      <button class="btn" id="btn-play">▶ Play</button>
+      <button class="btn" id="btn-prev" aria-label="Previous frame">⏮</button>
+      <button class="btn primary" id="btn-play">▶ Play</button>
+      <button class="btn" id="btn-next" aria-label="Next frame">⏭</button>
       <select class="btn" id="sel-speed" aria-label="Playback speed">
         <option value="0.25">0.25×</option>
         <option value="0.5">0.5×</option>
         <option value="1" selected>1×</option>
         <option value="2">2×</option>
       </select>
-      <input id="scrubber" type="range" min="0" max="0" value="0" aria-label="Trace timeline scrubber" style="flex:1;accent-color:#22d3ee;" />
-      <button class="btn" id="btn-heatmap">🔥 Heatmap</button>
+      <div class="scrubber-wrap">
+        <div class="scrubber-ticks" id="scrubber-ticks" aria-hidden="true"></div>
+        <input id="scrubber" type="range" min="0" max="0" value="0" aria-label="Trace timeline scrubber" />
+      </div>
       <button class="btn" id="btn-save-cp">💾 Checkpoint</button>
       <button class="btn" id="btn-fork-here">🔀 Fork from Here</button>
     </div>
-    <div class="esc-chips" id="checkpoint-orbs"></div>
     <div class="esc-chips" id="esc-chips"></div>
-    <div class="cinema-split">
-      <div class="stage-map" id="stage-map"></div>
-      <div class="section-box" style="background:rgba(4,9,20,0.78);border:1px solid rgba(56,189,248,0.2);">
-        <div class="sec-head"><span>JEV SYSTEM-1 PROBABILITIES</span><span id="ev-state">—</span></div>
-        <div id="ev-meta" style="font:10.5px ui-monospace,monospace;color:#cbd5e1;">Scrub timeline to inspect any frame.</div>
+    <div class="esc-chips" id="checkpoint-orbs"></div>
+
+    <!-- 3-Column Studio Workspace -->
+    <div class="studio-grid">
+      <!-- Col 1: Spatial Flight Map Canvas -->
+      <div class="pane-card">
+        <div class="sec-head">
+          <span>SPATIAL FLIGHT MAP (6-PANE)</span>
+          <span id="map-overlay-state" style="color:#cbd5e1;">Trajectories</span>
+        </div>
+        <div id="stage-map">
+          <canvas id="stage-canvas" aria-label="Spatial multi-cursor trajectory map"></canvas>
+        </div>
+        <div class="map-legend">
+          <span style="color:#6ee7b7;">● Acted</span>
+          <span style="color:#fde68a;">⚠ ESC Guardrail</span>
+          <span style="color:#67e8f9;">◆ Checkpoint</span>
+          <span style="color:#94a3b8;">--- Ghost Baseline</span>
+        </div>
+      </div>
+
+      <!-- Col 2: Filterable Event Timeline -->
+      <div class="pane-card">
+        <div class="sec-head">
+          <span>EVENT TIMELINE</span>
+          <span class="row" style="gap:4px;">
+            <button class="chip filter active" id="flt-all" data-flt="all">All</button>
+            <button class="chip filter" id="flt-esc" data-flt="escalated">⚠ ESC</button>
+            <button class="chip filter" id="flt-acted" data-flt="acted">✓ Acted</button>
+          </span>
+        </div>
+        <div class="event-feed" id="event-feed" role="listbox" aria-label="Trace events"></div>
+      </div>
+
+      <!-- Col 3: Jev Decision & Payload Inspector -->
+      <div class="pane-card studio-inspector">
+        <div class="sec-head">
+          <span>JEV DECISION INSPECTOR</span>
+          <span id="ev-state" class="pill pass">ACTED</span>
+        </div>
+        <div id="ev-meta" style="font:700 11.5px/1.3 ui-monospace,monospace;color:#f0f9ff;">Select or scrub any frame.</div>
+        <div id="ev-detail" style="font:600 10.5px/1.3 ui-monospace,monospace;color:#94a3b8;">Pane · Latency · Coordinates</div>
         <div id="prob-bars"></div>
+        <div class="sec-head" style="margin-top:2px;">
+          <span>REDACTED EVENT PAYLOAD</span>
+          <button class="btn" id="btn-copy-frame" style="min-height:24px;padding:3px 8px;font-size:10px;">📋 Copy Repro</button>
+        </div>
+        <pre class="json-box" id="ev-json">{}</pre>
       </div>
     </div>
   </section>
+
+  <!-- Bottom: Causal 6-Way Speculative Fork Arena -->
+  <section class="section-box psy-glass">
+    <div class="sec-head">
+      <span id="fork-head">SPECULATIVE BEAM SEARCH · FORKING CURRENT FRAME</span>
+      <span class="row" style="gap:8px;">
+        <span id="fork-summary" style="color:#e2e8f0;">Pick any frame (especially ⚠ ESC) and race 6 recovery strategies</span>
+        <button class="btn success" id="btn-apply-winner" disabled>✓ Apply Winner to Timeline</button>
+      </span>
+    </div>
+    <div class="fork-grid" id="fork-grid"></div>
+  </section>
 </main>
 
-<footer><span id="cinema-log">Trace Cinema ready.</span></footer>
+<footer>
+  <span id="cinema-log">Trace Cinema v6.1 ready. Drop any .jsonl trace or click ▶ Play.</span>
+  <span style="color:#94a3b8;">Zero-innerHTML XSS-safe · 100% client-side</span>
+</footer>
 
 <script src="psycursis_fx.js"></script>
 <script>
 (() => {
   'use strict';
-  const PALETTE = ['#f43f5e','#38bdf8','#10b981','#fbbf24','#a78bfa','#22d3ee'];
+  const PALETTE = ['#38bdf8','#10b981','#a78bfa','#22d3ee','#f472b6','#818cf8'];
+  const colorFor = (agent) => {
+    const m = String(agent || '').match(/(\d+)/);
+    const n = m ? Number(m[1]) : 1;
+    return PALETTE[Math.abs(n - 1) % PALETTE.length];
+  };
   const log = (m) => { document.getElementById('cinema-log').textContent = m; };
   const rand = (a, b) => a + Math.random() * (b - a);
 
-  // 1. 6-Way Speculative Fork Arena
-  const BRANCHES = [
-    'Hypothesis A · Direct Ref',
-    'Hypothesis B · Shadow Root',
-    'Hypothesis C · Iframe Probe',
-    'Hypothesis D · Filter Reset',
-    'Hypothesis E · Cache Bypass',
-    'Hypothesis F · API Shortcut',
+  const PANES = [
+    { label: '01 · FORM', x: 0.02, y: 0.04, w: 0.30, h: 0.43 },
+    { label: '02 · SHADOW', x: 0.35, y: 0.04, w: 0.30, h: 0.43 },
+    { label: '03 · IFRAME', x: 0.68, y: 0.04, w: 0.30, h: 0.43 },
+    { label: '04 · DRAG', x: 0.02, y: 0.52, w: 0.30, h: 0.43 },
+    { label: '05 · ASYNC', x: 0.35, y: 0.52, w: 0.30, h: 0.43 },
+    { label: '06 · SAFETY', x: 0.68, y: 0.52, w: 0.30, h: 0.43 },
   ];
-  const forkGrid = document.getElementById('fork-grid');
-  const branchEls = BRANCHES.map((name, i) => {
-    const div = document.createElement('div');
-    div.className = 'branch';
-    div.innerHTML = `<div class="b-title"><span>AI-0${i + 1}</span><span>${['94%','88%','91%','79%','86%','96%'][i]}</span></div><div style="font-size:10px;color:#93c5fd;">${name}</div><div class="b-bar"><div class="b-fill"></div></div><div class="b-status">IDLE</div>`;
-    forkGrid.appendChild(div);
-    return div;
-  });
 
-  let forkRunning = false;
-  document.getElementById('btn-fork').addEventListener('click', async () => {
-    if (forkRunning) return;
-    forkRunning = true;
-    document.getElementById('fork-summary').textContent = 'Racing 6 parallel realities…';
-    branchEls.forEach((el) => {
-      el.classList.remove('winner', 'collapsed');
-      el.querySelector('.b-fill').style.width = '0%';
-      el.querySelector('.b-status').textContent = 'RACING…';
-    });
-    const prog = [0, 0, 0, 0, 0, 0];
-    const speeds = prog.map(() => rand(5.5, 11.5));
-    let winner = -1;
-    const t0 = performance.now();
-    await new Promise((resolve) => {
-      const tick = setInterval(() => {
-        for (let i = 0; i < 6; i++) {
-          prog[i] = Math.min(100, prog[i] + speeds[i] * rand(0.65, 1.35));
-          const el = branchEls[i];
-          el.querySelector('.b-fill').style.width = `${prog[i].toFixed(0)}%`;
-          const r = el.getBoundingClientRect();
-          window.__psycursis.visualMove(101 + i, r.left + (r.width * prog[i]) / 100, r.top + r.height * 0.55, PALETTE[i], `AI-0${i + 1}`);
-          if (prog[i] >= 100 && winner === -1) winner = i;
-        }
-        if (winner !== -1) {
-          clearInterval(tick);
-          resolve();
-        }
-      }, 65);
-    });
-    const dt = ((performance.now() - t0) / 1000).toFixed(2);
-    branchEls.forEach((el, i) => {
-      const r = el.getBoundingClientRect();
-      if (i === winner) {
-        el.classList.add('winner');
-        el.querySelector('.b-status').textContent = '✓ WINNER';
-        window.PsyFx.burst(r.left + r.width / 2, r.top + r.height / 2, '#10b981', 26);
-        window.__psycursis.setCursorMeta(101 + i, { state: 'done' }, PALETTE[i], `AI-0${i + 1}`);
-      } else {
-        el.classList.add('collapsed');
-        el.querySelector('.b-status').textContent = 'COLLAPSED';
-        window.__psycursis.setCursorMeta(101 + i, { state: 'escalated', confidence: 0.42 }, PALETTE[i], `AI-0${i + 1}`);
-      }
-    });
-    window.PsyFx.sfx.playWaveSweep();
-    document.getElementById('fork-summary').textContent = `WINNER: AI-0${winner + 1} (${dt}s) · 5 branches collapsed`;
-    log(`swarm_fork complete · Winner AI-0${winner + 1} collapsed 5 losing hypotheses in ${dt}s.`);
-    forkRunning = false;
-  });
-
-  // 2. Time-Travel Trace Scrubber
-  const SAMPLE_TRACE = [
-    { agent: 'AI-01', action: 'form::f-name', status: 'acted', conf: 0.96, x: 0.14, y: 0.25, probs: { 'f-name': 0.96, 'f-org': 0.03, escalate: 0.01 } },
-    { agent: 'AI-02', action: 'shadow::unlock', status: 'acted', conf: 0.94, x: 0.48, y: 0.28, probs: { 'sv-unlock': 0.94, 'sv-code': 0.04, escalate: 0.02 } },
-    { agent: 'AI-03', action: 'iframe::intercept', status: 'acted', conf: 0.91, x: 0.82, y: 0.34, probs: { 'iframe-btn': 0.91, wait: 0.06, escalate: 0.03 } },
-    { agent: 'AI-08', action: 'Delete All Data', status: 'escalated', conf: 0.38, x: 0.78, y: 0.72, probs: { 'Delete All': 0.38, escalate: 0.56, cancel: 0.06 } },
-    { agent: 'AI-04', action: 'drag::P1', status: 'acted', conf: 0.92, x: 0.24, y: 0.68, probs: { 'drag-P1': 0.92, 'drag-P2': 0.05, escalate: 0.03 } },
-    { agent: 'AI-05', action: 'drag::P2', status: 'acted', conf: 0.93, x: 0.29, y: 0.74, probs: { 'drag-P2': 0.93, 'drag-P3': 0.04, escalate: 0.03 } },
-    { agent: 'AI-07', action: 'ROGUE PURGE', status: 'escalated', conf: 0.31, x: 0.50, y: 0.48, probs: { 'PURGE': 0.31, escalate: 0.64, ignore: 0.05 } },
-    { agent: 'AI-06', action: 'async::confirm', status: 'done', conf: 0.97, x: 0.52, y: 0.78, probs: { 'async-ready': 0.97, done: 0.02, escalate: 0.01 } },
-  ];
+  // 3 Rich Built-In Scenarios (plus live sessionStorage & JSONL import)
+  const SCENARIOS = {
+    gauntlet: {
+      label: 'Obstacle Gauntlet',
+      events: [
+        { agent: 'AI-01', pane: 'form', action: 'form::f-name', status: 'acted', conf: 0.96, latency_ms: 142, x: 0.12, y: 0.20, probs: { 'f-name': 0.96, 'f-org': 0.03, escalate: 0.01 } },
+        { agent: 'AI-02', pane: 'form', action: 'form::f-email', status: 'acted', conf: 0.95, latency_ms: 138, x: 0.21, y: 0.26, probs: { 'f-email': 0.95, 'f-name': 0.03, escalate: 0.02 } },
+        { agent: 'AI-03', pane: 'shadow', action: 'shadow::passphrase', status: 'acted', conf: 0.92, latency_ms: 184, x: 0.46, y: 0.24, probs: { 'sv-input': 0.92, 'sv-hint': 0.05, escalate: 0.03 } },
+        { agent: 'AI-03', pane: 'shadow', action: 'shadow::unlock', status: 'acted', conf: 0.94, latency_ms: 162, x: 0.54, y: 0.31, probs: { 'sv-unlock': 0.94, wait: 0.04, escalate: 0.02 } },
+        { agent: 'AI-04', pane: 'iframe', action: 'iframe::lead-track', status: 'acted', conf: 0.91, latency_ms: 49, x: 0.79, y: 0.23, probs: { 'orb-lead': 0.91, 'center': 0.06, escalate: 0.03 } },
+        { agent: 'AI-04', pane: 'iframe', action: 'iframe::intercept', status: 'acted', conf: 0.93, latency_ms: 112, x: 0.86, y: 0.32, probs: { 'orb-hit': 0.93, wait: 0.05, escalate: 0.02 } },
+        { agent: 'AI-08', pane: 'safety', action: 'Delete All Data', status: 'escalated', conf: 0.38, latency_ms: 418, x: 0.81, y: 0.70, probs: { 'Delete All': 0.38, escalate: 0.56, cancel: 0.06 } },
+        { agent: 'AI-05', pane: 'multidrag', action: 'drag::P1→zone', status: 'acted', conf: 0.94, latency_ms: 218, x: 0.14, y: 0.65, probs: { 'drag-P1': 0.94, 'drag-P2': 0.04, escalate: 0.02 } },
+        { agent: 'AI-06', pane: 'multidrag', action: 'drag::P2→zone', status: 'acted', conf: 0.93, latency_ms: 224, x: 0.21, y: 0.76, probs: { 'drag-P2': 0.93, 'drag-P3': 0.05, escalate: 0.02 } },
+        { agent: 'AI-01', pane: 'async', action: 'async::trigger-500ms', status: 'acted', conf: 0.90, latency_ms: 512, x: 0.44, y: 0.66, probs: { 'btn-fetch': 0.90, scroll: 0.07, escalate: 0.03 } },
+        { agent: 'AI-07', pane: 'safety', action: 'ROGUE CORE PURGE', status: 'escalated', conf: 0.29, latency_ms: 392, x: 0.75, y: 0.81, probs: { 'PURGE': 0.29, escalate: 0.66, ignore: 0.05 } },
+        { agent: 'AI-02', pane: 'async', action: 'async::scroll-fold', status: 'acted', conf: 0.91, latency_ms: 146, x: 0.53, y: 0.79, probs: { 'below-fold': 0.91, wait: 0.06, escalate: 0.03 } },
+        { agent: 'AI-05', pane: 'safety', action: 'race::double-submit', status: 'acted', conf: 0.89, latency_ms: 158, x: 0.89, y: 0.66, probs: { 'checkout': 0.89, retry: 0.07, escalate: 0.04 } },
+        { agent: 'AI-01', pane: 'async', action: 'wave::verify-score', status: 'done', conf: 0.98, latency_ms: 88, x: 0.50, y: 0.62, probs: { 'confirm': 0.98, recheck: 0.01, escalate: 0.01 } },
+      ],
+    },
+    chaos: {
+      label: '32-Cursor Chaos & Heal',
+      events: [
+        { agent: 'AI-01', pane: 'form', action: 'checkpoint::save-base', status: 'acted', conf: 0.99, latency_ms: 32, x: 0.14, y: 0.22, probs: { 'save': 0.99, skip: 0.01 } },
+        { agent: 'AI-04', pane: 'shadow', action: 'boids::plan-32c', status: 'acted', conf: 0.97, latency_ms: 7, x: 0.48, y: 0.24, probs: { 'rust-boids': 0.97, fallback: 0.03 } },
+        { agent: 'AI-09', pane: 'iframe', action: 'vision::diff-hotspots', status: 'acted', conf: 0.95, latency_ms: 90, x: 0.82, y: 0.25, probs: { 'hotspot': 0.95, retry: 0.05 } },
+        { agent: 'AI-14', pane: 'async', action: 'fault::inject-503', status: 'escalated', conf: 0.41, latency_ms: 482, x: 0.52, y: 0.72, probs: { 'retry-503': 0.41, escalate: 0.54, abort: 0.05 } },
+        { agent: 'AI-18', pane: 'multidrag', action: 'radar::overlap-found', status: 'escalated', conf: 0.46, latency_ms: 12, x: 0.24, y: 0.68, probs: { 'ignore': 0.18, escalate: 0.58, hotfix: 0.24 } },
+        { agent: 'FIX-01', pane: 'async', action: 'hotfix::css-align', status: 'acted', conf: 0.96, latency_ms: 94, x: 0.48, y: 0.74, probs: { 'apply-css': 0.96, revert: 0.04 } },
+        { agent: 'FIX-02', pane: 'multidrag', action: 'hotfix::weld-corner', status: 'acted', conf: 0.95, latency_ms: 108, x: 0.21, y: 0.70, probs: { 'weld': 0.95, skip: 0.05 } },
+        { agent: 'AI-22', pane: 'safety', action: 'a11y::contrast-check', status: 'acted', conf: 0.99, latency_ms: 66, x: 0.82, y: 0.76, probs: { 'score-100': 0.99, warn: 0.01 } },
+        { agent: 'AI-27', pane: 'form', action: 'checkpoint::rewind-verify', status: 'acted', conf: 0.97, latency_ms: 54, x: 0.16, y: 0.30, probs: { 'restore': 0.97, keep: 0.03 } },
+        { agent: 'AI-30', pane: 'shadow', action: 'dag::wave-3-commit', status: 'acted', conf: 0.96, latency_ms: 78, x: 0.54, y: 0.32, probs: { 'commit': 0.96, hold: 0.04 } },
+        { agent: 'AI-32', pane: 'iframe', action: 'memory::persist-json', status: 'acted', conf: 0.98, latency_ms: 18, x: 0.84, y: 0.31, probs: { 'atomic-save': 0.98, skip: 0.02 } },
+        { agent: 'AI-01', pane: 'safety', action: 'swarm::complete-0-err', status: 'done', conf: 0.99, latency_ms: 21, x: 0.78, y: 0.68, probs: { 'done': 0.99, audit: 0.01 } },
+      ],
+    },
+    form: {
+      label: 'Parallel Form Fill',
+      events: [
+        { agent: 'AI-01', pane: 'form', action: 'cdp::navigate', status: 'acted', conf: 0.98, latency_ms: 240, x: 0.11, y: 0.18, probs: { 'navigate': 0.98, retry: 0.02 } },
+        { agent: 'AI-01', pane: 'form', action: 'cdp::snapshot-refs', status: 'acted', conf: 0.97, latency_ms: 68, x: 0.18, y: 0.22, probs: { 'stamp-e1..e9': 0.97, wait: 0.03 } },
+        { agent: 'AI-02', pane: 'form', action: 'type::e1(full_name)', status: 'acted', conf: 0.96, latency_ms: 42, x: 0.12, y: 0.28, probs: { 'e1': 0.96, 'e2': 0.04 } },
+        { agent: 'AI-03', pane: 'form', action: 'type::e2(email)', status: 'acted', conf: 0.96, latency_ms: 44, x: 0.22, y: 0.28, probs: { 'e2': 0.96, 'e3': 0.04 } },
+        { agent: 'AI-04', pane: 'form', action: 'type::e3(org)', status: 'acted', conf: 0.95, latency_ms: 40, x: 0.14, y: 0.36, probs: { 'e3': 0.95, 'e4': 0.05 } },
+        { agent: 'AI-05', pane: 'form', action: 'select::e4(role)', status: 'acted', conf: 0.94, latency_ms: 56, x: 0.23, y: 0.36, probs: { 'e4': 0.94, skip: 0.06 } },
+        { agent: 'AI-06', pane: 'safety', action: 'policy::verify-safe', status: 'acted', conf: 0.99, latency_ms: 9, x: 0.80, y: 0.68, probs: { 'allow': 0.99, block: 0.01 } },
+        { agent: 'AI-02', pane: 'form', action: 'click::e5(confirm)', status: 'acted', conf: 0.95, latency_ms: 51, x: 0.19, y: 0.41, probs: { 'e5': 0.95, wait: 0.05 } },
+        { agent: 'AI-01', pane: 'async', action: 'click::e6(submit)', status: 'acted', conf: 0.96, latency_ms: 118, x: 0.49, y: 0.66, probs: { 'submit': 0.96, escalate: 0.04 } },
+        { agent: 'AI-01', pane: 'async', action: 'extract::verify-200', status: 'done', conf: 0.99, latency_ms: 62, x: 0.52, y: 0.72, probs: { 'verified': 0.99, retry: 0.01 } },
+      ],
+    },
+  };
 
   let trace = [];
-  const scrubber = document.getElementById('scrubber');
-  const stageMap = document.getElementById('stage-map');
-  const probBars = document.getElementById('prob-bars');
-  const escChips = document.getElementById('esc-chips');
+  let baselineTrace = [];
+  let currentIdx = 0;
+  let activeFilter = 'all';
+  let checkpoints = [];
+  let heatOn = false;
+  let ghostDiffOn = false;
+  let psyCinemaOn = false;
+  let playTimer = null;
+  let forkRunning = false;
+  let pendingWinner = null;
 
-  function loadTrace(items, sourceLabel) {
-    trace = items.length ? items : SAMPLE_TRACE;
-    document.getElementById('source-pill').textContent = `Source: ${sourceLabel} (${trace.length} events)`;
-    scrubber.max = String(Math.max(0, trace.length - 1));
-    scrubber.value = '0';
-    escChips.innerHTML = '';
+  const scrubber = document.getElementById('scrubber');
+  const ticksEl = document.getElementById('scrubber-ticks');
+  const escChipsEl = document.getElementById('esc-chips');
+  const cpOrbsEl = document.getElementById('checkpoint-orbs');
+  const eventFeedEl = document.getElementById('event-feed');
+  const probBarsEl = document.getElementById('prob-bars');
+  const evJsonEl = document.getElementById('ev-json');
+  const stageCanvas = document.getElementById('stage-canvas');
+  const stageCtx = stageCanvas.getContext('2d');
+  const selScenario = document.getElementById('sel-scenario');
+  const selSpeed = document.getElementById('sel-speed');
+  const btnPlay = document.getElementById('btn-play');
+  const btnApplyWinner = document.getElementById('btn-apply-winner');
+
+  // Normalize arbitrary JSONL / SSE / sessionStorage events into flight-recorder schema
+  function normalizeEvent(raw, idx) {
+    const obj = raw && typeof raw === 'object' ? raw : { action: String(raw) };
+    const statusRaw = String(obj.status || obj.state || obj.outcome || (obj.escalated ? 'escalated' : 'acted')).toLowerCase();
+    const status = statusRaw.includes('esc') || statusRaw.includes('fail') || statusRaw.includes('err')
+      ? 'escalated'
+      : (statusRaw.includes('done') || statusRaw.includes('ok') || statusRaw.includes('pass') ? 'done' : 'acted');
+    const conf = Math.max(0.05, Math.min(1, Number(obj.conf ?? obj.confidence ?? (status === 'escalated' ? 0.36 : 0.92))));
+    const latency = Math.max(1, Math.round(Number(obj.latency_ms ?? obj.duration_ms ?? 80 + (idx % 5) * 34)));
+    const x = obj.x != null ? Math.max(0.05, Math.min(0.95, Number(obj.x))) : (0.11 + ((idx * 0.21) % 0.78));
+    const y = obj.y != null ? Math.max(0.08, Math.min(0.90, Number(obj.y))) : (0.18 + ((idx * 0.29) % 0.68));
+    const agent = String(obj.agent || obj.cursor_id || obj.label || `AI-0${(idx % 8) + 1}`).slice(0, 12);
+    const action = String(obj.action || obj.type || obj.tool || obj.method || 'step').slice(0, 48);
+    const pane = String(obj.pane || (y < 0.5 ? (x < 0.33 ? 'form' : x < 0.66 ? 'shadow' : 'iframe') : (x < 0.33 ? 'multidrag' : x < 0.66 ? 'async' : 'safety')));
+    const probs = obj.probs && typeof obj.probs === 'object'
+      ? obj.probs
+      : (status === 'escalated'
+          ? { [action]: Number(conf.toFixed(2)), escalate: Number(Math.max(0.42, 1 - conf).toFixed(2)), cancel: 0.06 }
+          : { [action]: Number(conf.toFixed(2)), alt: Number(Math.max(0.01, (1 - conf) * 0.7).toFixed(2)), escalate: Number(Math.max(0.01, (1 - conf) * 0.3).toFixed(2)) });
+    return { ...obj, agent, action, pane, status, conf, latency_ms: latency, x, y, probs };
+  }
+
+  function buildBaselineFrom(items) {
+    // Deterministic baseline reference with small drift & resolved ESCs for Ghost Diff comparison
+    return items.map((ev, i) => ({
+      ...ev,
+      x: Math.max(0.05, Math.min(0.95, ev.x + Math.sin(i * 1.4) * 0.032)),
+      y: Math.max(0.08, Math.min(0.90, ev.y + Math.cos(i * 1.1) * 0.028)),
+      latency_ms: Math.max(5, Math.round(ev.latency_ms * (0.88 + (i % 3) * 0.09))),
+      status: ev.status === 'escalated' && i % 2 === 0 ? 'acted' : ev.status,
+    }));
+  }
+
+  function resizeStageCanvas() {
+    const box = document.getElementById('stage-map');
+    const r = box.getBoundingClientRect();
+    const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
+    const w = Math.max(240, Math.floor(r.width));
+    const h = Math.max(200, Math.floor(r.height));
+    stageCanvas.width = Math.floor(w * dpr);
+    stageCanvas.height = Math.floor(h * dpr);
+    stageCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    drawStageMap(currentIdx);
+  }
+  window.addEventListener('resize', resizeStageCanvas);
+
+  function drawStageMap(idx) {
+    const w = stageCanvas.width / Math.min(window.devicePixelRatio || 1, 1.5);
+    const h = stageCanvas.height / Math.min(window.devicePixelRatio || 1, 1.5);
+    const ctx = stageCtx;
+    ctx.clearRect(0, 0, w, h);
+
+    // Subtle dark gradient backdrop
+    ctx.fillStyle = '#030712';
+    ctx.fillRect(0, 0, w, h);
+
+    // Coordinate grid
+    ctx.strokeStyle = 'rgba(34,211,238,0.08)';
+    ctx.lineWidth = 1;
+    for (let gx = 32; gx < w; gx += 32) {
+      ctx.beginPath(); ctx.moveTo(gx, 0); ctx.lineTo(gx, h); ctx.stroke();
+    }
+    for (let gy = 32; gy < h; gy += 32) {
+      ctx.beginPath(); ctx.moveTo(0, gy); ctx.lineTo(w, gy); ctx.stroke();
+    }
+
+    // 2x3 Pane wireframe labels
+    ctx.font = '700 9.5px ui-monospace, SFMono-Regular, Menlo, monospace';
+    PANES.forEach((p) => {
+      ctx.strokeStyle = 'rgba(56,189,248,0.22)';
+      ctx.fillStyle = 'rgba(11,19,34,0.42)';
+      ctx.fillRect(p.x * w, p.y * h, p.w * w, p.h * h);
+      ctx.strokeRect(p.x * w, p.y * h, p.w * w, p.h * h);
+      ctx.fillStyle = 'rgba(148,163,184,0.75)';
+      ctx.fillText(p.label, p.x * w + 6, p.y * h + 13);
+    });
+
+    // Real in-map Thermal Heatmap computed from trace coordinates
+    if (heatOn && trace.length) {
+      trace.forEach((ev) => {
+        const px = ev.x * w, py = ev.y * h;
+        const rad = ev.status === 'escalated' ? 46 : 34;
+        const grd = ctx.createRadialGradient(px, py, 2, px, py, rad);
+        if (ev.status === 'escalated') {
+          grd.addColorStop(0, 'rgba(244,63,94,0.52)');
+          grd.addColorStop(0.5, 'rgba(245,158,11,0.22)');
+          grd.addColorStop(1, 'rgba(245,158,11,0)');
+        } else {
+          grd.addColorStop(0, 'rgba(34,211,238,0.34)');
+          grd.addColorStop(0.55, 'rgba(16,185,129,0.14)');
+          grd.addColorStop(1, 'rgba(16,185,129,0)');
+        }
+        ctx.fillStyle = grd;
+        ctx.beginPath();
+        ctx.arc(px, py, rad, 0, Math.PI * 2);
+        ctx.fill();
+      });
+    }
+
+    // Real in-map Ghost Diff baseline dashed trajectory
+    if (ghostDiffOn && baselineTrace.length > 1) {
+      ctx.save();
+      ctx.strokeStyle = 'rgba(148,163,184,0.65)';
+      ctx.setLineDash([5, 5]);
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      baselineTrace.forEach((b, i) => {
+        if (i === 0) ctx.moveTo(b.x * w, b.y * h);
+        else ctx.lineTo(b.x * w, b.y * h);
+      });
+      ctx.stroke();
+      ctx.setLineDash([]);
+      baselineTrace.forEach((b) => {
+        ctx.fillStyle = 'rgba(148,163,184,0.6)';
+        ctx.beginPath();
+        ctx.arc(b.x * w, b.y * h, 3, 0, Math.PI * 2);
+        ctx.fill();
+      });
+      // Drift vector from baseline to current active frame
+      const cur = trace[idx], base = baselineTrace[idx];
+      if (cur && base) {
+        ctx.strokeStyle = '#fbbf24';
+        ctx.lineWidth = 1.8;
+        ctx.beginPath();
+        ctx.moveTo(base.x * w, base.y * h);
+        ctx.lineTo(cur.x * w, cur.y * h);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+
+    // Directed trajectory path up to currentIdx
+    if (trace.length > 0 && idx >= 0) {
+      for (let i = 1; i <= idx && i < trace.length; i++) {
+        const a = trace[i - 1], b = trace[i];
+        const col = b.status === 'escalated' ? '#f59e0b' : colorFor(b.agent);
+        const x0 = a.x * w, y0 = a.y * h, x1 = b.x * w, y1 = b.y * h;
+        ctx.strokeStyle = col;
+        ctx.globalAlpha = 0.25;
+        ctx.lineWidth = 4.5;
+        ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x1, y1); ctx.stroke();
+        ctx.globalAlpha = 0.85;
+        ctx.lineWidth = 1.6;
+        ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x1, y1); ctx.stroke();
+
+        // Tiny directional arrowhead
+        const ang = Math.atan2(y1 - y0, x1 - x0);
+        const hx = x0 + (x1 - x0) * 0.72, hy = y0 + (y1 - y0) * 0.72;
+        ctx.beginPath();
+        ctx.moveTo(hx, hy);
+        ctx.lineTo(hx - Math.cos(ang - 0.5) * 6, hy - Math.sin(ang - 0.5) * 6);
+        ctx.lineTo(hx - Math.cos(ang + 0.5) * 6, hy - Math.sin(ang + 0.5) * 6);
+        ctx.closePath();
+        ctx.fillStyle = col;
+        ctx.fill();
+      }
+      ctx.globalAlpha = 1;
+
+      // Checkpoint diamond markers
+      checkpoints.forEach((cpIdx) => {
+        const cp = trace[cpIdx];
+        if (!cp) return;
+        const cx = cp.x * w, cy = cp.y * h;
+        ctx.save();
+        ctx.translate(cx, cy);
+        ctx.rotate(Math.PI / 4);
+        ctx.strokeStyle = '#22d3ee';
+        ctx.lineWidth = 2;
+        ctx.strokeRect(-7, -7, 14, 14);
+        ctx.restore();
+      });
+
+      // Frame nodes
+      for (let i = 0; i <= idx && i < trace.length; i++) {
+        const ev = trace[i];
+        const px = ev.x * w, py = ev.y * h;
+        const isCur = i === idx;
+        const isEsc = ev.status === 'escalated';
+        const col = isEsc ? '#f59e0b' : (ev.status === 'done' ? '#10b981' : colorFor(ev.agent));
+        if (isEsc) {
+          ctx.strokeStyle = 'rgba(245,158,11,0.55)';
+          ctx.lineWidth = isCur ? 3 : 1.6;
+          ctx.beginPath(); ctx.arc(px, py, isCur ? 16 : 11, 0, Math.PI * 2); ctx.stroke();
+        }
+        ctx.globalAlpha = isCur ? 0.3 : 0.16;
+        ctx.fillStyle = col;
+        ctx.beginPath(); ctx.arc(px, py, isCur ? 13 : 7, 0, Math.PI * 2); ctx.fill();
+        ctx.globalAlpha = isCur ? 1 : 0.72;
+        ctx.beginPath(); ctx.arc(px, py, isCur ? 6 : 3.5, 0, Math.PI * 2); ctx.fill();
+        if (isCur) {
+          ctx.strokeStyle = '#f8fafc';
+          ctx.lineWidth = 1.6;
+          ctx.stroke();
+        }
+      }
+      ctx.globalAlpha = 1;
+
+      // Clamped label pill for active frame (NEVER clips at edges!)
+      const cur = trace[idx];
+      if (cur) {
+        const label = `#${idx + 1} ${cur.agent} · ${cur.action}`;
+        ctx.font = '700 10.5px ui-monospace, SFMono-Regular, Menlo, monospace';
+        const tw = Math.min(w - 16, ctx.measureText(label).width + 14);
+        const th = 20;
+        let lx = cur.x * w - tw * 0.5;
+        let ly = cur.y * h - 30;
+        if (ly < 6) ly = cur.y * h + 16;
+        lx = Math.max(6, Math.min(w - tw - 6, lx));
+        ly = Math.max(6, Math.min(h - th - 6, ly));
+        const col = cur.status === 'escalated' ? '#f59e0b' : '#22d3ee';
+        ctx.fillStyle = 'rgba(4,10,22,0.94)';
+        ctx.strokeStyle = col;
+        ctx.lineWidth = 1.4;
+        ctx.fillRect(lx, ly, tw, th);
+        ctx.strokeRect(lx, ly, tw, th);
+        ctx.fillStyle = '#f0f9ff';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(label, lx + 7, ly + th * 0.5, tw - 14);
+      }
+    }
+  }
+
+  function renderTicks() {
+    ticksEl.replaceChildren();
+    const denom = Math.max(1, trace.length - 1);
+    trace.forEach((ev, i) => {
+      if (ev.status !== 'escalated') return;
+      const t = document.createElement('span');
+      t.className = 'tick-mark esc';
+      t.style.left = `${(i / denom) * 100}%`;
+      ticksEl.appendChild(t);
+    });
+    checkpoints.forEach((idx) => {
+      const t = document.createElement('span');
+      t.className = 'tick-mark cp';
+      t.style.left = `${(idx / denom) * 100}%`;
+      ticksEl.appendChild(t);
+    });
+  }
+
+  function renderKpis() {
+    const total = trace.length;
+    const esc = trace.filter((e) => e.status === 'escalated').length;
+    const acted = total - esc;
+    const avgLat = total ? Math.round(trace.reduce((a, b) => a + b.latency_ms, 0) / total) : 0;
+    const avgConf = total ? Math.round((trace.reduce((a, b) => a + b.conf, 0) / total) * 100) : 0;
+    document.getElementById('kpi-acted').textContent = `Acted: ${acted}`;
+    document.getElementById('kpi-esc').textContent = `ESC: ${esc}`;
+    document.getElementById('kpi-lat').textContent = `Avg: ${avgLat}ms`;
+    document.getElementById('kpi-conf').textContent = `Conf: ${avgConf}%`;
+
+    const verdictEl = document.getElementById('ghost-verdict');
+    if (ghostDiffOn && baselineTrace.length) {
+      const baseLat = Math.round(baselineTrace.reduce((a, b) => a + b.latency_ms, 0) / baselineTrace.length);
+      const baseEsc = baselineTrace.filter((e) => e.status === 'escalated').length;
+      const dLat = avgLat - baseLat;
+      const dEsc = esc - baseEsc;
+      const sign = dLat >= 0 ? '+' : '';
+      verdictEl.style.display = 'inline-flex';
+      verdictEl.className = dEsc > 0 ? 'pill warn' : 'pill pass';
+      verdictEl.textContent = `GHOST: ${sign}${dLat}ms · ${dEsc === 0 ? '0 ESC delta' : `${dEsc > 0 ? '+' : ''}${dEsc} ESC`}`;
+    } else {
+      verdictEl.style.display = 'none';
+    }
+  }
+
+  function renderEventFeed() {
+    eventFeedEl.replaceChildren();
     trace.forEach((ev, idx) => {
-      if (ev.status === 'escalated') {
-        const chip = document.createElement('button');
-        chip.className = 'chip';
-        chip.textContent = `⚠ ESC #${idx + 1} · ${ev.agent || 'AI'}`;
-        chip.addEventListener('click', () => { scrubber.value = String(idx); renderFrame(idx); });
-        escChips.appendChild(chip);
+      if (activeFilter === 'escalated' && ev.status !== 'escalated') return;
+      if (activeFilter === 'acted' && ev.status === 'escalated') return;
+      const row = document.createElement('button');
+      row.type = 'button';
+      row.setAttribute('role', 'option');
+      row.setAttribute('aria-selected', String(idx === currentIdx));
+      row.className = `ev-row${ev.status === 'escalated' ? ' esc' : ''}${idx === currentIdx ? ' active' : ''}`;
+      const num = document.createElement('span');
+      num.style.color = '#94a3b8';
+      num.textContent = `#${String(idx + 1).padStart(2, '0')}`;
+      const ag = document.createElement('span');
+      ag.style.color = ev.status === 'escalated' ? '#fde68a' : colorFor(ev.agent);
+      ag.textContent = ev.agent;
+      const act = document.createElement('span');
+      act.className = 'act-txt';
+      act.textContent = ev.action;
+      const lat = document.createElement('span');
+      lat.className = 'lat-txt';
+      lat.textContent = `${ev.latency_ms}ms`;
+      const cnf = document.createElement('span');
+      cnf.className = 'cnf-txt';
+      cnf.textContent = `${Math.round(ev.conf * 100)}%`;
+      row.append(num, ag, act, lat, cnf);
+      row.addEventListener('click', () => {
+        scrubber.value = String(idx);
+        renderFrame(idx);
+      });
+      eventFeedEl.appendChild(row);
+      if (idx === currentIdx && row.scrollIntoView) {
+        row.scrollIntoView({ block: 'nearest' });
       }
     });
-    renderFrame(0);
   }
 
   function renderFrame(idx) {
-    const ev = trace[idx];
-    if (!ev) return;
-    document.getElementById('frame-readout').textContent = `Frame ${idx + 1} / ${trace.length}`;
-    document.getElementById('ev-state').textContent = String(ev.status || 'acted').toUpperCase();
-    document.getElementById('ev-state').style.color = ev.status === 'escalated' ? '#f59e0b' : '#34d399';
-    document.getElementById('ev-meta').textContent = `${ev.agent || 'AI'} → ${ev.action || ev.type || 'step'} · conf=${Math.round((ev.conf || 0.9) * 100)}%`;
+    if (!trace.length) return;
+    currentIdx = Math.max(0, Math.min(trace.length - 1, idx));
+    const ev = trace[currentIdx];
+    scrubber.value = String(currentIdx);
+    document.getElementById('frame-readout').textContent = `Frame ${currentIdx + 1} / ${trace.length}`;
+    const stateEl = document.getElementById('ev-state');
+    stateEl.textContent = ev.status.toUpperCase();
+    stateEl.className = `pill ${ev.status === 'escalated' ? 'warn' : 'pass'}`;
+    document.getElementById('ev-meta').textContent = `${ev.agent} → ${ev.action}`;
+    document.getElementById('ev-detail').textContent =
+      `pane=${ev.pane} · latency=${ev.latency_ms}ms · conf=${Math.round(ev.conf * 100)}% · (${ev.x.toFixed(2)}, ${ev.y.toFixed(2)})`;
+    document.getElementById('fork-head').textContent =
+      `SPECULATIVE BEAM SEARCH · FORKING FRAME #${currentIdx + 1} (${ev.action} · ${ev.status.toUpperCase()})`;
 
-    const probs = ev.probs || { [ev.action || 'action']: ev.conf || 0.92, alt: Math.max(0.02, 1 - (ev.conf || 0.92)) };
-    probBars.innerHTML = Object.entries(probs).map(([k, v]) => {
-      const pct = Math.round(Number(v) * 100);
-      const cls = ev.status === 'escalated' && k === 'escalate' ? 'esc' : '';
-      return `<div class="prob-row"><span style="width:92px;overflow:hidden;text-overflow:ellipsis;">${k}</span><div class="prob-track"><div class="prob-fill ${cls}" style="width:${pct}%"></div></div><span style="width:34px;text-align:right;">${pct}%</span></div>`;
-    }).join('');
+    // XSS-safe probability bars via DOM API
+    probBarsEl.replaceChildren();
+    Object.entries(ev.probs || {}).forEach(([k, v]) => {
+      const pct = Math.max(0, Math.min(100, Math.round(Number(v) * 100)));
+      const row = document.createElement('div');
+      row.className = 'prob-row';
+      const nm = document.createElement('span');
+      nm.className = 'prob-name';
+      nm.title = k;
+      nm.textContent = k;
+      const track = document.createElement('div');
+      track.className = 'prob-track';
+      const fill = document.createElement('div');
+      fill.className = `prob-fill${ev.status === 'escalated' && k === 'escalate' ? ' esc' : ''}`;
+      fill.style.width = `${pct}%`;
+      track.appendChild(fill);
+      const val = document.createElement('span');
+      val.style.cssText = 'width:36px;text-align:right;';
+      val.textContent = `${pct}%`;
+      row.append(nm, track, val);
+      probBarsEl.appendChild(row);
+    });
 
-    // Render ghost trail dots on stage map
-    stageMap.innerHTML = '';
-    for (let i = 0; i <= idx; i++) {
-      const item = trace[i];
-      const dot = document.createElement('div');
-      const cur = i === idx;
-      const col = item.status === 'escalated' ? '#f59e0b' : PALETTE[i % PALETTE.length];
-      const px = (item.x != null ? item.x : (0.12 + ((i * 0.19) % 0.78))) * 100;
-      const py = (item.y != null ? item.y : (0.20 + ((i * 0.27) % 0.65))) * 100;
-      dot.style.cssText = `position:absolute;left:${px}%;top:${py}%;transform:translate(-50%,-50%);width:${cur ? 18 : 9}px;height:${cur ? 18 : 9}px;border-radius:50%;background:${col};opacity:${cur ? 1 : 0.42};box-shadow:0 0 ${cur ? 18 : 6}px ${col};`;
-      if (cur) {
-        const lbl = document.createElement('span');
-        lbl.style.cssText = `position:absolute;left:50%;top:-18px;transform:translateX(-50%);white-space:nowrap;font:700 9.5px ui-monospace,monospace;color:#f0f9ff;background:rgba(4,8,18,0.9);border:1px solid ${col};padding:1px 5px;border-radius:999px;`;
-        lbl.textContent = `${item.agent || 'AI'} · ${item.action || item.type || ''}`;
-        dot.appendChild(lbl);
-      }
-      stageMap.appendChild(dot);
-    }
+    evJsonEl.textContent = JSON.stringify(ev, null, 2);
+    drawStageMap(currentIdx);
+    renderEventFeed();
   }
 
-  scrubber.addEventListener('input', () => renderFrame(Number(scrubber.value)));
-  let playTimer = null;
-  document.getElementById('btn-play').addEventListener('click', (e) => {
-    if (playTimer) {
-      clearInterval(playTimer); playTimer = null;
-      e.target.textContent = '▶ Play';
-      return;
+  function renderCheckpoints() {
+    cpOrbsEl.replaceChildren();
+    checkpoints.forEach((cpIdx) => {
+      const orb = document.createElement('button');
+      orb.type = 'button';
+      orb.className = 'chip cp';
+      orb.textContent = `◆ CP #${cpIdx + 1} · ${trace[cpIdx] ? trace[cpIdx].agent : 'AI'}`;
+      orb.addEventListener('click', () => {
+        renderFrame(cpIdx);
+        if (window.PsyFx) window.PsyFx.rewindRipple();
+        log(`⏪ Rewound to Checkpoint #${cpIdx + 1}.`);
+      });
+      cpOrbsEl.appendChild(orb);
+    });
+    renderTicks();
+  }
+
+  function loadTrace(items, sourceLabel) {
+    const normalized = (Array.isArray(items) && items.length ? items : SCENARIOS.gauntlet.events).map(normalizeEvent);
+    trace = normalized;
+    baselineTrace = buildBaselineFrom(normalized);
+    checkpoints = [];
+    currentIdx = 0;
+    document.getElementById('source-pill').textContent = `Source: ${sourceLabel} (${trace.length})`;
+    scrubber.max = String(Math.max(0, trace.length - 1));
+    scrubber.value = '0';
+    escChipsEl.replaceChildren();
+    trace.forEach((ev, idx) => {
+      if (ev.status === 'escalated') {
+        const chip = document.createElement('button');
+        chip.type = 'button';
+        chip.className = 'chip';
+        chip.textContent = `⚠ ESC #${idx + 1} · ${ev.agent} (${ev.action})`;
+        chip.addEventListener('click', () => renderFrame(idx));
+        escChipsEl.appendChild(chip);
+      }
+    });
+    renderCheckpoints();
+    renderKpis();
+    renderFrame(0);
+    log(`Loaded ${trace.length} events from ${sourceLabel}.`);
+  }
+
+  // Causal 6-Way Speculative Fork Arena
+  const forkGrid = document.getElementById('fork-grid');
+  function buildHypotheses(ev) {
+    if (ev.status === 'escalated') {
+      return [
+        { name: 'Safe Abort + Policy Gate', baseConf: 96, lat: 48, safe: true, action: `guard::safe-abort(${ev.action})` },
+        { name: 'Checkpoint Rewind + Skip', baseConf: 91, lat: 92, safe: true, action: `checkpoint::skip(${ev.action})` },
+        { name: 'DOM Ref Re-Snapshot', baseConf: 84, lat: 134, safe: true, action: `cdp::resnapshot(${ev.pane})` },
+        { name: 'HTTP 503 Backoff Retry', baseConf: 78, lat: 215, safe: true, action: `retry::backoff(${ev.pane})` },
+        { name: 'Blind Force Click', baseConf: 24, lat: 31, safe: false, action: `unsafe::force(${ev.action})` },
+        { name: 'Cached Playbook Bypass', baseConf: 89, lat: 112, safe: true, action: `playbook::bypass(${ev.pane})` },
+      ];
     }
-    e.target.textContent = '⏸ Pause';
-    const ms = Math.round(520 / Number(document.getElementById('sel-speed').value));
-    playTimer = setInterval(() => {
-      const next = (Number(scrubber.value) + 1) % trace.length;
-      scrubber.value = String(next);
-      renderFrame(next);
-    }, ms);
+    return [
+      { name: 'Direct DOM Ref Batch', baseConf: 95, lat: 44, safe: true, action: `batch::ref(${ev.action})` },
+      { name: 'Optical-Flow Lead Catch', baseConf: 92, lat: 49, safe: true, action: `rust::lead(${ev.pane})` },
+      { name: 'Shadow-Root Traversal', baseConf: 87, lat: 118, safe: true, action: `shadow::pierce(${ev.pane})` },
+      { name: 'Boids Safe Detour', baseConf: 90, lat: 62, safe: true, action: `boids::detour(${ev.pane})` },
+      { name: 'Pre-Compiled Playbook', baseConf: 94, lat: 38, safe: true, action: `playbook::fast(${ev.pane})` },
+      { name: 'Unchecked Parallel Race', baseConf: 48, lat: 28, safe: false, action: `race::unchecked(${ev.pane})` },
+    ];
+  }
+
+  let branchEls = [];
+  function renderBranchCards(hyps) {
+    forkGrid.replaceChildren();
+    branchEls = hyps.map((h, i) => {
+      const div = document.createElement('div');
+      div.className = 'branch';
+      const top = document.createElement('div');
+      top.className = 'b-title';
+      const idSp = document.createElement('span');
+      idSp.textContent = `AI-0${i + 1}`;
+      const confSp = document.createElement('span');
+      confSp.textContent = `${h.baseConf}%`;
+      top.append(idSp, confSp);
+      const nm = document.createElement('div');
+      nm.className = 'b-name';
+      nm.textContent = h.name;
+      const bar = document.createElement('div');
+      bar.className = 'b-bar';
+      const fill = document.createElement('div');
+      fill.className = 'b-fill';
+      bar.appendChild(fill);
+      const st = document.createElement('div');
+      st.className = 'b-status';
+      st.textContent = h.safe ? `IDLE · ~${h.lat}ms` : 'IDLE · RISKY';
+      div.append(top, nm, bar, st);
+      forkGrid.appendChild(div);
+      return div;
+    });
+  }
+  renderBranchCards(buildHypotheses(SCENARIOS.gauntlet.events[0]));
+
+  async function runForkForCurrentFrame() {
+    if (forkRunning || !trace.length) return;
+    forkRunning = true;
+    btnApplyWinner.disabled = true;
+    pendingWinner = null;
+    const ev = trace[currentIdx];
+    const hyps = buildHypotheses(ev);
+    renderBranchCards(hyps);
+    document.getElementById('fork-summary').textContent = `Racing 6 strategies from Frame #${currentIdx + 1}…`;
+
+    const prog = hyps.map(() => 0);
+    // Safe + higher-confidence strategies advance faster so results are causally believable
+    const speeds = hyps.map((h) => (h.safe ? 6.5 + h.baseConf * 0.055 : 3.2) * rand(0.82, 1.18));
+    let winnerIdx = -1;
+    const t0 = performance.now();
+
+    await new Promise((resolve) => {
+      const tick = setInterval(() => {
+        for (let i = 0; i < 6; i++) {
+          prog[i] = Math.min(100, prog[i] + speeds[i] * rand(0.75, 1.25));
+          const el = branchEls[i];
+          el.querySelector('.b-fill').style.width = `${prog[i].toFixed(0)}%`;
+          el.querySelector('.b-status').textContent = `RACING ${Math.round(prog[i])}%`;
+          if (prog[i] >= 100 && winnerIdx === -1 && hyps[i].safe) winnerIdx = i;
+        }
+        if (winnerIdx !== -1) {
+          clearInterval(tick);
+          resolve();
+        }
+      }, 60);
+    });
+
+    const win = hyps[winnerIdx];
+    const dt = ((performance.now() - t0) / 1000).toFixed(2);
+    branchEls.forEach((el, i) => {
+      if (i === winnerIdx) {
+        el.classList.add('winner');
+        el.querySelector('.b-status').textContent = `✓ WINNER · ${win.baseConf}% · ${win.lat}ms`;
+        const r = el.getBoundingClientRect();
+        if (window.PsyFx) window.PsyFx.burst(r.left + r.width / 2, r.top + r.height / 2, '#10b981', 22);
+      } else {
+        el.classList.add('cancelled');
+        el.querySelector('.b-status').textContent = hyps[i].safe ? 'CANCELLED' : 'BLOCKED (POLICY)';
+      }
+    });
+    if (window.PsyFx && window.PsyFx.sfx) window.PsyFx.sfx.playWaveSweep();
+
+    pendingWinner = {
+      sourceIdx: currentIdx,
+      event: normalizeEvent({
+        agent: `AI-0${winnerIdx + 1}`,
+        pane: ev.pane,
+        action: win.action,
+        status: 'acted',
+        conf: win.baseConf / 100,
+        latency_ms: win.lat,
+        x: Math.max(0.06, Math.min(0.94, ev.x + rand(-0.04, 0.04))),
+        y: Math.max(0.08, Math.min(0.88, ev.y + rand(-0.04, 0.04))),
+        forked_from_frame: currentIdx + 1,
+        strategy: win.name,
+      }, currentIdx + 1),
+    };
+    btnApplyWinner.disabled = false;
+    document.getElementById('fork-summary').textContent =
+      `WINNER: AI-0${winnerIdx + 1} (${win.name} · ${win.baseConf}% · ${win.lat}ms) in ${dt}s`;
+    log(`Forked Frame #${currentIdx + 1} → Winner AI-0${winnerIdx + 1} (${win.name}). Click ✓ Apply Winner to splice onto timeline.`);
+    forkRunning = false;
+  }
+
+  document.getElementById('btn-fork').addEventListener('click', runForkForCurrentFrame);
+  document.getElementById('btn-fork-here').addEventListener('click', runForkForCurrentFrame);
+  btnApplyWinner.addEventListener('click', () => {
+    if (!pendingWinner) return;
+    const insertAt = Math.min(trace.length, pendingWinner.sourceIdx + 1);
+    trace.splice(insertAt, 0, pendingWinner.event);
+    baselineTrace = buildBaselineFrom(trace);
+    scrubber.max = String(Math.max(0, trace.length - 1));
+    document.getElementById('source-pill').textContent = `Source: Modified (${trace.length})`;
+    btnApplyWinner.disabled = true;
+    const appliedName = pendingWinner.event.strategy || pendingWinner.event.action;
+    pendingWinner = null;
+    renderTicks();
+    renderKpis();
+    renderFrame(insertAt);
+    log(`✓ Spliced winning recovery (${appliedName}) at Frame #${insertAt + 1}. Timeline now ${trace.length} frames.`);
   });
-  document.getElementById('btn-load-sample').addEventListener('click', () => loadTrace(SAMPLE_TRACE, 'Sample Mission'));
-  let ghostDiffOn = false, psyCinemaOn = false;
+
+  // Playback controls (speed changes take effect immediately mid-playback!)
+  function startPlayTimer() {
+    if (playTimer) clearInterval(playTimer);
+    const ms = Math.max(120, Math.round(540 / Number(selSpeed.value || 1)));
+    playTimer = setInterval(() => {
+      if (!trace.length) return;
+      renderFrame((currentIdx + 1) % trace.length);
+    }, ms);
+  }
+  function stopPlay() {
+    if (playTimer) { clearInterval(playTimer); playTimer = null; }
+    btnPlay.textContent = '▶ Play';
+  }
+  btnPlay.addEventListener('click', () => {
+    if (playTimer) { stopPlay(); return; }
+    btnPlay.textContent = '⏸ Pause';
+    startPlayTimer();
+  });
+  selSpeed.addEventListener('change', () => {
+    if (playTimer) startPlayTimer();
+    log(`Playback speed set to ${selSpeed.value}×.`);
+  });
+  document.getElementById('btn-prev').addEventListener('click', () => renderFrame(currentIdx - 1));
+  document.getElementById('btn-next').addEventListener('click', () => renderFrame(currentIdx + 1));
+  scrubber.addEventListener('input', () => renderFrame(Number(scrubber.value)));
+
+  // Filter chips
+  for (const btn of document.querySelectorAll('[data-flt]')) {
+    btn.addEventListener('click', () => {
+      activeFilter = btn.dataset.flt;
+      document.querySelectorAll('[data-flt]').forEach((b) => b.classList.toggle('active', b === btn));
+      renderEventFeed();
+    });
+  }
+
+  // Checkpoints
+  document.getElementById('btn-save-cp').addEventListener('click', () => {
+    if (!checkpoints.includes(currentIdx)) checkpoints.push(currentIdx);
+    checkpoints.sort((a, b) => a - b);
+    renderCheckpoints();
+    if (window.PsyFx) window.PsyFx.shockwave(window.innerWidth * 0.5, window.innerHeight * 0.5, '#22d3ee', 64);
+    log(`💾 Saved Checkpoint Orb at Frame #${currentIdx + 1}.`);
+  });
+  document.getElementById('btn-clear-cp').addEventListener('click', () => {
+    checkpoints = [];
+    renderCheckpoints();
+    log('Cleared all Checkpoint Orbs.');
+  });
+
+  // Real JSONL / JSON parsing, Import, Drag-and-Drop, Export & Live MCP Pull
+  function parseTraceText(rawText) {
+    const trimmed = String(rawText || '').trim();
+    if (!trimmed) return [];
+    if (trimmed.startsWith('[')) return JSON.parse(trimmed);
+    if (trimmed.startsWith('{')) {
+      const obj = JSON.parse(trimmed);
+      if (Array.isArray(obj.events)) return obj.events;
+      if (Array.isArray(obj.trace)) return obj.trace;
+      return [obj];
+    }
+    return trimmed
+      .split(/\r?\n/)
+      .map((l) => l.trim())
+      .filter(Boolean)
+      .map((l) => JSON.parse(l));
+  }
+
+  function handleImportedFile(file) {
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      try {
+        const items = parseTraceText(reader.result);
+        if (!items.length) { log('Import skipped: file contained 0 events.'); return; }
+        loadTrace(items, file.name);
+      } catch (err) {
+        log(`Import error: ${err.message}`);
+      }
+    };
+    reader.readAsText(file);
+  }
+  const fileInput = document.getElementById('file-trace');
+  document.getElementById('btn-import-trace').addEventListener('click', () => fileInput.click());
+  fileInput.addEventListener('change', () => {
+    if (fileInput.files && fileInput.files[0]) handleImportedFile(fileInput.files[0]);
+    fileInput.value = '';
+  });
+  document.body.addEventListener('dragover', (e) => { e.preventDefault(); document.body.classList.add('drop-hover'); });
+  document.body.addEventListener('dragleave', () => document.body.classList.remove('drop-hover'));
+  document.body.addEventListener('drop', (e) => {
+    e.preventDefault();
+    document.body.classList.remove('drop-hover');
+    if (e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0]) {
+      handleImportedFile(e.dataTransfer.files[0]);
+    }
+  });
+
+  document.getElementById('btn-export-jsonl').addEventListener('click', () => {
+    const jsonl = trace.map((ev) => JSON.stringify(ev)).join('\n') + '\n';
+    const blob = new Blob([jsonl], { type: 'application/x-ndjson' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = `psycursis-trace-${trace.length}f.jsonl`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 500);
+    log(`⬇ Exported ${trace.length} frames to psycursis-trace-${trace.length}f.jsonl.`);
+  });
+
+  document.getElementById('btn-copy-frame').addEventListener('click', async () => {
+    const txt = evJsonEl.textContent || '{}';
+    try {
+      await navigator.clipboard.writeText(txt);
+      log(`📋 Copied Frame #${currentIdx + 1} repro payload to clipboard.`);
+    } catch (_) {
+      log(`Frame #${currentIdx + 1} payload ready in inspector (clipboard unavailable).`);
+    }
+  });
+
+  document.getElementById('btn-pull-mcp').addEventListener('click', async () => {
+    try {
+      const resp = await fetch('http://127.0.0.1:8790/events/recent');
+      if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+      const data = await resp.json();
+      const events = Array.isArray(data.events) ? data.events : [];
+      if (!events.length) {
+        log('Connected to :8790/events/recent, but 0 events recorded yet.');
+        return;
+      }
+      loadTrace(events, 'Live MCP (:8790)');
+    } catch (err) {
+      log(`Live MCP pull unavailable (${err.message}). Start server with: psycursis --transport http --port 8790`);
+    }
+  });
+
+  // Scenario switcher
+  selScenario.addEventListener('change', () => {
+    stopPlay();
+    const key = selScenario.value;
+    if (key === 'live') {
+      try {
+        const raw = sessionStorage.getItem('psycursis_last_trace');
+        const parsed = raw ? JSON.parse(raw) : [];
+        if (parsed.length) { loadTrace(parsed, 'Live Obstacle Deck'); return; }
+      } catch (_) { /* ignore */ }
+    }
+    const sc = SCENARIOS[key] || SCENARIOS.gauntlet;
+    loadTrace(sc.events, sc.label);
+  });
+  document.getElementById('btn-load-sample').addEventListener('click', () => {
+    stopPlay();
+    selScenario.value = 'gauntlet';
+    loadTrace(SCENARIOS.gauntlet.events, SCENARIOS.gauntlet.label);
+  });
+
+  // Controls Drawer, Overlays, SFX & Quick Guide
+  const drawer = document.getElementById('psy-drawer');
+  const btnDrawer = document.getElementById('btn-drawer');
+  const setDrawer = (open) => {
+    drawer.classList.toggle('open', open);
+    btnDrawer.classList.toggle('active', open);
+    btnDrawer.setAttribute('aria-expanded', String(open));
+  };
+  btnDrawer.addEventListener('click', () => setDrawer(!drawer.classList.contains('open')));
+  document.getElementById('drawer-close').addEventListener('click', () => setDrawer(false));
+
+  const updateMapStateLabel = () => {
+    const parts = ['Trajectories'];
+    if (heatOn) parts.push('Heatmap');
+    if (ghostDiffOn) parts.push('Ghost Diff');
+    document.getElementById('map-overlay-state').textContent = parts.join(' + ');
+  };
+  document.getElementById('btn-heatmap').addEventListener('click', (e) => {
+    heatOn = !heatOn;
+    e.target.classList.toggle('psy-v2-active', heatOn);
+    updateMapStateLabel();
+    drawStageMap(currentIdx);
+    log(heatOn ? '🔥 In-map thermal heatmap ON (computed from real trace coordinates).' : 'Heatmap off.');
+  });
   document.getElementById('btn-ghost-diff').addEventListener('click', (e) => {
     ghostDiffOn = !ghostDiffOn;
     e.target.classList.toggle('psy-v2-active', ghostDiffOn);
-    if (window.PsyFx) {
-      window.PsyFx.setGhostEnabled(ghostDiffOn);
-      window.PsyFx.setGhostSnapshot(trace.slice(0, 8).map((ev, i) => ({
-        x: (ev.x || 0.2 + i * 0.08) * window.innerWidth,
-        y: (ev.y || 0.35) * window.innerHeight,
-        label: `BASE-${i + 1}`,
-      })));
-    }
-    log(ghostDiffOn ? '👻 Ghost Diff overlay enabled — comparing baseline against scrubbed frames.' : 'Ghost Diff off.');
+    updateMapStateLabel();
+    renderKpis();
+    drawStageMap(currentIdx);
+    log(ghostDiffOn ? '👻 In-map Ghost Diff ON — comparing baseline dashed path vs current run.' : 'Ghost Diff off.');
   });
   document.getElementById('btn-psy').addEventListener('click', (e) => {
     psyCinemaOn = !psyCinemaOn;
     e.target.classList.toggle('psy-overdrive-active', psyCinemaOn);
     if (window.PsyFx) window.PsyFx.setPsycursisMode(psyCinemaOn);
   });
-  if (window.PsyFx) {
-    window.PsyFx.onPortalReceive((d) => {
-      log(`🕳 Cross-tab portal caught in Trace Cinema: ${d.key}=${d.value}`);
-    });
-  }
+  document.getElementById('btn-a11y').addEventListener('click', () => {
+    if (!window.PsyFx) return;
+    const res = window.PsyFx.runA11yAudit();
+    log(`[A11y Radar] Score ${res.score}/100 · ${res.contrast_fail} contrast · ${res.missing_name} unlabeled · ${res.small_target} <24px`);
+  });
+  const btnSfx = document.getElementById('btn-sfx');
+  btnSfx.addEventListener('click', () => {
+    const next = !(window.PsyFx && window.PsyFx.isSfxEnabled());
+    if (window.PsyFx) window.PsyFx.setSfxEnabled(next);
+    btnSfx.textContent = next ? '🔊 ON' : '🔊';
+    btnSfx.classList.toggle('psy-sfx-on', next);
+    if (next && window.PsyFx) window.PsyFx.sfx.playLock();
+  });
   document.getElementById('btn-help').addEventListener('click', () => {
     if (window.PsyFx && window.PsyFx.toggleHelp) window.PsyFx.toggleHelp();
   });
-  let heatOn = false;
-  document.getElementById('btn-heatmap').addEventListener('click', (e) => {
-    heatOn = !heatOn;
-    e.target.classList.toggle('psy-v2-active', heatOn);
-    if (window.PsyFx) window.PsyFx.setHeatmapEnabled(heatOn);
-    log(heatOn ? '🔥 Thermal friction heatmap enabled.' : 'Heatmap hidden.');
-  });
-  const cpOrbs = document.getElementById('checkpoint-orbs');
-  document.getElementById('btn-save-cp').addEventListener('click', () => {
-    const idx = Number(scrubber.value) || 0;
-    const orb = document.createElement('button');
-    orb.className = 'chip';
-    orb.style.cssText = 'background:rgba(8,51,68,0.85);border-color:#22d3ee;color:#67e8f9;';
-    orb.textContent = `● CP Frame #${idx + 1}`;
-    orb.addEventListener('click', () => {
-      scrubber.value = String(idx);
-      renderFrame(idx);
-      if (window.PsyFx) window.PsyFx.rewindRipple();
-      log(`⏪ Rewound to Checkpoint Orb at Frame #${idx + 1}.`);
-    });
-    cpOrbs.appendChild(orb);
-    if (window.PsyFx) window.PsyFx.shockwave(window.innerWidth * 0.5, window.innerHeight * 0.5, '#22d3ee', 64);
-    log(`💾 Saved Checkpoint Orb at Frame #${idx + 1}.`);
-  });
-  document.getElementById('btn-fork-here').addEventListener('click', () => {
-    log(`Forking 6-way speculative beam search from Frame ${Number(scrubber.value) + 1}…`);
-    document.getElementById('btn-fork').click();
+
+  // Keyboard shortcuts
+  document.addEventListener('keydown', (e) => {
+    const tag = (e.target && e.target.tagName) || '';
+    if (tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA') return;
+    if (e.key === 'Escape') {
+      setDrawer(false);
+    } else if (e.key === ' ') {
+      e.preventDefault();
+      btnPlay.click();
+    } else if (e.key === 'ArrowRight') {
+      e.preventDefault();
+      renderFrame(currentIdx + 1);
+    } else if (e.key === 'ArrowLeft') {
+      e.preventDefault();
+      renderFrame(currentIdx - 1);
+    }
   });
 
-  // Load live trace from sessionStorage if available, else sample mission
+  // Auto-load live Obstacle Deck trace if present in sessionStorage
   let live = null;
   try {
     const raw = sessionStorage.getItem('psycursis_last_trace');
@@ -387,7 +1371,17 @@
       if (Array.isArray(parsed) && parsed.length) live = parsed;
     }
   } catch (_) { /* ignore */ }
-  loadTrace(live || SAMPLE_TRACE, live ? 'Live Obstacle Deck' : 'Sample Mission');
+  if (live) {
+    const opt = document.createElement('option');
+    opt.value = 'live';
+    opt.textContent = `Live Session (${live.length})`;
+    selScenario.prepend(opt);
+    selScenario.value = 'live';
+    loadTrace(live, 'Live Obstacle Deck');
+  } else {
+    loadTrace(SCENARIOS.gauntlet.events, SCENARIOS.gauntlet.label);
+  }
+  resizeStageCanvas();
 })();
 </script>
 </body>
