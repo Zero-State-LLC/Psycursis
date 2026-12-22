@@ -166,6 +166,43 @@ def test_cli_worker_and_fleet_flags() -> None:
     assert args.auth_token == "fleet-secret"
 
 
+def test_fleet_mesh_url_validation_and_ssrf_guards() -> None:
+    from psycursis.mesh import FleetMesh
+
+    mesh = FleetMesh()
+    for bad_url in (
+        "file:///etc/passwd",
+        "ftp://127.0.0.1:8790",
+        "http://user:pass@127.0.0.1:8790",
+        "http://",
+    ):
+        with pytest.raises(ValueError):
+            mesh.register_node("bad", bad_url)
+
+    # Plaintext remote http:// with Bearer token is blocked by default
+    with pytest.raises(ValueError, match="plaintext http://"):
+        mesh.register_node("remote-http", "http://10.0.0.5:8790", auth_token="secret-tok")
+
+    # Allowed over https:// or loopback http:// or explicit opt-in
+    n_https = mesh.register_node("remote-https", "https://worker.example.com:8790", auth_token="secret-tok")
+    assert n_https["has_auth"] is True
+    n_local = mesh.register_node("local-http", "http://127.0.0.1:8790", auth_token="secret-tok")
+    assert n_local["has_auth"] is True
+    n_optin = mesh.register_node(
+        "remote-optin",
+        "http://10.0.0.5:8790",
+        auth_token="secret-tok",
+        allow_insecure_remote_token=True,
+    )
+    assert n_optin["url"] == "http://10.0.0.5:8790"
+
+    # SSRF host allowlist blocks unlisted hosts
+    guarded = FleetMesh(allowed_hosts={"127.0.0.1", "worker-a.internal"})
+    guarded.register_node("ok", "https://worker-a.internal:8790", auth_token="tok")
+    with pytest.raises(ValueError, match="allowed_fleet_hosts"):
+        guarded.register_node("blocked", "https://evil.example.com:8790", auth_token="tok")
+
+
 def test_multi_node_authenticated_fleet_failover_and_wormhole_relay() -> None:
     async def _run() -> None:
         token = "test-fleet-token-xyz"

@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import json
 import math
+import os
 import time
 import urllib.parse
 import urllib.request
@@ -74,11 +75,61 @@ def _public_node(node: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+def _is_loopback_host(host: str) -> bool:
+    return host.strip().lower() in {"127.0.0.1", "localhost", "::1"}
+
+
+def _validate_node_url(
+    url: str,
+    *,
+    auth_token: str | None,
+    allowed_hosts: set[str] | None,
+    allow_insecure_remote_token: bool,
+) -> str:
+    clean = str(url).strip().rstrip("/")
+    parsed = urllib.parse.urlparse(clean)
+    if parsed.scheme not in ("http", "https"):
+        raise ValueError(f"Unsupported fleet node URL scheme: {parsed.scheme!r} (expected http or https)")
+    if parsed.username is not None or parsed.password is not None:
+        raise ValueError("Fleet node URL must not contain embedded credentials")
+    host = (parsed.hostname or "").strip().lower()
+    if not host:
+        raise ValueError(f"Fleet node URL missing hostname: {url!r}")
+    if allowed_hosts is not None and host not in allowed_hosts:
+        raise ValueError(f"Fleet node host {host!r} is not in allowed_fleet_hosts")
+    if (
+        auth_token
+        and parsed.scheme == "http"
+        and not _is_loopback_host(host)
+        and not allow_insecure_remote_token
+    ):
+        raise ValueError(
+            "Refusing to send Bearer auth_token over plaintext http:// to non-loopback host; "
+            "use https:// or pass allow_insecure_remote_token=True"
+        )
+    return clean
+
+
 class FleetMesh:
     """Manages and fans out MCP tool calls across authenticated remote Psycursis nodes."""
 
-    def __init__(self) -> None:
+    def __init__(
+        self,
+        *,
+        allowed_hosts: set[str] | list[str] | None = None,
+        allow_insecure_remote_token: bool = False,
+    ) -> None:
         self._nodes: dict[str, dict[str, Any]] = {}
+        if allowed_hosts is not None:
+            self.allowed_hosts: set[str] | None = {
+                str(h).strip().lower() for h in allowed_hosts if str(h).strip()
+            } or None
+        else:
+            env_hosts = os.environ.get("PSYCURSIS_ALLOWED_FLEET_HOSTS", "").strip()
+            self.allowed_hosts = (
+                {h.strip().lower() for h in env_hosts.split(",") if h.strip()} if env_hosts else None
+            )
+        self.allow_insecure_remote_token = bool(allow_insecure_remote_token)
 
     def register_node(
         self,
@@ -88,10 +139,21 @@ class FleetMesh:
         auth_token: str | None = None,
         max_browsers: int = 10,
         tags: list[str] | tuple[str, ...] | None = None,
+        allow_insecure_remote_token: bool | None = None,
     ) -> dict[str, Any]:
-        clean = str(url).rstrip("/")
         node_name = str(name)
         tok = (auth_token.strip() or None) if isinstance(auth_token, str) else None
+        allow_insecure = (
+            self.allow_insecure_remote_token
+            if allow_insecure_remote_token is None
+            else bool(allow_insecure_remote_token)
+        )
+        clean = _validate_node_url(
+            url,
+            auth_token=tok,
+            allowed_hosts=self.allowed_hosts,
+            allow_insecure_remote_token=allow_insecure,
+        )
         cap = max(1, int(max_browsers))
         node: dict[str, Any] = {
             "name": node_name,

@@ -237,6 +237,11 @@ def build_parser() -> argparse.ArgumentParser:
         default=None,
         help="Comma-separated remote Streamable HTTP Psycursis worker URLs to register on startup.",
     )
+    parser.add_argument(
+        "--allowed-fleet-hosts",
+        default=None,
+        help="Comma-separated allowed hostnames for FleetMesh SSRF guard (falls back to PSYCURSIS_ALLOWED_FLEET_HOSTS).",
+    )
     return parser
 
 
@@ -381,6 +386,10 @@ async def _run_async(args: argparse.Namespace) -> int:
 
     if getattr(args, "worker", False):
         args.transport = "http"
+    if getattr(args, "allowed_fleet_hosts", None):
+        coordinator.mesh.allowed_hosts = {
+            h.strip().lower() for h in str(args.allowed_fleet_hosts).split(",") if h.strip()
+        } or None
     fleet_urls = (
         [u.strip() for u in str(args.fleet).split(",") if u.strip()]
         if getattr(args, "fleet", None)

@@ -18,6 +18,7 @@ from .backends.multitouch import (
 )
 from .capabilities import detect_capabilities
 from .coord_cdp import CoordinatorCdpMixin
+from .coord_fleet import CoordinatorFleetMixin
 from .coord_qa import CoordinatorQaMixin
 from .coord_swarm import CoordinatorSwarmMixin
 from .coord_vision import DEFAULT_CURSOR_COLORS, CoordinatorVisionMixin
@@ -54,7 +55,13 @@ from .watchers import VisionWatcherManager
 from .wormhole import WormholeHub
 
 
-class MultiCursorCoordinator(CoordinatorCdpMixin, CoordinatorSwarmMixin, CoordinatorQaMixin, CoordinatorVisionMixin):
+class MultiCursorCoordinator(
+    CoordinatorCdpMixin,
+    CoordinatorSwarmMixin,
+    CoordinatorFleetMixin,
+    CoordinatorQaMixin,
+    CoordinatorVisionMixin,
+):
     """Coordinates 1-64 virtual cursors against one or more windows or browser tabs."""
 
     def __init__(
