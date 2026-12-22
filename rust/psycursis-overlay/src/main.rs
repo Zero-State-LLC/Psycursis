@@ -202,7 +202,7 @@ fn run_headless(width: usize, height: usize, dump_ppm: Option<&str>) {
         height,
         cursors.len(),
         non_empty,
-        dump_ppm.unwrap_or("")
+        dump_ppm.unwrap_or("").replace('\\', "\\\\").replace('"', "\\\"")
     );
 }
 
