@@ -7,6 +7,11 @@ from typing import TYPE_CHECKING, Any
 from .fleet import plan_fleet_allocation
 from .models import TargetWindow
 from .windows import compute_facing_portal_points
+from .wormhole import (
+    DEFAULT_MAX_FILE_BYTES,
+    encode_file_artifact,
+    materialize_file_artifact,
+)
 
 
 class CoordinatorFleetMixin:
@@ -28,6 +33,11 @@ class CoordinatorFleetMixin:
         extract_mode: str | None = None,
         paste_dest: bool = False,
         dest_ref: str | None = None,
+        source_path: str | None = None,
+        dest_filename: str | None = None,
+        dest_dir: str | None = None,
+        max_file_bytes: int = DEFAULT_MAX_FILE_BYTES,
+        upload_dest_ref: str | None = None,
         target: TargetWindow | None = None,
     ) -> dict[str, Any]:
         """Open a wormhole between cursors, windows, or fleet nodes and teleport typed payloads."""
@@ -47,7 +57,14 @@ class CoordinatorFleetMixin:
         else:
             payload_val = value
 
-        if ptype == "session" and payload_val is None and src_cdp is not None:
+        if source_path is not None:
+            ptype = "file"
+            payload_val = encode_file_artifact(
+                source_path,
+                dest_filename=dest_filename,
+                max_bytes=int(max_file_bytes),
+            )
+        elif ptype == "session" and payload_val is None and src_cdp is not None:
             payload_val = await src_cdp.export_session_state()
         elif payload_val is None and extract_mode:
             extracted = await self.cdp_extract(cursor_id=src.cursor_id, mode=extract_mode, max_chars=400)
@@ -85,6 +102,7 @@ class CoordinatorFleetMixin:
 
         relay_result: dict[str, Any] | None = None
         session_imported: dict[str, Any] | None = None
+        file_materialized: dict[str, Any] | None = None
         pasted = False
         paste_res: dict[str, Any] | None = None
 
@@ -93,6 +111,8 @@ class CoordinatorFleetMixin:
                 dest_node=str(dest_node), key=str(key), value=payload_val, payload_type=ptype,
                 source_cursor_id=src.cursor_id, dest_cursor_id=dst.cursor_id,
                 channel=ch_id, paste_dest=paste_dest, dest_ref=dest_ref,
+                dest_filename=dest_filename, dest_dir=dest_dir,
+                max_file_bytes=int(max_file_bytes) if ptype == "file" else None,
             )
         else:
             if dst_cdp is not None:
@@ -102,7 +122,21 @@ class CoordinatorFleetMixin:
                         await dst_cdp.wormhole_pulse(sx, sy, dx, dy, label=f"WH:{key}", color="#a78bfa")
                 except Exception:
                     pass
-            if ptype == "session" and isinstance(payload_val, dict) and dst_cdp is not None:
+            if ptype == "file" and isinstance(payload_val, dict):
+                file_materialized = materialize_file_artifact(
+                    payload_val,
+                    dest_dir=dest_dir,
+                    dest_filename=dest_filename,
+                    max_bytes=int(max_file_bytes),
+                )
+                if upload_dest_ref and dst_cdp is not None:
+                    paste_res = await self.cdp_upload_files(
+                        ref=upload_dest_ref,
+                        files=[file_materialized["path"]],
+                        cursor_id=dst.cursor_id,
+                    )
+                    pasted = True
+            elif ptype == "session" and isinstance(payload_val, dict) and dst_cdp is not None:
                 session_imported = await dst_cdp.import_session_state(payload_val)
             elif ptype == "form_map" and paste_dest and isinstance(payload_val, dict):
                 fields = [
@@ -129,6 +163,7 @@ class CoordinatorFleetMixin:
             "value": wh_pkt["preview"],
             "bytes": wh_pkt["bytes"],
             "session_imported": session_imported,
+            "file_materialized": file_materialized,
             "relay_result": relay_result,
             "pasted": pasted,
             "paste_result": paste_res,

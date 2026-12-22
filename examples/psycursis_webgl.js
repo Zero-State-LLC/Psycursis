@@ -157,5 +157,8 @@
         targetWells[i * 2 + 1] = Math.max(0, Math.min(1, 1 - (Number(p.y) || 0.5)));
       }
     },
+    clearExternalWells() {
+      lastExternalWells = 0;
+    },
   };
 })();

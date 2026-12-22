@@ -2,14 +2,126 @@
 
 from __future__ import annotations
 
+import base64
+import hashlib
 import json
+import os
+import re
+import tempfile
 import time
 from collections import deque
+from pathlib import Path
 from typing import Any
 
 from .policy import redact_sensitive_data
 
 _SENSITIVE_STORAGE_KEYS = ("token", "secret", "password", "auth", "cookie", "session", "jwt", "key")
+DEFAULT_MAX_FILE_BYTES = 10 * 1024 * 1024  # 10 MiB
+DEFAULT_CHUNK_BYTES = 256 * 1024  # 256 KiB
+_SAFE_NAME_RE = re.compile(r"[^A-Za-z0-9._-]+")
+
+
+def sanitize_artifact_filename(name: str) -> str:
+    """Strip directory traversal components and unsafe characters from a teleported filename."""
+    base = str(name or "").replace("\\", "/").rsplit("/", 1)[-1].strip()
+    cleaned = _SAFE_NAME_RE.sub("_", base).strip(".")
+    if not cleaned or cleaned in {".", ".."}:
+        raise ValueError(f"Invalid wormhole artifact filename: {name!r}")
+    return cleaned[:128]
+
+
+def encode_file_artifact(
+    source_path: str | Path,
+    *,
+    dest_filename: str | None = None,
+    max_bytes: int = DEFAULT_MAX_FILE_BYTES,
+    chunk_bytes: int = DEFAULT_CHUNK_BYTES,
+) -> dict[str, Any]:
+    """Read a regular file, enforce size bounds, chunk in base64, and attach SHA-256 digest."""
+    path = Path(source_path)
+    if not path.is_file():
+        raise ValueError(f"Wormhole source file does not exist or is not a regular file: {source_path}")
+    cap = max(1, int(max_bytes))
+    size = path.stat().st_size
+    if size > cap:
+        raise ValueError(f"Wormhole file size {size} exceeds max_file_bytes ({cap})")
+    raw = path.read_bytes()
+    if len(raw) > cap:
+        raise ValueError(f"Wormhole file size {len(raw)} exceeds max_file_bytes ({cap})")
+    digest = hashlib.sha256(raw).hexdigest()
+    filename = sanitize_artifact_filename(dest_filename or path.name)
+    csize = max(1024, int(chunk_bytes))
+    chunks = [
+        base64.b64encode(raw[i : i + csize]).decode("ascii")
+        for i in range(0, len(raw), csize)
+    ] or [""]
+    return {
+        "kind": "file_artifact",
+        "filename": filename,
+        "size": len(raw),
+        "sha256": digest,
+        "chunk_count": len(chunks),
+        "chunks": chunks,
+    }
+
+
+def materialize_file_artifact(
+    artifact: dict[str, Any],
+    *,
+    dest_dir: str | Path | None = None,
+    dest_filename: str | None = None,
+    max_bytes: int = DEFAULT_MAX_FILE_BYTES,
+) -> dict[str, Any]:
+    """Decode, verify SHA-256, sanitize filename, and write a teleported file artifact safely."""
+    if not isinstance(artifact, dict) or artifact.get("kind") != "file_artifact":
+        raise ValueError("Invalid wormhole file_artifact payload")
+    chunks = artifact.get("chunks")
+    expected_sha = str(artifact.get("sha256") or "").strip().lower()
+    if not isinstance(chunks, list) or not expected_sha:
+        raise ValueError("Wormhole file_artifact missing chunks or sha256 digest")
+    cap = max(1, int(max_bytes))
+    parts: list[bytes] = []
+    total = 0
+    for ch in chunks:
+        if not isinstance(ch, str):
+            raise ValueError("Wormhole file_artifact chunk must be base64 string")
+        try:
+            decoded = base64.b64decode(ch, validate=True) if ch else b""
+        except ValueError as exc:
+            raise ValueError(f"Invalid base64 in wormhole file_artifact chunk: {exc}") from exc
+        total += len(decoded)
+        if total > cap:
+            raise ValueError(f"Wormhole file decoded size exceeds max_file_bytes ({cap})")
+        parts.append(decoded)
+    blob = b"".join(parts)
+    actual_sha = hashlib.sha256(blob).hexdigest()
+    if actual_sha != expected_sha:
+        raise ValueError(
+            f"Wormhole file SHA-256 mismatch: expected {expected_sha}, got {actual_sha}"
+        )
+    safe_name = sanitize_artifact_filename(dest_filename or str(artifact.get("filename") or "artifact.bin"))
+    target_root = (
+        Path(dest_dir)
+        if dest_dir
+        else (
+            Path(os.environ["PSYCURSIS_DOWNLOAD_DIR"])
+            if os.environ.get("PSYCURSIS_DOWNLOAD_DIR")
+            else Path(tempfile.gettempdir()) / "psycursis_wormhole_files"
+        )
+    )
+    target_root.mkdir(parents=True, exist_ok=True)
+    resolved_root = target_root.resolve()
+    out_path = (resolved_root / safe_name).resolve()
+    if out_path.parent != resolved_root:
+        raise ValueError(f"Refusing path traversal destination: {safe_name!r}")
+    out_path.write_bytes(blob)
+    return {
+        "path": str(out_path),
+        "filename": safe_name,
+        "bytes": len(blob),
+        "sha256": actual_sha,
+        "verified": True,
+    }
 
 
 def _safe_byte_len(value: Any) -> int:
@@ -50,6 +162,14 @@ def redact_wormhole_preview(value: Any, payload_type: str) -> Any:
     """Produce a safe redacted representation for traces, SSE events, and MCP telemetry."""
     if payload_type == "session":
         return sanitize_session_summary(value)
+    if payload_type == "file" and isinstance(value, dict):
+        return {
+            "kind": "file_artifact",
+            "filename": str(value.get("filename") or ""),
+            "size": int(value.get("size") or 0),
+            "sha256": str(value.get("sha256") or ""),
+            "chunk_count": int(value.get("chunk_count") or len(value.get("chunks") or [])),
+        }
     if payload_type == "form_map" and isinstance(value, dict):
         return {
             str(k): ("<redacted>" if _is_sensitive_key(str(k)) else redact_sensitive_data(v))
@@ -119,7 +239,9 @@ class WormholeHub:
         cid = ch["channel_id"]
         inferred = str(payload_type or "auto")
         if inferred == "auto":
-            if isinstance(value, dict) and ("cookies" in value or "local_storage" in value):
+            if isinstance(value, dict) and value.get("kind") == "file_artifact":
+                inferred = "file"
+            elif isinstance(value, dict) and ("cookies" in value or "local_storage" in value):
                 inferred = "session"
             elif isinstance(value, dict):
                 inferred = "json"

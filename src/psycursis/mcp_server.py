@@ -372,6 +372,11 @@ class MultiCursorMcpServer:
                 extract_mode=args.get("extract_mode"),
                 paste_dest=bool(args.get("paste_dest", False)),
                 dest_ref=args.get("dest_ref"),
+                source_path=args.get("source_path"),
+                dest_filename=args.get("dest_filename"),
+                dest_dir=args.get("dest_dir"),
+                max_file_bytes=int(args.get("max_file_bytes", 10 * 1024 * 1024)),
+                upload_dest_ref=args.get("upload_dest_ref"),
                 target=target,
             )
         if name == "ghost_compare":
