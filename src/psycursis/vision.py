@@ -8,6 +8,10 @@ import zlib
 from pathlib import Path
 
 _PNG_SIG = b"\x89PNG\r\n\x1a\n"
+MAX_PNG_WIDTH = 16384
+MAX_PNG_HEIGHT = 16384
+MAX_PNG_PIXELS = 67_108_864  # 64 megapixels
+MAX_PNG_DECOMPRESSED_BYTES = MAX_PNG_PIXELS * 4 + MAX_PNG_HEIGHT  # ~256 MiB RGBA + filter bytes
 
 
 def _paeth(a: int, b: int, c: int) -> int:
@@ -57,29 +61,87 @@ def encode_rgba_png(rgba_bytes: bytes, width: int, height: int) -> bytes:
     return _PNG_SIG + _chunk(b"IHDR", ihdr) + _chunk(b"IDAT", idat) + _chunk(b"IEND", b"")
 
 
-def decode_png_to_rgb(png_bytes: bytes) -> tuple[bytes, int, int]:
+def decode_png_to_rgb(
+    png_bytes: bytes,
+    *,
+    max_width: int = MAX_PNG_WIDTH,
+    max_height: int = MAX_PNG_HEIGHT,
+    max_pixels: int = MAX_PNG_PIXELS,
+    max_decompressed_bytes: int = MAX_PNG_DECOMPRESSED_BYTES,
+) -> tuple[bytes, int, int]:
     """Decode an 8-bit RGB (color_type=2) or RGBA (color_type=6) PNG into raw RGB bytes."""
     if not png_bytes.startswith(_PNG_SIG):
         raise ValueError("Invalid PNG signature")
     pos = 8
+    seen_ihdr = False
     width = height = bit_depth = color_type = 0
     idat_parts: list[bytes] = []
     while pos + 8 <= len(png_bytes):
         length = struct.unpack(">I", png_bytes[pos : pos + 4])[0]
         ctype = png_bytes[pos + 4 : pos + 8]
-        cdata = png_bytes[pos + 8 : pos + 8 + length]
-        pos += 12 + length
+        data_end = pos + 8 + length
+        if data_end + 4 > len(png_bytes):
+            raise ValueError(f"Truncated PNG chunk {ctype!r}")
+        cdata = png_bytes[pos + 8 : data_end]
+        pos = data_end + 4
         if ctype == b"IHDR":
+            if len(cdata) != 13:
+                raise ValueError(f"Invalid IHDR chunk length: {len(cdata)}")
             width, height, bit_depth, color_type, _, _, _ = struct.unpack(">IIBBBBB", cdata)
+            seen_ihdr = True
         elif ctype == b"IDAT":
             idat_parts.append(cdata)
         elif ctype == b"IEND":
             break
+    if not seen_ihdr:
+        raise ValueError("Missing IHDR chunk")
+    if width <= 0 or height <= 0:
+        raise ValueError(f"Invalid PNG dimensions: {width}x{height}")
+    if width > max_width or height > max_height:
+        raise ValueError(
+            f"PNG dimensions {width}x{height} exceed maximum allowed {max_width}x{max_height}"
+        )
+    if width * height > max_pixels:
+        raise ValueError(f"PNG pixel count {width * height} exceeds maximum allowed {max_pixels}")
     if bit_depth != 8 or color_type not in (2, 6):
         raise ValueError(f"Unsupported PNG format: bit_depth={bit_depth}, color_type={color_type}")
+    if not idat_parts:
+        raise ValueError("Missing IDAT chunk")
+
     bpp = 3 if color_type == 2 else 4
     row_len = width * bpp
-    raw = zlib.decompress(b"".join(idat_parts))
+    expected_raw = height * (1 + row_len)
+    if expected_raw > max_decompressed_bytes:
+        raise ValueError(
+            f"PNG raw image size {expected_raw} exceeds maximum allowed {max_decompressed_bytes} bytes"
+        )
+    max_decomp = min(max_decompressed_bytes, expected_raw)
+
+    decompressor = zlib.decompressobj()
+    raw_parts: list[bytes] = []
+    total_out = 0
+    for part in idat_parts:
+        remaining = max_decomp - total_out + 1
+        chunk = decompressor.decompress(part, remaining)
+        total_out += len(chunk)
+        if total_out > max_decomp or decompressor.unconsumed_tail:
+            raise ValueError(
+                f"PNG decompressed data exceeds maximum allowed size ({max_decomp} bytes)"
+            )
+        raw_parts.append(chunk)
+    tail = decompressor.flush()
+    total_out += len(tail)
+    if total_out > max_decomp:
+        raise ValueError(
+            f"PNG decompressed data exceeds maximum allowed size ({max_decomp} bytes)"
+        )
+    raw_parts.append(tail)
+    raw = b"".join(raw_parts)
+    if len(raw) < expected_raw:
+        raise ValueError(
+            f"Truncated PNG image data: expected {expected_raw} bytes, got {len(raw)}"
+        )
+
     out_rows = bytearray(height * row_len)
     prev = bytearray(row_len)
     offset = 0
@@ -88,7 +150,9 @@ def decode_png_to_rgb(png_bytes: bytes) -> tuple[bytes, int, int]:
         offset += 1
         scan = bytearray(raw[offset : offset + row_len])
         offset += row_len
-        if flt == 1:  # Sub
+        if flt == 0:  # None
+            pass
+        elif flt == 1:  # Sub
             for i in range(bpp, row_len):
                 scan[i] = (scan[i] + scan[i - bpp]) & 0xFF
         elif flt == 2:  # Up
@@ -104,6 +168,8 @@ def decode_png_to_rgb(png_bytes: bytes) -> tuple[bytes, int, int]:
                 up = prev[i]
                 up_left = prev[i - bpp] if i >= bpp else 0
                 scan[i] = (scan[i] + _paeth(left, up, up_left)) & 0xFF
+        else:
+            raise ValueError(f"Unsupported PNG filter type: {flt}")
         out_rows[y * row_len : (y + 1) * row_len] = scan
         prev = scan
     if color_type == 2:

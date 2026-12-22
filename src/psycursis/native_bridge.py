@@ -164,6 +164,20 @@ def _load_native_lib() -> tuple[ctypes.CDLL | None, str | None, str | None]:
             ]
             lib.psy_frame_diff_hotspots.restype = ctypes.c_size_t
 
+            lib.psy_frame_diff_hotspots_checked.argtypes = [
+                ctypes.c_char_p,
+                ctypes.c_size_t,
+                ctypes.c_char_p,
+                ctypes.c_size_t,
+                ctypes.c_size_t,
+                ctypes.c_size_t,
+                ctypes.c_uint8,
+                ctypes.c_size_t,
+                ctypes.POINTER(_PsyHotspotBox),
+                ctypes.c_size_t,
+            ]
+            lib.psy_frame_diff_hotspots_checked.restype = ctypes.c_size_t
+
             lib.psy_template_locate.argtypes = [
                 ctypes.c_char_p,
                 ctypes.c_size_t,
@@ -177,6 +191,22 @@ def _load_native_lib() -> tuple[ctypes.CDLL | None, str | None, str | None]:
                 ctypes.POINTER(ctypes.c_float),
             ]
             lib.psy_template_locate.restype = ctypes.c_int32
+
+            lib.psy_template_locate_checked.argtypes = [
+                ctypes.c_char_p,
+                ctypes.c_size_t,
+                ctypes.c_size_t,
+                ctypes.c_size_t,
+                ctypes.c_char_p,
+                ctypes.c_size_t,
+                ctypes.c_size_t,
+                ctypes.c_size_t,
+                ctypes.c_size_t,
+                ctypes.POINTER(ctypes.c_uint32),
+                ctypes.POINTER(ctypes.c_uint32),
+                ctypes.POINTER(ctypes.c_float),
+            ]
+            lib.psy_template_locate_checked.restype = ctypes.c_int32
 
             lib.psy_layout_overlaps_sweep.argtypes = [
                 ctypes.POINTER(_PsyRect),
@@ -203,6 +233,24 @@ def _load_native_lib() -> tuple[ctypes.CDLL | None, str | None, str | None]:
             ]
             lib.psy_optical_flow_predict.restype = ctypes.c_int32
 
+            lib.psy_optical_flow_predict_checked.argtypes = [
+                ctypes.c_char_p,
+                ctypes.c_size_t,
+                ctypes.c_char_p,
+                ctypes.c_size_t,
+                ctypes.c_size_t,
+                ctypes.c_size_t,
+                ctypes.c_size_t,
+                ctypes.c_size_t,
+                ctypes.c_size_t,
+                ctypes.c_size_t,
+                ctypes.c_size_t,
+                ctypes.c_double,
+                ctypes.c_double,
+                ctypes.POINTER(_PsyFlowResult),
+            ]
+            lib.psy_optical_flow_predict_checked.restype = ctypes.c_int32
+
             lib.psy_render_overlay_rgba.argtypes = [
                 ctypes.c_size_t,
                 ctypes.c_size_t,
@@ -216,6 +264,20 @@ def _load_native_lib() -> tuple[ctypes.CDLL | None, str | None, str | None]:
             ]
             lib.psy_render_overlay_rgba.restype = ctypes.c_size_t
 
+            lib.psy_render_overlay_rgba_checked.argtypes = [
+                ctypes.c_size_t,
+                ctypes.c_size_t,
+                ctypes.POINTER(_PsyOverlayCursor),
+                ctypes.c_size_t,
+                ctypes.c_double,
+                ctypes.c_double,
+                ctypes.c_double,
+                ctypes.c_int32,
+                ctypes.c_char_p,
+                ctypes.c_size_t,
+            ]
+            lib.psy_render_overlay_rgba_checked.restype = ctypes.c_size_t
+
             lib.psy_ssim_diff.argtypes = [
                 ctypes.c_char_p,
                 ctypes.c_char_p,
@@ -224,6 +286,17 @@ def _load_native_lib() -> tuple[ctypes.CDLL | None, str | None, str | None]:
                 ctypes.POINTER(_PsySsimResult),
             ]
             lib.psy_ssim_diff.restype = ctypes.c_int32
+
+            lib.psy_ssim_diff_checked.argtypes = [
+                ctypes.c_char_p,
+                ctypes.c_size_t,
+                ctypes.c_char_p,
+                ctypes.c_size_t,
+                ctypes.c_uint32,
+                ctypes.c_uint32,
+                ctypes.POINTER(_PsySsimResult),
+            ]
+            lib.psy_ssim_diff_checked.restype = ctypes.c_int32
 
             lib.psy_roi_delta.argtypes = [
                 ctypes.c_char_p,
@@ -237,6 +310,21 @@ def _load_native_lib() -> tuple[ctypes.CDLL | None, str | None, str | None]:
                 ctypes.POINTER(_PsyRoiDeltaResult),
             ]
             lib.psy_roi_delta.restype = ctypes.c_int32
+
+            lib.psy_roi_delta_checked.argtypes = [
+                ctypes.c_char_p,
+                ctypes.c_size_t,
+                ctypes.c_char_p,
+                ctypes.c_size_t,
+                ctypes.c_uint32,
+                ctypes.c_uint32,
+                ctypes.c_uint32,
+                ctypes.c_uint32,
+                ctypes.c_uint32,
+                ctypes.c_uint32,
+                ctypes.POINTER(_PsyRoiDeltaResult),
+            ]
+            lib.psy_roi_delta_checked.restype = ctypes.c_int32
 
             lib.psy_smooth_trajectory.argtypes = [
                 ctypes.c_double,
@@ -415,13 +503,36 @@ def frame_diff_hotspots(
     """Detect motion/change bounding boxes between two RGB frames."""
     w, h = int(width), int(height)
     mb = max(1, int(max_boxes))
+    thr = max(0, min(255, int(threshold)))
+    cs = max(4, int(cell_size))
     t0 = time.perf_counter()
+    use_native = _NATIVE_LIB is not None and not force_python
+    backend = "rust_cdylib" if use_native else "python_fallback"
+    buf_a = rgb_a if isinstance(rgb_a, bytes) else bytes(rgb_a)
+    buf_b = rgb_b if isinstance(rgb_b, bytes) else bytes(rgb_b)
+    need = w * h * 3
+    if w <= 0 or h <= 0 or len(buf_a) < need or len(buf_b) < need:
+        return {
+            "backend": backend,
+            "elapsed_ms": round((time.perf_counter() - t0) * 1000.0, 3),
+            "hotspot_count": 0,
+            "hotspots": [],
+        }
 
-    if _NATIVE_LIB is not None and not force_python:
+    if use_native and _NATIVE_LIB is not None:
         out_boxes = (_PsyHotspotBox * mb)()
         count = int(
-            _NATIVE_LIB.psy_frame_diff_hotspots(
-                rgb_a, rgb_b, w, h, max(0, min(255, int(threshold))), max(4, int(cell_size)), out_boxes, mb
+            _NATIVE_LIB.psy_frame_diff_hotspots_checked(
+                buf_a,
+                len(buf_a),
+                buf_b,
+                len(buf_b),
+                w,
+                h,
+                thr,
+                cs,
+                out_boxes,
+                mb,
             )
         )
         boxes = [
@@ -442,21 +553,19 @@ def frame_diff_hotspots(
         }
 
     # Pure-Python fallback
-    cs = max(4, int(cell_size))
     cols = (w + cs - 1) // cs
     rows = (h + cs - 1) // cs
     cell_sum = [0] * (cols * rows)
     cell_hit = [0] * (cols * rows)
-    thr = int(threshold)
     for y in range(h):
         cy = y // cs
         row_off = y * w * 3
         for x in range(w):
             idx = row_off + x * 3
             md = max(
-                abs(rgb_a[idx] - rgb_b[idx]),
-                abs(rgb_a[idx + 1] - rgb_b[idx + 1]),
-                abs(rgb_a[idx + 2] - rgb_b[idx + 2]),
+                abs(buf_a[idx] - buf_b[idx]),
+                abs(buf_a[idx + 1] - buf_b[idx + 1]),
+                abs(buf_a[idx + 2] - buf_b[idx + 2]),
             )
             if md >= thr:
                 ci = cy * cols + (x // cs)
@@ -520,19 +629,39 @@ def locate_template(
 ) -> dict[str, Any]:
     """Locate an RGB template patch inside a larger RGB screen frame."""
     t0 = time.perf_counter()
-    if _NATIVE_LIB is not None and not force_python:
+    sw_i, sh_i, tw_i, th_i = int(sw), int(sh), int(tw), int(th)
+    st = max(1, int(stride))
+    use_native = _NATIVE_LIB is not None and not force_python
+    backend = "rust_cdylib" if use_native else "python_fallback"
+    scr_buf = screen_rgb if isinstance(screen_rgb, bytes) else bytes(screen_rgb)
+    tpl_buf = tpl_rgb if isinstance(tpl_rgb, bytes) else bytes(tpl_rgb)
+    if (
+        sw_i <= 0
+        or sh_i <= 0
+        or tw_i <= 0
+        or th_i <= 0
+        or tw_i > sw_i
+        or th_i > sh_i
+        or len(scr_buf) < sw_i * sh_i * 3
+        or len(tpl_buf) < tw_i * th_i * 3
+    ):
+        return {"found": False, "backend": backend, "score": 0.0}
+
+    if use_native and _NATIVE_LIB is not None:
         ox = ctypes.c_uint32(0)
         oy = ctypes.c_uint32(0)
         oscore = ctypes.c_float(0.0)
         ok = int(
-            _NATIVE_LIB.psy_template_locate(
-                screen_rgb,
-                int(sw),
-                int(sh),
-                tpl_rgb,
-                int(tw),
-                int(th),
-                max(1, int(stride)),
+            _NATIVE_LIB.psy_template_locate_checked(
+                scr_buf,
+                len(scr_buf),
+                sw_i,
+                sh_i,
+                tpl_buf,
+                len(tpl_buf),
+                tw_i,
+                th_i,
+                st,
                 ctypes.byref(ox),
                 ctypes.byref(oy),
                 ctypes.byref(oscore),
@@ -545,47 +674,46 @@ def locate_template(
             "backend": "rust_cdylib",
             "x": int(ox.value),
             "y": int(oy.value),
-            "cx": round(int(ox.value) + int(tw) * 0.5, 1),
-            "cy": round(int(oy.value) + int(th) * 0.5, 1),
+            "cx": round(int(ox.value) + tw_i * 0.5, 1),
+            "cy": round(int(oy.value) + th_i * 0.5, 1),
             "score": round(float(oscore.value), 5),
             "elapsed_ms": round((time.perf_counter() - t0) * 1000.0, 3),
         }
 
     # Pure-Python fallback
-    st = max(1, int(stride))
     best_sad = 1 << 62
     bx = by = 0
-    for y in range(0, sh - th + 1, st):
-        for x in range(0, sw - tw + 1, st):
+    for y in range(0, sh_i - th_i + 1, st):
+        for x in range(0, sw_i - tw_i + 1, st):
             sad = 0
-            for ty in range(th):
-                sr = ((y + ty) * sw + x) * 3
-                tr = ty * tw * 3
-                for tx in range(tw * 3):
-                    sad += abs(screen_rgb[sr + tx] - tpl_rgb[tr + tx])
+            for ty in range(th_i):
+                sr = ((y + ty) * sw_i + x) * 3
+                tr = ty * tw_i * 3
+                for tx in range(tw_i * 3):
+                    sad += abs(scr_buf[sr + tx] - tpl_buf[tr + tx])
             if sad < best_sad:
                 best_sad = sad
                 bx, by = x, y
     fx, fy, fsad = bx, by, best_sad
-    for ry in range(max(0, by - st), min(sh - th + 1, by + st + 1)):
-        for rx in range(max(0, bx - st), min(sw - tw + 1, bx + st + 1)):
+    for ry in range(max(0, by - st), min(sh_i - th_i + 1, by + st + 1)):
+        for rx in range(max(0, bx - st), min(sw_i - tw_i + 1, bx + st + 1)):
             sad = 0
-            for ty in range(th):
-                sr = ((ry + ty) * sw + rx) * 3
-                tr = ty * tw * 3
-                for tx in range(tw * 3):
-                    sad += abs(screen_rgb[sr + tx] - tpl_rgb[tr + tx])
+            for ty in range(th_i):
+                sr = ((ry + ty) * sw_i + rx) * 3
+                tr = ty * tw_i * 3
+                for tx in range(tw_i * 3):
+                    sad += abs(scr_buf[sr + tx] - tpl_buf[tr + tx])
             if sad < fsad:
                 fsad = sad
                 fx, fy = rx, ry
-    score = max(0.0, min(1.0, 1.0 - fsad / max(1.0, tw * th * 3 * 255.0)))
+    score = max(0.0, min(1.0, 1.0 - fsad / max(1.0, tw_i * th_i * 3 * 255.0)))
     return {
         "found": True,
         "backend": "python_fallback",
         "x": fx,
         "y": fy,
-        "cx": round(fx + tw * 0.5, 1),
-        "cy": round(fy + th * 0.5, 1),
+        "cx": round(fx + tw_i * 0.5, 1),
+        "cy": round(fy + th_i * 0.5, 1),
         "score": round(score, 5),
         "elapsed_ms": round((time.perf_counter() - t0) * 1000.0, 3),
     }
@@ -599,19 +727,28 @@ def sweep_layout_overlaps(
 ) -> dict[str, Any]:
     """O(n log n) sweep-line rectangle overlap detector."""
     n = len(rects)
+    mp = max(0, int(max_pairs))
+    min_ov = max(0.0, float(min_overlap))
     if _NATIVE_LIB is not None and not force_python:
+        if n < 2:
+            return {"backend": "rust_cdylib", "overlap_count": 0, "pairs": []}
         arr = (_PsyRect * n)()
         for i, r in enumerate(rects):
             arr[i].x = float(r.get("x", 0.0))
             arr[i].y = float(r.get("y", 0.0))
             arr[i].w = float(r.get("w", r.get("width", 0.0)))
             arr[i].h = float(r.get("h", r.get("height", 0.0)))
-        mp = max(1, int(max_pairs))
-        out = (_PsyOverlapPair * mp)()
-        total = int(_NATIVE_LIB.psy_layout_overlaps_sweep(arr, n, float(min_overlap), out, mp))
-        pairs = [(int(out[i].a), int(out[i].b)) for i in range(min(total, mp))]
+        if mp > 0:
+            out = (_PsyOverlapPair * mp)()
+            total = int(_NATIVE_LIB.psy_layout_overlaps_sweep(arr, n, min_ov, out, mp))
+            pairs = [(int(out[i].a), int(out[i].b)) for i in range(min(total, mp))]
+        else:
+            total = int(_NATIVE_LIB.psy_layout_overlaps_sweep(arr, n, min_ov, None, 0))
+            pairs = []
         return {"backend": "rust_cdylib", "overlap_count": total, "pairs": pairs}
 
+    if n < 2:
+        return {"backend": "python_fallback", "overlap_count": 0, "pairs": []}
     order = sorted(range(n), key=lambda i: float(rects[i].get("x", 0.0)))
     pairs = []
     total = 0
@@ -629,9 +766,9 @@ def sweep_layout_overlaps(
             by = float(rects[ib].get("y", 0.0))
             br = bx + float(rects[ib].get("w", rects[ib].get("width", 0.0)))
             bb = by + float(rects[ib].get("h", rects[ib].get("height", 0.0)))
-            if min(ar, br) - max(ax, bx) > min_overlap and min(ab, bb) - max(ay, by) > min_overlap:
+            if min(ar, br) - max(ax, bx) > min_ov and min(ab, bb) - max(ay, by) > min_ov:
                 total += 1
-                if len(pairs) < max_pairs:
+                if len(pairs) < mp:
                     pairs.append((min(ia, ib), max(ia, ib)))
     return {"backend": "python_fallback", "overlap_count": total, "pairs": pairs}
 
@@ -688,20 +825,43 @@ def optical_flow_predict(
 ) -> dict[str, Any]:
     """Predict future `(pred_x, pred_y)` intercept point of a moving RGB patch."""
     w, h = int(width), int(height)
+    rx_i, ry_i, rw_i, rh_i = int(rx), int(ry), int(rw), int(rh)
+    sr = max(1, int(search_radius))
     t0 = time.perf_counter()
-    if _NATIVE_LIB is not None and not force_python:
+    use_native = _NATIVE_LIB is not None and not force_python
+    backend = "rust_cdylib" if use_native else "python_fallback"
+    buf_a = rgb_a if isinstance(rgb_a, bytes) else bytes(rgb_a)
+    buf_b = rgb_b if isinstance(rgb_b, bytes) else bytes(rgb_b)
+    need = w * h * 3
+    if (
+        w <= 0
+        or h <= 0
+        or rw_i <= 0
+        or rh_i <= 0
+        or rx_i < 0
+        or ry_i < 0
+        or rx_i + rw_i > w
+        or ry_i + rh_i > h
+        or len(buf_a) < need
+        or len(buf_b) < need
+    ):
+        return {"found": False, "backend": backend}
+
+    if use_native and _NATIVE_LIB is not None:
         out = _PsyFlowResult()
         ok = int(
-            _NATIVE_LIB.psy_optical_flow_predict(
-                rgb_a,
-                rgb_b,
+            _NATIVE_LIB.psy_optical_flow_predict_checked(
+                buf_a,
+                len(buf_a),
+                buf_b,
+                len(buf_b),
                 w,
                 h,
-                int(rx),
-                int(ry),
-                int(rw),
-                int(rh),
-                max(1, int(search_radius)),
+                rx_i,
+                ry_i,
+                rw_i,
+                rh_i,
+                sr,
                 float(dt_ms),
                 float(lead_ms),
                 ctypes.byref(out),
@@ -723,19 +883,18 @@ def optical_flow_predict(
         }
 
     # Pure-Python fallback
-    sr = max(1, int(search_radius))
-    sx0, sy0 = max(0, int(rx) - sr), max(0, int(ry) - sr)
-    sx1, sy1 = min(w - int(rw), int(rx) + sr), min(h - int(rh), int(ry) + sr)
+    sx0, sy0 = max(0, rx_i - sr), max(0, ry_i - sr)
+    sx1, sy1 = min(w - rw_i, rx_i + sr), min(h - rh_i, ry_i + sr)
     best_sad = 1 << 62
-    bx, by = int(rx), int(ry)
+    bx, by = rx_i, ry_i
     for cy in range(sy0, sy1 + 1):
         for cx in range(sx0, sx1 + 1):
             sad = 0
-            for py in range(int(rh)):
-                ra = ((int(ry) + py) * w + int(rx)) * 3
+            for py in range(rh_i):
+                ra = ((ry_i + py) * w + rx_i) * 3
                 rb = ((cy + py) * w + cx) * 3
-                for px in range(int(rw) * 3):
-                    sad += abs(rgb_a[ra + px] - rgb_b[rb + px])
+                for px in range(rw_i * 3):
+                    sad += abs(buf_a[ra + px] - buf_b[rb + px])
                 if sad > best_sad:
                     break
             if sad < best_sad:
@@ -743,13 +902,13 @@ def optical_flow_predict(
                 bx, by = cx, cy
     dt_s = max(1.0, float(dt_ms)) / 1000.0
     lead_s = float(lead_ms) / 1000.0
-    vx = (bx - int(rx)) / dt_s
-    vy = (by - int(ry)) / dt_s
-    cur_x = bx + int(rw) * 0.5
-    cur_y = by + int(rh) * 0.5
+    vx = (bx - rx_i) / dt_s
+    vy = (by - ry_i) / dt_s
+    cur_x = bx + rw_i * 0.5
+    cur_y = by + rh_i * 0.5
     pred_x = max(0.0, min(float(w), cur_x + vx * lead_s))
     pred_y = max(0.0, min(float(h), cur_y + vy * lead_s))
-    score = max(0.0, min(1.0, 1.0 - best_sad / max(1.0, int(rw) * int(rh) * 3 * 255.0)))
+    score = max(0.0, min(1.0, 1.0 - best_sad / max(1.0, rw_i * rh_i * 3 * 255.0)))
     return {
         "found": True,
         "backend": "python_fallback",
@@ -798,9 +957,10 @@ def render_overlay_rgba(
             arr[i].g = g
             arr[i].b = bl
             arr[i].is_esc = 1 if c.get("is_esc") else 0
-        out_buf = ctypes.create_string_buffer(w * h * 4)
-        _NATIVE_LIB.psy_render_overlay_rgba(
-            w, h, arr if n > 0 else None, n, hx, hy, hr, 1 if b_active else 0, out_buf
+        out_len = w * h * 4
+        out_buf = ctypes.create_string_buffer(out_len)
+        _NATIVE_LIB.psy_render_overlay_rgba_checked(
+            w, h, arr if n > 0 else None, n, hx, hy, hr, 1 if b_active else 0, out_buf, out_len
         )
         return {
             "backend": "rust_cdylib",
@@ -812,15 +972,56 @@ def render_overlay_rgba(
         }
 
     buf = bytearray(w * h * 4)
+
+    def _blend_px(x: int, y: int, r: int, g: int, bl: int, a: float) -> None:
+        if x < 0 or y < 0 or x >= w or y >= h or a <= 0.005:
+            return
+        i = (y * w + x) * 4
+        sa = max(0.0, min(1.0, a))
+        da = buf[i + 3] / 255.0
+        out_a = sa + da * (1.0 - sa)
+        if out_a <= 1e-4:
+            return
+        buf[i] = int(((r * sa) + (buf[i] * da * (1.0 - sa))) / out_a)
+        buf[i + 1] = int(((g * sa) + (buf[i + 1] * da * (1.0 - sa))) / out_a)
+        buf[i + 2] = int(((bl * sa) + (buf[i + 2] * da * (1.0 - sa))) / out_a)
+        buf[i + 3] = int(max(0.0, min(255.0, out_a * 255.0)))
+
+    def _round_half_away(v: float) -> int:
+        return math.floor(v + 0.5) if v >= 0.0 else math.ceil(v - 0.5)
+
+    if b_active and hr > 4.0:
+        steps = max(64, int(hr * math.tau))
+        for s in range(steps):
+            if (s // 8) % 2 == 1:
+                continue
+            ang = (s / steps) * math.tau
+            px = _round_half_away(hx + math.cos(ang) * hr)
+            py = _round_half_away(hy + math.sin(ang) * hr)
+            for oy in (-1, 0, 1):
+                for ox in (-1, 0, 1):
+                    _blend_px(px + ox, py + oy, 34, 211, 238, 0.72)
+
     for c in cursors:
-        cx, cy = int(round(float(c.get("x", 0.0)))), int(round(float(c.get("y", 0.0))))
-        r, g, bl = _hex_to_rgb(str(c.get("color", "#22d3ee")))
-        for dy in range(12):
-            for dx in range(max(1, dy)):
-                px, py = cx + dx, cy + dy
-                if 0 <= px < w and 0 <= py < h:
-                    i = (py * w + px) * 4
-                    buf[i], buf[i + 1], buf[i + 2], buf[i + 3] = r, g, bl, 240
+        cx, cy = _round_half_away(float(c.get("x", 0.0))), _round_half_away(float(c.get("y", 0.0)))
+        if c.get("is_esc"):
+            cr, cg, cb = 245, 158, 11
+        else:
+            cr, cg, cb = _hex_to_rgb(str(c.get("color", "#22d3ee")))
+        for dy in range(-18, 19):
+            for dx in range(-18, 19):
+                d2 = float(dx * dx + dy * dy)
+                if d2 <= 324.0:
+                    fall = ((1.0 - math.sqrt(d2) / 18.0) ** 2) * 0.45
+                    _blend_px(cx + dx, cy + dy, cr, cg, cb, fall)
+        for dy in range(16):
+            max_dx = (dy * 11) // 16
+            for dx in range(max_dx + 1):
+                edge = dx == 0 or dx == max_dx or dy == 15
+                if edge:
+                    _blend_px(cx + dx, cy + dy, 248, 250, 252, 0.98)
+                else:
+                    _blend_px(cx + dx, cy + dy, cr, cg, cb, 0.95)
     return {
         "backend": "python_fallback",
         "width": w,
@@ -866,7 +1067,9 @@ def ssim_diff(
     """Compute perceptual 8×8 luminance SSIM, 64-bit dHash distance, and changed bbox."""
     w, h = max(0, int(width)), max(0, int(height))
     need = w * h * 3
-    if w == 0 or h == 0 or len(rgb_a) < need or len(rgb_b) < need:
+    buf_a = rgb_a if isinstance(rgb_a, bytes) else bytes(rgb_a)
+    buf_b = rgb_b if isinstance(rgb_b, bytes) else bytes(rgb_b)
+    if w == 0 or h == 0 or len(buf_a) < need or len(buf_b) < need:
         return {
             "engine": "invalid",
             "ssim": 1.0,
@@ -877,7 +1080,7 @@ def ssim_diff(
     t0 = time.perf_counter()
     if _NATIVE_LIB is not None and not force_python:
         out = _PsySsimResult()
-        rc = int(_NATIVE_LIB.psy_ssim_diff(rgb_a, rgb_b, w, h, ctypes.byref(out)))
+        rc = int(_NATIVE_LIB.psy_ssim_diff_checked(buf_a, len(buf_a), buf_b, len(buf_b), w, h, ctypes.byref(out)))
         if rc == 0:
             return {
                 "engine": "rust_cdylib",
@@ -942,12 +1145,28 @@ def roi_delta(
     """Compute fast ROI MAD and changed-pixel ratio for visual watchers."""
     w, h = max(0, int(width)), max(0, int(height))
     need = w * h * 3
-    if w == 0 or h == 0 or len(rgb_a) < need or len(rgb_b) < need:
+    buf_a = rgb_a if isinstance(rgb_a, bytes) else bytes(rgb_a)
+    buf_b = rgb_b if isinstance(rgb_b, bytes) else bytes(rgb_b)
+    if w == 0 or h == 0 or len(buf_a) < need or len(buf_b) < need:
         return {"engine": "invalid", "mad": 0.0, "changed_ratio": 0.0, "elapsed_ms": 0.0}
     t0 = time.perf_counter()
     if _NATIVE_LIB is not None and not force_python:
         out = _PsyRoiDeltaResult()
-        rc = int(_NATIVE_LIB.psy_roi_delta(rgb_a, rgb_b, w, h, max(0, int(rx)), max(0, int(ry)), max(0, int(rw)), max(0, int(rh)), ctypes.byref(out)))
+        rc = int(
+            _NATIVE_LIB.psy_roi_delta_checked(
+                buf_a,
+                len(buf_a),
+                buf_b,
+                len(buf_b),
+                w,
+                h,
+                max(0, int(rx)),
+                max(0, int(ry)),
+                max(0, int(rw)),
+                max(0, int(rh)),
+                ctypes.byref(out),
+            )
+        )
         if rc == 0:
             return {
                 "engine": "rust_cdylib",

@@ -11,6 +11,7 @@
 //! - `psy_ssim_diff`: Perceptual 8×8 windowed luminance SSIM + 64-bit dHash Hamming distance + changed bbox
 //! - `psy_roi_delta`: Sub-millisecond ROI MAD & changed-pixel ratio for visual watchers
 
+pub mod json;
 pub mod net_engine;
 
 use std::collections::VecDeque;
@@ -135,19 +136,17 @@ pub fn plan_swarm_step_slice(
     let safe_r = hr.max(10.0) + 16.0;
 
     let mut out = Vec::with_capacity(n);
-    for i in 0..n {
-        let c = &cursors[i];
+    for (i, c) in cursors.iter().enumerate() {
         let mut nx = c.x + (c.tx - c.x) * sf;
         let mut ny = c.y + (c.ty - c.y) * sf;
 
         // Pairwise inverse-distance inter-cursor repulsion (Boids separation)
         let mut rx = 0.0_f64;
         let mut ry = 0.0_f64;
-        for j in 0..n {
+        for (j, o) in cursors.iter().enumerate() {
             if i == j {
                 continue;
             }
-            let o = &cursors[j];
             let dx = nx - o.x;
             let dy = ny - o.y;
             let dist = (dx * dx + dy * dy).sqrt();
@@ -204,6 +203,7 @@ pub fn plan_swarm_step_slice(
 /// Caller must ensure `cursors_ptr` has `count` valid `PsyCursorInput` items,
 /// and `out_x` / `out_y` each have space for `count` `f64` values.
 #[no_mangle]
+#[allow(clippy::too_many_arguments)]
 pub unsafe extern "C" fn psy_plan_swarm_step(
     cursors_ptr: *const PsyCursorInput,
     count: usize,
@@ -249,12 +249,17 @@ pub fn frame_diff_hotspots_vec(
     max_boxes: usize,
 ) -> Vec<PsyHotspotBox> {
     let needed = width.saturating_mul(height).saturating_mul(3);
-    if width == 0 || height == 0 || max_boxes == 0 || frame_a.len() < needed || frame_b.len() < needed {
+    if width == 0
+        || height == 0
+        || max_boxes == 0
+        || frame_a.len() < needed
+        || frame_b.len() < needed
+    {
         return Vec::new();
     }
     let cs = cell_size.max(4);
-    let cols = (width + cs - 1) / cs;
-    let rows = (height + cs - 1) / cs;
+    let cols = width.div_ceil(cs);
+    let rows = height.div_ceil(cs);
     let mut cell_sum = vec![0u64; cols * rows];
     let mut cell_hit = vec![0u32; cols * rows];
     let thr = threshold as i32;
@@ -333,20 +338,28 @@ pub fn frame_diff_hotspots_vec(
         }
     }
 
-    boxes.sort_by(|a, b| b.score.partial_cmp(&a.score).unwrap_or(std::cmp::Ordering::Equal));
+    boxes.sort_by(|a, b| {
+        b.score
+            .partial_cmp(&a.score)
+            .unwrap_or(std::cmp::Ordering::Equal)
+    });
     boxes.truncate(max_boxes);
     boxes
 }
 
-/// FFI wrapper for `frame_diff_hotspots_vec`.
+/// FFI wrapper for `frame_diff_hotspots_vec` with explicit buffer length checks.
 ///
 /// # Safety
-/// Caller must ensure `frame_a`/`frame_b` contain at least `width * height * 3` bytes,
-/// and `out_boxes` has space for `max_boxes` `PsyHotspotBox` structs.
+/// Caller must ensure `frame_a` has at least `frame_a_len` readable bytes,
+/// `frame_b` has at least `frame_b_len` readable bytes, and `out_boxes` has
+/// space for `max_boxes` `PsyHotspotBox` structs.
 #[no_mangle]
-pub unsafe extern "C" fn psy_frame_diff_hotspots(
+#[allow(clippy::too_many_arguments)]
+pub unsafe extern "C" fn psy_frame_diff_hotspots_checked(
     frame_a: *const u8,
+    frame_a_len: usize,
     frame_b: *const u8,
+    frame_b_len: usize,
     width: usize,
     height: usize,
     threshold: u8,
@@ -357,18 +370,47 @@ pub unsafe extern "C" fn psy_frame_diff_hotspots(
     if frame_a.is_null() || frame_b.is_null() || out_boxes.is_null() || max_boxes == 0 {
         return 0;
     }
-    let len = match width.checked_mul(height).and_then(|v| v.checked_mul(3)) {
+    let needed = match width.checked_mul(height).and_then(|v| v.checked_mul(3)) {
         Some(v) if v > 0 => v,
         _ => return 0,
     };
-    let a = std::slice::from_raw_parts(frame_a, len);
-    let b = std::slice::from_raw_parts(frame_b, len);
+    if frame_a_len < needed || frame_b_len < needed {
+        return 0;
+    }
+    let a = std::slice::from_raw_parts(frame_a, frame_a_len);
+    let b = std::slice::from_raw_parts(frame_b, frame_b_len);
     let found = frame_diff_hotspots_vec(a, b, width, height, threshold, cell_size, max_boxes);
     let out = std::slice::from_raw_parts_mut(out_boxes, max_boxes);
     for (i, item) in found.iter().enumerate() {
         out[i] = *item;
     }
     found.len()
+}
+
+/// FFI wrapper for `frame_diff_hotspots_vec`.
+///
+/// # Safety
+/// Caller must ensure `frame_a`/`frame_b` contain at least `width * height * 3` bytes,
+/// and `out_boxes` has space for `max_boxes` `PsyHotspotBox` structs.
+#[no_mangle]
+#[allow(clippy::too_many_arguments)]
+pub unsafe extern "C" fn psy_frame_diff_hotspots(
+    frame_a: *const u8,
+    frame_b: *const u8,
+    width: usize,
+    height: usize,
+    threshold: u8,
+    cell_size: usize,
+    out_boxes: *mut PsyHotspotBox,
+    max_boxes: usize,
+) -> usize {
+    let len = match width.checked_mul(height).and_then(|v| v.checked_mul(3)) {
+        Some(v) if v > 0 => v,
+        _ => return 0,
+    };
+    psy_frame_diff_hotspots_checked(
+        frame_a, len, frame_b, len, width, height, threshold, cell_size, out_boxes, max_boxes,
+    )
 }
 
 /// Coarse-to-fine normalized SAD RGB template matching.
@@ -383,7 +425,8 @@ pub fn template_locate_rgb(
 ) -> Option<(u32, u32, f32)> {
     let s_need = sw.checked_mul(sh)?.checked_mul(3)?;
     let t_need = tw.checked_mul(th)?.checked_mul(3)?;
-    if tw == 0 || th == 0 || tw > sw || th > sh || screen.len() < s_need || template.len() < t_need {
+    if tw == 0 || th == 0 || tw > sw || th > sh || screen.len() < s_need || template.len() < t_need
+    {
         return None;
     }
     let st = stride.max(1);
@@ -454,11 +497,65 @@ pub fn template_locate_rgb(
     Some((fx as u32, fy as u32, score))
 }
 
+/// FFI wrapper for `template_locate_rgb` with explicit buffer length checks.
+///
+/// # Safety
+/// Caller must ensure `screen` has at least `screen_len` readable bytes,
+/// `template` has at least `template_len` readable bytes, and output pointers are valid.
+#[no_mangle]
+#[allow(clippy::too_many_arguments)]
+pub unsafe extern "C" fn psy_template_locate_checked(
+    screen: *const u8,
+    screen_len: usize,
+    sw: usize,
+    sh: usize,
+    template: *const u8,
+    template_len: usize,
+    tw: usize,
+    th: usize,
+    stride: usize,
+    out_x: *mut u32,
+    out_y: *mut u32,
+    out_score: *mut f32,
+) -> i32 {
+    if screen.is_null()
+        || template.is_null()
+        || out_x.is_null()
+        || out_y.is_null()
+        || out_score.is_null()
+    {
+        return 0;
+    }
+    let s_len = match sw.checked_mul(sh).and_then(|v| v.checked_mul(3)) {
+        Some(v) if v > 0 => v,
+        _ => return 0,
+    };
+    let t_len = match tw.checked_mul(th).and_then(|v| v.checked_mul(3)) {
+        Some(v) if v > 0 => v,
+        _ => return 0,
+    };
+    if screen_len < s_len || template_len < t_len {
+        return 0;
+    }
+    let s_slice = std::slice::from_raw_parts(screen, screen_len);
+    let t_slice = std::slice::from_raw_parts(template, template_len);
+    match template_locate_rgb(s_slice, sw, sh, t_slice, tw, th, stride) {
+        Some((x, y, score)) => {
+            *out_x = x;
+            *out_y = y;
+            *out_score = score;
+            1
+        }
+        None => 0,
+    }
+}
+
 /// FFI wrapper for `template_locate_rgb`.
 ///
 /// # Safety
 /// Caller must ensure buffers match dimensions and output pointers are valid.
 #[no_mangle]
+#[allow(clippy::too_many_arguments)]
 pub unsafe extern "C" fn psy_template_locate(
     screen: *const u8,
     sw: usize,
@@ -471,9 +568,6 @@ pub unsafe extern "C" fn psy_template_locate(
     out_y: *mut u32,
     out_score: *mut f32,
 ) -> i32 {
-    if screen.is_null() || template.is_null() || out_x.is_null() || out_y.is_null() || out_score.is_null() {
-        return 0;
-    }
     let s_len = match sw.checked_mul(sh).and_then(|v| v.checked_mul(3)) {
         Some(v) if v > 0 => v,
         _ => return 0,
@@ -482,17 +576,9 @@ pub unsafe extern "C" fn psy_template_locate(
         Some(v) if v > 0 => v,
         _ => return 0,
     };
-    let s_slice = std::slice::from_raw_parts(screen, s_len);
-    let t_slice = std::slice::from_raw_parts(template, t_len);
-    match template_locate_rgb(s_slice, sw, sh, t_slice, tw, th, stride) {
-        Some((x, y, score)) => {
-            *out_x = x;
-            *out_y = y;
-            *out_score = score;
-            1
-        }
-        None => 0,
-    }
+    psy_template_locate_checked(
+        screen, s_len, sw, sh, template, t_len, tw, th, stride, out_x, out_y, out_score,
+    )
 }
 
 /// O(n log n) sweep-line rectangle overlap detector.
@@ -506,19 +592,22 @@ pub fn layout_overlaps_sweep_vec(
         return (0, Vec::new());
     }
     let mut order: Vec<usize> = (0..n).collect();
-    order.sort_by(|&a, &b| rects[a].x.partial_cmp(&rects[b].x).unwrap_or(std::cmp::Ordering::Equal));
+    order.sort_by(|&a, &b| {
+        rects[a]
+            .x
+            .partial_cmp(&rects[b].x)
+            .unwrap_or(std::cmp::Ordering::Equal)
+    });
 
     let mut total = 0usize;
     let mut pairs = Vec::with_capacity(max_pairs.min(64));
     let min_ov = min_overlap.max(0.0);
 
-    for pos in 0..n {
-        let ia = order[pos];
+    for (pos, &ia) in order.iter().enumerate() {
         let a = &rects[ia];
         let a_right = a.x + a.w;
         let a_bottom = a.y + a.h;
-        for pos2 in (pos + 1)..n {
-            let ib = order[pos2];
+        for &ib in &order[(pos + 1)..n] {
             let b = &rects[ib];
             if b.x >= a_right {
                 break; // sweep-line prune
@@ -567,6 +656,7 @@ pub unsafe extern "C" fn psy_layout_overlaps_sweep(
 }
 
 /// Dimension-12 optical-flow patch displacement + predictive future intercept point.
+#[allow(clippy::too_many_arguments)]
 pub fn optical_flow_predict_rgb(
     frame_a: &[u8],
     frame_b: &[u8],
@@ -581,7 +671,13 @@ pub fn optical_flow_predict_rgb(
     lead_ms: f64,
 ) -> Option<PsyFlowResult> {
     let needed = width.checked_mul(height)?.checked_mul(3)?;
-    if rw == 0 || rh == 0 || rx + rw > width || ry + rh > height || frame_a.len() < needed || frame_b.len() < needed {
+    if rw == 0
+        || rh == 0
+        || rx + rw > width
+        || ry + rh > height
+        || frame_a.len() < needed
+        || frame_b.len() < needed
+    {
         return None;
     }
     let sr = search_radius.max(1);
@@ -599,7 +695,8 @@ pub fn optical_flow_predict_rgb(
                 let row_a = ((ry + py) * width + rx) * 3;
                 let row_b = ((cy + py) * width + cx) * 3;
                 for px in 0..(rw * 3) {
-                    sad += (frame_a[row_a + px] as i32 - frame_b[row_b + px] as i32).unsigned_abs() as u64;
+                    sad += (frame_a[row_a + px] as i32 - frame_b[row_b + px] as i32).unsigned_abs()
+                        as u64;
                 }
                 if sad > best_sad {
                     break;
@@ -635,14 +732,18 @@ pub fn optical_flow_predict_rgb(
     })
 }
 
-/// FFI wrapper for `optical_flow_predict_rgb`.
+/// FFI wrapper for `optical_flow_predict_rgb` with explicit buffer length checks.
 ///
 /// # Safety
-/// Caller must ensure frame buffers match `width * height * 3` and `out_ptr` is valid.
+/// Caller must ensure `frame_a` has `frame_a_len` readable bytes, `frame_b` has
+/// `frame_b_len` readable bytes, and `out_ptr` is valid.
 #[no_mangle]
-pub unsafe extern "C" fn psy_optical_flow_predict(
+#[allow(clippy::too_many_arguments)]
+pub unsafe extern "C" fn psy_optical_flow_predict_checked(
     frame_a: *const u8,
+    frame_a_len: usize,
     frame_b: *const u8,
+    frame_b_len: usize,
     width: usize,
     height: usize,
     rx: usize,
@@ -661,9 +762,24 @@ pub unsafe extern "C" fn psy_optical_flow_predict(
         Some(v) if v > 0 => v,
         _ => return 0,
     };
-    let a = std::slice::from_raw_parts(frame_a, len);
-    let b = std::slice::from_raw_parts(frame_b, len);
-    match optical_flow_predict_rgb(a, b, width, height, rx, ry, rw, rh, search_radius, dt_ms, lead_ms) {
+    if frame_a_len < len || frame_b_len < len {
+        return 0;
+    }
+    let a = std::slice::from_raw_parts(frame_a, frame_a_len);
+    let b = std::slice::from_raw_parts(frame_b, frame_b_len);
+    match optical_flow_predict_rgb(
+        a,
+        b,
+        width,
+        height,
+        rx,
+        ry,
+        rw,
+        rh,
+        search_radius,
+        dt_ms,
+        lead_ms,
+    ) {
         Some(res) => {
             *out_ptr = res;
             1
@@ -672,8 +788,54 @@ pub unsafe extern "C" fn psy_optical_flow_predict(
     }
 }
 
-/// Software RGBA desktop overlay compositor (glowing halos, pointer triangles, Co-Op Shield).
-pub fn render_overlay_rgba(
+/// FFI wrapper for `optical_flow_predict_rgb`.
+///
+/// # Safety
+/// Caller must ensure frame buffers match `width * height * 3` and `out_ptr` is valid.
+#[no_mangle]
+#[allow(clippy::too_many_arguments)]
+pub unsafe extern "C" fn psy_optical_flow_predict(
+    frame_a: *const u8,
+    frame_b: *const u8,
+    width: usize,
+    height: usize,
+    rx: usize,
+    ry: usize,
+    rw: usize,
+    rh: usize,
+    search_radius: usize,
+    dt_ms: f64,
+    lead_ms: f64,
+    out_ptr: *mut PsyFlowResult,
+) -> i32 {
+    let len = match width.checked_mul(height).and_then(|v| v.checked_mul(3)) {
+        Some(v) if v > 0 => v,
+        _ => return 0,
+    };
+    psy_optical_flow_predict_checked(
+        frame_a,
+        len,
+        frame_b,
+        len,
+        width,
+        height,
+        rx,
+        ry,
+        rw,
+        rh,
+        search_radius,
+        dt_ms,
+        lead_ms,
+        out_ptr,
+    )
+}
+
+/// Software RGBA desktop overlay compositor writing into a caller-supplied buffer.
+///
+/// Clears `buf[..width * height * 4]` and composites glowing halos, pointer triangles,
+/// and the Co-Op Shield directly in-place without allocating a temporary frame buffer.
+#[allow(clippy::too_many_arguments)]
+pub fn render_overlay_rgba_into(
     width: usize,
     height: usize,
     cursors: &[PsyOverlayCursor],
@@ -681,11 +843,17 @@ pub fn render_overlay_rgba(
     hy: f64,
     hr: f64,
     bubble_active: bool,
-) -> Vec<u8> {
-    let mut buf = vec![0u8; width.saturating_mul(height).saturating_mul(4)];
-    if width == 0 || height == 0 {
-        return buf;
+    buf: &mut [u8],
+) -> usize {
+    let needed = match width.checked_mul(height).and_then(|v| v.checked_mul(4)) {
+        Some(v) if v > 0 => v,
+        _ => return 0,
+    };
+    if buf.len() < needed {
+        return 0;
     }
+    let frame = &mut buf[..needed];
+    frame.fill(0);
     let blend_px = |buf: &mut [u8], x: i32, y: i32, r: u8, g: u8, b: u8, a: f32| {
         if x < 0 || y < 0 || x >= width as i32 || y >= height as i32 || a <= 0.005 {
             return;
@@ -705,7 +873,7 @@ pub fn render_overlay_rgba(
 
     // Dashed Co-Op Shield circle
     if bubble_active && hr > 4.0 {
-        let steps = ((hr * 6.283185) as i32).max(64);
+        let steps = ((hr * std::f64::consts::TAU) as i32).max(64);
         for s in 0..steps {
             if (s / 8) % 2 == 1 {
                 continue;
@@ -715,7 +883,7 @@ pub fn render_overlay_rgba(
             let py = (hy + ang.sin() * hr).round() as i32;
             for oy in -1..=1 {
                 for ox in -1..=1 {
-                    blend_px(&mut buf, px + ox, py + oy, 34, 211, 238, 0.72);
+                    blend_px(frame, px + ox, py + oy, 34, 211, 238, 0.72);
                 }
             }
         }
@@ -724,13 +892,17 @@ pub fn render_overlay_rgba(
     // Glowing halo + crisp pointer marker for every cursor
     for c in cursors {
         let (cx, cy) = (c.x.round() as i32, c.y.round() as i32);
-        let (cr, cg, cb) = if c.is_esc != 0 { (245, 158, 11) } else { (c.r, c.g, c.b) };
+        let (cr, cg, cb) = if c.is_esc != 0 {
+            (245, 158, 11)
+        } else {
+            (c.r, c.g, c.b)
+        };
         for dy in -18..=18 {
             for dx in -18..=18 {
                 let d2 = (dx * dx + dy * dy) as f32;
                 if d2 <= 324.0 {
                     let fall = (1.0 - d2.sqrt() / 18.0).powi(2) * 0.45;
-                    blend_px(&mut buf, cx + dx, cy + dy, cr, cg, cb, fall);
+                    blend_px(frame, cx + dx, cy + dy, cr, cg, cb, fall);
                 }
             }
         }
@@ -740,14 +912,70 @@ pub fn render_overlay_rgba(
             for dx in 0..=max_dx {
                 let edge = dx == 0 || dx == max_dx || dy == 15;
                 if edge {
-                    blend_px(&mut buf, cx + dx, cy + dy, 248, 250, 252, 0.98);
+                    blend_px(frame, cx + dx, cy + dy, 248, 250, 252, 0.98);
                 } else {
-                    blend_px(&mut buf, cx + dx, cy + dy, cr, cg, cb, 0.95);
+                    blend_px(frame, cx + dx, cy + dy, cr, cg, cb, 0.95);
                 }
             }
         }
     }
+    needed
+}
+
+/// Software RGBA desktop overlay compositor (glowing halos, pointer triangles, Co-Op Shield).
+pub fn render_overlay_rgba(
+    width: usize,
+    height: usize,
+    cursors: &[PsyOverlayCursor],
+    hx: f64,
+    hy: f64,
+    hr: f64,
+    bubble_active: bool,
+) -> Vec<u8> {
+    let needed = width.saturating_mul(height).saturating_mul(4);
+    let mut buf = vec![0u8; needed];
+    if width == 0 || height == 0 {
+        return buf;
+    }
+    render_overlay_rgba_into(width, height, cursors, hx, hy, hr, bubble_active, &mut buf);
     buf
+}
+
+/// FFI wrapper for `render_overlay_rgba` with explicit output buffer length check.
+///
+/// # Safety
+/// Caller must ensure `out_rgba` has `out_rgba_len` writable bytes and `cursors_ptr` has `count` items.
+#[no_mangle]
+#[allow(clippy::too_many_arguments)]
+pub unsafe extern "C" fn psy_render_overlay_rgba_checked(
+    width: usize,
+    height: usize,
+    cursors_ptr: *const PsyOverlayCursor,
+    count: usize,
+    hx: f64,
+    hy: f64,
+    hr: f64,
+    bubble_active: i32,
+    out_rgba: *mut u8,
+    out_rgba_len: usize,
+) -> usize {
+    if out_rgba.is_null() || width == 0 || height == 0 {
+        return 0;
+    }
+    let needed = match width.checked_mul(height).and_then(|v| v.checked_mul(4)) {
+        Some(v) if v > 0 => v,
+        _ => return 0,
+    };
+    if out_rgba_len < needed {
+        return 0;
+    }
+    let slice = if cursors_ptr.is_null() || count == 0 {
+        &[]
+    } else {
+        std::slice::from_raw_parts(cursors_ptr, count)
+    };
+    let out = std::slice::from_raw_parts_mut(out_rgba, needed);
+    render_overlay_rgba_into(width, height, slice, hx, hy, hr, bubble_active != 0, out)
 }
 
 /// FFI wrapper for `render_overlay_rgba`.
@@ -755,6 +983,7 @@ pub fn render_overlay_rgba(
 /// # Safety
 /// Caller must ensure `out_rgba` has `width * height * 4` bytes and `cursors_ptr` has `count` items.
 #[no_mangle]
+#[allow(clippy::too_many_arguments)]
 pub unsafe extern "C" fn psy_render_overlay_rgba(
     width: usize,
     height: usize,
@@ -766,215 +995,22 @@ pub unsafe extern "C" fn psy_render_overlay_rgba(
     bubble_active: i32,
     out_rgba: *mut u8,
 ) -> usize {
-    if out_rgba.is_null() || width == 0 || height == 0 {
-        return 0;
-    }
-    let slice = if cursors_ptr.is_null() || count == 0 {
-        &[]
-    } else {
-        std::slice::from_raw_parts(cursors_ptr, count)
+    let needed = match width.checked_mul(height).and_then(|v| v.checked_mul(4)) {
+        Some(v) if v > 0 => v,
+        _ => return 0,
     };
-    let rendered = render_overlay_rgba(width, height, slice, hx, hy, hr, bubble_active != 0);
-    let out = std::slice::from_raw_parts_mut(out_rgba, rendered.len());
-    out.copy_from_slice(&rendered);
-    rendered.len()
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn test_abi_version() {
-        assert_eq!(psy_abi_version(), 750);
-    }
-
-    #[test]
-    fn test_smooth_trajectory_endpoints_and_bubble_avoidance() {
-        let pts = smooth_trajectory_vec(100.0, 200.0, 500.0, 200.0, 21, 0.15, 300.0, 200.0, 60.0);
-        assert_eq!(pts.len(), 21);
-        assert!((pts[0].0 - 100.0).abs() < 1e-9 && (pts[0].1 - 200.0).abs() < 1e-9 && (pts[0].2 - 0.0).abs() < 1e-9);
-        assert!((pts[20].0 - 500.0).abs() < 1e-9 && (pts[20].1 - 200.0).abs() < 1e-9 && (pts[20].2 - 1.0).abs() < 1e-9);
-
-        // Midpoint curves away from chord when curvature != 0 and stays outside avoid_radius
-        let mid = pts[10];
-        assert!((mid.1 - 200.0).abs() > 40.0, "expected curved lateral deviation, got {}", mid.1);
-        for &(px, py, _t) in &pts[1..20] {
-            let d = ((px - 300.0).powi(2) + (py - 200.0).powi(2)).sqrt();
-            assert!(d >= 60.0, "interior waypoint ({px},{py}) entered bubble (d={d})");
-        }
-
-        // Straight minimum-jerk profile: speed near endpoints is smaller than at midpoint
-        let straight = smooth_trajectory_vec(0.0, 0.0, 400.0, 0.0, 21, 0.0, 0.0, 0.0, 0.0);
-        let d_start = straight[1].0 - straight[0].0;
-        let d_mid = straight[11].0 - straight[10].0;
-        let d_end = straight[20].0 - straight[19].0;
-        assert!(d_start < d_mid && d_end < d_mid, "expected bell-shaped velocity: {d_start}, {d_mid}, {d_end}");
-    }
-
-    #[test]
-    fn test_optical_flow_predict_moving_patch() {
-        let (w, h) = (96usize, 64usize);
-        let mut a = vec![8u8; w * h * 3];
-        let mut b = vec![8u8; w * h * 3];
-        let (rw, rh) = (10usize, 10usize);
-        for y in 0..rh {
-            for x in 0..rw {
-                let ia = ((20 + y) * w + (20 + x)) * 3;
-                let ib = ((24 + y) * w + (32 + x)) * 3;
-                let val = [240u8, (x * 20) as u8, (y * 22) as u8];
-                a[ia..ia + 3].copy_from_slice(&val);
-                b[ib..ib + 3].copy_from_slice(&val);
-            }
-        }
-        // Moved (+12, +4) in 100ms -> vx=120 px/s, vy=40 px/s -> lead 100ms predicts center (+12, +4) ahead!
-        let res = optical_flow_predict_rgb(&a, &b, w, h, 20, 20, rw, rh, 20, 100.0, 100.0).unwrap();
-        assert!((res.vx - 120.0).abs() < 0.5);
-        assert!((res.vy - 40.0).abs() < 0.5);
-        assert!((res.pred_x - 49.0).abs() < 0.5);
-        assert!((res.pred_y - 33.0).abs() < 0.5);
-        assert!(res.score > 0.99);
-    }
-
-    #[test]
-    fn test_render_overlay_rgba_draws_cursor_and_bubble() {
-        let cursors = vec![PsyOverlayCursor {
-            x: 64.0, y: 48.0, r: 34, g: 211, b: 238, is_esc: 0, _pad: 0,
-        }];
-        let buf = render_overlay_rgba(160, 120, &cursors, 100.0, 60.0, 30.0, true);
-        assert_eq!(buf.len(), 160 * 120 * 4);
-        let tip_alpha = buf[(48 * 160 + 64) * 4 + 3];
-        assert!(tip_alpha > 200);
-        let corner_alpha = buf[3];
-        assert_eq!(corner_alpha, 0);
-    }
-
-    #[test]
-    fn test_boids_separation_bubble_and_lease_clamp() {
-        let cursors = vec![
-            PsyCursorInput {
-                x: 100.0, y: 100.0, tx: 100.0, ty: 100.0,
-                min_x: 0.0, min_y: 0.0, max_x: 500.0, max_y: 500.0, has_lease: 1, _pad: 0,
-            },
-            PsyCursorInput {
-                x: 105.0, y: 100.0, tx: 105.0, ty: 100.0,
-                min_x: 0.0, min_y: 0.0, max_x: 500.0, max_y: 500.0, has_lease: 1, _pad: 0,
-            },
-            PsyCursorInput {
-                x: 300.0, y: 300.0, tx: 300.0, ty: 300.0,
-                min_x: 200.0, min_y: 200.0, max_x: 360.0, max_y: 360.0, has_lease: 1, _pad: 0,
-            },
-        ];
-        let out = plan_swarm_step_slice(&cursors, 300.0, 300.0, 40.0, true, 50.0, 0.5);
-        // Cursors 0 and 1 should push farther apart than their initial 5px gap
-        let sep = ((out[0].0 - out[1].0).powi(2) + (out[0].1 - out[1].1).powi(2)).sqrt();
-        assert!(sep > 20.0, "expected separation > 20px, got {sep}");
-        // Cursor 2 should be deflected outside bubble (r=40 + margin=16 = 56) and stay inside lease [200..360]
-        let bd = ((out[2].0 - 300.0).powi(2) + (out[2].1 - 300.0).powi(2)).sqrt();
-        assert!(bd >= 55.9, "expected deflection >= 56px, got {bd}");
-        assert!(out[2].0 >= 200.0 && out[2].0 <= 360.0);
-        assert!(out[2].1 >= 200.0 && out[2].1 <= 360.0);
-    }
-
-    #[test]
-    fn test_frame_diff_detects_moved_region() {
-        let (w, h) = (64usize, 64usize);
-        let a = vec![10u8; w * h * 3];
-        let mut b = a.clone();
-        for y in 20..36 {
-            for x in 16..32 {
-                let i = (y * w + x) * 3;
-                b[i] = 250;
-                b[i + 1] = 20;
-                b[i + 2] = 200;
-            }
-        }
-        let boxes = frame_diff_hotspots_vec(&a, &b, w, h, 30, 8, 8);
-        assert!(!boxes.is_empty());
-        assert_eq!(boxes[0].x, 16);
-        assert_eq!(boxes[0].y, 24 - 8);
-        assert!(boxes[0].score > 0.8);
-    }
-
-    #[test]
-    fn test_template_locate_exact_patch() {
-        let (sw, sh) = (96usize, 72usize);
-        let mut screen = vec![5u8; sw * sh * 3];
-        let (tw, th) = (12usize, 10usize);
-        let mut tpl = vec![0u8; tw * th * 3];
-        for y in 0..th {
-            for x in 0..tw {
-                let ti = (y * tw + x) * 3;
-                tpl[ti] = (x * 20) as u8;
-                tpl[ti + 1] = (y * 24) as u8;
-                tpl[ti + 2] = 220;
-                let si = ((27 + y) * sw + (43 + x)) * 3;
-                screen[si] = tpl[ti];
-                screen[si + 1] = tpl[ti + 1];
-                screen[si + 2] = tpl[ti + 2];
-            }
-        }
-        let (bx, by, score) = template_locate_rgb(&screen, sw, sh, &tpl, tw, th, 4).unwrap();
-        assert_eq!((bx, by), (43, 27));
-        assert!(score > 0.999);
-    }
-
-    #[test]
-    fn test_sweep_line_overlaps() {
-        let rects = vec![
-            PsyRect { x: 0.0, y: 0.0, w: 50.0, h: 50.0 },
-            PsyRect { x: 20.0, y: 20.0, w: 50.0, h: 50.0 },
-            PsyRect { x: 200.0, y: 200.0, w: 30.0, h: 30.0 },
-        ];
-        let (total, pairs) = layout_overlaps_sweep_vec(&rects, 6.0, 16);
-        assert_eq!(total, 1);
-        assert_eq!((pairs[0].a, pairs[0].b), (0, 1));
-    }
-
-    #[test]
-    fn test_ssim_identical_and_changed() {
-        let (w, h) = (32usize, 32usize);
-        let a = vec![40u8; w * h * 3];
-        let r_same = ssim_diff_rgb(&a, &a, w, h);
-        assert!((r_same.ssim - 1.0).abs() < 1e-6);
-        assert_eq!(r_same.dhash_dist, 0);
-        assert_eq!(r_same.bw, 0);
-
-        let mut b = a.clone();
-        for y in 8..24 {
-            for x in 8..24 {
-                let i = (y * w + x) * 3;
-                b[i] = 240;
-                b[i + 1] = 240;
-                b[i + 2] = 240;
-            }
-        }
-        let r_diff = ssim_diff_rgb(&a, &b, w, h);
-        assert!(r_diff.ssim < 0.85, "expected lower SSIM, got {}", r_diff.ssim);
-        assert!(r_diff.dhash_dist > 0);
-        assert!(r_diff.bw > 0 && r_diff.bh > 0);
-    }
-
-    #[test]
-    fn test_roi_delta_detects_change() {
-        let (w, h) = (32usize, 32usize);
-        let a = vec![20u8; w * h * 3];
-        let mut b = a.clone();
-        for y in 2..10 {
-            for x in 2..10 {
-                let i = (y * w + x) * 3;
-                b[i] = 220;
-                b[i + 1] = 220;
-                b[i + 2] = 220;
-            }
-        }
-        let r_inside = roi_delta_rgb(&a, &b, w, h, 2, 2, 8, 8);
-        let r_outside = roi_delta_rgb(&a, &b, w, h, 16, 16, 8, 8);
-        assert!(r_inside.mad > 0.7);
-        assert!(r_inside.changed_ratio > 0.99);
-        assert_eq!(r_outside.mad, 0.0);
-        assert_eq!(r_outside.changed_ratio, 0.0);
-    }
+    psy_render_overlay_rgba_checked(
+        width,
+        height,
+        cursors_ptr,
+        count,
+        hx,
+        hy,
+        hr,
+        bubble_active,
+        out_rgba,
+        needed,
+    )
 }
 
 #[inline]
@@ -1083,17 +1119,30 @@ pub fn ssim_diff_rgb(a: &[u8], b: &[u8], w: usize, h: usize) -> PsySsimResult {
     let ha = dhash64_rgb(a, w, h);
     let hb = dhash64_rgb(b, w, h);
     PsySsimResult {
-        ssim: if blocks > 0 { ssim_sum / (blocks as f64) } else { 1.0 },
+        ssim: if blocks > 0 {
+            ssim_sum / (blocks as f64)
+        } else {
+            1.0
+        },
         dhash_dist: (ha ^ hb).count_ones(),
         bx: if any_changed { min_x as u32 } else { 0 },
         by: if any_changed { min_y as u32 } else { 0 },
-        bw: if any_changed { (max_x - min_x) as u32 } else { 0 },
-        bh: if any_changed { (max_y - min_y) as u32 } else { 0 },
+        bw: if any_changed {
+            (max_x - min_x) as u32
+        } else {
+            0
+        },
+        bh: if any_changed {
+            (max_y - min_y) as u32
+        } else {
+            0
+        },
         _pad: 0,
     }
 }
 
 /// Fast ROI mean absolute difference and changed-pixel ratio for visual watchers.
+#[allow(clippy::too_many_arguments)]
 pub fn roi_delta_rgb(
     a: &[u8],
     b: &[u8],
@@ -1141,6 +1190,44 @@ pub fn roi_delta_rgb(
     }
 }
 
+/// FFI wrapper for `ssim_diff_rgb` with explicit buffer length checks.
+///
+/// # Safety
+/// Caller must ensure `a_ptr` has `a_len` readable bytes, `b_ptr` has `b_len` readable bytes,
+/// and `out_ptr` is valid.
+#[no_mangle]
+pub unsafe extern "C" fn psy_ssim_diff_checked(
+    a_ptr: *const u8,
+    a_len: usize,
+    b_ptr: *const u8,
+    b_len: usize,
+    w: u32,
+    h: u32,
+    out_ptr: *mut PsySsimResult,
+) -> i32 {
+    if a_ptr.is_null() || b_ptr.is_null() || out_ptr.is_null() {
+        return -1;
+    }
+    let needed = match (w as usize)
+        .checked_mul(h as usize)
+        .and_then(|v| v.checked_mul(3))
+    {
+        Some(v) if v > 0 => v,
+        _ => return -1,
+    };
+    if a_len < needed || b_len < needed {
+        return -1;
+    }
+    let a = std::slice::from_raw_parts(a_ptr, a_len);
+    let b = std::slice::from_raw_parts(b_ptr, b_len);
+    *out_ptr = ssim_diff_rgb(a, b, w as usize, h as usize);
+    0
+}
+
+/// FFI wrapper for `ssim_diff_rgb`.
+///
+/// # Safety
+/// Caller must ensure `a_ptr`/`b_ptr` have `w * h * 3` readable bytes and `out_ptr` is valid.
 #[no_mangle]
 pub unsafe extern "C" fn psy_ssim_diff(
     a_ptr: *const u8,
@@ -1149,22 +1236,28 @@ pub unsafe extern "C" fn psy_ssim_diff(
     h: u32,
     out_ptr: *mut PsySsimResult,
 ) -> i32 {
-    if a_ptr.is_null() || b_ptr.is_null() || out_ptr.is_null() {
-        return -1;
-    }
-    let len = (w as usize).saturating_mul(h as usize).saturating_mul(3);
-    let a = unsafe { std::slice::from_raw_parts(a_ptr, len) };
-    let b = unsafe { std::slice::from_raw_parts(b_ptr, len) };
-    unsafe {
-        *out_ptr = ssim_diff_rgb(a, b, w as usize, h as usize);
-    }
-    0
+    let needed = match (w as usize)
+        .checked_mul(h as usize)
+        .and_then(|v| v.checked_mul(3))
+    {
+        Some(v) if v > 0 => v,
+        _ => return -1,
+    };
+    psy_ssim_diff_checked(a_ptr, needed, b_ptr, needed, w, h, out_ptr)
 }
 
+/// FFI wrapper for `roi_delta_rgb` with explicit buffer length checks.
+///
+/// # Safety
+/// Caller must ensure `a_ptr` has `a_len` readable bytes, `b_ptr` has `b_len` readable bytes,
+/// and `out_ptr` is valid.
 #[no_mangle]
-pub unsafe extern "C" fn psy_roi_delta(
+#[allow(clippy::too_many_arguments)]
+pub unsafe extern "C" fn psy_roi_delta_checked(
     a_ptr: *const u8,
+    a_len: usize,
     b_ptr: *const u8,
+    b_len: usize,
     w: u32,
     h: u32,
     rx: u32,
@@ -1176,16 +1269,60 @@ pub unsafe extern "C" fn psy_roi_delta(
     if a_ptr.is_null() || b_ptr.is_null() || out_ptr.is_null() {
         return -1;
     }
-    let len = (w as usize).saturating_mul(h as usize).saturating_mul(3);
-    let a = unsafe { std::slice::from_raw_parts(a_ptr, len) };
-    let b = unsafe { std::slice::from_raw_parts(b_ptr, len) };
-    unsafe {
-        *out_ptr = roi_delta_rgb(a, b, w as usize, h as usize, rx as usize, ry as usize, rw as usize, rh as usize);
+    let needed = match (w as usize)
+        .checked_mul(h as usize)
+        .and_then(|v| v.checked_mul(3))
+    {
+        Some(v) if v > 0 => v,
+        _ => return -1,
+    };
+    if a_len < needed || b_len < needed {
+        return -1;
     }
+    let a = std::slice::from_raw_parts(a_ptr, a_len);
+    let b = std::slice::from_raw_parts(b_ptr, b_len);
+    *out_ptr = roi_delta_rgb(
+        a,
+        b,
+        w as usize,
+        h as usize,
+        rx as usize,
+        ry as usize,
+        rw as usize,
+        rh as usize,
+    );
     0
 }
 
+/// FFI wrapper for `roi_delta_rgb`.
+///
+/// # Safety
+/// Caller must ensure `a_ptr`/`b_ptr` have `w * h * 3` readable bytes and `out_ptr` is valid.
+#[no_mangle]
+#[allow(clippy::too_many_arguments)]
+pub unsafe extern "C" fn psy_roi_delta(
+    a_ptr: *const u8,
+    b_ptr: *const u8,
+    w: u32,
+    h: u32,
+    rx: u32,
+    ry: u32,
+    rw: u32,
+    rh: u32,
+    out_ptr: *mut PsyRoiDeltaResult,
+) -> i32 {
+    let needed = match (w as usize)
+        .checked_mul(h as usize)
+        .and_then(|v| v.checked_mul(3))
+    {
+        Some(v) if v > 0 => v,
+        _ => return -1,
+    };
+    psy_roi_delta_checked(a_ptr, needed, b_ptr, needed, w, h, rx, ry, rw, rh, out_ptr)
+}
+
 /// Flash & Hogan 5th-order minimum-jerk curved trajectory with optional Co-Op Human Bubble deflection.
+#[allow(clippy::too_many_arguments)]
 pub fn smooth_trajectory_vec(
     x0: f64,
     y0: f64,
@@ -1237,7 +1374,12 @@ pub fn smooth_trajectory_vec(
     out
 }
 
+/// FFI wrapper for `smooth_trajectory_vec`.
+///
+/// # Safety
+/// Caller must ensure `out_xyt` has space for at least `out_cap * 3` `f64` values.
 #[no_mangle]
+#[allow(clippy::too_many_arguments)]
 pub unsafe extern "C" fn psy_smooth_trajectory(
     x0: f64,
     y0: f64,
@@ -1254,9 +1396,19 @@ pub unsafe extern "C" fn psy_smooth_trajectory(
     if out_xyt.is_null() || out_cap == 0 {
         return 0;
     }
-    let pts = smooth_trajectory_vec(x0, y0, x1, y1, steps, curvature, avoid_x, avoid_y, avoid_radius);
+    let pts = smooth_trajectory_vec(
+        x0,
+        y0,
+        x1,
+        y1,
+        steps,
+        curvature,
+        avoid_x,
+        avoid_y,
+        avoid_radius,
+    );
     let count = pts.len().min(out_cap);
-    let dst = unsafe { std::slice::from_raw_parts_mut(out_xyt, count * 3) };
+    let dst = std::slice::from_raw_parts_mut(out_xyt, count * 3);
     for (i, &(x, y, t)) in pts.iter().take(count).enumerate() {
         let base = i * 3;
         dst[base] = x;
@@ -1264,4 +1416,390 @@ pub unsafe extern "C" fn psy_smooth_trajectory(
         dst[base + 2] = t;
     }
     count
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_abi_version() {
+        assert_eq!(psy_abi_version(), 750);
+    }
+
+    #[test]
+    fn test_smooth_trajectory_endpoints_and_bubble_avoidance() {
+        let pts = smooth_trajectory_vec(100.0, 200.0, 500.0, 200.0, 21, 0.15, 300.0, 200.0, 60.0);
+        assert_eq!(pts.len(), 21);
+        assert!(
+            (pts[0].0 - 100.0).abs() < 1e-9
+                && (pts[0].1 - 200.0).abs() < 1e-9
+                && (pts[0].2 - 0.0).abs() < 1e-9
+        );
+        assert!(
+            (pts[20].0 - 500.0).abs() < 1e-9
+                && (pts[20].1 - 200.0).abs() < 1e-9
+                && (pts[20].2 - 1.0).abs() < 1e-9
+        );
+
+        let mid = pts[10];
+        assert!(
+            (mid.1 - 200.0).abs() > 40.0,
+            "expected curved lateral deviation, got {}",
+            mid.1
+        );
+        for &(px, py, _t) in &pts[1..20] {
+            let d = ((px - 300.0).powi(2) + (py - 200.0).powi(2)).sqrt();
+            assert!(
+                d >= 60.0,
+                "interior waypoint ({px},{py}) entered bubble (d={d})"
+            );
+        }
+
+        let straight = smooth_trajectory_vec(0.0, 0.0, 400.0, 0.0, 21, 0.0, 0.0, 0.0, 0.0);
+        let d_start = straight[1].0 - straight[0].0;
+        let d_mid = straight[11].0 - straight[10].0;
+        let d_end = straight[20].0 - straight[19].0;
+        assert!(
+            d_start < d_mid && d_end < d_mid,
+            "expected bell-shaped velocity: {d_start}, {d_mid}, {d_end}"
+        );
+    }
+
+    #[test]
+    fn test_optical_flow_predict_moving_patch() {
+        let (w, h) = (96usize, 64usize);
+        let mut a = vec![8u8; w * h * 3];
+        let mut b = vec![8u8; w * h * 3];
+        let (rw, rh) = (10usize, 10usize);
+        for y in 0..rh {
+            for x in 0..rw {
+                let ia = ((20 + y) * w + (20 + x)) * 3;
+                let ib = ((24 + y) * w + (32 + x)) * 3;
+                let val = [240u8, (x * 20) as u8, (y * 22) as u8];
+                a[ia..ia + 3].copy_from_slice(&val);
+                b[ib..ib + 3].copy_from_slice(&val);
+            }
+        }
+        let res = optical_flow_predict_rgb(&a, &b, w, h, 20, 20, rw, rh, 20, 100.0, 100.0).unwrap();
+        assert!((res.vx - 120.0).abs() < 0.5);
+        assert!((res.vy - 40.0).abs() < 0.5);
+        assert!((res.pred_x - 49.0).abs() < 0.5);
+        assert!((res.pred_y - 33.0).abs() < 0.5);
+        assert!(res.score > 0.99);
+    }
+
+    #[test]
+    fn test_render_overlay_rgba_draws_cursor_and_bubble() {
+        let cursors = vec![PsyOverlayCursor {
+            x: 64.0,
+            y: 48.0,
+            r: 34,
+            g: 211,
+            b: 238,
+            is_esc: 0,
+            _pad: 0,
+        }];
+        let buf = render_overlay_rgba(160, 120, &cursors, 100.0, 60.0, 30.0, true);
+        assert_eq!(buf.len(), 160 * 120 * 4);
+        let tip_alpha = buf[(48 * 160 + 64) * 4 + 3];
+        assert!(tip_alpha > 200);
+        let corner_alpha = buf[3];
+        assert_eq!(corner_alpha, 0);
+    }
+
+    #[test]
+    fn test_boids_separation_bubble_and_lease_clamp() {
+        let cursors = vec![
+            PsyCursorInput {
+                x: 100.0,
+                y: 100.0,
+                tx: 100.0,
+                ty: 100.0,
+                min_x: 0.0,
+                min_y: 0.0,
+                max_x: 500.0,
+                max_y: 500.0,
+                has_lease: 1,
+                _pad: 0,
+            },
+            PsyCursorInput {
+                x: 105.0,
+                y: 100.0,
+                tx: 105.0,
+                ty: 100.0,
+                min_x: 0.0,
+                min_y: 0.0,
+                max_x: 500.0,
+                max_y: 500.0,
+                has_lease: 1,
+                _pad: 0,
+            },
+            PsyCursorInput {
+                x: 300.0,
+                y: 300.0,
+                tx: 300.0,
+                ty: 300.0,
+                min_x: 200.0,
+                min_y: 200.0,
+                max_x: 360.0,
+                max_y: 360.0,
+                has_lease: 1,
+                _pad: 0,
+            },
+        ];
+        let out = plan_swarm_step_slice(&cursors, 300.0, 300.0, 40.0, true, 50.0, 0.5);
+        let sep = ((out[0].0 - out[1].0).powi(2) + (out[0].1 - out[1].1).powi(2)).sqrt();
+        assert!(sep > 20.0, "expected separation > 20px, got {sep}");
+        let bd = ((out[2].0 - 300.0).powi(2) + (out[2].1 - 300.0).powi(2)).sqrt();
+        assert!(bd >= 55.9, "expected deflection >= 56px, got {bd}");
+        assert!(out[2].0 >= 200.0 && out[2].0 <= 360.0);
+        assert!(out[2].1 >= 200.0 && out[2].1 <= 360.0);
+    }
+
+    #[test]
+    fn test_frame_diff_detects_moved_region() {
+        let (w, h) = (64usize, 64usize);
+        let a = vec![10u8; w * h * 3];
+        let mut b = a.clone();
+        for y in 20..36 {
+            for x in 16..32 {
+                let i = (y * w + x) * 3;
+                b[i] = 250;
+                b[i + 1] = 20;
+                b[i + 2] = 200;
+            }
+        }
+        let boxes = frame_diff_hotspots_vec(&a, &b, w, h, 30, 8, 8);
+        assert!(!boxes.is_empty());
+        assert_eq!(boxes[0].x, 16);
+        assert_eq!(boxes[0].y, 24 - 8);
+        assert!(boxes[0].score > 0.8);
+    }
+
+    #[test]
+    fn test_template_locate_exact_patch() {
+        let (sw, sh) = (96usize, 72usize);
+        let mut screen = vec![5u8; sw * sh * 3];
+        let (tw, th) = (12usize, 10usize);
+        let mut tpl = vec![0u8; tw * th * 3];
+        for y in 0..th {
+            for x in 0..tw {
+                let ti = (y * tw + x) * 3;
+                tpl[ti] = (x * 20) as u8;
+                tpl[ti + 1] = (y * 24) as u8;
+                tpl[ti + 2] = 220;
+                let si = ((27 + y) * sw + (43 + x)) * 3;
+                screen[si] = tpl[ti];
+                screen[si + 1] = tpl[ti + 1];
+                screen[si + 2] = tpl[ti + 2];
+            }
+        }
+        let (bx, by, score) = template_locate_rgb(&screen, sw, sh, &tpl, tw, th, 4).unwrap();
+        assert_eq!((bx, by), (43, 27));
+        assert!(score > 0.999);
+    }
+
+    #[test]
+    fn test_sweep_line_overlaps() {
+        let rects = vec![
+            PsyRect {
+                x: 0.0,
+                y: 0.0,
+                w: 50.0,
+                h: 50.0,
+            },
+            PsyRect {
+                x: 20.0,
+                y: 20.0,
+                w: 50.0,
+                h: 50.0,
+            },
+            PsyRect {
+                x: 200.0,
+                y: 200.0,
+                w: 30.0,
+                h: 30.0,
+            },
+        ];
+        let (total, pairs) = layout_overlaps_sweep_vec(&rects, 6.0, 16);
+        assert_eq!(total, 1);
+        assert_eq!((pairs[0].a, pairs[0].b), (0, 1));
+    }
+
+    #[test]
+    fn test_ssim_identical_and_changed() {
+        let (w, h) = (32usize, 32usize);
+        let a = vec![40u8; w * h * 3];
+        let r_same = ssim_diff_rgb(&a, &a, w, h);
+        assert!((r_same.ssim - 1.0).abs() < 1e-6);
+        assert_eq!(r_same.dhash_dist, 0);
+        assert_eq!(r_same.bw, 0);
+
+        let mut b = a.clone();
+        for y in 8..24 {
+            for x in 8..24 {
+                let i = (y * w + x) * 3;
+                b[i] = 240;
+                b[i + 1] = 240;
+                b[i + 2] = 240;
+            }
+        }
+        let r_diff = ssim_diff_rgb(&a, &b, w, h);
+        assert!(
+            r_diff.ssim < 0.85,
+            "expected lower SSIM, got {}",
+            r_diff.ssim
+        );
+        assert!(r_diff.dhash_dist > 0);
+        assert!(r_diff.bw > 0 && r_diff.bh > 0);
+    }
+
+    #[test]
+    fn test_roi_delta_detects_change() {
+        let (w, h) = (32usize, 32usize);
+        let a = vec![20u8; w * h * 3];
+        let mut b = a.clone();
+        for y in 2..10 {
+            for x in 2..10 {
+                let i = (y * w + x) * 3;
+                b[i] = 220;
+                b[i + 1] = 220;
+                b[i + 2] = 220;
+            }
+        }
+        let r_inside = roi_delta_rgb(&a, &b, w, h, 2, 2, 8, 8);
+        let r_outside = roi_delta_rgb(&a, &b, w, h, 16, 16, 8, 8);
+        assert!(r_inside.mad > 0.7);
+        assert!(r_inside.changed_ratio > 0.99);
+        assert_eq!(r_outside.mad, 0.0);
+        assert_eq!(r_outside.changed_ratio, 0.0);
+    }
+
+    #[test]
+    fn test_checked_ffi_rejects_short_buffers_and_zero_dims() {
+        let short = [0u8; 7];
+        let mut boxes = [PsyHotspotBox::default(); 4];
+        unsafe {
+            assert_eq!(
+                psy_frame_diff_hotspots_checked(
+                    short.as_ptr(),
+                    short.len(),
+                    short.as_ptr(),
+                    short.len(),
+                    16,
+                    16,
+                    10,
+                    8,
+                    boxes.as_mut_ptr(),
+                    4
+                ),
+                0
+            );
+            assert_eq!(
+                psy_frame_diff_hotspots_checked(
+                    short.as_ptr(),
+                    short.len(),
+                    short.as_ptr(),
+                    short.len(),
+                    0,
+                    16,
+                    10,
+                    8,
+                    boxes.as_mut_ptr(),
+                    4
+                ),
+                0
+            );
+
+            let (mut ox, mut oy, mut score) = (0u32, 0u32, 0.0f32);
+            assert_eq!(
+                psy_template_locate_checked(
+                    short.as_ptr(),
+                    short.len(),
+                    16,
+                    16,
+                    short.as_ptr(),
+                    short.len(),
+                    4,
+                    4,
+                    3,
+                    &mut ox,
+                    &mut oy,
+                    &mut score
+                ),
+                0
+            );
+
+            let mut flow = PsyFlowResult::default();
+            assert_eq!(
+                psy_optical_flow_predict_checked(
+                    short.as_ptr(),
+                    short.len(),
+                    short.as_ptr(),
+                    short.len(),
+                    16,
+                    16,
+                    2,
+                    2,
+                    4,
+                    4,
+                    4,
+                    100.0,
+                    100.0,
+                    &mut flow
+                ),
+                0
+            );
+
+            let mut out_rgba = [0u8; 8];
+            assert_eq!(
+                psy_render_overlay_rgba_checked(
+                    16,
+                    16,
+                    std::ptr::null(),
+                    0,
+                    0.0,
+                    0.0,
+                    0.0,
+                    0,
+                    out_rgba.as_mut_ptr(),
+                    out_rgba.len()
+                ),
+                0
+            );
+
+            let mut ssim = PsySsimResult::default();
+            assert_eq!(
+                psy_ssim_diff_checked(
+                    short.as_ptr(),
+                    short.len(),
+                    short.as_ptr(),
+                    short.len(),
+                    16,
+                    16,
+                    &mut ssim
+                ),
+                -1
+            );
+
+            let mut roi = PsyRoiDeltaResult::default();
+            assert_eq!(
+                psy_roi_delta_checked(
+                    short.as_ptr(),
+                    short.len(),
+                    short.as_ptr(),
+                    short.len(),
+                    16,
+                    16,
+                    0,
+                    0,
+                    4,
+                    4,
+                    &mut roi
+                ),
+                -1
+            );
+        }
+    }
 }

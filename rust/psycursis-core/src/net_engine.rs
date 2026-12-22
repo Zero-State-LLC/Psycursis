@@ -2,15 +2,24 @@
 
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{TcpListener, TcpStream};
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::Arc;
 use std::thread;
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
+use crate::json::{escape_json_string, JsonValue};
 use crate::{
     frame_diff_hotspots_vec, layout_overlaps_sweep_vec, plan_swarm_step_slice, PsyCursorInput,
     PsyRect, PSY_ABI_VERSION,
 };
 
 const WS_GUID: &str = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11";
+pub const DEFAULT_READ_TIMEOUT_SECS: u64 = 10;
+pub const DEFAULT_WRITE_TIMEOUT_SECS: u64 = 10;
+pub const DEFAULT_MAX_CONCURRENT_CONNS: usize = 64;
+const MAX_HTTP_BODY_BYTES: usize = 1_048_576;
+const MAX_HEADER_LINES: usize = 128;
+const MAX_WS_FRAME_BYTES: usize = 16 * 1024 * 1024;
 
 /// Pure-Rust SHA-1 (FIPS 180-4) used exclusively for RFC 6455 WebSocket handshakes.
 pub fn sha1_digest(data: &[u8]) -> [u8; 20] {
@@ -28,10 +37,10 @@ pub fn sha1_digest(data: &[u8]) -> [u8; 20] {
     }
     msg.extend_from_slice(&bit_len.to_be_bytes());
 
-    for chunk in msg.chunks_exact(64) {
+    for chunk in msg.as_chunks::<64>().0 {
         let mut w = [0u32; 80];
-        for i in 0..16 {
-            w[i] = u32::from_be_bytes([
+        for (i, word) in w.iter_mut().take(16).enumerate() {
+            *word = u32::from_be_bytes([
                 chunk[i * 4],
                 chunk[i * 4 + 1],
                 chunk[i * 4 + 2],
@@ -80,11 +89,19 @@ pub fn sha1_digest(data: &[u8]) -> [u8; 20] {
 /// Pure-Rust standard Base64 encoder.
 pub fn base64_encode(input: &[u8]) -> String {
     const TABLE: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-    let mut out = String::with_capacity(((input.len() + 2) / 3) * 4);
+    let mut out = String::with_capacity(input.len().div_ceil(3) * 4);
     for chunk in input.chunks(3) {
         let b0 = chunk[0] as usize;
-        let b1 = if chunk.len() > 1 { chunk[1] as usize } else { 0 };
-        let b2 = if chunk.len() > 2 { chunk[2] as usize } else { 0 };
+        let b1 = if chunk.len() > 1 {
+            chunk[1] as usize
+        } else {
+            0
+        };
+        let b2 = if chunk.len() > 2 {
+            chunk[2] as usize
+        } else {
+            0
+        };
         out.push(TABLE[b0 >> 2] as char);
         out.push(TABLE[((b0 & 0x03) << 4) | (b1 >> 4)] as char);
         if chunk.len() > 1 {
@@ -109,23 +126,73 @@ pub fn ws_accept_key(client_key: &str) -> String {
     base64_encode(&sha1_digest(combined.as_bytes()))
 }
 
+/// Read a single RFC 6455 WebSocket frame payload (supports 7-bit, 16-bit `126`, and 64-bit `127` lengths).
+pub fn read_ws_frame<R: Read>(reader: &mut R) -> Result<Vec<u8>, String> {
+    let mut hdr = [0u8; 2];
+    reader.read_exact(&mut hdr).map_err(|e| e.to_string())?;
+    let masked = (hdr[1] & 0x80) != 0;
+    let len_code = hdr[1] & 0x7F;
+    let len: usize = if len_code < 126 {
+        len_code as usize
+    } else if len_code == 126 {
+        let mut b2 = [0u8; 2];
+        reader.read_exact(&mut b2).map_err(|e| e.to_string())?;
+        u16::from_be_bytes(b2) as usize
+    } else {
+        let mut b8 = [0u8; 8];
+        reader.read_exact(&mut b8).map_err(|e| e.to_string())?;
+        let len64 = u64::from_be_bytes(b8);
+        if (len64 & (1u64 << 63)) != 0 {
+            return Err("invalid 64-bit WebSocket payload length (MSB set)".to_string());
+        }
+        usize::try_from(len64).map_err(|_| "WebSocket payload length exceeds usize".to_string())?
+    };
+    if len > MAX_WS_FRAME_BYTES {
+        return Err(format!(
+            "WebSocket frame payload {len} exceeds maximum allowed {MAX_WS_FRAME_BYTES} bytes"
+        ));
+    }
+    let mut srv_mask = [0u8; 4];
+    if masked {
+        reader
+            .read_exact(&mut srv_mask)
+            .map_err(|e| e.to_string())?;
+    }
+    let mut body = vec![0u8; len];
+    reader.read_exact(&mut body).map_err(|e| e.to_string())?;
+    if masked {
+        for (i, b) in body.iter_mut().enumerate() {
+            *b ^= srv_mask[i % 4];
+        }
+    }
+    Ok(body)
+}
+
 /// Connect to a CDP/WebSocket server, send one masked JSON-RPC ping text frame, and read one reply.
 pub fn cdp_ws_ping(host: &str, port: usize, path: &str) -> Result<String, String> {
     let addr = format!("{}:{}", host, port);
     let mut stream = TcpStream::connect(&addr).map_err(|e| format!("connect {addr}: {e}"))?;
+    let _ = stream.set_read_timeout(Some(Duration::from_secs(DEFAULT_READ_TIMEOUT_SECS)));
+    let _ = stream.set_write_timeout(Some(Duration::from_secs(DEFAULT_WRITE_TIMEOUT_SECS)));
     let ws_key = base64_encode(b"psycursis-600-ok");
     let req = format!(
         "GET {} HTTP/1.1\r\nHost: {}\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: {}\r\nSec-WebSocket-Version: 13\r\n\r\n",
         path, addr, ws_key
     );
-    stream.write_all(req.as_bytes()).map_err(|e| e.to_string())?;
+    stream
+        .write_all(req.as_bytes())
+        .map_err(|e| e.to_string())?;
     let mut reader = BufReader::new(stream.try_clone().map_err(|e| e.to_string())?);
     let mut status_line = String::new();
-    reader.read_line(&mut status_line).map_err(|e| e.to_string())?;
+    reader
+        .read_line(&mut status_line)
+        .map_err(|e| e.to_string())?;
     if !status_line.contains("101") {
-        return Err(format!("expected 101 Switching Protocols, got {status_line:?}"));
+        return Err(format!(
+            "expected 101 Switching Protocols, got {status_line:?}"
+        ));
     }
-    loop {
+    for _ in 0..MAX_HEADER_LINES {
         let mut line = String::new();
         let n = reader.read_line(&mut line).map_err(|e| e.to_string())?;
         if n == 0 || line == "\r\n" || line == "\n" {
@@ -143,26 +210,7 @@ pub fn cdp_ws_ping(host: &str, port: usize, path: &str) -> Result<String, String
     }
     stream.write_all(&frame).map_err(|e| e.to_string())?;
 
-    let mut hdr = [0u8; 2];
-    reader.read_exact(&mut hdr).map_err(|e| e.to_string())?;
-    let masked = (hdr[1] & 0x80) != 0;
-    let mut len = (hdr[1] & 0x7F) as usize;
-    if len == 126 {
-        let mut b2 = [0u8; 2];
-        reader.read_exact(&mut b2).map_err(|e| e.to_string())?;
-        len = u16::from_be_bytes(b2) as usize;
-    }
-    let mut srv_mask = [0u8; 4];
-    if masked {
-        reader.read_exact(&mut srv_mask).map_err(|e| e.to_string())?;
-    }
-    let mut body = vec![0u8; len];
-    reader.read_exact(&mut body).map_err(|e| e.to_string())?;
-    if masked {
-        for (i, b) in body.iter_mut().enumerate() {
-            *b ^= srv_mask[i % 4];
-        }
-    }
+    let body = read_ws_frame(&mut reader)?;
     String::from_utf8(body).map_err(|e| e.to_string())
 }
 
@@ -207,7 +255,12 @@ fn quick_bench_json() -> String {
     let diff_us = t1.elapsed().as_secs_f64() * 1_000_000.0;
 
     let rects: Vec<PsyRect> = (0..100)
-        .map(|i| PsyRect { x: (i * 17) as f64, y: (i * 13) as f64, w: 30.0, h: 20.0 })
+        .map(|i| PsyRect {
+            x: (i * 17) as f64,
+            y: (i * 13) as f64,
+            w: 30.0,
+            h: 20.0,
+        })
         .collect();
     let (ov, _) = layout_overlaps_sweep_vec(&rects, 4.0, 32);
     format!(
@@ -216,24 +269,107 @@ fn quick_bench_json() -> String {
     )
 }
 
-fn extract_json_id(body: &str) -> String {
-    if let Some(pos) = body.find("\"id\"") {
-        let rest = body[pos + 4..].trim_start();
-        if let Some(after_colon) = rest.strip_prefix(':') {
-            let trimmed = after_colon.trim_start();
-            let end = trimmed
-                .find(|c: char| c == ',' || c == '}' || c.is_whitespace())
-                .unwrap_or(trimmed.len());
-            let token = trimmed[..end].trim();
-            if !token.is_empty() {
-                return token.to_string();
+/// Route a JSON-RPC 2.0 MCP request body using the real JSON parser.
+pub fn route_mcp_rpc(body: &str) -> String {
+    let parsed = match JsonValue::parse(body) {
+        Ok(v) => v,
+        Err(_) => {
+            return r#"{"jsonrpc":"2.0","id":null,"error":{"code":-32700,"message":"Parse error"}}"#
+                .to_string();
+        }
+    };
+    let id = match parsed.get("id") {
+        Some(v @ (JsonValue::Null | JsonValue::Number(_, _) | JsonValue::String(_))) => {
+            v.to_json_string()
+        }
+        _ => "null".to_string(),
+    };
+    let method = parsed.get("method").and_then(JsonValue::as_str);
+    match method {
+        Some("initialize") => format!(
+            "{{\"jsonrpc\":\"2.0\",\"id\":{},\"result\":{{\"protocolVersion\":\"2024-11-05\",\"capabilities\":{{\"tools\":{{}}}},\"serverInfo\":{{\"name\":\"psycursis-core\",\"version\":\"6.0.0\"}}}}}}",
+            id
+        ),
+        Some("ping") => format!("{{\"jsonrpc\":\"2.0\",\"id\":{},\"result\":{{}}}}", id),
+        Some("tools/list") => format!(
+            "{{\"jsonrpc\":\"2.0\",\"id\":{},\"result\":{{\"tools\":[{{\"name\":\"native_probe\",\"description\":\"Probe standalone Rust engine\",\"inputSchema\":{{\"type\":\"object\",\"properties\":{{}}}}}},{{\"name\":\"native_bench\",\"description\":\"Run standalone Rust Boids/vision benchmark\",\"inputSchema\":{{\"type\":\"object\",\"properties\":{{}}}}}}]}}}}",
+            id
+        ),
+        Some("tools/call") => {
+            let tool_name = parsed
+                .get("params")
+                .and_then(|p| p.get("name"))
+                .and_then(JsonValue::as_str);
+            if tool_name == Some("native_bench") {
+                let bj = escape_json_string(&quick_bench_json());
+                format!(
+                    "{{\"jsonrpc\":\"2.0\",\"id\":{},\"result\":{{\"content\":[{{\"type\":\"text\",\"text\":{}}}],\"isError\":false}}}}",
+                    id, bj
+                )
+            } else {
+                format!(
+                    "{{\"jsonrpc\":\"2.0\",\"id\":{},\"result\":{{\"content\":[{{\"type\":\"text\",\"text\":\"{{\\\"ok\\\":true,\\\"runtime\\\":\\\"rust_standalone\\\",\\\"abi_version\\\":{}}}\"}}],\"isError\":false}}}}",
+                    id, PSY_ABI_VERSION
+                )
+            }
+        }
+        _ => format!(
+            "{{\"jsonrpc\":\"2.0\",\"id\":{},\"error\":{{\"code\":-32601,\"message\":\"Method not found\"}}}}",
+            id
+        ),
+    }
+}
+
+/// Bounded concurrency guard for incoming HTTP/SSE connections.
+pub struct ConnectionLimiter {
+    active: Arc<AtomicUsize>,
+    max_conns: usize,
+}
+
+pub struct ConnectionPermit {
+    active: Arc<AtomicUsize>,
+}
+
+impl Drop for ConnectionPermit {
+    fn drop(&mut self) {
+        self.active.fetch_sub(1, Ordering::AcqRel);
+    }
+}
+
+impl ConnectionLimiter {
+    pub fn new(max_conns: usize) -> Self {
+        Self {
+            active: Arc::new(AtomicUsize::new(0)),
+            max_conns: max_conns.max(1),
+        }
+    }
+
+    pub fn try_acquire(&self) -> Option<ConnectionPermit> {
+        loop {
+            let cur = self.active.load(Ordering::Acquire);
+            if cur >= self.max_conns {
+                return None;
+            }
+            if self
+                .active
+                .compare_exchange(cur, cur + 1, Ordering::AcqRel, Ordering::Acquire)
+                .is_ok()
+            {
+                return Some(ConnectionPermit {
+                    active: Arc::clone(&self.active),
+                });
             }
         }
     }
-    "null".to_string()
+
+    pub fn active_count(&self) -> usize {
+        self.active.load(Ordering::Acquire)
+    }
 }
 
 fn handle_client(mut stream: TcpStream) {
+    let _ = stream.set_read_timeout(Some(Duration::from_secs(DEFAULT_READ_TIMEOUT_SECS)));
+    let _ = stream.set_write_timeout(Some(Duration::from_secs(DEFAULT_WRITE_TIMEOUT_SECS)));
     let mut reader = match stream.try_clone() {
         Ok(s) => BufReader::new(s),
         Err(_) => return,
@@ -250,21 +386,58 @@ fn handle_client(mut stream: TcpStream) {
     let method = parts[0].to_uppercase();
     let path = parts[1].split('?').next().unwrap_or("/");
     let mut content_len = 0usize;
+    let mut header_count = 0usize;
     loop {
         let mut line = String::new();
         let n = reader.read_line(&mut line).unwrap_or(0);
         if n == 0 || line == "\r\n" || line == "\n" {
             break;
         }
+        header_count += 1;
+        if header_count > MAX_HEADER_LINES {
+            write_http(
+                &mut stream,
+                "431 Request Header Fields Too Large",
+                "application/json",
+                "{\"error\":\"Too many headers\"}",
+            );
+            return;
+        }
         if let Some((k, v)) = line.split_once(':') {
             if k.trim().eq_ignore_ascii_case("content-length") {
-                content_len = v.trim().parse::<usize>().unwrap_or(0);
+                content_len = match v.trim().parse::<usize>() {
+                    Ok(val) => val,
+                    Err(_) => {
+                        write_http(
+                            &mut stream,
+                            "400 Bad Request",
+                            "application/json",
+                            "{\"error\":\"Invalid Content-Length\"}",
+                        );
+                        return;
+                    }
+                };
             }
         }
     }
-    let mut body_buf = vec![0u8; content_len.min(1_048_576)];
-    if !body_buf.is_empty() {
-        let _ = reader.read_exact(&mut body_buf);
+    if content_len > MAX_HTTP_BODY_BYTES {
+        write_http(
+            &mut stream,
+            "413 Payload Too Large",
+            "application/json",
+            "{\"error\":\"Payload Too Large\"}",
+        );
+        return;
+    }
+    let mut body_buf = vec![0u8; content_len];
+    if !body_buf.is_empty() && reader.read_exact(&mut body_buf).is_err() {
+        write_http(
+            &mut stream,
+            "400 Bad Request",
+            "application/json",
+            "{\"error\":\"Truncated request body\"}",
+        );
+        return;
     }
     let body = String::from_utf8_lossy(&body_buf);
 
@@ -292,54 +465,44 @@ fn handle_client(mut stream: TcpStream) {
         return;
     }
     if method == "POST" && path == "/mcp" {
-        let id = extract_json_id(&body);
-        let resp = if body.contains("\"initialize\"") {
-            format!(
-                "{{\"jsonrpc\":\"2.0\",\"id\":{},\"result\":{{\"protocolVersion\":\"2024-11-05\",\"capabilities\":{{\"tools\":{{}}}},\"serverInfo\":{{\"name\":\"psycursis-core\",\"version\":\"6.0.0\"}}}}}}",
-                id
-            )
-        } else if body.contains("\"ping\"") {
-            format!("{{\"jsonrpc\":\"2.0\",\"id\":{},\"result\":{{}}}}", id)
-        } else if body.contains("\"tools/list\"") {
-            format!(
-                "{{\"jsonrpc\":\"2.0\",\"id\":{},\"result\":{{\"tools\":[{{\"name\":\"native_probe\",\"description\":\"Probe standalone Rust engine\",\"inputSchema\":{{\"type\":\"object\",\"properties\":{{}}}}}},{{\"name\":\"native_bench\",\"description\":\"Run standalone Rust Boids/vision benchmark\",\"inputSchema\":{{\"type\":\"object\",\"properties\":{{}}}}}}]}}}}",
-                id
-            )
-        } else if body.contains("\"tools/call\"") && body.contains("native_bench") {
-            let bj = quick_bench_json().replace('"', "\\\"");
-            format!(
-                "{{\"jsonrpc\":\"2.0\",\"id\":{},\"result\":{{\"content\":[{{\"type\":\"text\",\"text\":\"{}\"}}],\"isError\":false}}}}",
-                id, bj
-            )
-        } else if body.contains("\"tools/call\"") {
-            format!(
-                "{{\"jsonrpc\":\"2.0\",\"id\":{},\"result\":{{\"content\":[{{\"type\":\"text\",\"text\":\"{{\\\"ok\\\":true,\\\"runtime\\\":\\\"rust_standalone\\\",\\\"abi_version\\\":{}}}\"}}],\"isError\":false}}}}",
-                id, PSY_ABI_VERSION
-            )
-        } else {
-            format!(
-                "{{\"jsonrpc\":\"2.0\",\"id\":{},\"error\":{{\"code\":-32601,\"message\":\"Method not found\"}}}}",
-                id
-            )
-        };
+        let resp = route_mcp_rpc(&body);
         write_http(&mut stream, "200 OK", "application/json", &resp);
         return;
     }
-    write_http(&mut stream, "404 Not Found", "application/json", "{\"error\":\"Not Found\"}");
+    write_http(
+        &mut stream,
+        "404 Not Found",
+        "application/json",
+        "{\"error\":\"Not Found\"}",
+    );
 }
 
-/// Bind and run the standalone multi-threaded Rust HTTP/MCP/SSE server.
+/// Bind and run the standalone multi-threaded Rust HTTP/MCP/SSE server with bounded concurrency.
 pub fn serve_native_mcp(host: &str, port: usize) -> Result<(), String> {
     let addr = format!("{}:{}", host, port);
     let listener = TcpListener::bind(&addr).map_err(|e| format!("bind {addr}: {e}"))?;
     let bound = listener.local_addr().map_err(|e| e.to_string())?;
+    let limiter = ConnectionLimiter::new(DEFAULT_MAX_CONCURRENT_CONNS);
     println!(
-        "{{\"ok\":true,\"event\":\"listening\",\"name\":\"psycursis-core\",\"version\":\"6.0.0\",\"addr\":\"{}\"}}",
-        bound
+        "{{\"ok\":true,\"event\":\"listening\",\"name\":\"psycursis-core\",\"version\":\"6.0.0\",\"addr\":\"{}\",\"max_connections\":{}}}",
+        bound, DEFAULT_MAX_CONCURRENT_CONNS
     );
     let _ = std::io::stdout().flush();
-    for stream in listener.incoming().flatten() {
-        thread::spawn(move || handle_client(stream));
+    for mut stream in listener.incoming().flatten() {
+        if let Some(permit) = limiter.try_acquire() {
+            thread::spawn(move || {
+                let _permit = permit;
+                handle_client(stream);
+            });
+        } else {
+            let _ = stream.set_write_timeout(Some(Duration::from_secs(2)));
+            write_http(
+                &mut stream,
+                "503 Service Unavailable",
+                "application/json",
+                "{\"error\":\"Server busy\"}",
+            );
+        }
     }
     Ok(())
 }
@@ -368,7 +531,8 @@ mod tests {
         });
 
         let mut s1 = TcpStream::connect(("127.0.0.1", port)).unwrap();
-        s1.write_all(b"GET /health HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n").unwrap();
+        s1.write_all(b"GET /health HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n")
+            .unwrap();
         let mut out1 = String::new();
         s1.read_to_string(&mut out1).unwrap();
         assert!(out1.contains("200 OK"));
@@ -386,5 +550,99 @@ mod tests {
         s2.read_to_string(&mut out2).unwrap();
         assert!(out2.contains("psycursis-core"));
         assert!(out2.contains("6.0.0"));
+    }
+
+    #[test]
+    fn test_route_mcp_rpc_rejects_substring_spoofing() {
+        // A string parameter containing "\"initialize\"" must NOT route to initialize
+        let spoof =
+            r#"{"jsonrpc":"2.0","id":9,"method":"unknown/op","params":{"note":"\"initialize\""}}"#;
+        let resp = route_mcp_rpc(spoof);
+        let v = JsonValue::parse(&resp).unwrap();
+        assert_eq!(v.get("id").unwrap().to_json_string(), "9");
+        assert_eq!(
+            v.get("error")
+                .and_then(|e| e.get("code"))
+                .and_then(JsonValue::as_f64),
+            Some(-32601.0)
+        );
+
+        // String id and nested params.name for tools/call
+        let call_probe = r#"{"jsonrpc":"2.0","id":"req-1","method":"tools/call","params":{"name":"native_probe","note":"native_bench"}}"#;
+        let resp_probe = route_mcp_rpc(call_probe);
+        let vp = JsonValue::parse(&resp_probe).unwrap();
+        assert_eq!(vp.get("id").and_then(JsonValue::as_str), Some("req-1"));
+        let txt = vp
+            .get("result")
+            .and_then(|r| r.get("content"))
+            .and_then(|c| match c {
+                JsonValue::Array(items) => items.first(),
+                _ => None,
+            })
+            .and_then(|i| i.get("text"))
+            .and_then(JsonValue::as_str)
+            .unwrap();
+        assert!(txt.contains("rust_standalone"));
+        assert!(!txt.contains("boids_32_us"));
+
+        // Invalid JSON -> -32700 Parse error
+        let bad = route_mcp_rpc("{not json");
+        let vb = JsonValue::parse(&bad).unwrap();
+        assert_eq!(
+            vb.get("error")
+                .and_then(|e| e.get("code"))
+                .and_then(JsonValue::as_f64),
+            Some(-32700.0)
+        );
+    }
+
+    #[test]
+    fn test_read_ws_frame_7bit_16bit_64bit_and_limits() {
+        // 7-bit payload
+        let mut f7 = vec![0x81, 5];
+        f7.extend_from_slice(b"hello");
+        assert_eq!(read_ws_frame(&mut f7.as_slice()).unwrap(), b"hello");
+
+        // 16-bit (126) payload
+        let p16 = vec![b'a'; 300];
+        let mut f16 = vec![0x81, 126];
+        f16.extend_from_slice(&(p16.len() as u16).to_be_bytes());
+        f16.extend_from_slice(&p16);
+        assert_eq!(read_ws_frame(&mut f16.as_slice()).unwrap(), p16);
+
+        // 64-bit (127) payload (masked)
+        let p64 = vec![b'z'; 70_000];
+        let mask = [0x12u8, 0x34, 0x56, 0x78];
+        let mut f64 = vec![0x81, 0x80 | 127];
+        f64.extend_from_slice(&(p64.len() as u64).to_be_bytes());
+        f64.extend_from_slice(&mask);
+        for (i, &b) in p64.iter().enumerate() {
+            f64.push(b ^ mask[i % 4]);
+        }
+        assert_eq!(read_ws_frame(&mut f64.as_slice()).unwrap(), p64);
+
+        // Invalid 64-bit length with MSB set
+        let mut f_msb = vec![0x81, 127];
+        f_msb.extend_from_slice(&(1u64 << 63).to_be_bytes());
+        assert!(read_ws_frame(&mut f_msb.as_slice()).is_err());
+
+        // Oversized 64-bit frame rejected cleanly
+        let mut f_big = vec![0x81, 127];
+        f_big.extend_from_slice(&((MAX_WS_FRAME_BYTES as u64) + 1).to_be_bytes());
+        assert!(read_ws_frame(&mut f_big.as_slice()).is_err());
+    }
+
+    #[test]
+    fn test_connection_limiter_bounds_and_releases() {
+        let limiter = ConnectionLimiter::new(2);
+        let p1 = limiter.try_acquire().expect("first permit");
+        let p2 = limiter.try_acquire().expect("second permit");
+        assert_eq!(limiter.active_count(), 2);
+        assert!(limiter.try_acquire().is_none());
+        drop(p1);
+        assert_eq!(limiter.active_count(), 1);
+        let _p3 = limiter.try_acquire().expect("permit after release");
+        assert_eq!(limiter.active_count(), 2);
+        drop(p2);
     }
 }

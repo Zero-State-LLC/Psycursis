@@ -10,7 +10,10 @@ use std::fs;
 use std::io::{BufRead, BufReader, Write};
 use std::net::TcpStream;
 
-use psycursis_core::{render_overlay_rgba, PsyOverlayCursor, PSY_ABI_VERSION};
+use psycursis_core::json::JsonValue;
+use psycursis_core::{
+    render_overlay_rgba, render_overlay_rgba_into, PsyOverlayCursor, PSY_ABI_VERSION,
+};
 
 #[cfg(target_os = "windows")]
 #[allow(dead_code, non_snake_case, clippy::upper_case_acronyms)]
@@ -22,7 +25,8 @@ mod win32_clickthrough {
     pub const WS_EX_TOPMOST: u32 = 0x0000_0008;
     pub const WS_EX_TOOLWINDOW: u32 = 0x0000_0080;
     pub const WS_POPUP: u32 = 0x8000_0000;
-    pub const CLICK_THROUGH_EXSTYLE: u32 = WS_EX_LAYERED | WS_EX_TRANSPARENT | WS_EX_TOPMOST | WS_EX_TOOLWINDOW;
+    pub const CLICK_THROUGH_EXSTYLE: u32 =
+        WS_EX_LAYERED | WS_EX_TRANSPARENT | WS_EX_TOPMOST | WS_EX_TOOLWINDOW;
     pub const ULW_ALPHA: u32 = 0x0000_0002;
     pub const AC_SRC_OVER: u8 = 0;
     pub const AC_SRC_ALPHA: u8 = 1;
@@ -78,7 +82,12 @@ mod win32_clickthrough {
     /// Convert RGBA bytes into premultiplied BGRA suitable for Win32 `UpdateLayeredWindow`.
     pub fn rgba_to_premul_bgra(rgba: &[u8]) -> Vec<u8> {
         let mut out = vec![0u8; rgba.len()];
-        for (src, dst) in rgba.chunks_exact(4).zip(out.chunks_exact_mut(4)) {
+        for (src, dst) in rgba
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .zip(out.as_chunks_mut::<4>().0.iter_mut())
+        {
             let a = src[3] as u16;
             dst[0] = ((src[2] as u16 * a) / 255) as u8; // B
             dst[1] = ((src[1] as u16 * a) / 255) as u8; // G
@@ -92,15 +101,18 @@ mod win32_clickthrough {
 fn detect_backend() -> &'static str {
     #[cfg(target_os = "windows")]
     {
-        return "win32_layered_transparent";
+        "win32_layered_transparent"
     }
     #[cfg(target_os = "macos")]
     {
-        return "appkit_nswindow_ignores_mouse";
+        "appkit_nswindow_ignores_mouse"
     }
     #[cfg(target_os = "linux")]
     {
-        if env::var("WAYLAND_DISPLAY").map(|s| !s.is_empty()).unwrap_or(false) {
+        if env::var("WAYLAND_DISPLAY")
+            .map(|s| !s.is_empty())
+            .unwrap_or(false)
+        {
             return "wayland_layer_shell_or_headless_rgba";
         }
         if env::var("DISPLAY").map(|s| !s.is_empty()).unwrap_or(false) {
@@ -122,7 +134,7 @@ fn parse_arg<'a>(args: &'a [String], flag: &str) -> Option<&'a str> {
 fn write_ppm(path: &str, width: usize, height: usize, rgba: &[u8]) -> Result<(), String> {
     let mut out = format!("P6\n{} {}\n255\n", width, height).into_bytes();
     out.reserve(width * height * 3);
-    for px in rgba.chunks_exact(4) {
+    for px in rgba.as_chunks::<4>().0 {
         let a = px[3] as f32 / 255.0;
         let r = (px[0] as f32 * a + 4.0 * (1.0 - a)).round() as u8;
         let g = (px[1] as f32 * a + 8.0 * (1.0 - a)).round() as u8;
@@ -134,22 +146,19 @@ fn write_ppm(path: &str, width: usize, height: usize, rgba: &[u8]) -> Result<(),
     fs::write(path, out).map_err(|e| format!("write {path}: {e}"))
 }
 
-fn parse_json_f64(line: &str, key: &str) -> Option<f64> {
-    let needle = format!("\"{}\"", key);
-    let pos = line.find(&needle)?;
-    let rest = line[pos + needle.len()..].trim_start().strip_prefix(':')?.trim_start();
-    let end = rest
-        .find(|c: char| !c.is_ascii_digit() && c != '.' && c != '-')
-        .unwrap_or(rest.len());
-    rest[..end].parse::<f64>().ok()
-}
-
-fn parse_json_str(line: &str, key: &str) -> Option<String> {
-    let needle = format!("\"{}\"", key);
-    let pos = line.find(&needle)?;
-    let rest = line[pos + needle.len()..].trim_start().strip_prefix(':')?.trim_start().strip_prefix('"')?;
-    let end = rest.find('"')?;
-    Some(rest[..end].to_string())
+fn parse_sse_cursor_event(json: &str) -> Option<(String, f64, f64, u8)> {
+    let val = JsonValue::parse(json).ok()?;
+    let cid = val
+        .get("cursor_id")
+        .and_then(JsonValue::as_str)?
+        .to_string();
+    let x = val.get("x").and_then(JsonValue::as_f64)?;
+    let y = val.get("y").and_then(JsonValue::as_f64)?;
+    let is_esc = val.get("escalated").and_then(JsonValue::as_bool) == Some(true)
+        || val.get("status").and_then(JsonValue::as_str) == Some("escalated")
+        || val.get("event").and_then(JsonValue::as_str) == Some("escalated")
+        || val.get("state").and_then(JsonValue::as_str) == Some("escalated");
+    Some((cid, x, y, if is_esc { 1 } else { 0 }))
 }
 
 fn run_headless(width: usize, height: usize, dump_ppm: Option<&str>) {
@@ -184,7 +193,7 @@ fn run_headless(width: usize, height: usize, dump_ppm: Option<&str>) {
         true,
     );
     let mut non_empty = 0usize;
-    for px in rgba.chunks_exact(4) {
+    for px in rgba.as_chunks::<4>().0 {
         if px[3] > 0 {
             non_empty += 1;
         }
@@ -222,18 +231,14 @@ fn run_sse_loop(host: &str, port: usize, width: usize, height: usize, max_events
     let _ = stream.write_all(req.as_bytes());
     let reader = BufReader::new(stream);
     let mut cursors: HashMap<String, PsyOverlayCursor> = HashMap::new();
+    let mut scratch_rgba = vec![0u8; width.saturating_mul(height).saturating_mul(4)];
     let mut seen = 0usize;
     for line in reader.lines().map_while(Result::ok) {
         if !line.starts_with("data:") {
             continue;
         }
         let json = line.trim_start_matches("data:").trim();
-        if let (Some(cid), Some(x), Some(y)) = (
-            parse_json_str(json, "cursor_id"),
-            parse_json_f64(json, "x"),
-            parse_json_f64(json, "y"),
-        ) {
-            let is_esc = if json.contains("\"escalated\"") { 1 } else { 0 };
+        if let Some((cid, x, y, is_esc)) = parse_sse_cursor_event(json) {
             cursors.insert(
                 cid,
                 PsyOverlayCursor {
@@ -247,7 +252,16 @@ fn run_sse_loop(host: &str, port: usize, width: usize, height: usize, max_events
                 },
             );
             let list: Vec<PsyOverlayCursor> = cursors.values().copied().collect();
-            let _rgba = render_overlay_rgba(width, height, &list, 0.0, 0.0, 0.0, false);
+            let _written = render_overlay_rgba_into(
+                width,
+                height,
+                &list,
+                0.0,
+                0.0,
+                0.0,
+                false,
+                &mut scratch_rgba,
+            );
             seen += 1;
             println!(
                 "{{\"event\":\"frame\",\"cursors\":{},\"frames_rendered\":{}}}",
@@ -304,9 +318,36 @@ mod tests {
     #[test]
     fn test_overlay_compositor_outputs_pixels() {
         let cursors = [PsyOverlayCursor {
-            x: 80.0, y: 60.0, r: 34, g: 211, b: 238, is_esc: 0, _pad: 0,
+            x: 80.0,
+            y: 60.0,
+            r: 34,
+            g: 211,
+            b: 238,
+            is_esc: 0,
+            _pad: 0,
         }];
         let rgba = render_overlay_rgba(160, 120, &cursors, 80.0, 60.0, 40.0, true);
-        assert!(rgba.chunks_exact(4).any(|px| px[3] > 180));
+        assert!(rgba.as_chunks::<4>().0.iter().any(|px| px[3] > 180));
+    }
+
+    #[test]
+    fn test_parse_sse_cursor_event_real_json() {
+        // String value containing "\"escalated\"" must NOT set is_esc
+        let normal = r#"{"cursor_id":"c1","x":12.5,"y":-4.25e1,"note":"\"escalated\""}"#;
+        let (cid, x, y, esc) = parse_sse_cursor_event(normal).unwrap();
+        assert_eq!(cid, "c1");
+        assert!((x - 12.5).abs() < 1e-9);
+        assert!((y + 42.5).abs() < 1e-9);
+        assert_eq!(esc, 0);
+
+        // Actual escalated boolean / status sets is_esc = 1
+        let escalated = r#"{"cursor_id":"c2","x":100,"y":200,"escalated":true}"#;
+        assert_eq!(parse_sse_cursor_event(escalated).unwrap().3, 1);
+
+        let status_esc = r#"{"cursor_id":"c3","x":10,"y":20,"status":"escalated"}"#;
+        assert_eq!(parse_sse_cursor_event(status_esc).unwrap().3, 1);
+
+        // Malformed JSON rejected
+        assert!(parse_sse_cursor_event("{bad").is_none());
     }
 }
