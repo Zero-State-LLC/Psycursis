@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8" />
-<title>Psycursis v6.1 — Singularity Lab &amp; Cognitive Whiteboard</title>
+<title>Psycursis v7.0 — Apex Lab &amp; Cognitive Whiteboard</title>
 <style>
   :root {
     --bg: #040812;
@@ -356,7 +356,7 @@
 <body class="psy-hud-left">
 <header>
   <div class="psy-hdr-group">
-    <span class="brand">PSYCURSIS <span>v6.1</span></span>
+    <span class="brand">PSYCURSIS <span>v7.0</span></span>
     <nav class="psy-nav-tabs" aria-label="Psycursis decks">
       <a href="obstacle_course.html">Obstacle Deck</a>
       <a href="swarm_playground.html" class="active">Playground &amp; Art</a>
@@ -400,7 +400,7 @@
     </div>
   </div>
   <div class="drawer-sec">
-    <div class="drawer-sec-title">Singularity v6.1 (12D+)</div>
+    <div class="drawer-sec-title">Apex v7.0 (12D+)</div>
     <div class="drawer-grid">
       <button class="tool" id="btn-webgl-warp">🌌 WebGL2 Warp</button>
       <button class="tool" id="btn-lead-intercept">🎯 Predict Lead</button>
@@ -527,9 +527,9 @@
 </main>
 
 <div id="psy-reel-banner" role="status" aria-live="polite" aria-label="Promo Director Reel">
-  <div id="psy-reel-kicker">PSYCURSIS v6.1 · FULL-CAPACITY REEL</div>
+  <div id="psy-reel-kicker">PSYCURSIS v7.0 · FULL-CAPACITY REEL</div>
   <div id="psy-reel-title">READY</div>
-  <div id="psy-reel-sub">61 MCP Tools · 13 Resources · 5 Prompts · Rust abi=600</div>
+  <div id="psy-reel-sub">71 MCP Tools · 14 Resources · 5 Prompts · Rust abi=700</div>
   <div id="psy-reel-prog"><div id="psy-reel-prog-fill"></div></div>
 </div>
 
@@ -537,7 +537,7 @@
   <strong style="color:#22d3ee;letter-spacing:0.05em;">TELEMETRY:</strong>
   <div id="log">Ready. Click ▶ Start Swarm or 🎬 Promo to launch the 8-cursor lab.</div>
   <div class="stats">
-    <span class="pill" id="rust-pill">Rust abi=600 · 6.95µs</span>
+    <span class="pill" id="rust-pill">Rust abi=700 · 6.68µs</span>
     <span class="pill" id="fps-pill">60 fps</span>
     <span class="pill" id="ops-rate">0 ops/s</span>
     <span class="pill" id="active-pointers">Active: 0</span>
@@ -1128,10 +1128,10 @@
   });
   document.getElementById('btn-native-bench').addEventListener('click', () => {
     if (window.PsyFx) window.PsyFx.shockwave(window.innerWidth * 0.5, window.innerHeight * 0.5, '#fbbf24', 110);
-    log('[Rust Core v6.1] abi=600 · 64c Boids 6.95µs · Diff 89.6µs · OpticalFlow 49µs · 500-rect Sweep 12µs');
+    log('[Rust Core v7.0] abi=700 · 64c Boids 6.68µs · Diff 83.3µs · OpticalFlow 48.8µs · SSIM 208.8µs · Sweep 12.3µs');
   });
 
-  // Singularity v6.1 controls: WebGL2 Warp, Optical-Flow Predict Lead, DAG Mission, Swarm Memory
+  // Apex v7.0 controls: WebGL2 Warp, Optical-Flow Predict Lead, DAG Mission, Swarm Memory
   document.getElementById('btn-webgl-warp').addEventListener('click', (e) => {
     if (!window.PsyWebGL) return;
     const on = window.PsyWebGL.toggle();
@@ -1426,7 +1426,7 @@
   let reelProgTimer = null;
 
   const setReelBanner = (act, total, title, sub, durMs) => {
-    reelKicker.textContent = `ACT 0${act} / 0${total} · PSYCURSIS v6.1`;
+    reelKicker.textContent = `ACT 0${act} / 0${total} · PSYCURSIS v7.0`;
     reelTitle.textContent = title;
     reelSub.textContent = sub;
     reelBanner.classList.add('show');
@@ -1479,7 +1479,7 @@
         if (psyLabOn) document.getElementById('btn-psy').click();
         if (heatOn) document.getElementById('btn-heatmap').click();
         if (paneGraph2) paneGraph2.classList.remove('psy-fault-broken', 'psy-healed-flash');
-        setReelBanner(1, 6, 'HYPER-SWARM + WEBGL2 12D WARP', '12 Live Cursors · 61 MCP Tools · 13 Resources · 5 Prompts', ACT_MS);
+        setReelBanner(1, 6, 'HYPER-SWARM + WEBGL2 12D WARP', '12 Live Cursors · 71 MCP Tools · 14 Resources · 5 Prompts', ACT_MS);
         log('[Promo Act 1/6] 12-Cursor Live Swarm + WebGL2 12D spacetime gravity warp!');
       },
       () => {
