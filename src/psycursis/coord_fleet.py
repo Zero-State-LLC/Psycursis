@@ -226,6 +226,11 @@ class CoordinatorFleetMixin:
             )
         if act == "shutdown_local":
             return await self.local_fleet.shutdown_all()
+        if act == "heal":
+            return await self.local_fleet.check_and_heal(
+                headless=headless,
+                base_url=base_url,
+            )
         if act == "register_node":
             if not name or not url:
                 raise ValueError("fleet_manage register_node requires 'name' and 'url'")

@@ -242,6 +242,27 @@ def build_parser() -> argparse.ArgumentParser:
         default=None,
         help="Comma-separated allowed hostnames for FleetMesh SSRF guard (falls back to PSYCURSIS_ALLOWED_FLEET_HOSTS).",
     )
+    parser.add_argument(
+        "--join",
+        default=None,
+        help="Hub Streamable HTTP URL for --worker nodes to auto-register and send heartbeats.",
+    )
+    parser.add_argument(
+        "--worker-name",
+        default=None,
+        help="Optional worker identifier used with --join (default: worker-<hostname>-<port>).",
+    )
+    parser.add_argument(
+        "--advertise-url",
+        default=None,
+        help="Optional externally reachable URL this worker advertises when joining a hub.",
+    )
+    parser.add_argument(
+        "--heartbeat-interval",
+        type=float,
+        default=30.0,
+        help="Seconds between --join heartbeats (0 disables periodic heartbeats; default: 30).",
+    )
     return parser
 
 
@@ -478,7 +499,61 @@ async def _run_async(args: argparse.Namespace) -> int:
             )
             host, port = await http_srv.start()
             sys.stderr.write(f"[psycursis] Streamable HTTP MCP listening on http://{host}:{port}/mcp\n")
-            await http_srv.serve_forever()
+            heartbeat_task: asyncio.Task[None] | None = None
+            join_url = getattr(args, "join", None)
+            if getattr(args, "worker", False) and join_url:
+                import socket as _sock
+
+                from .fleet import register_with_hub
+
+                worker_name = str(
+                    getattr(args, "worker_name", None) or f"worker-{_sock.gethostname()}-{port}"
+                )
+                adv_host = "127.0.0.1" if host in {"0.0.0.0", "::"} else host
+                adv_url = str(getattr(args, "advertise_url", None) or f"http://{adv_host}:{port}")
+                max_b = int(getattr(args, "browsers", None) or 4)
+                hb_interval = max(0.0, float(getattr(args, "heartbeat_interval", 30.0)))
+                try:
+                    await register_with_hub(
+                        str(join_url),
+                        worker_name=worker_name,
+                        advertise_url=adv_url,
+                        max_browsers=max_b,
+                        auth_token=auth_token,
+                    )
+                    sys.stderr.write(
+                        f"[psycursis] Worker '{worker_name}' joined hub {join_url} as {adv_url}\n"
+                    )
+                except Exception as exc:
+                    sys.stderr.write(f"[psycursis] WARNING: Failed to join hub {join_url}: {exc}\n")
+
+                if hb_interval > 0:
+                    async def _heartbeat_loop() -> None:
+                        while True:
+                            await asyncio.sleep(hb_interval)
+                            try:
+                                await register_with_hub(
+                                    str(join_url),
+                                    worker_name=worker_name,
+                                    advertise_url=adv_url,
+                                    max_browsers=max_b,
+                                    auth_token=auth_token,
+                                )
+                            except Exception as exc:
+                                sys.stderr.write(
+                                    f"[psycursis] WARNING: Hub heartbeat failed for '{worker_name}': {exc}\n"
+                                )
+
+                    heartbeat_task = asyncio.create_task(_heartbeat_loop())
+            try:
+                await http_srv.serve_forever()
+            finally:
+                if heartbeat_task is not None:
+                    heartbeat_task.cancel()
+                    try:
+                        await heartbeat_task
+                    except asyncio.CancelledError:
+                        pass
         else:
             await server.run_stdio()
     finally:
