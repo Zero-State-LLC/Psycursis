@@ -14,7 +14,9 @@ from .backends.cdp import CdpMultiPointerBackend
 from .backends.cua_driver import CuaDriverBackend
 from .backends.mock import MockMultiCursorBackend
 from .backends.multitouch import create_os_multitouch_backend
+from .browser_launcher import launch_browser_cdp
 from .coordinator import MultiCursorCoordinator
+from .http_transport import StreamableHttpMcpServer
 from .jev import JevClient
 from .mcp_server import MultiCursorMcpServer
 from .models import ConflictPolicy, TargetWindow
@@ -108,6 +110,44 @@ def build_parser() -> argparse.ArgumentParser:
         default="balanced",
         help="Initial SwarmTuning preset (default: balanced).",
     )
+    parser.add_argument(
+        "--transport",
+        choices=["stdio", "http"],
+        default="stdio",
+        help="MCP transport mode (default: stdio).",
+    )
+    parser.add_argument(
+        "--host",
+        default="127.0.0.1",
+        help="Bind host for --transport http (default: 127.0.0.1).",
+    )
+    parser.add_argument(
+        "--port",
+        type=int,
+        default=8790,
+        help="Bind port for --transport http (default: 8790).",
+    )
+    parser.add_argument(
+        "--block-destructive",
+        action="store_true",
+        help="Enable SecurityPolicy destructive-action blocking across coordinator calls.",
+    )
+    parser.add_argument(
+        "--trace-file",
+        default=None,
+        help="Optional JSONL file path to record redacted swarm execution traces.",
+    )
+    parser.add_argument(
+        "--launch-browser",
+        action="store_true",
+        help="Auto-discover and launch Chromium/Chrome with CDP remote debugging enabled.",
+    )
+    parser.add_argument(
+        "--headless",
+        action="store_true",
+        default=True,
+        help="Launch browser in headless mode when --launch-browser is set (default: true).",
+    )
     return parser
 
 
@@ -160,6 +200,10 @@ def _create_coordinator(args: argparse.Namespace) -> MultiCursorCoordinator:
         jev_client=JevClient(mode=args.jev_mode, api_url=args.jev_url),
     )
     coordinator.set_tuning(preset=args.preset)
+    if args.block_destructive:
+        coordinator.set_policy(block_destructive=True)
+    if args.trace_file:
+        coordinator.tracer.start(path=args.trace_file)
     coordinator.conflict_policy = ConflictPolicy(args.conflict_policy)
     if args.cdp_url:
         coordinator.default_target = TargetWindow(cdp_url=args.cdp_url)
@@ -175,6 +219,12 @@ async def _run_async(args: argparse.Namespace) -> int:
         sys.stdout.write(json.dumps(status, indent=2) + "\n")
         return 0
 
+    launched_proc = None
+    if args.launch_browser and not args.cdp_url:
+        info = launch_browser_cdp(port=9222, headless=bool(args.headless))
+        launched_proc = info["process"]
+        args.cdp_url = str(info["cdp_url"])
+
     coordinator = _create_coordinator(args)
 
     if args.check_capabilities:
@@ -184,9 +234,17 @@ async def _run_async(args: argparse.Namespace) -> int:
 
     server = MultiCursorMcpServer(coordinator)
     try:
-        await server.run_stdio()
+        if args.transport == "http":
+            http_srv = StreamableHttpMcpServer(server, host=args.host, port=args.port)
+            host, port = await http_srv.start()
+            sys.stderr.write(f"[psycursis] Streamable HTTP MCP listening on http://{host}:{port}/mcp\n")
+            await http_srv.serve_forever()
+        else:
+            await server.run_stdio()
     finally:
         await coordinator.close_pool()
+        if launched_proc is not None:
+            launched_proc.terminate()
     return 0
 
 

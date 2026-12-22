@@ -4,12 +4,24 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "psycursis"
-version = "0.6.1"
+version = "1.0.0"
 description = "Psycursis — cross-platform multi-cursor MCP server wrapping cua-driver with tiered X11 MPX, OS multi-touch, and CDP browser/Electron backends."
 readme = "README.md"
 requires-python = ">=3.10"
 license = {text = "MIT"}
 dependencies = []
+classifiers = [
+    "Development Status :: 5 - Production/Stable",
+    "Intended Audience :: Developers",
+    "License :: OSI Approved :: MIT License",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.14",
+    "Topic :: Software Development :: Testing",
+    "Topic :: Scientific/Engineering :: Artificial Intelligence",
+]
 
 [project.urls]
 Repository = "https://github.com/Zero-State-LLC/Psycursis"
@@ -17,7 +29,7 @@ Issues = "https://github.com/Zero-State-LLC/Psycursis/issues"
 
 [project.optional-dependencies]
 cua = ["cua-driver"]
-dev = ["pytest>=7"]
+dev = ["pytest>=7", "ruff>=0.6", "mypy>=1.11"]
 
 [project.scripts]
 psycursis = "psycursis.cli:main"
@@ -30,3 +42,16 @@ where = ["src"]
 pythonpath = ["src"]
 testpaths = ["tests"]
 addopts = "-ra"
+
+[tool.ruff]
+line-length = 110
+target-version = "py310"
+
+[tool.ruff.lint]
+select = ["E", "F", "I"]
+ignore = ["E501"]
+
+[tool.mypy]
+python_version = "3.10"
+warn_unused_ignores = true
+ignore_missing_imports = true

@@ -22,7 +22,11 @@ from .models import (
 )
 from .tuning import TUNING_PRESETS, recommend_tuning, resolve_tuning
 
-__version__ = "0.6.1"
+__version__ = "1.0.0"
+
+from .http_transport import StreamableHttpMcpServer
+from .policy import SecurityPolicy
+from .trace import TraceRecorder
 
 __all__ = [
     "__version__",

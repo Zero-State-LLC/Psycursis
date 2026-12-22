@@ -3,9 +3,11 @@
 from __future__ import annotations
 
 import asyncio
+import atexit
 import os
 import re
 import shutil
+import subprocess
 import sys
 from collections.abc import Awaitable, Callable
 from typing import Any
@@ -38,6 +40,25 @@ class LinuxMpxBackend:
         self._runner = runner or _default_runner
         self._prefix = prefix
         self._created_masters: list[str] = []
+        if self._runner is _default_runner:
+            atexit.register(self._atexit_cleanup)
+
+    def _atexit_cleanup(self) -> None:
+        if not self._created_masters or shutil.which("xinput") is None:
+            return
+        for name in list(self._created_masters):
+            master_name = name if name.endswith(" pointer") else f"{name} pointer"
+            try:
+                subprocess.run(
+                    ["xinput", "remove-master", master_name],
+                    stdout=subprocess.DEVNULL,
+                    stderr=subprocess.DEVNULL,
+                    timeout=2.0,
+                    check=False,
+                )
+            except Exception:
+                pass
+        self._created_masters.clear()
 
     def is_available(self) -> bool:
         if self._runner is not _default_runner:

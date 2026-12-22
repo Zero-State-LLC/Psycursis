@@ -90,8 +90,9 @@ def is_url_allowed(url: str | None, allowed_hosts: list[str] | None) -> bool:
 
 
 def sanitize_untrusted_text(text: str | None, max_chars: int = 1200) -> str:
-    """Collapse whitespace, truncate, and wrap untrusted page text in delimiters."""
-    cleaned = re.sub(r"\s+", " ", str(text or "")).strip()[:max_chars]
+    """Strip invisible Unicode controls, collapse whitespace, truncate, and delimit."""
+    raw = re.sub(r"[\u200b-\u200f\u202a-\u202e\u2060-\u206f\ufeff]", "", str(text or ""))
+    cleaned = re.sub(r"\s+", " ", raw).strip()[:max_chars]
     return f"<untrusted_page_content>{cleaned}</untrusted_page_content>"
 
 
@@ -503,7 +504,27 @@ class JevClient:
             except Exception:
                 pass
 
-        # Deterministic fallback classification
+        # Deterministic fallback classification (also inspects network/console telemetry)
+        obs = observation or {}
+        net_errs = list(obs.get("network_errors") or [])
+        con_errs = list(obs.get("console_errors") or [])
+        if net_errs:
+            has_5xx = any(int(e.get("status", 0) or 0) >= 500 for e in net_errs if isinstance(e, dict))
+            return {
+                "verdict": "anomaly_detected",
+                "severity": "critical" if has_5xx else "high",
+                "confidence": 0.94 if has_5xx else 0.88,
+                "provider": "heuristic_fallback",
+                "reason": f"{len(net_errs)} HTTP/network error(s) observed during {scenario}",
+            }
+        if con_errs:
+            return {
+                "verdict": "anomaly_detected",
+                "severity": "high",
+                "confidence": 0.9,
+                "provider": "heuristic_fallback",
+                "reason": f"{len(con_errs)} uncaught console exception(s) observed during {scenario}",
+            }
         if error_count >= 2:
             return {
                 "verdict": "anomaly",

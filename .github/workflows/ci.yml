@@ -8,6 +8,20 @@ on:
     branches: [main]
 
 jobs:
+  lint:
+    name: ruff & mypy
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: |
+          python -m pip install --upgrade pip
+          pip install -e ".[dev]"
+      - run: ruff check src tests
+      - run: mypy src/psycursis
+
   test:
     name: pytest (${{ matrix.os }} · Python ${{ matrix.python-version }})
     runs-on: ${{ matrix.os }}
@@ -38,3 +52,20 @@ jobs:
           psycursis --version
           psycursis --backend mock --check-capabilities
           psycursis --print-mcp-config
+
+  e2e-chromium:
+    name: Chromium E2E (hybrid CDP)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install Chromium
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends chromium-browser || sudo apt-get install -y --no-install-recommends chromium
+      - name: Install Psycursis
+        run: pip install -e ".[dev]"
+      - name: Run real-browser E2E tests
+        run: pytest tests/test_real_browser_e2e.py -v

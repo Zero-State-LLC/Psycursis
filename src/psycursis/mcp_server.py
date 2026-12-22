@@ -599,7 +599,99 @@ TOOL_DEFINITIONS: list[dict[str, Any]] = [
             },
         },
     },
+    {
+        "name": "policy_set",
+        "description": "Configure coordinator-level SecurityPolicy (host allowlist, destructive blocking, secret redaction, default lease TTL).",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "allowed_hosts": {"type": "array", "items": {"type": "string"}},
+                "block_destructive": {"type": "boolean"},
+                "redact_secrets": {"type": "boolean"},
+                "default_lease_ttl_s": {"type": "number"},
+            },
+        },
+    },
+    {
+        "name": "swarm_resume",
+        "description": "Resolve an ESC-paused cursor from swarm_step/swarm_run via approve, override, or abort.",
+        "inputSchema": {
+            "type": "object",
+            "required": ["cursor_id", "decision"],
+            "properties": {
+                "cursor_id": {"type": "string"},
+                "decision": {"type": "string", "enum": ["approve", "override", "abort"]},
+                "override_action": {"type": "object"},
+                "reason": {"type": "string"},
+                "target": _TARGET_SCHEMA,
+            },
+        },
+    },
+    {
+        "name": "trace_control",
+        "description": "Start, stop, inspect, or export redacted JSONL swarm execution traces for replay.",
+        "inputSchema": {
+            "type": "object",
+            "required": ["action"],
+            "properties": {
+                "action": {"type": "string", "enum": ["start", "stop", "status", "export"]},
+                "path": {"type": "string"},
+                "limit": {"type": "integer", "minimum": 1, "maximum": 500},
+            },
+        },
+    },
 ]
+
+_TOOL_SCHEMAS: dict[str, dict[str, Any]] = {
+    str(t["name"]): dict(t.get("inputSchema", {})) for t in TOOL_DEFINITIONS
+}
+
+_RESOURCE_DEFINITIONS: list[dict[str, str]] = [
+    {"uri": "psycursis://status", "name": "Pool Status", "mimeType": "application/json"},
+    {"uri": "psycursis://capabilities", "name": "Host Capabilities", "mimeType": "application/json"},
+    {"uri": "psycursis://tuning", "name": "Swarm Tuning", "mimeType": "application/json"},
+    {"uri": "psycursis://trace/latest", "name": "Latest Swarm Trace", "mimeType": "application/json"},
+]
+
+
+def _type_matches(value: Any, expected: str) -> bool:
+    if expected == "string":
+        return isinstance(value, str)
+    if expected == "boolean":
+        return isinstance(value, bool)
+    if expected == "integer":
+        return isinstance(value, int) and not isinstance(value, bool)
+    if expected == "number":
+        return isinstance(value, (int, float)) and not isinstance(value, bool)
+    if expected == "array":
+        return isinstance(value, list)
+    if expected == "object":
+        return isinstance(value, dict)
+    return True
+
+
+def validate_tool_arguments(tool_name: str, args: dict[str, Any]) -> str | None:
+    """Validate incoming tool arguments against TOOL_DEFINITIONS schema; return error or None."""
+    schema = _TOOL_SCHEMAS.get(tool_name)
+    if schema is None:
+        return None
+    if not isinstance(args, dict):
+        return "arguments must be an object"
+    for req in schema.get("required", []):
+        if req not in args or args[req] is None:
+            return f"missing required argument {req!r}"
+    props = schema.get("properties", {})
+    for key, val in args.items():
+        if key not in props or val is None:
+            continue
+        spec = props[key]
+        expected_type = spec.get("type")
+        if isinstance(expected_type, str) and not _type_matches(val, expected_type):
+            return f"argument {key!r} must be of type {expected_type}"
+        enum_vals = spec.get("enum")
+        if enum_vals is not None and val not in enum_vals:
+            return f"argument {key!r} must be one of {enum_vals}"
+    return None
 
 
 class MultiCursorMcpServer:
@@ -842,7 +934,53 @@ class MultiCursorMcpServer:
                 preset=args.get("preset"),
                 target=target,
             )
+        if name == "policy_set":
+            return self.coordinator.set_policy(
+                allowed_hosts=args.get("allowed_hosts"),
+                block_destructive=args.get("block_destructive"),
+                redact_secrets=args.get("redact_secrets"),
+                default_lease_ttl_s=args.get("default_lease_ttl_s"),
+            )
+        if name == "swarm_resume":
+            return await self.coordinator.swarm_resume(
+                cursor_id=str(args["cursor_id"]),
+                decision=str(args["decision"]),
+                override_action=args.get("override_action"),
+                reason=args.get("reason"),
+                target=target,
+            )
+        if name == "trace_control":
+            action = str(args["action"])
+            if action == "start":
+                return self.coordinator.tracer.start(path=args.get("path"))
+            if action == "stop":
+                return self.coordinator.tracer.stop()
+            if action == "export":
+                return self.coordinator.tracer.export_events(limit=int(args.get("limit", 200)))
+            return self.coordinator.tracer.status()
         raise KeyError(f"Unknown tool: {name!r}")
+
+    def _read_resource(self, uri: str) -> dict[str, Any]:
+        if uri == "psycursis://status":
+            return self.coordinator.status()
+        if uri == "psycursis://capabilities":
+            return self.coordinator.capabilities().to_dict()
+        if uri == "psycursis://tuning":
+            return self.coordinator.get_tuning()
+        if uri == "psycursis://trace/latest":
+            return self.coordinator.tracer.export_events(limit=200)
+        raise KeyError(f"Unknown resource URI: {uri!r}")
+
+    def notify_progress(
+        self, token: str | int, progress: float, total: float | None = None, message: str | None = None
+    ) -> dict[str, Any]:
+        """Build an MCP notifications/progress payload."""
+        params: dict[str, Any] = {"progressToken": token, "progress": progress}
+        if total is not None:
+            params["total"] = total
+        if message is not None:
+            params["message"] = message
+        return {"jsonrpc": "2.0", "method": "notifications/progress", "params": params}
 
     async def handle_message(self, msg: dict[str, Any]) -> dict[str, Any] | None:
         """Process one decoded JSON-RPC 2.0 request or notification."""
@@ -861,10 +999,10 @@ class MultiCursorMcpServer:
                 req_id,
                 {
                     "protocolVersion": protocol,
-                    "capabilities": {"tools": {}},
+                    "capabilities": {"tools": {}, "resources": {}},
                     "serverInfo": {
                         "name": "psycursis",
-                        "version": "0.6.1",
+                        "version": "1.0.0",
                     },
                 },
             )
@@ -875,11 +1013,56 @@ class MultiCursorMcpServer:
         if method == "tools/list":
             return self._ok(req_id, {"tools": TOOL_DEFINITIONS})
 
+        if method == "resources/list":
+            return self._ok(req_id, {"resources": _RESOURCE_DEFINITIONS})
+
+        if method == "resources/read":
+            uri = params.get("uri")
+            if not isinstance(uri, str):
+                return self._err(req_id, -32602, "resources/read requires string 'uri'")
+            try:
+                data = self._read_resource(uri)
+                return self._ok(
+                    req_id,
+                    {
+                        "contents": [
+                            {
+                                "uri": uri,
+                                "mimeType": "application/json",
+                                "text": json.dumps(data, indent=2),
+                            }
+                        ]
+                    },
+                )
+            except KeyError as exc:
+                return self._err(req_id, -32602, str(exc))
+
         if method == "tools/call":
             tool_name = params.get("name")
             tool_args = params.get("arguments") or {}
             if not isinstance(tool_name, str):
                 return self._err(req_id, -32602, "tools/call requires string 'name'")
+            validation_error = validate_tool_arguments(tool_name, tool_args)
+            if validation_error is not None:
+                return self._ok(
+                    req_id,
+                    {
+                        "content": [
+                            {
+                                "type": "text",
+                                "text": json.dumps(
+                                    {
+                                        "error": validation_error,
+                                        "code": "invalid_arguments",
+                                        "tool": tool_name,
+                                    },
+                                    indent=2,
+                                ),
+                            }
+                        ],
+                        "isError": True,
+                    },
+                )
             try:
                 result = await self._call_tool(tool_name, tool_args)
                 return self._ok(

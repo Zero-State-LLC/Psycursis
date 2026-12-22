@@ -1,6 +1,6 @@
 # Architecture
 
-Psycursis coordinates **1–16 virtual cursors** (`AI-01`, `AI-02`, …, `AI-10+`) over a single MCP stdio interface while adapting honestly to what each operating system and target window actually supports.
+Psycursis coordinates **1–16 virtual cursors** (`AI-01`, `AI-02`, …, `AI-10+`) over stdio or Streamable HTTP/SSE MCP while adapting honestly to what each operating system and target window actually supports.
 
 ## 4-Tier Execution Model
 
@@ -10,13 +10,14 @@ MCP Client(s) / Parallel Subagents  (stdio JSON-RPC 2.0)
                           ▼
 ┌──────────────────────────────────────────────────────────┐
 │                        Psycursis                         │
-│  • 32 MCP tools (pool, cursor, cdp, browser, lease, qa,  │
-│    bridge, swarm_step/run, tuning_set, course_benchmark) │
+│  • 35 MCP tools + 4 live resources (stdio & HTTP/SSE)    │
+│  • Coordinator SecurityPolicy (URL, destructive, redact) │
+│  • Redacted JSONL TraceRecorder & replay summary         │
 │  • Colored cursor pool (AI-01..AI-10+, aliases, panes)   │
-│  • Region / pane leases (RegionBounds + owner checks)    │
+│  • Region / pane leases (RegionBounds + TTL expiry)      │
 │  • Accessibility invokes (element_token): lock-free      │
 │  • Pixel click/scroll: Switched atomic per-window mutex  │
-│  • Delta observation: MutationObserver / since=<snap_id> │
+│  • Delta observation: MutationObserver / net+console err │
 │  • Parallel drags: automatic 4-tier escalation ↓         │
 └─────────────────────────┬────────────────────────────────┘
                           │
@@ -56,6 +57,13 @@ Concept videos showing 6–10 cursors simultaneously dragging inside a legacy Wi
 | `parallel` | Concurrent (unserialized) | Concurrent | Concurrent |
 | `serialize` | Atomic per-window mutex | Concurrent | Concurrent |
 
-## Region & Pane Leases
+## Region & Pane Leases (with TTL Expiry)
 
-Subagents sharing a single window can claim exclusive ownership via `cursor_lease(owner, cursor_id?, pane?, bounds?)`. When `enforce_leases: true` is set on `pool_init`, `PermissionError` is raised if another owner attempts to operate a leased cursor or click/drag inside another agent's leased `RegionBounds`.
+Subagents sharing a single window can claim exclusive ownership via `cursor_lease(owner, cursor_id?, pane?, bounds?, ttl_s?)`. Expired leases are automatically pruned before access checks and new claims so crashed subagents never deadlock a pane. When `enforce_leases: true` is set on `pool_init`, `PermissionError` is raised if another owner attempts to operate a leased cursor or click/drag inside another agent's leased `RegionBounds`.
+
+## v1.0 Production Hardening
+
+- **CDP WebSocket & OOPIFs (`cdp_ws.py`, `cdp.py`):** RFC 6455 fragmented-frame reassembly, ping/pong keepalive tracking, auto-reconnect, flattened `Target.setAutoAttach` cross-origin iframe (`oopif:<sessionId>:<ref>`) snapshot merging, JS dialog auto-handling (`Page.javascriptDialogOpening`), network 4xx/5xx & console exception capture, hybrid same-tab `_focus_lock` for safe concurrent typing, and CSP/Trusted-Types-safe DOM construction (zero `innerHTML`).
+- **Security Policy & Redaction (`policy.py`):** Coordinator-level `SecurityPolicy` enforcing `allowed_hosts`, `block_destructive`, password field masking, invisible Unicode stripping, and recursive secret/token redaction across `cdp_extract` and traces.
+- **Trace Recording & Escalation Resume (`trace.py`):** `TraceRecorder` captures redacted JSONL execution traces (`trace_control`, `psycursis://trace/latest`), and `swarm_resume` cleanly resolves `ESC`-paused cursors via `approve`, `override`, or `abort`.
+- **Streamable HTTP Transport & Launcher (`http_transport.py`, `browser_launcher.py`):** Zero-dependency HTTP/1.1 + SSE MCP server (`GET /health`, `POST /mcp`), cross-platform browser discovery/launch (`--launch-browser`), and `Dockerfile` with Chromium pre-installed.

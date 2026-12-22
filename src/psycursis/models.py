@@ -117,7 +117,7 @@ class RegionBounds:
 
 @dataclass
 class CursorLease:
-    """Tracks ownership of a cursor, optional pane, and optional region bounds."""
+    """Tracks ownership of a cursor, optional pane, optional region bounds, and TTL expiry."""
 
     cursor_id: str
     owner: str
@@ -125,6 +125,15 @@ class CursorLease:
     pane: str | None = None
     bounds: RegionBounds | None = None
     acquired_at: float = 0.0
+    expires_at: float | None = None
+
+    def is_expired(self, now: float | None = None) -> bool:
+        if self.expires_at is None:
+            return False
+        import time as _time
+
+        current = _time.time() if now is None else now
+        return current >= self.expires_at
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -134,6 +143,7 @@ class CursorLease:
             "pane": self.pane,
             "bounds": self.bounds.to_dict() if self.bounds is not None else None,
             "acquired_at": self.acquired_at,
+            "expires_at": self.expires_at,
         }
 
 

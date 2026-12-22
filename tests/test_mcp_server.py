@@ -86,8 +86,33 @@ def test_mcp_server_stdio_end_to_end() -> None:
             "cdp_screenshot",
             "tuning_set",
             "course_benchmark",
+            "policy_set",
+            "swarm_resume",
+            "trace_control",
         }
         assert set(tool_names) == expected
+
+        # 3b. resources/list & resources/read
+        res_list = _rpc(proc, {"jsonrpc": "2.0", "id": 201, "method": "resources/list", "params": {}})
+        assert len(res_list["result"]["resources"]) == 4
+        res_read = _rpc(
+            proc,
+            {"jsonrpc": "2.0", "id": 202, "method": "resources/read", "params": {"uri": "psycursis://capabilities"}},
+        )
+        assert "parallel_drag_mode" in res_read["result"]["contents"][0]["text"]
+
+        # 3c. Strict schema validation error code
+        bad_schema = _rpc(
+            proc,
+            {
+                "jsonrpc": "2.0",
+                "id": 203,
+                "method": "tools/call",
+                "params": {"name": "trace_control", "arguments": {"action": "invalid"}},
+            },
+        )
+        assert bad_schema["result"]["isError"] is True
+        assert json.loads(bad_schema["result"]["content"][0]["text"])["code"] == "invalid_arguments"
 
         # 4. pool_init(count=10)
         call_init = _rpc(
@@ -309,6 +334,40 @@ def test_mcp_server_stdio_end_to_end() -> None:
         assert bench_resp["result"]["isError"] is False
         bench_data = json.loads(bench_resp["result"]["content"][0]["text"])
         assert bench_data["passed_stages"] == 6
+
+        # 10d. v1.0 governance & replay tools
+        pol_resp = _rpc(
+            proc,
+            {
+                "jsonrpc": "2.0",
+                "id": 144,
+                "method": "tools/call",
+                "params": {"name": "policy_set", "arguments": {"block_destructive": True}},
+            },
+        )
+        assert json.loads(pol_resp["result"]["content"][0]["text"])["block_destructive"] is True
+
+        tr_resp = _rpc(
+            proc,
+            {
+                "jsonrpc": "2.0",
+                "id": 145,
+                "method": "tools/call",
+                "params": {"name": "trace_control", "arguments": {"action": "status"}},
+            },
+        )
+        assert tr_resp["result"]["isError"] is False
+
+        sr_resp = _rpc(
+            proc,
+            {
+                "jsonrpc": "2.0",
+                "id": 146,
+                "method": "tools/call",
+                "params": {"name": "swarm_resume", "arguments": {"cursor_id": "c1", "decision": "abort"}},
+            },
+        )
+        assert json.loads(sr_resp["result"]["content"][0]["text"])["decision"] == "abort"
 
         # 11. pool_close
         close_resp = _rpc(

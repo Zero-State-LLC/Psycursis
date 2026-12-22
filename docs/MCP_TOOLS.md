@@ -1,6 +1,6 @@
-# MCP Tools Reference (v0.6.1)
+# MCP Tools & Resources Reference (v1.0.0)
 
-Psycursis exposes **32 tools** over newline-delimited JSON-RPC 2.0 (`stdio`).
+Psycursis exposes **35 frozen tools** and **4 live MCP resources** over both newline-delimited JSON-RPC 2.0 (`stdio`) and Streamable HTTP/SSE (`--transport http`). All tool arguments are validated against `TOOL_DEFINITIONS` schemas before execution.
 
 ## Tool Summary
 
@@ -38,6 +38,18 @@ Psycursis exposes **32 tools** over newline-delimited JSON-RPC 2.0 (`stdio`).
 | | `swarm_run` | Autonomous parallel System-1 Jev loops until done, escalated, or `max_steps` |
 | **Tuning & QA** | `tuning_set` | Apply named preset (`turbo`/`balanced`/`careful`/`showcase`) and/or overrides |
 | | `course_benchmark` | Run the 6-stage scored benchmark suite and return tuning recommendations |
+| **v1.0 Governance & Replay** | `policy_set` | Configure coordinator `SecurityPolicy` (`allowed_hosts`, `block_destructive`, `redact_secrets`, `default_lease_ttl_s`) |
+| | `swarm_resume` | Resolve an `ESC`-paused cursor (`approve`, `override`, or `abort`) |
+| | `trace_control` | Start, stop, inspect, or export redacted JSONL swarm traces (`start`/`stop`/`status`/`export`) |
+
+## MCP Resources (`resources/list` · `resources/read`)
+
+| URI | MIME Type | Contents |
+|---|---|---|
+| `psycursis://status` | `application/json` | Live pool status, cursors, leases, policy, trace state, pending escalations |
+| `psycursis://capabilities` | `application/json` | Honest OS/display/target capability matrix and active `parallel_drag_mode` |
+| `psycursis://tuning` | `application/json` | Active `SwarmTuning` parameters |
+| `psycursis://trace/latest` | `application/json` | Latest redacted trace events and replay summary |
 
 ## Common Workflows
 

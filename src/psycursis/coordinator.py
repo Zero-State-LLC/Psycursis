@@ -34,6 +34,13 @@ from .models import (
     SwarmTuning,
     TargetWindow,
 )
+from .policy import (
+    SecurityPolicy,
+    enforce_destructive_policy,
+    enforce_url_policy,
+    redact_sensitive_data,
+)
+from .trace import TraceRecorder
 from .tuning import TUNING_PRESETS, recommend_tuning, resolve_tuning
 
 # High-contrast accessible palette for up to 16 simultaneous cursors.
@@ -81,6 +88,9 @@ class MultiCursorCoordinator:
         self.leases: dict[str, CursorLease] = {}
         self.enforce_leases: bool = False
         self.allowed_hosts: list[str] | None = None
+        self.policy: SecurityPolicy = SecurityPolicy()
+        self.tracer: TraceRecorder = TraceRecorder()
+        self._escalations: dict[str, dict[str, Any]] = {}
         self.tuning: SwarmTuning = TUNING_PRESETS["balanced"]
         self.default_target: TargetWindow = TargetWindow()
         self.conflict_policy: ConflictPolicy = ConflictPolicy.SWITCHED
@@ -141,6 +151,15 @@ class MultiCursorCoordinator:
             return self.cdp_backend
         return None
 
+    def _prune_expired_leases(self) -> list[str]:
+        now = time.time()
+        expired = [cid for cid, lease in self.leases.items() if lease.is_expired(now)]
+        for cid in expired:
+            self.leases.pop(cid, None)
+            if cid in self.slots:
+                self.slots[cid].owner = None
+        return expired
+
     def _check_lease_access(
         self,
         slot: CursorSlot,
@@ -149,6 +168,7 @@ class MultiCursorCoordinator:
         y: float | None = None,
         owner: str | None = None,
     ) -> None:
+        self._prune_expired_leases()
         if owner is not None and slot.owner is not None and slot.owner != owner:
             raise PermissionError(
                 f"Cursor {slot.cursor_id!r} is leased by {slot.owner!r}, not {owner!r}"
@@ -193,6 +213,7 @@ class MultiCursorCoordinator:
         self.conflict_policy = policy
         self.enforce_leases = bool(enforce_leases)
         self.allowed_hosts = list(allowed_hosts) if allowed_hosts else None
+        self.policy.allowed_hosts = self.allowed_hosts
         if target is not None:
             self.default_target = target
         elif cdp_url:
@@ -235,6 +256,10 @@ class MultiCursorCoordinator:
             session_results.append(await self.primary_backend.ensure_session(slot))
 
         self._initialized = True
+        self.tracer.record(
+            "pool_init",
+            {"count": len(self.slots), "conflict_policy": self.conflict_policy.value},
+        )
         return {
             "count": len(self.slots),
             "conflict_policy": self.conflict_policy.value,
@@ -284,17 +309,46 @@ class MultiCursorCoordinator:
         )
 
     def status(self) -> dict[str, Any]:
+        self._prune_expired_leases()
         return {
             "initialized": self._initialized,
             "count": len(self.slots),
             "conflict_policy": self.conflict_policy.value,
             "enforce_leases": self.enforce_leases,
+            "policy": self.policy.to_dict(),
+            "trace": self.tracer.status(),
+            "escalations": list(self._escalations.keys()),
             "tuning": self.tuning.to_dict(),
             "default_target": self.default_target.to_dict(),
             "cursors": [s.to_dict() for s in self.slots.values()],
             "leases": [lease.to_dict() for lease in self.leases.values()],
             "capabilities": self.capabilities().to_dict(),
         }
+
+    def get_policy(self) -> dict[str, Any]:
+        return self.policy.to_dict()
+
+    def set_policy(
+        self,
+        allowed_hosts: list[str] | None = None,
+        block_destructive: bool | None = None,
+        redact_secrets: bool | None = None,
+        default_lease_ttl_s: float | None = None,
+    ) -> dict[str, Any]:
+        if allowed_hosts is not None:
+            self.policy.allowed_hosts = list(allowed_hosts) if allowed_hosts else None
+            self.allowed_hosts = self.policy.allowed_hosts
+        if block_destructive is not None:
+            self.policy.block_destructive = bool(block_destructive)
+        if redact_secrets is not None:
+            self.policy.redact_secrets = bool(redact_secrets)
+        if default_lease_ttl_s is not None:
+            ttl = float(default_lease_ttl_s)
+            if ttl <= 0:
+                self.policy.default_lease_ttl_s = None
+            else:
+                self.policy.default_lease_ttl_s = min(ttl, self.policy.max_lease_ttl_s)
+        return self.policy.to_dict()
 
     # ------------------------------------------------------------------
     # Region / Pane Leases
@@ -307,8 +361,10 @@ class MultiCursorCoordinator:
         pane: str | None = None,
         bounds: RegionBounds | None = None,
         target: TargetWindow | None = None,
+        ttl_s: float | None = None,
     ) -> dict[str, Any]:
-        """Claim exclusive ownership of a cursor, optional pane, and optional region bounds."""
+        """Claim exclusive ownership of a cursor, optional pane, bounds, and optional TTL."""
+        self._prune_expired_leases()
         resolved = self._resolve_target(target)
         win_key = resolved.window_key()
 
@@ -341,13 +397,21 @@ class MultiCursorCoordinator:
                     f"(cursor {other_id!r})"
                 )
 
+        now = time.time()
+        effective_ttl = ttl_s if ttl_s is not None else self.policy.default_lease_ttl_s
+        expires_at = (
+            now + min(float(effective_ttl), self.policy.max_lease_ttl_s)
+            if effective_ttl is not None and float(effective_ttl) > 0
+            else None
+        )
         lease = CursorLease(
             cursor_id=slot.cursor_id,
             owner=owner,
             window_key=win_key,
             pane=pane if pane is not None else slot.pane,
             bounds=bounds,
-            acquired_at=time.time(),
+            acquired_at=now,
+            expires_at=expires_at,
         )
         self.leases[slot.cursor_id] = lease
         slot.owner = owner
@@ -437,11 +501,8 @@ class MultiCursorCoordinator:
         return result
 
     def _assert_url_allowed(self, url: str, allowed_hosts: list[str] | None = None) -> None:
-        hosts = allowed_hosts if allowed_hosts is not None else self.allowed_hosts
-        if not is_url_allowed(url, hosts):
-            raise PermissionError(
-                f"URL {url!r} is outside allowed_hosts={hosts!r}"
-            )
+        hosts = allowed_hosts if allowed_hosts is not None else (self.policy.allowed_hosts or self.allowed_hosts)
+        enforce_url_policy(url, hosts)
 
     def _require_cdp(
         self, cursor_id: str | None = None
@@ -762,7 +823,8 @@ class MultiCursorCoordinator:
         max_chars: int = 4000,
     ) -> dict[str, Any]:
         _slot, cdp = self._require_cdp(cursor_id)
-        return await cdp.extract(mode=mode, max_chars=max_chars)
+        data = await cdp.extract(mode=mode, max_chars=max_chars)
+        return redact_sensitive_data(data) if self.policy.redact_secrets else data
 
     async def cdp_screenshot(
         self,
@@ -906,10 +968,22 @@ class MultiCursorCoordinator:
                 raise RuntimeError(
                     f"DOM ref {ref!r} requires an active CDP backend (pass cdp_url or attach tabs)"
                 )
+            cached_el = cdp._ref_cache.get(str(ref))
+            if isinstance(cached_el, dict):
+                enforce_destructive_policy(
+                    str(cached_el.get("label") or ""), self.policy
+                )
             cx, cy = await cdp.resolve_ref(ref)
         else:
+            if element_token is not None:
+                enforce_destructive_policy(element_token, self.policy)
             cx = x if x is not None else slot.x
             cy = y if y is not None else slot.y
+
+        self.tracer.record(
+            "click",
+            {"cursor_id": slot.cursor_id, "x": cx, "y": cy, "ref": ref, "element_token": element_token},
+        )
 
         self._check_lease_access(
             slot,
@@ -1029,6 +1103,7 @@ class MultiCursorCoordinator:
                     f"DOM ref {ref!r} requires an active CDP backend (pass cdp_url or attach tabs)"
                 )
             self._check_lease_access(slot, resolved, owner=owner)
+            self.tracer.record("type_text", {"cursor_id": slot.cursor_id, "ref": ref, "text": text})
             return await cdp.type_text(slot, text, ref=ref)
 
         if cdp is not None and (x is not None or element_token is None):
@@ -1565,6 +1640,29 @@ class MultiCursorCoordinator:
                         owner=slot.owner,
                     )
 
+            if status == "escalated":
+                self._escalations[slot.cursor_id] = {
+                    "cursor_id": slot.cursor_id,
+                    "label": slot.label,
+                    "goal": goal,
+                    "pane": pane,
+                    "url": page_url,
+                    "chosen_action": chosen.to_dict() if chosen else None,
+                    "reason": decision.escalation_reason,
+                    "created_at": time.time(),
+                }
+            else:
+                self._escalations.pop(slot.cursor_id, None)
+            self.tracer.record(
+                "swarm_step",
+                {
+                    "cursor_id": slot.cursor_id,
+                    "step_index": step_index,
+                    "status": status,
+                    "chosen_id": decision.chosen_id,
+                    "confidence": decision.confidence,
+                },
+            )
             return {
                 "cursor_id": slot.cursor_id,
                 "label": slot.label,
@@ -1720,6 +1818,77 @@ class MultiCursorCoordinator:
             "avg_jev_latency_ms": round(sum(latencies) / max(len(latencies), 1), 2),
             "timeline": timeline,
         }
+
+    async def swarm_resume(
+        self,
+        cursor_id: str,
+        decision: str = "abort",
+        override_action: dict[str, Any] | None = None,
+        reason: str | None = None,
+        target: TargetWindow | None = None,
+    ) -> dict[str, Any]:
+        """Resolve an ESC-paused cursor via approve, override, or abort."""
+        if decision not in {"approve", "override", "abort"}:
+            raise ValueError(
+                f"Invalid swarm_resume decision {decision!r} (expected approve|override|abort)"
+            )
+        slot = self._resolve_slot(cursor_id)
+        resolved = self._resolve_target(target)
+        pending = self._escalations.pop(slot.cursor_id, None)
+        exec_result: dict[str, Any] | None = None
+
+        if decision == "approve":
+            chosen = (pending or {}).get("chosen_action")
+            if isinstance(chosen, dict):
+                if chosen.get("kind") == "type":
+                    exec_result = await self.type_text(
+                        slot.cursor_id,
+                        text=str(chosen.get("text") or ""),
+                        element_token=chosen.get("element_token"),
+                        ref=chosen.get("ref"),
+                        x=chosen.get("x"),
+                        y=chosen.get("y"),
+                        target=resolved,
+                        owner=slot.owner,
+                    )
+                elif chosen.get("kind") == "click":
+                    old_block = self.policy.block_destructive
+                    self.policy.block_destructive = False
+                    try:
+                        exec_result = await self.click(
+                            slot.cursor_id,
+                            x=chosen.get("x"),
+                            y=chosen.get("y"),
+                            element_token=chosen.get("element_token"),
+                            ref=chosen.get("ref"),
+                            target=resolved,
+                            owner=slot.owner,
+                        )
+                    finally:
+                        self.policy.block_destructive = old_block
+        elif decision == "override" and override_action is not None:
+            action = {**override_action, "cursor_id": slot.cursor_id}
+            exec_result = await self._dispatch_action(action, resolved)
+
+        cdp = self._cdp_for_cursor(slot, resolved)
+        if cdp is not None:
+            try:
+                await cdp.set_cursor_meta(
+                    slot,
+                    {"state": "done" if decision == "abort" else "running"},
+                )
+            except Exception:
+                pass
+
+        outcome = {
+            "cursor_id": slot.cursor_id,
+            "decision": decision,
+            "had_pending_escalation": pending is not None,
+            "reason": reason,
+            "execution": exec_result,
+        }
+        self.tracer.record("swarm_resume", outcome)
+        return outcome
 
     async def window_state(
         self,

@@ -91,6 +91,10 @@ def detect_capabilities(
             "drag/tracking state per window. Native simultaneous drags serialize unless the "
             "target is a Chromium/Electron window connected via CDP."
         )
+        notes.append(
+            "macOS TCC: ensure Terminal/IDE has Accessibility and Screen Recording permissions "
+            "in System Settings → Privacy & Security for native cua-driver control."
+        )
     elif display_server == "win32":
         notes.append(
             "Windows Win32 enforces a single mouse capture queue per thread; standard mouse "

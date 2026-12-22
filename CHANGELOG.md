@@ -4,6 +4,19 @@ All notable changes to **Psycursis** are documented in this file.
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.0.0] - 2026-12-21
+
+### Added
+- **Hardened CDP WebSocket & Browser Engine (`src/psycursis/backends/cdp_ws.py`, `cdp.py`):** RFC 6455 fragmented-frame reassembly, ping/pong keepalive tracking, auto-reconnect, flattened `Target.setAutoAttach` OOPIF session tracking & cross-origin iframe snapshot merging, JS dialog auto-handling (`Page.javascriptDialogOpening`), live HTTP 4xx/5xx & uncaught console exception telemetry attached to `end_observe()` and Jev `judge_race_anomaly()`, same-tab `hybrid` `_focus_lock` preventing interleaved keystrokes, and CSP/Trusted-Types-safe overlay construction (zero `innerHTML`).
+- **Security Policy & Redaction (`src/psycursis/policy.py`):** Coordinator-level `SecurityPolicy` (`allowed_hosts`, `block_destructive`, `redact_secrets`, `default_lease_ttl_s`), password field masking in snapshots, hidden-element stripping in `extract('text')`, invisible Unicode control stripping, and recursive secret/bearer-token redaction.
+- **Lease TTL Expiry & Escalation Resume:** `CursorLease.expires_at` with automatic expired-lease pruning and `swarm_resume(cursor_id, decision="approve"|"override"|"abort")` to cleanly resolve `ESC`-paused cursors.
+- **Redacted JSONL Trace Recorder (`src/psycursis/trace.py`):** `TraceRecorder`, `load_trace`, `build_replay_summary`, and `trace_control` MCP tool.
+- **Streamable HTTP / SSE MCP Transport (`src/psycursis/http_transport.py`):** zero-dependency `GET /health` + `POST /mcp` (JSON or `text/event-stream`), `--transport http --host --port`, `--block-destructive`, `--trace-file`, and `--launch-browser`.
+- **Browser Auto-Discovery (`src/psycursis/browser_launcher.py`):** cross-platform Chromium/Chrome/Edge/Brave discovery (flagging Ubuntu snap stubs) and CDP launch helper.
+- **Frozen v1.0.0 MCP Contract (35 tools + 4 resources):** added `policy_set`, `swarm_resume`, `trace_control`, strict schema argument validation (`code: "invalid_arguments"`), MCP `resources/list` + `resources/read` (`psycursis://status`, `capabilities`, `tuning`, `trace/latest`), and `notifications/progress` payload builder.
+- **Native OS Cleanup & macOS Diagnostics:** `atexit` cleanup traps in `LinuxMpxBackend` and `LinuxUinputTouchBackend`, plus explicit macOS TCC permission diagnostics in `capabilities.py`.
+- **Production Packaging & CI:** `Dockerfile` (Python 3.12 + Chromium), PyPI production classifiers, `[tool.ruff]` / `[tool.mypy]` config, `lint` and `e2e-chromium` GitHub Actions jobs, and `tests/test_real_browser_e2e.py`.
+
 ## [0.6.1] - 2026-12-21
 
 ### Changed

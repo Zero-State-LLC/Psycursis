@@ -1,0 +1,138 @@
+"""Cross-platform Chromium/Chrome discovery and CDP launch helper."""
+
+from __future__ import annotations
+
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+from typing import Any
+
+_LINUX_CANDIDATES = (
+    ("google-chrome", "Google Chrome"),
+    ("chromium", "Chromium"),
+    ("chromium-browser", "Chromium"),
+    ("microsoft-edge", "Microsoft Edge"),
+    ("brave-browser", "Brave"),
+)
+
+_MAC_CANDIDATES = (
+    ("/Applications/Google Chrome.app/Contents/MacOS/Google Chrome", "Google Chrome"),
+    ("/Applications/Chromium.app/Contents/MacOS/Chromium", "Chromium"),
+    ("/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge", "Microsoft Edge"),
+    ("/Applications/Brave Browser.app/Contents/MacOS/Brave Browser", "Brave"),
+)
+
+_WIN_CANDIDATES = (
+    (r"C:\Program Files\Google\Chrome\Application\chrome.exe", "Google Chrome"),
+    (r"C:\Program Files (x86)\Google\Chrome\Application\chrome.exe", "Google Chrome"),
+    (r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe", "Microsoft Edge"),
+    (r"C:\Program Files\Microsoft\Edge\Application\msedge.exe", "Microsoft Edge"),
+)
+
+_WSL_CANDIDATES = (
+    ("/mnt/c/Program Files/Google/Chrome/Application/chrome.exe", "Google Chrome (Windows)"),
+    ("/mnt/c/Program Files (x86)/Microsoft/Edge/Application/msedge.exe", "Microsoft Edge (Windows)"),
+)
+
+
+def _is_snap_stub(path: str) -> bool:
+    """Detect Ubuntu snap wrapper scripts that fail inside headless/sandboxed hosts."""
+    try:
+        p = Path(path)
+        if not p.is_file() or p.stat().st_size > 16384:
+            return False
+        head = p.read_text(encoding="utf-8", errors="ignore")[:512]
+        return "snap" in head and "chromium" in head
+    except OSError:
+        return False
+
+
+def discover_browsers() -> list[dict[str, Any]]:
+    """Discover installed Chromium-family browsers across Linux, macOS, Windows, and WSL2."""
+    found: list[dict[str, Any]] = []
+    seen_paths: set[str] = set()
+
+    def _add(path: str, name: str, platform_hint: str) -> None:
+        if path in seen_paths:
+            return
+        if not os.path.isfile(path):
+            return
+        seen_paths.add(path)
+        found.append(
+            {
+                "name": name,
+                "path": path,
+                "platform": platform_hint,
+                "is_snap_stub": _is_snap_stub(path),
+            }
+        )
+
+    if sys.platform == "darwin":
+        for path, name in _MAC_CANDIDATES:
+            _add(path, name, "darwin")
+    elif sys.platform == "win32":
+        for path, name in _WIN_CANDIDATES:
+            _add(path, name, "win32")
+    else:
+        for exe, name in _LINUX_CANDIDATES:
+            resolved = shutil.which(exe)
+            if resolved:
+                _add(resolved, name, "linux")
+        for path, name in _WSL_CANDIDATES:
+            _add(path, name, "wsl_host")
+
+    # Prefer non-stub native binaries first.
+    found.sort(key=lambda b: (bool(b["is_snap_stub"]), b["platform"] == "wsl_host"))
+    return found
+
+
+def launch_browser_cdp(
+    port: int = 9222,
+    url: str = "about:blank",
+    headless: bool = True,
+    binary: str | None = None,
+    user_data_dir: str | None = None,
+) -> dict[str, Any]:
+    """Launch a Chromium-family browser configured for remote CDP debugging."""
+    chosen = binary
+    if not chosen:
+        candidates = [b for b in discover_browsers() if not b["is_snap_stub"]]
+        if not candidates:
+            raise RuntimeError(
+                "No runnable Chromium-family browser found (install Chrome/Chromium or pass binary)."
+            )
+        chosen = str(candidates[0]["path"])
+
+    profile_dir = user_data_dir or tempfile.mkdtemp(prefix="psycursis-cdp-")
+    cmd = [
+        chosen,
+        f"--remote-debugging-port={int(port)}",
+        f"--user-data-dir={profile_dir}",
+        "--no-first-run",
+        "--no-default-browser-check",
+        "--disable-background-timer-throttling",
+        "--disable-renderer-backgrounding",
+    ]
+    if headless:
+        cmd.extend(["--headless=new", "--disable-gpu"])
+    if sys.platform.startswith("linux") and hasattr(os, "geteuid") and os.geteuid() == 0:
+        cmd.append("--no-sandbox")
+    cmd.append(url)
+
+    proc = subprocess.Popen(
+        cmd,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+    )
+    return {
+        "pid": proc.pid,
+        "binary": chosen,
+        "cdp_url": f"http://127.0.0.1:{int(port)}",
+        "user_data_dir": profile_dir,
+        "headless": headless,
+        "url": url,
+        "process": proc,
+    }

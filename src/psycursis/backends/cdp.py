@@ -14,9 +14,21 @@ import urllib.request
 from pathlib import Path
 from typing import Any
 
+from .cdp_ws import AsyncWebSocketClient, _http_get_json, _http_request, _is_local_host
 from ..models import BackendTier, CursorSlot, DragSpec, TargetWindow
 
-_WS_GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
+__all__ = [
+    "AsyncWebSocketClient",
+    "CdpMultiPointerBackend",
+    "CdpMultiTabPool",
+    "_http_get_json",
+    "_http_request",
+    "_is_local_host",
+    "close_cdp_tab",
+    "create_cdp_tab",
+    "list_cdp_targets",
+    "resolve_cdp_ws_url",
+]
 
 # CDP key definitions for common non-printable keys.
 _SPECIAL_KEYS: dict[str, tuple[str, int, str | None]] = {
@@ -207,10 +219,24 @@ _OVERLAY_RUNTIME_JS = r"""
     const el = document.createElement('div');
     el.dataset.cursorId = String(id);
     el.style.cssText = 'position:fixed;left:0;top:0;pointer-events:none;transform:translate(-9999px,-9999px);display:flex;align-items:flex-start;gap:2px;transition:filter .15s;';
-    el.innerHTML = `<svg width="20" height="20" viewBox="0 0 24 24" fill="${color}" stroke="#ffffff" stroke-width="1.5" style="filter:drop-shadow(0 0 5px ${color}99);transition:transform .09s;"><path d="M4 3l16 7-7 2.5L10.5 20 4 3z"/></svg><span data-badge="1" style="background:${color};color:#fff;font:600 10px/1.2 system-ui,sans-serif;padding:2px 6px;border-radius:999px;box-shadow:0 1px 4px rgba(0,0,0,.45);margin-top:12px;white-space:nowrap;">${label}</span>`;
+    const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    svg.setAttribute('width', '20');
+    svg.setAttribute('height', '20');
+    svg.setAttribute('viewBox', '0 0 24 24');
+    svg.setAttribute('fill', color);
+    svg.setAttribute('stroke', '#ffffff');
+    svg.setAttribute('stroke-width', '1.5');
+    svg.style.cssText = `filter:drop-shadow(0 0 5px ${color}99);transition:transform .09s;`;
+    const pathEl = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+    pathEl.setAttribute('d', 'M4 3l16 7-7 2.5L10.5 20 4 3z');
+    svg.appendChild(pathEl);
+    const badge = document.createElement('span');
+    badge.dataset.badge = '1';
+    badge.style.cssText = `background:${color};color:#fff;font:600 10px/1.2 system-ui,sans-serif;padding:2px 6px;border-radius:999px;box-shadow:0 1px 4px rgba(0,0,0,.45);margin-top:12px;white-space:nowrap;`;
+    badge.textContent = String(label);
+    el.appendChild(svg);
+    el.appendChild(badge);
     container.appendChild(el);
-    const svg = el.querySelector('svg');
-    const badge = el.querySelector('[data-badge]');
 
     const trail = document.createElementNS('http://www.w3.org/2000/svg', 'polyline');
     trail.setAttribute('fill', 'none');
@@ -348,10 +374,51 @@ _OVERLAY_RUNTIME_JS = r"""
       if (!hudEl) {
         hudEl = document.createElement('div');
         hudEl.id = '__psycursis_hud';
-        hudEl.innerHTML = `<div class="psy-hud-head"><span>Swarm Brain · Jev System-1</span><span data-hud-toggle>▾</span></div><div data-hud-body><div style="display:flex;justify-content:space-between;font-size:10px;color:#cbd5e1;"><span data-hud-hz>0.0 Hz</span><span data-hud-lat>avg — ms</span><span data-hud-split>100% Jev</span></div><div class="psy-bar"><div class="psy-bar-s1" style="width:100%"></div><div class="psy-bar-s2" style="width:0%"></div></div><div class="psy-ticker" data-hud-ticker>Ready…</div></div>`;
-        hudEl.querySelector('.psy-hud-head').addEventListener('click', () => {
-          const body = hudEl.querySelector('[data-hud-body]');
-          const tog = hudEl.querySelector('[data-hud-toggle]');
+        const head = document.createElement('div');
+        head.className = 'psy-hud-head';
+        const titleSpan = document.createElement('span');
+        titleSpan.textContent = 'Swarm Brain · Jev System-1';
+        const tog = document.createElement('span');
+        tog.dataset.hudToggle = '1';
+        tog.textContent = '▾';
+        head.appendChild(titleSpan);
+        head.appendChild(tog);
+        const body = document.createElement('div');
+        body.dataset.hudBody = '1';
+        const row = document.createElement('div');
+        row.style.cssText = 'display:flex;justify-content:space-between;font-size:10px;color:#cbd5e1;';
+        const hzSpan = document.createElement('span');
+        hzSpan.dataset.hudHz = '1';
+        hzSpan.textContent = '0.0 Hz';
+        const latSpan = document.createElement('span');
+        latSpan.dataset.hudLat = '1';
+        latSpan.textContent = 'avg — ms';
+        const splitSpan = document.createElement('span');
+        splitSpan.dataset.hudSplit = '1';
+        splitSpan.textContent = '100% Jev';
+        row.appendChild(hzSpan);
+        row.appendChild(latSpan);
+        row.appendChild(splitSpan);
+        const bar = document.createElement('div');
+        bar.className = 'psy-bar';
+        const barS1 = document.createElement('div');
+        barS1.className = 'psy-bar-s1';
+        barS1.style.width = '100%';
+        const barS2 = document.createElement('div');
+        barS2.className = 'psy-bar-s2';
+        barS2.style.width = '0%';
+        bar.appendChild(barS1);
+        bar.appendChild(barS2);
+        const tickerEl = document.createElement('div');
+        tickerEl.className = 'psy-ticker';
+        tickerEl.dataset.hudTicker = '1';
+        tickerEl.textContent = 'Ready…';
+        body.appendChild(row);
+        body.appendChild(bar);
+        body.appendChild(tickerEl);
+        hudEl.appendChild(head);
+        hudEl.appendChild(body);
+        head.addEventListener('click', () => {
           const hidden = body.style.display === 'none';
           body.style.display = hidden ? 'block' : 'none';
           tog.textContent = hidden ? '▾' : '▸';
@@ -366,7 +433,13 @@ _OVERLAY_RUNTIME_JS = r"""
       hudEl.querySelector('.psy-bar-s1').style.width = `${s1Pct}%`;
       hudEl.querySelector('.psy-bar-s2').style.width = `${100 - s1Pct}%`;
       if (Array.isArray(stats.ticker)) {
-        hudEl.querySelector('[data-hud-ticker]').innerHTML = stats.ticker.slice(-4).map((line) => `<div>${line}</div>`).join('');
+        const tickerNode = hudEl.querySelector('[data-hud-ticker]');
+        while (tickerNode.firstChild) tickerNode.removeChild(tickerNode.firstChild);
+        for (const line of stats.ticker.slice(-4)) {
+          const div = document.createElement('div');
+          div.textContent = String(line);
+          tickerNode.appendChild(div);
+        }
       }
       return { ok: true };
     },
@@ -430,13 +503,16 @@ _OVERLAY_RUNTIME_JS = r"""
         const ref = `e${idx + 1}`;
         it.el.setAttribute('data-cua-ref', ref);
         const cx = it.left + it.width / 2, cy = it.top + it.height / 2;
+        const isPassword = (it.el.tagName || '').toLowerCase() === 'input' && String(it.el.type || '').toLowerCase() === 'password';
+        const rawVal = ('value' in it.el && it.el.value !== undefined) ? String(it.el.value).slice(0, 60) : null;
         return {
           ref,
           tag: it.el.tagName.toLowerCase(),
           role: it.el.getAttribute('role') || it.el.type || it.el.tagName.toLowerCase(),
           label: elementLabel(it.el),
           href: it.el.getAttribute ? it.el.getAttribute('href') : null,
-          value: ('value' in it.el && it.el.value !== undefined) ? String(it.el.value).slice(0, 60) : null,
+          value: isPassword ? (rawVal ? '••••' : '') : rawVal,
+          is_password: isPassword,
           x: Math.round(cx * 10) / 10,
           y: Math.round(cy * 10) / 10,
           in_viewport: it.inVp,
@@ -487,7 +563,15 @@ _OVERLAY_RUNTIME_JS = r"""
         return { url: location.href, title: document.title, count: tables.length, tables };
       }
       const clone = (document.body || document.documentElement).cloneNode(true);
-      clone.querySelectorAll('script,style,noscript,#__psycursis_overlay').forEach((n) => n.remove());
+      clone.querySelectorAll('script,style,noscript,#__psycursis_overlay,[hidden],[aria-hidden="true"]').forEach((n) => n.remove());
+      clone.querySelectorAll('*').forEach((n) => {
+        try {
+          const st = n.getAttribute && (n.getAttribute('style') || '');
+          if (/display\s*:\s*none|visibility\s*:\s*hidden|opacity\s*:\s*0(?:\D|$)/i.test(st)) {
+            n.remove();
+          }
+        } catch (_) { /* ignore */ }
+      });
       const text = (clone.textContent || '').replace(/\s+/g, ' ').trim().slice(0, maxChars);
       return { url: location.href, title: document.title, scroll: scrollInfo(), text };
     },
@@ -550,151 +634,6 @@ _OVERLAY_RUNTIME_JS = r"""
   return { ok: true, reused: false };
 })()
 """
-
-
-class AsyncWebSocketClient:
-    """Minimal zero-dependency RFC 6455 WebSocket client over asyncio streams."""
-
-    def __init__(self, url: str) -> None:
-        self.url = url
-        self._reader: asyncio.StreamReader | None = None
-        self._writer: asyncio.StreamWriter | None = None
-        self._write_lock = asyncio.Lock()
-
-    async def connect(self) -> None:
-        parsed = urllib.parse.urlparse(self.url)
-        if parsed.scheme not in {"ws", "wss"}:
-            raise ValueError(f"Unsupported WebSocket scheme in {self.url!r}")
-        host = parsed.hostname or "127.0.0.1"
-        use_ssl = parsed.scheme == "wss"
-        port = parsed.port or (443 if use_ssl else 80)
-        path = parsed.path or "/"
-        if parsed.query:
-            path = f"{path}?{parsed.query}"
-
-        self._reader, self._writer = await asyncio.open_connection(
-            host, port, ssl=use_ssl if use_ssl else None
-        )
-        key = base64.b64encode(os.urandom(16)).decode("ascii")
-        expected_accept = base64.b64encode(
-            hashlib.sha1((key + _WS_GUID).encode("ascii")).digest()
-        ).decode("ascii")
-
-        host_header = f"{host}:{port}" if parsed.port else host
-        request = (
-            f"GET {path} HTTP/1.1\r\n"
-            f"Host: {host_header}\r\n"
-            "Upgrade: websocket\r\n"
-            "Connection: Upgrade\r\n"
-            f"Sec-WebSocket-Key: {key}\r\n"
-            "Sec-WebSocket-Version: 13\r\n\r\n"
-        )
-        self._writer.write(request.encode("ascii"))
-        await self._writer.drain()
-
-        header_bytes = await self._reader.readuntil(b"\r\n\r\n")
-        header_text = header_bytes.decode("latin1")
-        lines = header_text.split("\r\n")
-        if "101" not in lines[0]:
-            raise RuntimeError(f"WebSocket handshake failed: {lines[0]}")
-        headers = {}
-        for line in lines[1:]:
-            if ":" in line:
-                k, v = line.split(":", 1)
-                headers[k.strip().lower()] = v.strip()
-        if headers.get("sec-websocket-accept") != expected_accept:
-            raise RuntimeError("WebSocket Sec-WebSocket-Accept mismatch")
-
-    async def _send_frame(self, opcode: int, payload: bytes) -> None:
-        assert self._writer is not None
-        mask_key = os.urandom(4)
-        length = len(payload)
-        header = bytearray()
-        header.append(0x80 | (opcode & 0x0F))
-        if length < 126:
-            header.append(0x80 | length)
-        elif length < 65536:
-            header.append(0x80 | 126)
-            header.extend(struct.pack("!H", length))
-        else:
-            header.append(0x80 | 127)
-            header.extend(struct.pack("!Q", length))
-        masked = bytes(b ^ mask_key[i & 3] for i, b in enumerate(payload))
-        async with self._write_lock:
-            self._writer.write(bytes(header) + mask_key + masked)
-            await self._writer.drain()
-
-    async def send_text(self, text: str) -> None:
-        await self._send_frame(0x1, text.encode("utf-8"))
-
-    async def recv_text(self) -> str:
-        assert self._reader is not None
-        while True:
-            first_two = await self._reader.readexactly(2)
-            b0, b1 = first_two[0], first_two[1]
-            opcode = b0 & 0x0F
-            masked = bool(b1 & 0x80)
-            length = b1 & 0x7F
-            if length == 126:
-                (length,) = struct.unpack("!H", await self._reader.readexactly(2))
-            elif length == 127:
-                (length,) = struct.unpack("!Q", await self._reader.readexactly(8))
-            mask_key = await self._reader.readexactly(4) if masked else b""
-            payload = await self._reader.readexactly(length)
-            if masked:
-                payload = bytes(b ^ mask_key[i & 3] for i, b in enumerate(payload))
-
-            if opcode == 0x8:
-                raise ConnectionError("WebSocket closed by server")
-            if opcode == 0x9:
-                await self._send_frame(0xA, payload)
-                continue
-            if opcode == 0xA:
-                continue
-            if opcode == 0x1:
-                return payload.decode("utf-8")
-
-    async def close(self) -> None:
-        if self._writer is not None:
-            try:
-                await self._send_frame(0x8, b"")
-            except OSError:
-                pass
-            self._writer.close()
-            try:
-                await self._writer.wait_closed()
-            except OSError:
-                pass
-        self._reader = None
-        self._writer = None
-
-
-def _is_local_host(host: str) -> bool:
-    h = host.lower()
-    if h in {"127.0.0.1", "localhost", "::1"}:
-        return True
-    if h.startswith(("10.", "192.168.")):
-        return True
-    if h.startswith("172."):
-        parts = h.split(".")
-        if len(parts) >= 2 and parts[1].isdigit() and 16 <= int(parts[1]) <= 31:
-            return True
-    return False
-
-
-def _http_request(url: str, method: str = "GET", timeout: float = 5.0) -> bytes:
-    parsed = urllib.parse.urlparse(url)
-    req = urllib.request.Request(url, method=method)
-    if _is_local_host(parsed.hostname or ""):
-        opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
-        with opener.open(req, timeout=timeout) as resp:
-            return resp.read()
-    with urllib.request.urlopen(req, timeout=timeout) as resp:
-        return resp.read()
-
-
-def _http_get_json(url: str, timeout: float = 5.0) -> Any:
-    return json.loads(_http_request(url, method="GET", timeout=timeout).decode("utf-8"))
 
 
 async def list_cdp_targets(cdp_url: str, timeout: float = 5.0) -> list[dict[str, Any]]:
@@ -778,13 +717,21 @@ class CdpMultiPointerBackend:
 
     name = BackendTier.CDP_BROWSER.value
 
-    def __init__(self, cdp_url: str, mode: str = "pointer") -> None:
+    def __init__(
+        self,
+        cdp_url: str,
+        mode: str = "pointer",
+        auto_accept_dialogs: bool = False,
+        auto_reconnect: bool = True,
+    ) -> None:
         if mode not in {"hybrid", "pointer", "touch"}:
             raise ValueError(
                 f"Unsupported CDP mode: {mode!r} (expected 'hybrid', 'pointer', or 'touch')"
             )
         self.cdp_url = cdp_url
         self.mode = mode
+        self.auto_accept_dialogs = bool(auto_accept_dialogs)
+        self.auto_reconnect = bool(auto_reconnect)
         self._ws: AsyncWebSocketClient | None = None
         self._reader_task: asyncio.Task[None] | None = None
         self._pending: dict[int, asyncio.Future[dict[str, Any]]] = {}
@@ -793,25 +740,44 @@ class CdpMultiPointerBackend:
         self._ref_cache: dict[str, dict[str, Any]] = {}
         self._load_event = asyncio.Event()
         self._snapshot_lock = asyncio.Lock()
+        self._focus_lock = asyncio.Lock()
         self._last_snapshot: dict[str, Any] | None = None
         self._last_snapshot_ts: float = 0.0
         self.snapshot_eval_count: int = 0
+        # v1.0 OOPIF sessions & live telemetry buffers
+        self._oopif_sessions: dict[str, dict[str, Any]] = {}
+        self.console_errors: list[dict[str, Any]] = []
+        self.network_errors: list[dict[str, Any]] = []
+        self.dialog_events: list[dict[str, Any]] = []
+        self._dialog_tasks: set[asyncio.Task[Any]] = set()
 
     def is_available(self) -> bool:
-        return self._ws is not None
+        return self._ws is not None and self._ws.is_connected
 
     async def start(self) -> None:
-        if self._ws is not None:
+        if self._ws is not None and self._ws.is_connected:
             return
         ws_url = await resolve_cdp_ws_url(self.cdp_url)
         ws = AsyncWebSocketClient(ws_url)
         await ws.connect()
         self._ws = ws
         self._reader_task = asyncio.create_task(self._read_loop())
-        if self.mode in {"pointer", "hybrid"}:
-            # Best-effort navigation persistence (tolerates minimal fake servers).
+        # Best-effort domain enables (tolerate minimal mock servers).
+        for method, params in (
+            ("Page.enable", {}),
+            ("Runtime.enable", {}),
+            ("Network.enable", {}),
+            (
+                "Target.setAutoAttach",
+                {"autoAttach": True, "waitForDebuggerOnStart": False, "flatten": True},
+            ),
+        ):
             try:
-                await self.send("Page.enable", {})
+                await self.send(method, params)
+            except Exception:
+                pass
+        if self.mode in {"pointer", "hybrid"}:
+            try:
                 await self.send(
                     "Page.addScriptToEvaluateOnNewDocument",
                     {"source": _OVERLAY_RUNTIME_JS},
@@ -819,6 +785,30 @@ class CdpMultiPointerBackend:
             except Exception:
                 pass
             await self.ensure_pointer_runtime()
+
+    def _schedule_dialog_dismiss(self, accept: bool) -> None:
+        async def _dismiss() -> None:
+            try:
+                await self.send("Page.handleJavaScriptDialog", {"accept": accept})
+            except Exception:
+                pass
+
+        task = asyncio.create_task(_dismiss())
+        self._dialog_tasks.add(task)
+        task.add_done_callback(self._dialog_tasks.discard)
+
+    def get_telemetry(self, clear: bool = False) -> dict[str, Any]:
+        snap = {
+            "console_errors": list(self.console_errors),
+            "network_errors": list(self.network_errors),
+            "dialogs": list(self.dialog_events),
+            "oopif_sessions": list(self._oopif_sessions.keys()),
+        }
+        if clear:
+            self.console_errors.clear()
+            self.network_errors.clear()
+            self.dialog_events.clear()
+        return snap
 
     async def _read_loop(self) -> None:
         assert self._ws is not None
@@ -836,7 +826,7 @@ class CdpMultiPointerBackend:
                             fut.set_result(msg.get("result", {}))
                     continue
 
-                # Server-pushed CDP events (navigation invalidation & load sync).
+                # Server-pushed CDP events (navigation, OOPIFs, dialogs, console & network telemetry).
                 method = msg.get("method")
                 params = msg.get("params") or {}
                 if method == "Page.frameNavigated":
@@ -851,14 +841,66 @@ class CdpMultiPointerBackend:
                     self._runtime_injected = False
                 elif method == "Page.loadEventFired":
                     self._load_event.set()
+                elif method == "Target.attachedToTarget":
+                    sid = params.get("sessionId")
+                    tinfo = params.get("targetInfo") or {}
+                    if sid:
+                        self._oopif_sessions[str(sid)] = dict(tinfo)
+                elif method == "Target.detachedFromTarget":
+                    sid = params.get("sessionId")
+                    if sid:
+                        self._oopif_sessions.pop(str(sid), None)
+                elif method == "Page.javascriptDialogOpening":
+                    self.dialog_events.append(
+                        {
+                            "type": params.get("type"),
+                            "message": str(params.get("message", ""))[:300],
+                            "url": params.get("url"),
+                        }
+                    )
+                    self._schedule_dialog_dismiss(self.auto_accept_dialogs)
+                elif method == "Runtime.exceptionThrown":
+                    details = params.get("exceptionDetails") or {}
+                    self.console_errors.append(
+                        {
+                            "text": str(details.get("text", "uncaught exception"))[:300],
+                            "url": details.get("url"),
+                            "line": details.get("lineNumber"),
+                        }
+                    )
+                elif method == "Network.responseReceived":
+                    resp = params.get("response") or {}
+                    status = int(resp.get("status", 0) or 0)
+                    if status >= 400:
+                        self.network_errors.append(
+                            {
+                                "status": status,
+                                "url": str(resp.get("url", ""))[:300],
+                                "type": params.get("type"),
+                            }
+                        )
+                elif method == "Network.loadingFailed":
+                    self.network_errors.append(
+                        {
+                            "status": 0,
+                            "error_text": str(params.get("errorText", "loading failed"))[:200],
+                            "type": params.get("type"),
+                        }
+                    )
         except Exception as exc:
             for fut in self._pending.values():
                 if not fut.done():
                     fut.set_exception(exc)
             self._pending.clear()
 
-    async def send(self, method: str, params: dict[str, Any] | None = None) -> dict[str, Any]:
-        if self._ws is None:
+    async def send(
+        self,
+        method: str,
+        params: dict[str, Any] | None = None,
+        session_id: str | None = None,
+    ) -> dict[str, Any]:
+        if self._ws is None or (self.auto_reconnect and not self._ws.is_connected):
+            self._ws = None
             await self.start()
         assert self._ws is not None
         req_id = self._next_id
@@ -866,9 +908,20 @@ class CdpMultiPointerBackend:
         loop = asyncio.get_running_loop()
         fut: asyncio.Future[dict[str, Any]] = loop.create_future()
         self._pending[req_id] = fut
-        payload = {"id": req_id, "method": method, "params": params or {}}
+        payload: dict[str, Any] = {"id": req_id, "method": method, "params": params or {}}
+        if session_id:
+            payload["sessionId"] = session_id
         await self._ws.send_text(json.dumps(payload))
         return await fut
+
+    async def send_session(
+        self,
+        method: str,
+        params: dict[str, Any] | None,
+        session_id: str,
+    ) -> dict[str, Any]:
+        """Send a CDP command routed to a flattened OOPIF `sessionId`."""
+        return await self.send(method, params, session_id=session_id)
 
     async def ensure_pointer_runtime(self) -> dict[str, Any]:
         if self._runtime_injected:
@@ -911,8 +964,9 @@ class CdpMultiPointerBackend:
         max_elements: int = 120,
         ttl_ms: int = 0,
         force: bool = False,
+        include_oopifs: bool = True,
     ) -> dict[str, Any]:
-        """Scan interactive DOM elements, with optional TTL coalescing across concurrent cursors."""
+        """Scan interactive DOM elements, with optional TTL coalescing and OOPIF merging."""
         async with self._snapshot_lock:
             now = time.monotonic()
             if (
@@ -926,8 +980,42 @@ class CdpMultiPointerBackend:
             self.snapshot_eval_count += 1
             data = self._extract_eval_value(resp)
             if isinstance(data, dict) and isinstance(data.get("elements"), list):
+                merged = list(data["elements"])
+                if include_oopifs and self._oopif_sessions:
+                    for sid, info in list(self._oopif_sessions.items()):
+                        if str(info.get("type", "")) not in {"iframe", "page", ""}:
+                            continue
+                        try:
+                            await self.send_session(
+                                "Runtime.evaluate",
+                                {"expression": _OVERLAY_RUNTIME_JS, "returnByValue": True},
+                                session_id=sid,
+                            )
+                            sresp = await self.send_session(
+                                "Runtime.evaluate",
+                                {
+                                    "expression": f"window.__psycursis.snapshot({max(10, int(max_elements) // 4)})",
+                                    "returnByValue": True,
+                                },
+                                session_id=sid,
+                            )
+                            sdata = self._extract_eval_value(sresp)
+                            if isinstance(sdata, dict) and isinstance(sdata.get("elements"), list):
+                                for el in sdata["elements"]:
+                                    if isinstance(el, dict) and "ref" in el:
+                                        el_copy = dict(el)
+                                        el_copy["oopif_session_id"] = sid
+                                        el_copy["ref"] = f"oopif:{sid}:{el['ref']}"
+                                        merged.append(el_copy)
+                        except Exception:
+                            continue
+                data = dict(data)
+                data["elements"] = merged
+                data["count"] = len(merged)
+                if self._oopif_sessions:
+                    data["oopif_sessions"] = list(self._oopif_sessions.keys())
                 self._ref_cache.clear()
-                for el in data["elements"]:
+                for el in merged:
                     if isinstance(el, dict) and "ref" in el:
                         self._ref_cache[str(el["ref"])] = el
                 self._last_snapshot = data
@@ -1042,8 +1130,9 @@ class CdpMultiPointerBackend:
         slot.y = ty
         pid = self._pointer_id(slot)
         if self.mode == "hybrid":
-            await self.click(slot, tx, ty)
-            await self.send("Input.insertText", {"text": str(text)})
+            async with self._focus_lock:
+                await self.click(slot, tx, ty)
+                await self.send("Input.insertText", {"text": str(text)})
             return {"ok": True, "mode": "hybrid", "pointerId": pid, "x": tx, "y": ty, "length": len(text)}
         expr = (
             f"window.__psycursis.type({pid}, {tx}, {ty}, {json.dumps(text)}, "
@@ -1103,11 +1192,12 @@ class CdpMultiPointerBackend:
             down_params["code"] = code
         if text is not None:
             down_params["text"] = text
-        await self.send("Input.dispatchKeyEvent", down_params)
-        await self.send(
-            "Input.dispatchKeyEvent",
-            {"type": "keyUp", "key": key_name, "windowsVirtualKeyCode": vk, "modifiers": mod_bits},
-        )
+        async with self._focus_lock:
+            await self.send("Input.dispatchKeyEvent", down_params)
+            await self.send(
+                "Input.dispatchKeyEvent",
+                {"type": "keyUp", "key": key_name, "windowsVirtualKeyCode": vk, "modifiers": mod_bits},
+            )
         return {"ok": True, "key": key, "modifiers": modifiers or []}
 
     async def select_option(self, slot: CursorSlot, ref: str, value: str) -> dict[str, Any]:
@@ -1171,7 +1261,12 @@ class CdpMultiPointerBackend:
     async def end_observe(self) -> dict[str, Any]:
         resp = await self._eval_runtime("window.__psycursis.endObserve()")
         val = self._extract_eval_value(resp)
-        return val if isinstance(val, dict) else {"raw": val}
+        summary = val if isinstance(val, dict) else {"raw": val}
+        telemetry = self.get_telemetry(clear=True)
+        summary["console_errors"] = telemetry["console_errors"]
+        summary["network_errors"] = telemetry["network_errors"]
+        summary["dialogs"] = telemetry["dialogs"]
+        return summary
 
     async def show_candidates(
         self, slot: CursorSlot, candidates: list[dict[str, Any]]
@@ -1290,6 +1385,9 @@ class CdpMultiPointerBackend:
         }
 
     async def close(self) -> None:
+        for task in list(self._dialog_tasks):
+            task.cancel()
+        self._dialog_tasks.clear()
         if self._reader_task is not None:
             self._reader_task.cancel()
             try:
@@ -1302,6 +1400,7 @@ class CdpMultiPointerBackend:
             self._ws = None
         self._runtime_injected = False
         self._ref_cache.clear()
+        self._oopif_sessions.clear()
         self._last_snapshot = None
 
 

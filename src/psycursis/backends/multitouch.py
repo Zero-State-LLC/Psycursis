@@ -317,6 +317,9 @@ class LinuxUinputTouchBackend:
         self.max_slots = max_slots
         self.device_path = device_path
         self._fd: int | None = None
+        import atexit
+
+        atexit.register(self.close)
 
     def is_available(self) -> bool:
         return sys.platform.startswith("linux") and os.access(self.device_path, os.W_OK)
