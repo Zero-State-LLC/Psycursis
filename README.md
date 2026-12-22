@@ -4,9 +4,9 @@
 
 ### Cross-platform multi-cursor AI swarm MCP server
 
-[![Version](https://img.shields.io/badge/version-1.0.0-7c3aed?style=for-the-badge)](./VERSION)
+[![Version](https://img.shields.io/badge/version-2.0.0-7c3aed?style=for-the-badge)](./VERSION)
 [![CI](https://img.shields.io/github/actions/workflow/status/Zero-State-LLC/Psycursis/ci.yml?branch=main&label=CI&style=for-the-badge)](./.github/workflows/ci.yml)
-[![MCP Tools](https://img.shields.io/badge/MCP-35%20tools%20%2B%204%20resources-0ea5e9?style=for-the-badge)](./docs/MCP_TOOLS.md)
+[![MCP Tools](https://img.shields.io/badge/MCP-41%20tools%20%2B%206%20resources-0ea5e9?style=for-the-badge)](./docs/MCP_TOOLS.md)
 [![Platforms](https://img.shields.io/badge/platforms-Linux%20%7C%20macOS%20%7C%20Windows-14b8a6?style=for-the-badge)](./docs/ARCHITECTURE.md)
 [![License](https://img.shields.io/badge/license-MIT-22c55e?style=for-the-badge)](./LICENSE)
 
@@ -100,8 +100,9 @@ Paste the generated block into your MCP client (`mcp_config.json`, `~/.cursor/mc
 
 ## Obstacle Course & 2×2 Swarm Playground
 
-- **6-Stage Sci-Fi Obstacle Course (`examples/obstacle_course.html`):** holographic command deck with reactive cyber-grid canvas, neural tether arcs, plasma comet trails, moving orbital `<iframe>` target, forward/reverse multi-drag waves, mid-wave rogue destructive threat pop-ups intercepted by Jev `ESC`, live Swarm Hz sparkline HUD, **🎬 Promo Mode** (auto-looping 16:9 showcase waves), and opt-in pure WebAudio **🔊 SFX**.
-- **2×2 Sci-Fi Telemetry Lab (`examples/swarm_playground.html`):** live streaming glowing XRD waveforms with cursors tracking drifting spectral peaks, shimmering multi-pointer spreadsheet selections coupled to real-time FWHM bars, shared FX/HUD oscilloscope, **🎬 Promo Mode**, and **🔊 SFX**.
+- **6-Stage Sci-Fi Obstacle Deck (`examples/obstacle_course.html`):** Co-Op Shield, Reflex Mode (2.5× fast path), Chaos Gremlins, neon-magenta Layout Radar, data-packet handoff arcs, randomized waves, **🎬 Promo Mode**, and **🔊 SFX**.
+- **Trace Cinema & 6-Way Speculative Fork Studio (`examples/trace_cinema.html`):** live parallel-universe `swarm_fork` racing arena, time-travel JSONL scrubber, clickable amber `ESC` spikes, Jev probability breakdown, and `Fork from Here`.
+- **2×2 Sci-Fi Telemetry Lab (`examples/swarm_playground.html`):** live streaming neon XRD waveforms, shimmering FWHM coupling, data-packet handoffs, Co-Op Shield, Layout Radar, **🎬 Promo Mode**, and **🔊 SFX**.
 
 Run the scored benchmark from the CLI:
 

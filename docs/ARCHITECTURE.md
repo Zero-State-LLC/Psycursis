@@ -10,7 +10,8 @@ MCP Client(s) / Parallel Subagents  (stdio JSON-RPC 2.0)
                           ▼
 ┌──────────────────────────────────────────────────────────┐
 │                        Psycursis                         │
-│  • 35 MCP tools + 4 live resources (stdio & HTTP/SSE)    │
+│  • 41 MCP tools + 6 live resources (stdio & HTTP/SSE)    │
+│  • Flagship v2: fork, relay, chaos QA, radar, co-op, rfx │
 │  • Coordinator SecurityPolicy (URL, destructive, redact) │
 │  • Redacted JSONL TraceRecorder & replay summary         │
 │  • Colored cursor pool (AI-01..AI-10+, aliases, panes)   │

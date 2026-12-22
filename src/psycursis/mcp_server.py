@@ -640,6 +640,89 @@ TOOL_DEFINITIONS: list[dict[str, Any]] = [
             },
         },
     },
+    {
+        "name": "swarm_fork",
+        "description": "Speculatively race multiple hypothesis branches concurrently across cursors and collapse losers on win.",
+        "inputSchema": {
+            "type": "object",
+            "required": ["branches"],
+            "properties": {
+                "branches": {"type": "array", "items": {"type": "object"}},
+                "collapse_on_win": {"type": "boolean"},
+                "confidence_threshold": {"type": "number"},
+                "target": _TARGET_SCHEMA,
+            },
+        },
+    },
+    {
+        "name": "swarm_relay",
+        "description": "Run a cursor-to-cursor relay pipeline sharing redacted values over the Swarm Blackboard with data-packet visuals.",
+        "inputSchema": {
+            "type": "object",
+            "required": ["stages"],
+            "properties": {
+                "stages": {"type": "array", "items": {"type": "object"}},
+                "target": _TARGET_SCHEMA,
+            },
+        },
+    },
+    {
+        "name": "qa_chaos_swarm",
+        "description": "Unleash concurrent chaos QA agents with optional network perturbation, layout overlap radar, Jev verdict, and pytest reproducer.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "url": {"type": "string"},
+                "targets": {"type": "array", "items": {"type": "object"}},
+                "cursor_count": {"type": "integer"},
+                "duration_ms": {"type": "integer"},
+                "network_chaos": {"type": "boolean"},
+                "layout_audit": {"type": "boolean"},
+                "target": _TARGET_SCHEMA,
+            },
+        },
+    },
+    {
+        "name": "cdp_layout_audit",
+        "description": "Run spatial geometry audit detecting overlapping interactive elements, clipped text, and offscreen controls.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "cursor_id": {"type": "string"},
+                "highlight": {"type": "boolean"},
+            },
+        },
+    },
+    {
+        "name": "coop_set_human_bubble",
+        "description": "Set the human operator's moving personal force-field bubble so AI cursors yield around it in co-op play.",
+        "inputSchema": {
+            "type": "object",
+            "required": ["x", "y"],
+            "properties": {
+                "x": {"type": "number"},
+                "y": {"type": "number"},
+                "radius": {"type": "number"},
+                "active": {"type": "boolean"},
+                "target": _TARGET_SCHEMA,
+            },
+        },
+    },
+    {
+        "name": "reflex_manage",
+        "description": "Compile, list, run (zero-token fast path with Jev self-healing), or delete muscle-memory reflexes.",
+        "inputSchema": {
+            "type": "object",
+            "required": ["action"],
+            "properties": {
+                "action": {"type": "string", "enum": ["compile", "list", "run", "delete"]},
+                "name": {"type": "string"},
+                "steps": {"type": "array", "items": {"type": "object"}},
+                "fallback_to_jev": {"type": "boolean"},
+                "target": _TARGET_SCHEMA,
+            },
+        },
+    },
 ]
 
 _TOOL_SCHEMAS: dict[str, dict[str, Any]] = {
@@ -651,6 +734,8 @@ _RESOURCE_DEFINITIONS: list[dict[str, str]] = [
     {"uri": "psycursis://capabilities", "name": "Host Capabilities", "mimeType": "application/json"},
     {"uri": "psycursis://tuning", "name": "Swarm Tuning", "mimeType": "application/json"},
     {"uri": "psycursis://trace/latest", "name": "Latest Swarm Trace", "mimeType": "application/json"},
+    {"uri": "psycursis://blackboard", "name": "Swarm Blackboard", "mimeType": "application/json"},
+    {"uri": "psycursis://reflexes", "name": "Compiled Reflexes", "mimeType": "application/json"},
 ]
 
 
@@ -958,6 +1043,49 @@ class MultiCursorMcpServer:
             if action == "export":
                 return self.coordinator.tracer.export_events(limit=int(args.get("limit", 200)))
             return self.coordinator.tracer.status()
+        if name == "swarm_fork":
+            return await self.coordinator.swarm_fork(
+                branches=list(args.get("branches", [])),
+                collapse_on_win=bool(args.get("collapse_on_win", True)),
+                confidence_threshold=float(args.get("confidence_threshold", 0.65)),
+                target=target,
+            )
+        if name == "swarm_relay":
+            return await self.coordinator.swarm_relay(
+                stages=list(args.get("stages", [])),
+                target=target,
+            )
+        if name == "qa_chaos_swarm":
+            return await self.coordinator.qa_chaos_swarm(
+                url=args.get("url"),
+                targets=args.get("targets"),
+                cursor_count=int(args.get("cursor_count", 6)),
+                duration_ms=int(args.get("duration_ms", 800)),
+                network_chaos=bool(args.get("network_chaos", False)),
+                layout_audit=bool(args.get("layout_audit", True)),
+                target=target,
+            )
+        if name == "cdp_layout_audit":
+            return await self.coordinator.cdp_layout_audit(
+                cursor_id=args.get("cursor_id"),
+                highlight=bool(args.get("highlight", True)),
+            )
+        if name == "coop_set_human_bubble":
+            return await self.coordinator.coop_set_human_bubble(
+                x=float(args["x"]),
+                y=float(args["y"]),
+                radius=float(args.get("radius", 110.0)),
+                active=bool(args.get("active", True)),
+                target=target,
+            )
+        if name == "reflex_manage":
+            return await self.coordinator.reflex_manage(
+                action=str(args["action"]),
+                name=args.get("name"),
+                steps=args.get("steps"),
+                fallback_to_jev=bool(args.get("fallback_to_jev", True)),
+                target=target,
+            )
         raise KeyError(f"Unknown tool: {name!r}")
 
     def _read_resource(self, uri: str) -> dict[str, Any]:
@@ -969,6 +1097,10 @@ class MultiCursorMcpServer:
             return self.coordinator.get_tuning()
         if uri == "psycursis://trace/latest":
             return self.coordinator.tracer.export_events(limit=200)
+        if uri == "psycursis://blackboard":
+            return self.coordinator.blackboard.snapshot()
+        if uri == "psycursis://reflexes":
+            return {"reflexes": self.coordinator.reflexes.list_reflexes()}
         raise KeyError(f"Unknown resource URI: {uri!r}")
 
     def notify_progress(
@@ -1002,7 +1134,7 @@ class MultiCursorMcpServer:
                     "capabilities": {"tools": {}, "resources": {}},
                     "serverInfo": {
                         "name": "psycursis",
-                        "version": "1.0.0",
+                        "version": "2.0.0",
                     },
                 },
             )

@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8" />
-<title>Psycursis v1.0 — Sci-Fi 2×2 Telemetry Lab</title>
+<title>Psycursis v2.0 — Sci-Fi 2×2 Telemetry Lab</title>
 <style>
   :root {
     --bg: #040812;
@@ -223,7 +223,10 @@
     <button class="tool" id="btn-clear">Clear</button>
     <button class="tool primary" id="btn-demo">▶ 8-Cursor Swarm</button>
     <button class="tool" id="btn-promo">🎬 Promo Mode</button>
+    <button class="tool" id="btn-coop">🤝 Co-Op Shield</button>
+    <button class="tool" id="btn-radar">📡 Layout Radar</button>
     <button class="tool" id="btn-sfx">🔊 SFX: OFF</button>
+    <a class="tool" href="trace_cinema.html">⏱ Trace Cinema</a>
     <a class="tool" href="obstacle_course.html">Obstacle Course →</a>
   </div>
   <div class="stats">
@@ -589,6 +592,21 @@
     flash(e.target, '[Toolbar] Cleared selections');
   });
 
+  // Co-Op Shield & Layout Radar toggles
+  const btnCoopLab = document.getElementById('btn-coop');
+  let coopOn = false;
+  btnCoopLab.addEventListener('click', () => {
+    coopOn = !coopOn;
+    btnCoopLab.classList.toggle('psy-v2-active', coopOn);
+    btnCoopLab.textContent = coopOn ? '🤝 Shield: ON' : '🤝 Co-Op Shield';
+    if (window.PsyFx) window.PsyFx.setCoopEnabled(coopOn);
+  });
+  document.getElementById('btn-radar').addEventListener('click', () => {
+    if (!window.PsyFx) return;
+    const res = window.PsyFx.runLayoutAudit();
+    log(`[Layout Radar] ${res.overlaps} overlaps · ${res.clipped} clipped`);
+  });
+
   // SFX toggle
   const btnSfx = document.getElementById('btn-sfx');
   btnSfx.addEventListener('click', () => {
@@ -625,8 +643,11 @@
       if (tok !== demoToken) return false;
       const u = i / steps;
       const t = u * u * (3 - 2 * u);
-      const x = (1 - t) * (1 - t) * x0 + 2 * (1 - t) * t * mx + t * t * x1;
-      const y = (1 - t) * (1 - t) * y0 + 2 * (1 - t) * t * my + t * t * y1;
+      let x = (1 - t) * (1 - t) * x0 + 2 * (1 - t) * t * mx + t * t * x1;
+      let y = (1 - t) * (1 - t) * y0 + 2 * (1 - t) * t * my + t * t * y1;
+      if (window.PsyFx && window.PsyFx.isCoopEnabled()) {
+        [x, y] = window.PsyFx.deflectAroundHuman(x, y);
+      }
       window.__psycursis.move(pid, x, y, c, label);
       cursorPos.set(pid, { x, y });
       await sleep(stepMs);
@@ -734,6 +755,10 @@
             if (!(await glideAgent(tok, pid, label, sx, sy, false))) break;
           }
           if (!(await glideAgent(tok, pid, label, tx, ty, isDrag))) break;
+          if ((task === 'book1_drag' || task === 'book2_drag') && window.PsyFx) {
+            const g2r = rectOf('#svg-graph2');
+            window.PsyFx.dataPacket(tx, ty, g2r.left + g2r.width * 0.5, g2r.top + g2r.height * 0.5, 'FWHM', colorFor(pid));
+          }
           s1Count++;
           pushTelemetry(`${label} → ${pane} [${conf.toFixed(2)}] ACT`, conf, false);
           window.__psycursis.setCursorMeta(pid, { state: 'done', confidence: conf }, c, label);

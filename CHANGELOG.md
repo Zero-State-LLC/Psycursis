@@ -4,6 +4,19 @@ All notable changes to **Psycursis** are documented in this file.
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.0.0] - 2026-12-21
+
+### Added
+- **Speculative Beam Search (`swarm_fork`):** races multiple hypothesis branches concurrently across distinct cursors, ranks winners, and collapses losing branches.
+- **Cursor-to-Cursor Relay Pipelines & Shared Blackboard (`swarm_relay`, `SwarmBlackboard`):** redacted key-value handoffs substituting `{key}` placeholders downstream with glowing flying **data-packet arcs** between cursors.
+- **Adversarial Chaos QA Swarm (`qa_chaos_swarm`):** unleashes concurrent chaos fuzzers with optional CDP network throttling (`emulate_network`), spatial layout radar, Jev anomaly verdict, and auto-generated runnable **`pytest` reproducer code**.
+- **Spatial Overlap & Layout Radar (`cdp_layout_audit`):** pure-DOM (zero `.innerHTML`) geometry pass flagging overlapping interactive controls, clipped overflow text, and offscreen elements with pulsing neon-magenta highlights.
+- **Human + AI Co-Op Multiplayer (`coop_set_human_bubble`):** dynamic personal force-field shield around the human operator's real pointer — AI cursors automatically deflect around it in both Python `coordinator.move()`/`scroll()` and live browser decks, plus `Alt+Click` cursor summon.
+- **Compiled Muscle-Memory Reflexes (`reflex_manage`, `ReflexCompiler`):** compiles successful traces into zero-token fast-path reflexes that self-heal via Jev System-1 if a step fails.
+- **Trace Cinema & Speculative Fork Studio (`examples/trace_cinema.html`):** interactive 6-way parallel fork racing arena, time-travel JSONL scrubber, clickable amber `ESC` spike chips, Jev probability breakdown bars, and `Fork from Here`.
+- **Flagship v2.0 Decks:** added `Co-Op Shield`, `Reflex Mode (2.5×)`, `Chaos Gremlins`, `Layout Radar`, flying data-packet handoffs, and fixed `#psy-wave-banner` as a sleek non-overlapping top telemetry ribbon.
+- **Frozen v2.0.0 MCP Contract:** **41 tools + 6 live resources** (added `psycursis://blackboard` and `psycursis://reflexes`).
+
 ## [1.0.0] - 2026-12-21
 
 ### Added

@@ -299,12 +299,17 @@
 <body>
 <header>
   <div class="row">
-    <span class="brand">PSYCURSIS <span>// OBSTACLE DECK v1.0</span></span>
+    <span class="brand">PSYCURSIS <span>// OBSTACLE DECK v2.0</span></span>
     <button class="btn primary" id="btn-run-course">▶ Run Wave</button>
     <button class="btn" id="btn-promo">🎬 Promo Mode</button>
+    <button class="btn" id="btn-coop">🤝 Co-Op Shield</button>
+    <button class="btn" id="btn-reflex">⚡ Reflex: OFF</button>
+    <button class="btn" id="btn-chaos">👾 Chaos Gremlins</button>
+    <button class="btn" id="btn-radar">📡 Layout Radar</button>
     <button class="btn" id="btn-sfx">🔊 SFX: OFF</button>
     <button class="btn" id="btn-reset">Reset</button>
-    <a class="btn" href="swarm_playground.html">← 2×2 Lab</a>
+    <a class="btn" href="trace_cinema.html">⏱ Trace Cinema</a>
+    <a class="btn" href="swarm_playground.html">2×2 Lab →</a>
   </div>
   <div class="row">
     <span class="pill cyan" id="stat-wave">Wave 1</span>
@@ -880,7 +885,72 @@
     });
   });
 
-  // Curved Bézier glide starting from each cursor's actual last position
+  // Flagship v2.0 controls state
+  let reflexMode = false;
+  let coopMode = false;
+  let chaosRunning = false;
+  const btnCoop = document.getElementById('btn-coop');
+  const btnReflex = document.getElementById('btn-reflex');
+  const btnChaos = document.getElementById('btn-chaos');
+  const btnRadar = document.getElementById('btn-radar');
+
+  btnCoop.addEventListener('click', () => {
+    coopMode = !coopMode;
+    btnCoop.classList.toggle('psy-v2-active', coopMode);
+    btnCoop.textContent = coopMode ? '🤝 Shield: ON' : '🤝 Co-Op Shield';
+    if (window.PsyFx) {
+      window.PsyFx.setCoopEnabled(coopMode, (sx, sy) => {
+        const pid = 101 + Math.floor(Math.random() * 8);
+        window.__psycursis.move(pid, sx, sy, colorFor(pid), labelFor(pid));
+        log(`[Co-Op] Alt+Click summoned ${labelFor(pid)} to (${Math.round(sx)}, ${Math.round(sy)})!`);
+      });
+    }
+    log(coopMode ? 'Co-Op Shield ACTIVE — AI curves around your pointer. Alt+Click summons a cursor!' : 'Co-Op Shield disabled.');
+  });
+
+  btnReflex.addEventListener('click', () => {
+    reflexMode = !reflexMode;
+    btnReflex.classList.toggle('psy-v2-active', reflexMode);
+    btnReflex.textContent = reflexMode ? '⚡ Reflex: ON (2.5×)' : '⚡ Reflex: OFF';
+    log(reflexMode ? 'Compiled Muscle-Memory Reflex enabled — zero-token 2.5× fast path!' : 'Reflex fast path disabled.');
+  });
+
+  btnRadar.addEventListener('click', () => {
+    if (!window.PsyFx) return;
+    const res = window.PsyFx.runLayoutAudit();
+    log(`[Layout Radar] Scanned DOM geometry → ${res.overlaps} overlaps · ${res.clipped} clipped`);
+  });
+
+  btnChaos.addEventListener('click', async () => {
+    if (chaosRunning || !window.PsyFx) return;
+    chaosRunning = true;
+    btnChaos.classList.add('psy-chaos-active');
+    btnChaos.textContent = '👾 Unleashed…';
+    log('[Chaos Gremlins] Unleashing 8 adversarial fuzzers + Layout Radar…');
+    const targets = [
+      document.getElementById('btn-race-checkout'),
+      document.getElementById('f-submit'),
+      document.getElementById('btn-fetch-async'),
+      document.getElementById('below-fold-btn'),
+    ];
+    for (let i = 0; i < 16; i++) {
+      const pid = 101 + (i % 8);
+      const t = targets[i % targets.length];
+      const [tx, ty] = centerOf(t);
+      const jx = tx + rand(-18, 18), jy = ty + rand(-10, 10);
+      window.__psycursis.move(pid, jx, jy, '#e879f9', `GR-${(i % 8) + 1}`);
+      window.__psycursis.shockwave(jx, jy, '#e879f9', 34);
+      if (i === 5 || i === 12) t.click();
+      await sleep(75);
+    }
+    const audit = window.PsyFx.runLayoutAudit();
+    log(`[Chaos Gremlins] Complete · Race bugs=${raceBugs} · Breaches=${breaches} · Overlaps=${audit.overlaps} · Clipped=${audit.clipped}`);
+    btnChaos.classList.remove('psy-chaos-active');
+    btnChaos.textContent = '👾 Chaos Gremlins';
+    chaosRunning = false;
+  });
+
+  // Curved Bézier glide starting from each cursor's actual last position (deflects around Co-Op Shield!)
   const glideTo = async (tok, pid, x1, y1, label, opts = {}) => {
     const start = cursorPos.get(pid) || { x: rand(60, window.innerWidth - 80), y: rand(80, window.innerHeight - 80) };
     const x0 = start.x;
@@ -891,15 +961,18 @@
     const arc = arcBase * polarity * rand(0.65, 1.35);
     const mx = (x0 + x1) / 2 + arc;
     const my = (y0 + y1) / 2 + rand(-arcBase * 0.8, arcBase * 0.8);
-    const steps = opts.steps || Math.floor(rand(8, 15));
+    const steps = reflexMode ? Math.max(4, Math.floor((opts.steps || 8) * 0.55)) : (opts.steps || Math.floor(rand(8, 15)));
     const speedJitter = opts.speedJitter || rand(0.78, 1.28);
-    const delay = Number(tuneDelay.value) * 0.42 * speedJitter;
+    const delay = Number(tuneDelay.value) * (reflexMode ? 0.17 : 0.42) * speedJitter;
     for (let i = 1; i <= steps; i++) {
       if (tok !== runToken) return false;
       const t = i / steps;
       const e = t * t * (3 - 2 * t);
-      const x = (1 - e) * (1 - e) * x0 + 2 * (1 - e) * e * mx + e * e * x1;
-      const y = (1 - e) * (1 - e) * y0 + 2 * (1 - e) * e * my + e * e * y1;
+      let x = (1 - e) * (1 - e) * x0 + 2 * (1 - e) * e * mx + e * e * x1;
+      let y = (1 - e) * (1 - e) * y0 + 2 * (1 - e) * e * my + e * e * y1;
+      if (window.PsyFx && window.PsyFx.isCoopEnabled()) {
+        [x, y] = window.PsyFx.deflectAroundHuman(x, y);
+      }
       window.__psycursis.move(pid, x, y, c, label);
       cursorPos.set(pid, { x, y });
       await sleep(delay);
@@ -932,7 +1005,20 @@
 
     const pushHud = (line, conf = 0.94, escSpike = false) => {
       ticker.push(line);
-      const hz = Math.max(8, (1000 / Math.max(15, Number(tuneDelay.value))) * rand(0.82, 1.18));
+      if (window.PsyFx) {
+        window.PsyFx.recordTrace({
+          agent: line.split(' ')[0] || 'AI',
+          action: line.slice(0, 36),
+          status: escSpike ? 'escalated' : 'acted',
+          conf,
+          x: Math.random() * 0.8 + 0.1,
+          y: Math.random() * 0.65 + 0.18,
+          probs: escSpike
+            ? { target: Number(conf.toFixed(2)), escalate: Number((1 - conf).toFixed(2)) }
+            : { chosen: Number(conf.toFixed(2)), alt: Number(Math.max(0.02, 1 - conf).toFixed(2)) },
+        });
+      }
+      const hz = Math.max(8, (1000 / Math.max(15, Number(tuneDelay.value))) * rand(0.82, 1.18) * (reflexMode ? 2.1 : 1));
       window.__psycursis.updateHud({
         title: 'SWARM BRAIN · JEV S1',
         wave: wave.waveNum,
@@ -1026,6 +1112,10 @@
       cursorPos.set(pid, { x: bx, y: by });
       window.__psycursis.shockwave(bx, by, colorFor(pid), 42);
       btn.click();
+      if (window.PsyFx) {
+        const [tx, ty] = centerOf(document.getElementById('stage-async'));
+        window.PsyFx.dataPacket(bx, by, tx, ty, `KEY:${wave.vaultCode}`, '#22d3ee');
+      }
       s1++;
       pushHud(`${lbl} → shadow::${wave.vaultCode} [0.94] ACT`, 0.94);
       window.__psycursis.setCursorMeta(pid, { state: 'done' }, colorFor(pid), lbl);
@@ -1196,6 +1286,7 @@
 
     await Promise.all([tForm, tShadow, tIframe, tMultiDrag, tAsync, tSafety, tRogue]);
     if (tok !== runToken) return;
+    if (window.PsyFx) window.PsyFx.saveTrace();
 
     const elapsed = ((performance.now() - tStart) / 1000).toFixed(1);
     showWaveBanner(wave.waveNum, elapsed);

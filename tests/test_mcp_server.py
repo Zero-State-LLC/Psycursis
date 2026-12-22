@@ -89,12 +89,18 @@ def test_mcp_server_stdio_end_to_end() -> None:
             "policy_set",
             "swarm_resume",
             "trace_control",
+            "swarm_fork",
+            "swarm_relay",
+            "qa_chaos_swarm",
+            "cdp_layout_audit",
+            "coop_set_human_bubble",
+            "reflex_manage",
         }
         assert set(tool_names) == expected
 
         # 3b. resources/list & resources/read
         res_list = _rpc(proc, {"jsonrpc": "2.0", "id": 201, "method": "resources/list", "params": {}})
-        assert len(res_list["result"]["resources"]) == 4
+        assert len(res_list["result"]["resources"]) == 6
         res_read = _rpc(
             proc,
             {"jsonrpc": "2.0", "id": 202, "method": "resources/read", "params": {"uri": "psycursis://capabilities"}},
@@ -368,6 +374,19 @@ def test_mcp_server_stdio_end_to_end() -> None:
             },
         )
         assert json.loads(sr_resp["result"]["content"][0]["text"])["decision"] == "abort"
+
+        # 10e. v2.0 flagship tools
+        rfx_resp = _rpc(
+            proc,
+            {"jsonrpc": "2.0", "id": 147, "method": "tools/call", "params": {"name": "reflex_manage", "arguments": {"action": "list"}}},
+        )
+        assert rfx_resp["result"]["isError"] is False
+
+        bb_res = _rpc(
+            proc,
+            {"jsonrpc": "2.0", "id": 148, "method": "resources/read", "params": {"uri": "psycursis://blackboard"}},
+        )
+        assert "keys" in bb_res["result"]["contents"][0]["text"]
 
         # 11. pool_close
         close_resp = _rpc(

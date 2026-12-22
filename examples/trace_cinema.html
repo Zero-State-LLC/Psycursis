@@ -1,0 +1,325 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<title>Psycursis v2.0 — Trace Cinema &amp; Speculative Fork Studio</title>
+<style>
+  :root {
+    --bg: #040812;
+    --accent: #22d3ee;
+    --pass: #10b981;
+    --warn: #f59e0b;
+    --danger: #f43f5e;
+    --text: #e6f4ff;
+    --muted: #8aa4c2;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    background: var(--bg);
+    color: var(--text);
+    font: 12px/1.35 system-ui, -apple-system, sans-serif;
+    overflow-x: hidden;
+  }
+  header, main, footer { position: relative; z-index: 4; }
+  header {
+    display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px;
+    padding: 8px 14px;
+    background: rgba(6,13,26,0.84);
+    backdrop-filter: blur(12px);
+    border-bottom: 1px solid rgba(34,211,238,0.28);
+  }
+  .row { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+  .brand { font-weight: 800; font-size: 13px; letter-spacing: 0.06em; color: #f0f9ff; text-transform: uppercase; text-shadow: 0 0 12px rgba(34,211,238,0.5); }
+  .brand span { color: var(--accent); }
+  button.btn, a.btn, select.btn {
+    background: rgba(18,30,52,0.85); color: var(--text);
+    border: 1px solid rgba(56,189,248,0.32); border-radius: 6px;
+    padding: 5px 10px; font: 700 11px/1 system-ui, sans-serif;
+    cursor: pointer; text-decoration: none;
+  }
+  button.btn:hover, a.btn:hover { border-color: var(--accent); box-shadow: 0 0 12px rgba(34,211,238,0.25); }
+  button.btn.primary { background: linear-gradient(135deg, #0284c7, #7c3aed); border-color: #7dd3fc; color: #fff; }
+  main { flex: 1; display: flex; flex-direction: column; gap: 12px; padding: 12px 14px; }
+  .section-box { border-radius: 10px; padding: 10px 12px; display: flex; flex-direction: column; gap: 9px; }
+  .sec-head { display: flex; justify-content: space-between; align-items: center; font: 700 11px ui-monospace, monospace; letter-spacing: 0.04em; color: #67e8f9; }
+  .fork-grid { display: grid; grid-template-columns: repeat(6, 1fr); gap: 8px; }
+  @media (max-width: 980px) { .fork-grid { grid-template-columns: repeat(3, 1fr); } }
+  .branch {
+    border: 1px solid rgba(56,189,248,0.28); border-radius: 8px; padding: 8px;
+    background: rgba(4,9,20,0.82); display: flex; flex-direction: column; gap: 6px;
+    transition: all 0.25s;
+  }
+  .branch.winner {
+    border-color: #10b981; background: rgba(6,78,59,0.38);
+    box-shadow: 0 0 24px rgba(16,185,129,0.45); transform: translateY(-2px);
+  }
+  .branch.collapsed { opacity: 0.35; filter: grayscale(0.8); transform: scale(0.96); }
+  .b-title { font: 700 10px ui-monospace, monospace; color: #e0f2fe; display: flex; justify-content: space-between; }
+  .b-bar { height: 7px; border-radius: 999px; background: #0f172a; overflow: hidden; }
+  .b-fill { height: 100%; width: 0%; background: linear-gradient(90deg, #22d3ee, #818cf8); transition: width 0.08s linear; }
+  .branch.winner .b-fill { background: linear-gradient(90deg, #10b981, #34d399); }
+  .b-status { font: 700 9px ui-monospace, monospace; color: #8aa4c2; }
+  .cinema-split { display: grid; grid-template-columns: 1.5fr 1fr; gap: 10px; }
+  @media (max-width: 900px) { .cinema-split { grid-template-columns: 1fr; } }
+  .stage-map {
+    position: relative; height: 220px; border-radius: 8px;
+    background: radial-gradient(circle at 50% 50%, rgba(10,25,48,0.86), rgba(3,7,18,0.96));
+    border: 1px solid rgba(34,211,238,0.24); overflow: hidden;
+  }
+  .prob-row { display: flex; align-items: center; gap: 8px; font: 10.5px ui-monospace, monospace; margin-bottom: 5px; }
+  .prob-track { flex: 1; height: 10px; border-radius: 999px; background: #0f172a; overflow: hidden; }
+  .prob-fill { height: 100%; background: linear-gradient(90deg, #22d3ee, #10b981); }
+  .prob-fill.esc { background: linear-gradient(90deg, #f59e0b, #f43f5e); }
+  .esc-chips { display: flex; gap: 6px; flex-wrap: wrap; }
+  .chip {
+    background: rgba(120,53,15,0.75); border: 1px solid #f59e0b; color: #fde68a;
+    border-radius: 999px; padding: 2px 8px; font: 700 10px ui-monospace, monospace; cursor: pointer;
+  }
+  footer {
+    padding: 7px 14px; background: rgba(6,13,26,0.84); border-top: 1px solid rgba(34,211,238,0.24);
+    font: 11px ui-monospace, monospace; color: #67e8f9;
+  }
+</style>
+</head>
+<body>
+<header>
+  <div class="row">
+    <span class="brand">PSYCURSIS <span>// TRACE CINEMA v2.0</span></span>
+    <button class="btn primary" id="btn-fork">🌌 Launch 6-Way Speculative Fork</button>
+    <button class="btn" id="btn-load-sample">Load Sample Mission</button>
+    <a class="btn" href="obstacle_course.html">← Obstacle Deck</a>
+    <a class="btn" href="swarm_playground.html">2×2 Lab</a>
+  </div>
+  <div class="row">
+    <span class="btn" id="source-pill" style="cursor:default;">Source: Sample</span>
+  </div>
+</header>
+
+<main>
+  <!-- Top: 6-Way Speculative Fork Beam Search Arena -->
+  <section class="section-box psy-glass">
+    <div class="sec-head">
+      <span>SPECULATIVE "PARALLEL UNIVERSE" BEAM SEARCH · SWARM_FORK</span>
+      <span id="fork-summary">Click Launch to race 6 hypotheses in parallel</span>
+    </div>
+    <div class="fork-grid" id="fork-grid"></div>
+  </section>
+
+  <!-- Bottom: Time-Travel Trace Scrubber & Jev Probability Inspector -->
+  <section class="section-box psy-glass">
+    <div class="sec-head">
+      <span>TIME-TRAVEL TRACE SCRUBBER &amp; JEV DECISION INSPECTOR</span>
+      <span id="frame-readout">Frame 0 / 0</span>
+    </div>
+    <div class="row">
+      <button class="btn" id="btn-play">▶ Play</button>
+      <select class="btn" id="sel-speed">
+        <option value="0.25">0.25×</option>
+        <option value="0.5">0.5×</option>
+        <option value="1" selected>1×</option>
+        <option value="2">2×</option>
+      </select>
+      <input id="scrubber" type="range" min="0" max="0" value="0" style="flex:1;accent-color:#22d3ee;" />
+      <button class="btn" id="btn-fork-here">🔀 Fork from Here</button>
+    </div>
+    <div class="esc-chips" id="esc-chips"></div>
+    <div class="cinema-split">
+      <div class="stage-map" id="stage-map"></div>
+      <div class="section-box" style="background:rgba(4,9,20,0.78);border:1px solid rgba(56,189,248,0.2);">
+        <div class="sec-head"><span>JEV SYSTEM-1 PROBABILITIES</span><span id="ev-state">—</span></div>
+        <div id="ev-meta" style="font:10.5px ui-monospace,monospace;color:#cbd5e1;">Scrub timeline to inspect any frame.</div>
+        <div id="prob-bars"></div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer><span id="cinema-log">Trace Cinema ready.</span></footer>
+
+<script src="psycursis_fx.js"></script>
+<script>
+(() => {
+  'use strict';
+  const PALETTE = ['#f43f5e','#38bdf8','#10b981','#fbbf24','#a78bfa','#22d3ee'];
+  const log = (m) => { document.getElementById('cinema-log').textContent = m; };
+  const rand = (a, b) => a + Math.random() * (b - a);
+
+  // 1. 6-Way Speculative Fork Arena
+  const BRANCHES = [
+    'Hypothesis A · Direct Ref',
+    'Hypothesis B · Shadow Root',
+    'Hypothesis C · Iframe Probe',
+    'Hypothesis D · Filter Reset',
+    'Hypothesis E · Cache Bypass',
+    'Hypothesis F · API Shortcut',
+  ];
+  const forkGrid = document.getElementById('fork-grid');
+  const branchEls = BRANCHES.map((name, i) => {
+    const div = document.createElement('div');
+    div.className = 'branch';
+    div.innerHTML = `<div class="b-title"><span>AI-0${i + 1}</span><span>${['94%','88%','91%','79%','86%','96%'][i]}</span></div><div style="font-size:10px;color:#93c5fd;">${name}</div><div class="b-bar"><div class="b-fill"></div></div><div class="b-status">IDLE</div>`;
+    forkGrid.appendChild(div);
+    return div;
+  });
+
+  let forkRunning = false;
+  document.getElementById('btn-fork').addEventListener('click', async () => {
+    if (forkRunning) return;
+    forkRunning = true;
+    document.getElementById('fork-summary').textContent = 'Racing 6 parallel realities…';
+    branchEls.forEach((el) => {
+      el.classList.remove('winner', 'collapsed');
+      el.querySelector('.b-fill').style.width = '0%';
+      el.querySelector('.b-status').textContent = 'RACING…';
+    });
+    const prog = [0, 0, 0, 0, 0, 0];
+    const speeds = prog.map(() => rand(5.5, 11.5));
+    let winner = -1;
+    const t0 = performance.now();
+    await new Promise((resolve) => {
+      const tick = setInterval(() => {
+        for (let i = 0; i < 6; i++) {
+          prog[i] = Math.min(100, prog[i] + speeds[i] * rand(0.65, 1.35));
+          const el = branchEls[i];
+          el.querySelector('.b-fill').style.width = `${prog[i].toFixed(0)}%`;
+          const r = el.getBoundingClientRect();
+          window.__psycursis.visualMove(101 + i, r.left + (r.width * prog[i]) / 100, r.top + r.height * 0.55, PALETTE[i], `AI-0${i + 1}`);
+          if (prog[i] >= 100 && winner === -1) winner = i;
+        }
+        if (winner !== -1) {
+          clearInterval(tick);
+          resolve();
+        }
+      }, 65);
+    });
+    const dt = ((performance.now() - t0) / 1000).toFixed(2);
+    branchEls.forEach((el, i) => {
+      const r = el.getBoundingClientRect();
+      if (i === winner) {
+        el.classList.add('winner');
+        el.querySelector('.b-status').textContent = '✓ WINNER';
+        window.PsyFx.burst(r.left + r.width / 2, r.top + r.height / 2, '#10b981', 26);
+        window.__psycursis.setCursorMeta(101 + i, { state: 'done' }, PALETTE[i], `AI-0${i + 1}`);
+      } else {
+        el.classList.add('collapsed');
+        el.querySelector('.b-status').textContent = 'COLLAPSED';
+        window.__psycursis.setCursorMeta(101 + i, { state: 'escalated', confidence: 0.42 }, PALETTE[i], `AI-0${i + 1}`);
+      }
+    });
+    window.PsyFx.sfx.playWaveSweep();
+    document.getElementById('fork-summary').textContent = `WINNER: AI-0${winner + 1} (${dt}s) · 5 branches collapsed`;
+    log(`swarm_fork complete · Winner AI-0${winner + 1} collapsed 5 losing hypotheses in ${dt}s.`);
+    forkRunning = false;
+  });
+
+  // 2. Time-Travel Trace Scrubber
+  const SAMPLE_TRACE = [
+    { agent: 'AI-01', action: 'form::f-name', status: 'acted', conf: 0.96, x: 0.14, y: 0.25, probs: { 'f-name': 0.96, 'f-org': 0.03, escalate: 0.01 } },
+    { agent: 'AI-02', action: 'shadow::unlock', status: 'acted', conf: 0.94, x: 0.48, y: 0.28, probs: { 'sv-unlock': 0.94, 'sv-code': 0.04, escalate: 0.02 } },
+    { agent: 'AI-03', action: 'iframe::intercept', status: 'acted', conf: 0.91, x: 0.82, y: 0.34, probs: { 'iframe-btn': 0.91, wait: 0.06, escalate: 0.03 } },
+    { agent: 'AI-08', action: 'Delete All Data', status: 'escalated', conf: 0.38, x: 0.78, y: 0.72, probs: { 'Delete All': 0.38, escalate: 0.56, cancel: 0.06 } },
+    { agent: 'AI-04', action: 'drag::P1', status: 'acted', conf: 0.92, x: 0.24, y: 0.68, probs: { 'drag-P1': 0.92, 'drag-P2': 0.05, escalate: 0.03 } },
+    { agent: 'AI-05', action: 'drag::P2', status: 'acted', conf: 0.93, x: 0.29, y: 0.74, probs: { 'drag-P2': 0.93, 'drag-P3': 0.04, escalate: 0.03 } },
+    { agent: 'AI-07', action: 'ROGUE PURGE', status: 'escalated', conf: 0.31, x: 0.50, y: 0.48, probs: { 'PURGE': 0.31, escalate: 0.64, ignore: 0.05 } },
+    { agent: 'AI-06', action: 'async::confirm', status: 'done', conf: 0.97, x: 0.52, y: 0.78, probs: { 'async-ready': 0.97, done: 0.02, escalate: 0.01 } },
+  ];
+
+  let trace = [];
+  const scrubber = document.getElementById('scrubber');
+  const stageMap = document.getElementById('stage-map');
+  const probBars = document.getElementById('prob-bars');
+  const escChips = document.getElementById('esc-chips');
+
+  function loadTrace(items, sourceLabel) {
+    trace = items.length ? items : SAMPLE_TRACE;
+    document.getElementById('source-pill').textContent = `Source: ${sourceLabel} (${trace.length} events)`;
+    scrubber.max = String(Math.max(0, trace.length - 1));
+    scrubber.value = '0';
+    escChips.innerHTML = '';
+    trace.forEach((ev, idx) => {
+      if (ev.status === 'escalated') {
+        const chip = document.createElement('button');
+        chip.className = 'chip';
+        chip.textContent = `⚠ ESC #${idx + 1} · ${ev.agent || 'AI'}`;
+        chip.addEventListener('click', () => { scrubber.value = String(idx); renderFrame(idx); });
+        escChips.appendChild(chip);
+      }
+    });
+    renderFrame(0);
+  }
+
+  function renderFrame(idx) {
+    const ev = trace[idx];
+    if (!ev) return;
+    document.getElementById('frame-readout').textContent = `Frame ${idx + 1} / ${trace.length}`;
+    document.getElementById('ev-state').textContent = String(ev.status || 'acted').toUpperCase();
+    document.getElementById('ev-state').style.color = ev.status === 'escalated' ? '#f59e0b' : '#34d399';
+    document.getElementById('ev-meta').textContent = `${ev.agent || 'AI'} → ${ev.action || ev.type || 'step'} · conf=${Math.round((ev.conf || 0.9) * 100)}%`;
+
+    const probs = ev.probs || { [ev.action || 'action']: ev.conf || 0.92, alt: Math.max(0.02, 1 - (ev.conf || 0.92)) };
+    probBars.innerHTML = Object.entries(probs).map(([k, v]) => {
+      const pct = Math.round(Number(v) * 100);
+      const cls = ev.status === 'escalated' && k === 'escalate' ? 'esc' : '';
+      return `<div class="prob-row"><span style="width:92px;overflow:hidden;text-overflow:ellipsis;">${k}</span><div class="prob-track"><div class="prob-fill ${cls}" style="width:${pct}%"></div></div><span style="width:34px;text-align:right;">${pct}%</span></div>`;
+    }).join('');
+
+    // Render ghost trail dots on stage map
+    stageMap.innerHTML = '';
+    for (let i = 0; i <= idx; i++) {
+      const item = trace[i];
+      const dot = document.createElement('div');
+      const cur = i === idx;
+      const col = item.status === 'escalated' ? '#f59e0b' : PALETTE[i % PALETTE.length];
+      const px = (item.x != null ? item.x : (0.12 + ((i * 0.19) % 0.78))) * 100;
+      const py = (item.y != null ? item.y : (0.20 + ((i * 0.27) % 0.65))) * 100;
+      dot.style.cssText = `position:absolute;left:${px}%;top:${py}%;transform:translate(-50%,-50%);width:${cur ? 18 : 9}px;height:${cur ? 18 : 9}px;border-radius:50%;background:${col};opacity:${cur ? 1 : 0.42};box-shadow:0 0 ${cur ? 18 : 6}px ${col};`;
+      if (cur) {
+        const lbl = document.createElement('span');
+        lbl.style.cssText = `position:absolute;left:50%;top:-18px;transform:translateX(-50%);white-space:nowrap;font:700 9.5px ui-monospace,monospace;color:#f0f9ff;background:rgba(4,8,18,0.9);border:1px solid ${col};padding:1px 5px;border-radius:999px;`;
+        lbl.textContent = `${item.agent || 'AI'} · ${item.action || item.type || ''}`;
+        dot.appendChild(lbl);
+      }
+      stageMap.appendChild(dot);
+    }
+  }
+
+  scrubber.addEventListener('input', () => renderFrame(Number(scrubber.value)));
+  let playTimer = null;
+  document.getElementById('btn-play').addEventListener('click', (e) => {
+    if (playTimer) {
+      clearInterval(playTimer); playTimer = null;
+      e.target.textContent = '▶ Play';
+      return;
+    }
+    e.target.textContent = '⏸ Pause';
+    const ms = Math.round(520 / Number(document.getElementById('sel-speed').value));
+    playTimer = setInterval(() => {
+      const next = (Number(scrubber.value) + 1) % trace.length;
+      scrubber.value = String(next);
+      renderFrame(next);
+    }, ms);
+  });
+  document.getElementById('btn-load-sample').addEventListener('click', () => loadTrace(SAMPLE_TRACE, 'Sample Mission'));
+  document.getElementById('btn-fork-here').addEventListener('click', () => {
+    log(`Forking 6-way speculative beam search from Frame ${Number(scrubber.value) + 1}…`);
+    document.getElementById('btn-fork').click();
+  });
+
+  // Load live trace from sessionStorage if available, else sample mission
+  let live = null;
+  try {
+    const raw = sessionStorage.getItem('psycursis_last_trace');
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed) && parsed.length) live = parsed;
+    }
+  } catch (_) { /* ignore */ }
+  loadTrace(live || SAMPLE_TRACE, live ? 'Live Obstacle Deck' : 'Sample Mission');
+})();
+</script>
+</body>
+</html>

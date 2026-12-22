@@ -265,36 +265,49 @@
       }
       #psy-wave-banner {
         position: fixed;
-        top: 50%;
+        top: 96px;
         left: 50%;
         transform: translate(-50%, -50%);
         z-index: 2147483644;
         pointer-events: none;
         display: none;
-        padding: 18px 38px;
-        border-radius: 14px;
+        padding: 10px 26px;
+        border-radius: 999px;
         background: linear-gradient(135deg, rgba(4,16,28,0.92), rgba(6,44,36,0.92));
         border: 1.5px solid rgba(52,211,153,0.9);
-        box-shadow: 0 0 50px rgba(16,185,129,0.5), inset 0 0 28px rgba(34,211,238,0.15);
+        box-shadow: 0 0 38px rgba(16,185,129,0.5), inset 0 0 18px rgba(34,211,238,0.18);
         color: #ecfdf5;
         text-align: center;
         text-transform: uppercase;
         font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+        white-space: nowrap;
       }
       #psy-wave-banner.show {
         display: block;
         animation: psyBannerIn 1.9s cubic-bezier(0.22, 1, 0.36, 1) forwards;
       }
       #psy-wave-banner .wb-title {
-        font-size: 24px;
+        font-size: 16px;
         font-weight: 800;
-        text-shadow: 0 0 18px rgba(52,211,153,0.85);
+        text-shadow: 0 0 16px rgba(52,211,153,0.85);
       }
       #psy-wave-banner .wb-sub {
-        font-size: 11px;
+        font-size: 9.5px;
         color: #6ee7b7;
-        margin-top: 5px;
+        margin-top: 2px;
         letter-spacing: 0.12em;
+      }
+      .psy-v2-active {
+        border-color: #22d3ee !important;
+        background: rgba(8,51,68,0.88) !important;
+        color: #67e8f9 !important;
+        box-shadow: 0 0 14px rgba(34,211,238,0.4) !important;
+      }
+      .psy-chaos-active {
+        border-color: #e879f9 !important;
+        background: rgba(88,28,135,0.88) !important;
+        color: #f5d0fe !important;
+        box-shadow: 0 0 16px rgba(232,121,249,0.48) !important;
       }
       #psy-threat-modal {
         position: fixed;
@@ -432,6 +445,10 @@
         playTone(f, f * 1.01, 0.34, 'triangle', 0.048, i * 0.075);
       });
     },
+    playTransfer: () => {
+      playTone(440, 880, 0.12, 'sine', 0.032, 0);
+      playTone(880, 1320, 0.10, 'triangle', 0.028, 0.06);
+    },
   };
 
   // Ambient telemetry particles for reactive backdrop
@@ -456,10 +473,92 @@
   const shockwaves = [];
   const sparks = [];
   const reticles = [];
+  const packets = [];      // flying cursor-to-cursor data packets
+  const radarBoxes = [];   // neon-magenta layout audit boxes
   const sparkHistory = []; // { hz, conf, esc }
+  let traceBuffer = [];
+  let coopEnabled = false;
+  let humanPos = { x: W * 0.5, y: H * 0.5, radius: 105, seen: false };
+  let summonCb = null;
   let hudEl = null;
   let sparkCanvas = null;
   let sparkCtx = null;
+
+  document.addEventListener('pointermove', (e) => {
+    if (!coopEnabled || !e.isTrusted) return;
+    humanPos.x = e.clientX;
+    humanPos.y = e.clientY;
+    humanPos.seen = true;
+  }, true);
+  document.addEventListener('click', (e) => {
+    if (!coopEnabled || !e.altKey || !e.isTrusted) return;
+    shockwave(e.clientX, e.clientY, '#22d3ee', 64);
+    burst(e.clientX, e.clientY, '#22d3ee', 14);
+    sfx.playLock();
+    if (typeof summonCb === 'function') summonCb(e.clientX, e.clientY);
+  }, true);
+
+  const dataPacket = (x0, y0, x1, y1, label = 'KEY', color = '#22d3ee') => {
+    packets.push({ x0, y0, x1, y1, label: String(label).slice(0, 18), color, born: performance.now(), dur: 560 });
+    sfx.playTransfer();
+  };
+
+  const deflectAroundHuman = (x, y) => {
+    if (!coopEnabled || !humanPos.seen) return [x, y];
+    const dx = x - humanPos.x;
+    const dy = y - humanPos.y;
+    const dist = Math.hypot(dx, dy);
+    const safeR = humanPos.radius + 18;
+    if (dist >= safeR) return [x, y];
+    if (dist < 1) return [humanPos.x + safeR, humanPos.y];
+    const s = safeR / dist;
+    return [humanPos.x + dx * s, humanPos.y + dy * s];
+  };
+
+  const runLayoutAudit = () => {
+    const sel = 'button, a, input, select, textarea, [role="button"]';
+    const nodes = Array.from(document.querySelectorAll(sel)).filter((el) => {
+      if (el.closest && el.closest('#__psycursis_overlay,#__psycursis_hud')) return false;
+      const r = el.getBoundingClientRect();
+      if (r.width < 2 || r.height < 2) return false;
+      const st = window.getComputedStyle(el);
+      return st.display !== 'none' && st.visibility !== 'hidden' && Number(st.opacity) !== 0;
+    });
+    const now = performance.now();
+    const overlaps = [];
+    const clipped = [];
+    for (let i = 0; i < nodes.length; i++) {
+      const a = nodes[i], ra = a.getBoundingClientRect();
+      const st = window.getComputedStyle(a);
+      if ((st.overflowX === 'hidden' || st.overflow === 'hidden') && a.scrollWidth > a.clientWidth + 2) {
+        clipped.push({ label: a.id || (a.textContent || '').trim().slice(0, 24), bounds: ra });
+        radarBoxes.push({ x: ra.left, y: ra.top, w: ra.width, h: ra.height, tag: 'CLIPPED', born: now, dur: 3200 });
+      }
+      for (let j = i + 1; j < nodes.length; j++) {
+        const b = nodes[j];
+        if (a.contains(b) || b.contains(a)) continue;
+        const rb = b.getBoundingClientRect();
+        const ox = Math.min(ra.right, rb.right) - Math.max(ra.left, rb.left);
+        const oy = Math.min(ra.bottom, rb.bottom) - Math.max(ra.top, rb.top);
+        if (ox > 6 && oy > 6) {
+          overlaps.push({ a: a.id || a.tagName, b: b.id || b.tagName });
+          radarBoxes.push({ x: Math.max(ra.left, rb.left), y: Math.max(ra.top, rb.top), w: ox, h: oy, tag: 'OVERLAP', born: now, dur: 3200 });
+        }
+      }
+    }
+    // Emit a brief radar sweep shockwave from center
+    shockwave(W * 0.5, H * 0.5, '#e879f9', Math.min(W, H) * 0.42);
+    sfx.playLock();
+    return { overlaps: overlaps.length, clipped: clipped.length, total: overlaps.length + clipped.length, details: { overlaps, clipped } };
+  };
+
+  const recordTrace = (ev) => {
+    traceBuffer.push({ ts: Date.now(), ...ev });
+    if (traceBuffer.length > 260) traceBuffer = traceBuffer.slice(-260);
+  };
+  const saveTrace = () => {
+    try { sessionStorage.setItem('psycursis_last_trace', JSON.stringify(traceBuffer)); } catch (_) { /* ignore */ }
+  };
 
   const ensureCursor = (pid, color = '#22d3ee', label = 'AI') => {
     if (cursors.has(pid)) {
@@ -923,6 +1022,107 @@
       fxCtx.restore();
     }
 
+    // Data-packet handoff arcs between cursors
+    for (let i = packets.length - 1; i >= 0; i--) {
+      const pk = packets[i];
+      const u = (now - pk.born) / pk.dur;
+      if (u >= 1) { packets.splice(i, 1); continue; }
+      const ease = 1 - Math.pow(1 - u, 2.2);
+      const cx = (pk.x0 + pk.x1) * 0.5;
+      const cy = Math.min(pk.y0, pk.y1) - 70;
+      const inv = 1 - ease;
+      const px = inv * inv * pk.x0 + 2 * inv * ease * cx + ease * ease * pk.x1;
+      const py = inv * inv * pk.y0 + 2 * inv * ease * cy + ease * ease * pk.y1;
+      fxCtx.save();
+      fxCtx.strokeStyle = pk.color;
+      fxCtx.globalAlpha = (1 - u) * 0.55;
+      fxCtx.lineWidth = 1.6;
+      fxCtx.setLineDash([5, 5]);
+      fxCtx.beginPath();
+      fxCtx.moveTo(pk.x0, pk.y0);
+      fxCtx.quadraticCurveTo(cx, cy, pk.x1, pk.y1);
+      fxCtx.stroke();
+      fxCtx.setLineDash([]);
+      fxCtx.globalAlpha = 1;
+      fxCtx.shadowColor = pk.color;
+      fxCtx.shadowBlur = 14;
+      fxCtx.fillStyle = pk.color;
+      fxCtx.beginPath();
+      fxCtx.arc(px, py, 5.5, 0, Math.PI * 2);
+      fxCtx.fill();
+      fxCtx.fillStyle = '#f8fafc';
+      fxCtx.font = 'bold 9px ui-monospace, monospace';
+      fxCtx.textAlign = 'center';
+      fxCtx.fillText(pk.label, px, py - 9);
+      fxCtx.restore();
+    }
+
+    // Neon-magenta spatial layout radar diagnostic boxes
+    for (let i = radarBoxes.length - 1; i >= 0; i--) {
+      const rb = radarBoxes[i];
+      const u = (now - rb.born) / rb.dur;
+      if (u >= 1) { radarBoxes.splice(i, 1); continue; }
+      const pulse = 0.55 + Math.sin(now * 0.012) * 0.35;
+      fxCtx.save();
+      fxCtx.globalAlpha = (1 - u * 0.7) * pulse;
+      fxCtx.strokeStyle = '#e879f9';
+      fxCtx.fillStyle = 'rgba(232,121,249,0.16)';
+      fxCtx.lineWidth = 2;
+      fxCtx.shadowColor = '#e879f9';
+      fxCtx.shadowBlur = 12;
+      fxCtx.fillRect(rb.x, rb.y, rb.w, rb.h);
+      fxCtx.strokeRect(rb.x, rb.y, rb.w, rb.h);
+      fxCtx.fillStyle = '#e879f9';
+      fxCtx.fillRect(rb.x, rb.y - 13, 52, 12);
+      fxCtx.fillStyle = '#040812';
+      fxCtx.font = 'bold 8.5px ui-monospace, monospace';
+      fxCtx.fillText(rb.tag, rb.x + 4, rb.y - 4);
+      fxCtx.restore();
+    }
+
+    // Human + AI Co-Op personal force-field shield
+    if (coopEnabled) {
+      const hx = humanPos.x, hy = humanPos.y, hr = humanPos.radius;
+      const rot = now * 0.0011;
+      fxCtx.save();
+      const sg = fxCtx.createRadialGradient(hx, hy, hr * 0.25, hx, hy, hr);
+      sg.addColorStop(0, 'rgba(34,211,238,0.10)');
+      sg.addColorStop(1, 'rgba(16,185,129,0.03)');
+      fxCtx.fillStyle = sg;
+      fxCtx.beginPath();
+      fxCtx.arc(hx, hy, hr, 0, Math.PI * 2);
+      fxCtx.fill();
+      fxCtx.strokeStyle = 'rgba(34,211,238,0.78)';
+      fxCtx.lineWidth = 1.8;
+      fxCtx.setLineDash([8, 6]);
+      fxCtx.lineDashOffset = -now * 0.03;
+      fxCtx.beginPath();
+      fxCtx.arc(hx, hy, hr, 0, Math.PI * 2);
+      fxCtx.stroke();
+      fxCtx.setLineDash([]);
+      // Rotating hexagon frame
+      fxCtx.strokeStyle = 'rgba(52,211,153,0.45)';
+      fxCtx.lineWidth = 1.1;
+      fxCtx.beginPath();
+      for (let s = 0; s < 6; s++) {
+        const a = rot + (s * Math.PI) / 3;
+        const px = hx + Math.cos(a) * (hr - 8);
+        const py = hy + Math.sin(a) * (hr - 8);
+        if (s === 0) fxCtx.moveTo(px, py); else fxCtx.lineTo(px, py);
+      }
+      fxCtx.closePath();
+      fxCtx.stroke();
+      fxCtx.fillStyle = '#083344';
+      fxCtx.fillRect(hx - 48, hy - hr - 17, 96, 15);
+      fxCtx.strokeStyle = '#22d3ee';
+      fxCtx.strokeRect(hx - 48, hy - hr - 17, 96, 15);
+      fxCtx.fillStyle = '#67e8f9';
+      fxCtx.font = 'bold 8.5px ui-monospace, monospace';
+      fxCtx.textAlign = 'center';
+      fxCtx.fillText('YOU · CO-OP SHIELD', hx, hy - hr - 6.5);
+      fxCtx.restore();
+    }
+
     requestAnimationFrame(render);
   };
   requestAnimationFrame(render);
@@ -1102,5 +1302,19 @@
     showCandidates,
     clearAll: psyApi.clearAll,
     getHudAnchor,
+    dataPacket,
+    runLayoutAudit,
+    setCoopEnabled(on, onSummon) {
+      coopEnabled = Boolean(on);
+      if (coopEnabled) humanPos.seen = true;
+      if (typeof onSummon === 'function') summonCb = onSummon;
+      return coopEnabled;
+    },
+    isCoopEnabled: () => coopEnabled,
+    deflectAroundHuman,
+    recordTrace,
+    saveTrace,
+    getTrace: () => traceBuffer.slice(),
+    resetTrace: () => { traceBuffer = []; },
   };
 })();

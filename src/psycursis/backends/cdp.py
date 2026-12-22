@@ -624,6 +624,94 @@ _OVERLAY_RUNTIME_JS = r"""
       obsState = null;
       return summary;
     },
+    layoutAudit(highlight = true) {
+      const sel = 'button, a, input, select, textarea, [role="button"]';
+      const nodes = Array.from(document.querySelectorAll(sel)).filter((el) => {
+        if (isOverlayNode(el)) return false;
+        const r = el.getBoundingClientRect();
+        if (r.width < 2 || r.height < 2) return false;
+        const st = window.getComputedStyle(el);
+        return st.display !== 'none' && st.visibility !== 'hidden' && Number(st.opacity) !== 0;
+      });
+      const overlaps = [];
+      const clipped = [];
+      const offscreen = [];
+      for (let i = 0; i < nodes.length; i++) {
+        const a = nodes[i], ra = a.getBoundingClientRect();
+        const st = window.getComputedStyle(a);
+        if ((st.overflowX === 'hidden' || st.overflow === 'hidden') && a.scrollWidth > a.clientWidth + 2) {
+          clipped.push({ ref: a.getAttribute('data-cua-ref'), label: elementLabel(a), bounds: { x: ra.left, y: ra.top, width: ra.width, height: ra.height } });
+        }
+        if (ra.right < 0 || ra.bottom < 0 || ra.left > window.innerWidth || ra.top > window.innerHeight) {
+          offscreen.push({ ref: a.getAttribute('data-cua-ref'), label: elementLabel(a) });
+        }
+        for (let j = i + 1; j < nodes.length; j++) {
+          const b = nodes[j];
+          if (a.contains(b) || b.contains(a)) continue;
+          const rb = b.getBoundingClientRect();
+          const ox = Math.min(ra.right, rb.right) - Math.max(ra.left, rb.left);
+          const oy = Math.min(ra.bottom, rb.bottom) - Math.max(ra.top, rb.top);
+          if (ox > 6 && oy > 6) {
+            overlaps.push({
+              a: elementLabel(a), b: elementLabel(b),
+              bounds: { x: Math.max(ra.left, rb.left), y: Math.max(ra.top, rb.top), width: ox, height: oy },
+            });
+          }
+        }
+      }
+      if (highlight) {
+        const boxes = overlaps.map((o) => o.bounds).concat(clipped.map((c) => c.bounds));
+        for (const b of boxes.slice(0, 20)) {
+          const m = document.createElement('div');
+          m.style.cssText = `position:fixed;left:${b.x}px;top:${b.y}px;width:${b.width}px;height:${b.height}px;border:2px solid #e879f9;background:rgba(232,121,249,0.18);border-radius:4px;pointer-events:none;box-shadow:0 0 12px rgba(232,121,249,0.85);`;
+          candLayer.appendChild(m);
+          setTimeout(() => m.remove(), 3000);
+        }
+      }
+      return {
+        overlap_count: overlaps.length,
+        clipped_count: clipped.length,
+        offscreen_count: offscreen.length,
+        overlaps: overlaps.slice(0, 20),
+        clipped: clipped.slice(0, 20),
+        offscreen: offscreen.slice(0, 20),
+      };
+    },
+    dataPacket(fromPid, toPid, label = 'DATA', color = '#22d3ee') {
+      const a = cursors.get(fromPid);
+      const b = cursors.get(toPid);
+      const x0 = a ? a.x : window.innerWidth * 0.25;
+      const y0 = a ? a.y : window.innerHeight * 0.5;
+      const x1 = b ? b.x : window.innerWidth * 0.75;
+      const y1 = b ? b.y : window.innerHeight * 0.5;
+      const pkt = document.createElement('div');
+      pkt.style.cssText = `position:fixed;left:${x0}px;top:${y0}px;transform:translate(-50%,-50%);background:${color};color:#040812;font:800 9px/1 ui-monospace,monospace;padding:3px 6px;border-radius:999px;box-shadow:0 0 14px ${color};pointer-events:none;transition:left .48s cubic-bezier(.22,1,.36,1),top .48s cubic-bezier(.22,1,.36,1),opacity .48s;`;
+      pkt.textContent = String(label).slice(0, 24);
+      candLayer.appendChild(pkt);
+      requestAnimationFrame(() => { pkt.style.left = `${x1}px`; pkt.style.top = `${y1}px`; });
+      setTimeout(() => { pkt.style.opacity = '0'; setTimeout(() => pkt.remove(), 220); }, 520);
+      return { ok: true, fromPid, toPid, label: String(label).slice(0, 24) };
+    },
+    setHumanBubble(x, y, radius = 110, active = true) {
+      let shield = document.getElementById('__psy_human_bubble');
+      if (!active) { if (shield) shield.remove(); return { ok: true, active: false }; }
+      if (!shield) {
+        shield = document.createElement('div');
+        shield.id = '__psy_human_bubble';
+        shield.style.cssText = 'position:fixed;border-radius:50%;pointer-events:none;border:2px dashed rgba(34,211,238,0.85);background:radial-gradient(circle,rgba(34,211,238,0.14),rgba(16,185,129,0.03));box-shadow:0 0 26px rgba(34,211,238,0.35);display:grid;place-items:start center;';
+        const tag = document.createElement('span');
+        tag.style.cssText = 'margin-top:-10px;background:#083344;border:1px solid #22d3ee;color:#67e8f9;font:800 9px/1 ui-monospace,monospace;padding:2px 6px;border-radius:999px;';
+        tag.textContent = 'YOU · SHIELD';
+        shield.appendChild(tag);
+        container.appendChild(shield);
+      }
+      const d = Math.max(40, radius * 2);
+      shield.style.left = `${x - radius}px`;
+      shield.style.top = `${y - radius}px`;
+      shield.style.width = `${d}px`;
+      shield.style.height = `${d}px`;
+      return { ok: true, active: true, x, y, radius };
+    },
     clear() {
       if (observer) { observer.disconnect(); observer = null; }
       container.remove();
@@ -1297,6 +1385,63 @@ class CdpMultiPointerBackend:
         resp = await self._eval_runtime(expr)
         val = self._extract_eval_value(resp)
         return val if isinstance(val, dict) else {"ok": True}
+
+    async def layout_audit(self, highlight: bool = True) -> dict[str, Any]:
+        resp = await self._eval_runtime(
+            f"window.__psycursis.layoutAudit({json.dumps(bool(highlight))})"
+        )
+        val = self._extract_eval_value(resp)
+        return val if isinstance(val, dict) else {
+            "overlap_count": 0,
+            "clipped_count": 0,
+            "offscreen_count": 0,
+            "overlaps": [],
+            "clipped": [],
+            "offscreen": [],
+        }
+
+    async def emit_data_packet(
+        self,
+        from_slot: CursorSlot,
+        to_slot: CursorSlot,
+        label: str = "DATA",
+        color: str = "#22d3ee",
+    ) -> dict[str, Any]:
+        expr = (
+            f"window.__psycursis.dataPacket({self._pointer_id(from_slot)}, "
+            f"{self._pointer_id(to_slot)}, {json.dumps(label)}, {json.dumps(color)})"
+        )
+        resp = await self._eval_runtime(expr)
+        val = self._extract_eval_value(resp)
+        return val if isinstance(val, dict) else {"ok": True}
+
+    async def set_human_bubble(
+        self, x: float, y: float, radius: float = 110.0, active: bool = True
+    ) -> dict[str, Any]:
+        expr = (
+            f"window.__psycursis.setHumanBubble({float(x)}, {float(y)}, "
+            f"{float(radius)}, {json.dumps(bool(active))})"
+        )
+        resp = await self._eval_runtime(expr)
+        val = self._extract_eval_value(resp)
+        return val if isinstance(val, dict) else {"ok": True, "active": active}
+
+    async def emulate_network(
+        self, offline: bool = False, latency_ms: int = 0
+    ) -> dict[str, Any]:
+        try:
+            await self.send(
+                "Network.emulateNetworkConditions",
+                {
+                    "offline": bool(offline),
+                    "latency": int(max(0, latency_ms)),
+                    "downloadThroughput": 0 if offline else -1,
+                    "uploadThroughput": 0 if offline else -1,
+                },
+            )
+            return {"ok": True, "offline": bool(offline), "latency_ms": int(latency_ms)}
+        except Exception as exc:
+            return {"ok": False, "error": str(exc)}
 
     async def parallel_drag(
         self,

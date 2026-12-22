@@ -40,6 +40,13 @@ from .policy import (
     enforce_url_policy,
     redact_sensitive_data,
 )
+from .swarm_ops import (
+    HumanBubble,
+    ReflexCompiler,
+    SwarmBlackboard,
+    build_chaos_reproducer,
+    deflect_point,
+)
 from .trace import TraceRecorder
 from .tuning import TUNING_PRESETS, recommend_tuning, resolve_tuning
 
@@ -90,6 +97,9 @@ class MultiCursorCoordinator:
         self.allowed_hosts: list[str] | None = None
         self.policy: SecurityPolicy = SecurityPolicy()
         self.tracer: TraceRecorder = TraceRecorder()
+        self.blackboard: SwarmBlackboard = SwarmBlackboard()
+        self.reflexes: ReflexCompiler = ReflexCompiler()
+        self.human_bubble: HumanBubble = HumanBubble()
         self._escalations: dict[str, dict[str, Any]] = {}
         self.tuning: SwarmTuning = TUNING_PRESETS["balanced"]
         self.default_target: TargetWindow = TargetWindow()
@@ -925,6 +935,8 @@ class MultiCursorCoordinator:
         """Move a cursor concurrently (no per-window lock required)."""
         slot = self._resolve_slot(cursor_id)
         resolved = self._resolve_target(target)
+        if self.human_bubble.active and owner != "human":
+            x, y = deflect_point(x, y, self.human_bubble)
         self._check_lease_access(slot, resolved, x=x, y=y, owner=owner)
         cdp = self._cdp_for_cursor(slot, resolved)
         start_x, start_y = slot.x, slot.y
@@ -1073,6 +1085,8 @@ class MultiCursorCoordinator:
     ) -> dict[str, Any]:
         slot = self._resolve_slot(cursor_id)
         resolved = self._resolve_target(target)
+        if self.human_bubble.active and owner != "human":
+            x, y = deflect_point(x, y, self.human_bubble)
         self._check_lease_access(slot, resolved, x=x, y=y, owner=owner)
         slot.x = x
         slot.y = y
@@ -1889,6 +1903,346 @@ class MultiCursorCoordinator:
         }
         self.tracer.record("swarm_resume", outcome)
         return outcome
+
+    # ------------------------------------------------------------------
+    # Flagship v2.0: Fork, Relay, Chaos QA, Layout Radar, Co-Op, Reflex
+    # ------------------------------------------------------------------
+
+    async def swarm_fork(
+        self,
+        branches: list[dict[str, Any]],
+        collapse_on_win: bool = True,
+        confidence_threshold: float = 0.65,
+        target: TargetWindow | None = None,
+    ) -> dict[str, Any]:
+        """Speculatively race N hypothesis branches concurrently and collapse losers on win."""
+        if not self.slots:
+            raise RuntimeError("Cursor pool is empty — call pool_init first")
+        if not branches:
+            raise ValueError("branches must contain at least one entry")
+        resolved = self._resolve_target(target)
+        cursor_ids = list(self.slots.keys())
+        t0 = time.monotonic()
+
+        goals = [
+            {
+                **b,
+                "cursor_id": str(b.get("cursor_id") or cursor_ids[i % len(cursor_ids)]),
+                "goal": str(b.get("goal") or f"Branch {i + 1}"),
+            }
+            for i, b in enumerate(branches)
+        ]
+        step_res = await self.swarm_step(
+            goals=goals,
+            confidence_threshold=confidence_threshold,
+            target=resolved,
+        )
+        branch_results: list[dict[str, Any]] = []
+        for idx, res in enumerate(step_res["results"]):
+            status = str(res.get("status", ""))
+            conf = float((res.get("decision") or {}).get("confidence", 0.0))
+            rank_score = (2.0 if status == "done" else (1.0 if status == "acted" else 0.0)) + conf
+            branch_results.append(
+                {
+                    "branch_index": idx,
+                    "cursor_id": res["cursor_id"],
+                    "label": res["label"],
+                    "goal": res["goal"],
+                    "status": status,
+                    "confidence": conf,
+                    "rank_score": round(rank_score, 4),
+                    "result": res,
+                }
+            )
+        ranked = sorted(branch_results, key=lambda b: b["rank_score"], reverse=True)
+        winner = ranked[0]
+        collapsed_count = 0
+        if collapse_on_win:
+            for item in ranked[1:]:
+                item["collapsed"] = True
+                collapsed_count += 1
+        outcome = {
+            "winner": winner,
+            "winning_cursor": winner["cursor_id"],
+            "collapsed_count": collapsed_count,
+            "elapsed_ms": round((time.monotonic() - t0) * 1000.0, 2),
+            "branches": ranked,
+        }
+        self.tracer.record(
+            "swarm_fork",
+            {
+                "winning_cursor": winner["cursor_id"],
+                "branch_count": len(ranked),
+                "collapsed_count": collapsed_count,
+            },
+        )
+        return outcome
+
+    async def swarm_relay(
+        self,
+        stages: list[dict[str, Any]],
+        target: TargetWindow | None = None,
+    ) -> dict[str, Any]:
+        """Run a producer->consumer relay pipeline passing values via the Swarm Blackboard."""
+        if not self.slots:
+            raise RuntimeError("Cursor pool is empty — call pool_init first")
+        if not stages:
+            raise ValueError("stages must contain at least one stage")
+        resolved = self._resolve_target(target)
+        cursor_ids = list(self.slots.keys())
+        handoffs: list[dict[str, Any]] = []
+        results: list[dict[str, Any]] = []
+        prev_slot: CursorSlot | None = None
+
+        for idx, stage in enumerate(stages):
+            cid = str(stage.get("cursor_id") or cursor_ids[idx % len(cursor_ids)])
+            slot = self._resolve_slot(cid)
+            bb_keys = self.blackboard.snapshot()["keys"]
+
+            def _interp(val: Any) -> Any:
+                if not isinstance(val, str):
+                    return val
+                out = val
+                for k, v in bb_keys.items():
+                    out = out.replace("{" + k + "}", str(v))
+                return out
+
+            stage_res: dict[str, Any]
+            if stage.get("action") == "extract":
+                stage_res = await self.cdp_extract(
+                    cursor_id=slot.cursor_id,
+                    mode=str(stage.get("mode", "text")),
+                    max_chars=int(stage.get("max_chars", 600)),
+                )
+                extracted_val = stage_res.get("text") if isinstance(stage_res, dict) else str(stage_res)
+            elif stage.get("action") == "type":
+                text_val = str(_interp(stage.get("text", "")))
+                stage_res = await self.type_text(
+                    slot.cursor_id,
+                    text=text_val,
+                    element_token=stage.get("element_token"),
+                    ref=stage.get("ref"),
+                    x=float(stage["x"]) if stage.get("x") is not None else None,
+                    y=float(stage["y"]) if stage.get("y") is not None else None,
+                    target=resolved,
+                )
+                extracted_val = text_val
+            elif stage.get("action") == "click":
+                stage_res = await self.click(
+                    slot.cursor_id,
+                    x=float(stage["x"]) if stage.get("x") is not None else None,
+                    y=float(stage["y"]) if stage.get("y") is not None else None,
+                    element_token=stage.get("element_token"),
+                    ref=stage.get("ref"),
+                    target=resolved,
+                )
+                extracted_val = stage.get("value", "clicked")
+            else:
+                goal = str(_interp(stage.get("goal", f"Relay stage {idx + 1}")))
+                step = await self.swarm_step(
+                    goals=[{"cursor_id": slot.cursor_id, "goal": goal}],
+                    target=resolved,
+                    step_index=idx,
+                )
+                stage_res = step["results"][0]
+                extracted_val = stage.get("value", stage_res.get("status"))
+
+            pub_key = stage.get("publish_key")
+            if pub_key:
+                pub_val = _interp(stage["value"]) if "value" in stage and stage.get("action") != "extract" else extracted_val
+                entry = self.blackboard.publish(str(pub_key), pub_val, publisher=slot.cursor_id)
+                if prev_slot is not None:
+                    handoffs.append({"from": prev_slot.cursor_id, "to": slot.cursor_id, "key": str(pub_key)})
+                    cdp = self._cdp_for_cursor(slot, resolved)
+                    if cdp is not None:
+                        try:
+                            await cdp.emit_data_packet(prev_slot, slot, label=str(pub_key), color=slot.color)
+                        except Exception:
+                            pass
+                results.append({"stage": idx, "cursor_id": slot.cursor_id, "published": entry, "result": stage_res})
+            else:
+                if prev_slot is not None:
+                    handoffs.append({"from": prev_slot.cursor_id, "to": slot.cursor_id, "key": "handoff"})
+                results.append({"stage": idx, "cursor_id": slot.cursor_id, "result": stage_res})
+            prev_slot = slot
+
+        return {
+            "stages_completed": len(results),
+            "handoffs": handoffs,
+            "blackboard": self.blackboard.snapshot(),
+            "results": results,
+        }
+
+    async def cdp_layout_audit(
+        self, cursor_id: str | None = None, highlight: bool = True
+    ) -> dict[str, Any]:
+        """Run spatial overlap, clipped-text, and offscreen geometry audit."""
+        try:
+            _slot, cdp = self._require_cdp(cursor_id)
+        except RuntimeError:
+            return {
+                "source": "no_cdp_backend",
+                "overlap_count": 0,
+                "clipped_count": 0,
+                "offscreen_count": 0,
+                "overlaps": [],
+                "clipped": [],
+                "offscreen": [],
+            }
+        audit = await cdp.layout_audit(highlight=highlight)
+        self.tracer.record(
+            "layout_audit",
+            {
+                "overlap_count": audit.get("overlap_count", 0),
+                "clipped_count": audit.get("clipped_count", 0),
+                "offscreen_count": audit.get("offscreen_count", 0),
+            },
+        )
+        return {"source": "cdp_layout_radar", **audit}
+
+    async def qa_chaos_swarm(
+        self,
+        url: str | None = None,
+        targets: list[dict[str, Any]] | None = None,
+        cursor_count: int = 6,
+        duration_ms: int = 800,
+        network_chaos: bool = False,
+        layout_audit: bool = True,
+        target: TargetWindow | None = None,
+    ) -> dict[str, Any]:
+        """Unleash concurrent chaos agents, audit layout + telemetry, and emit a pytest reproducer."""
+        resolved = self._resolve_target(target)
+        if len(self.slots) < max(2, int(cursor_count)):
+            await self.init_pool(count=min(self.max_cursors, max(2, int(cursor_count))), target=resolved)
+
+        if url and self._cdp_active_for(resolved):
+            await self.cdp_navigate(url)
+
+        if network_chaos and self._cdp_active_for(resolved) and self.cdp_backend is not None:
+            await self.cdp_backend.emulate_network(offline=False, latency_ms=250)
+
+        chaos_targets = targets or [{"element_token": f"chaos_btn_{i}"} for i in range(min(4, len(self.slots)))]
+        race_res = await self.qa_race_test(
+            scenario="simultaneous_click",
+            targets=chaos_targets,
+            iterations=1,
+            target=resolved,
+            observe=True,
+        )
+        if network_chaos and self._cdp_active_for(resolved) and self.cdp_backend is not None:
+            await self.cdp_backend.emulate_network(offline=False, latency_ms=0)
+
+        audit = await self.cdp_layout_audit(highlight=True) if layout_audit else {"overlap_count": 0, "clipped_count": 0}
+        findings: dict[str, Any] = {
+            "url": url or resolved.cdp_url,
+            "cursors_used": len(self.slots),
+            "duration_ms": duration_ms,
+            "error_count": race_res["error_count"],
+            "anomalies": race_res["anomalies"],
+            "jev_verdict": race_res["jev_verdict"],
+            "observation": race_res.get("observation"),
+            "layout_audit": audit,
+        }
+        findings["reproducer_code"] = build_chaos_reproducer(url or resolved.cdp_url, findings)
+        self.tracer.record(
+            "qa_chaos_swarm",
+            {
+                "error_count": findings["error_count"],
+                "overlap_count": audit.get("overlap_count", 0),
+                "verdict": (findings["jev_verdict"] or {}).get("verdict"),
+            },
+        )
+        return findings
+
+    async def coop_set_human_bubble(
+        self,
+        x: float,
+        y: float,
+        radius: float = 110.0,
+        active: bool = True,
+        target: TargetWindow | None = None,
+    ) -> dict[str, Any]:
+        """Configure the human operator's moving personal force-field bubble for co-op play."""
+        resolved = self._resolve_target(target)
+        self.human_bubble = HumanBubble(
+            x=float(x),
+            y=float(y),
+            radius=max(24.0, float(radius)),
+            active=bool(active),
+            updated_at=time.time(),
+        )
+        cdp = self.cdp_backend if self._cdp_active_for(resolved) else None
+        if cdp is not None:
+            await cdp.set_human_bubble(
+                self.human_bubble.x,
+                self.human_bubble.y,
+                self.human_bubble.radius,
+                self.human_bubble.active,
+            )
+        sample_x, sample_y = deflect_point(self.human_bubble.x, self.human_bubble.y, self.human_bubble)
+        return {
+            **self.human_bubble.to_dict(),
+            "deflected_sample": {"x": sample_x, "y": sample_y},
+        }
+
+    async def reflex_manage(
+        self,
+        action: str,
+        name: str | None = None,
+        steps: list[dict[str, Any]] | None = None,
+        fallback_to_jev: bool = True,
+        target: TargetWindow | None = None,
+    ) -> dict[str, Any]:
+        """Compile, list, delete, or replay zero-token muscle-memory reflexes with Jev self-healing."""
+        if action == "list":
+            return {"count": len(self.reflexes.list_reflexes()), "reflexes": self.reflexes.list_reflexes()}
+        if action == "compile":
+            if not name:
+                raise ValueError("reflex_manage compile requires 'name'")
+            source = steps if steps is not None else self.tracer.events
+            compiled = self.reflexes.compile(name, source)
+            return {"compiled": True, "reflex": compiled.to_dict()}
+        if action == "delete":
+            if not name:
+                raise ValueError("reflex_manage delete requires 'name'")
+            return {"deleted": self.reflexes.delete(name), "name": name}
+        if action == "run":
+            if not name:
+                raise ValueError("reflex_manage run requires 'name'")
+            reflex = self.reflexes.get(name)
+            if reflex is None:
+                raise KeyError(f"Unknown reflex: {name!r}")
+            resolved = self._resolve_target(target)
+            cursor_ids = list(self.slots.keys())
+            if not cursor_ids:
+                raise RuntimeError("Cursor pool is empty — call pool_init first")
+            results: list[dict[str, Any]] = []
+            self_healed = 0
+            for idx, step in enumerate(reflex.steps):
+                spec = {**step, "cursor_id": str(step.get("cursor_id") or cursor_ids[idx % len(cursor_ids)])}
+                try:
+                    res = await self._dispatch_action(spec, resolved)
+                    results.append({"step": idx, "mode": "reflex_fast_path", "result": res})
+                except Exception as exc:
+                    if not fallback_to_jev:
+                        raise
+                    self_healed += 1
+                    reflex.self_heals += 1
+                    heal = await self.swarm_step(
+                        goals=[{"cursor_id": spec["cursor_id"], "goal": f"Recover failed step: {exc}"}],
+                        target=resolved,
+                        step_index=idx,
+                    )
+                    results.append({"step": idx, "mode": "jev_self_heal", "error": str(exc), "result": heal["results"][0]})
+            reflex.hit_count += 1
+            return {
+                "name": reflex.name,
+                "steps_run": len(results),
+                "self_healed_steps": self_healed,
+                "hit_count": reflex.hit_count,
+                "results": results,
+            }
+        raise ValueError(f"Unsupported reflex_manage action: {action!r} (expected compile|list|run|delete)")
 
     async def window_state(
         self,
