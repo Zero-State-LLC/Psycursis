@@ -27,7 +27,7 @@ def test_coordinator_mixin_mro_and_schema_reexport() -> None:
     assert issubclass(MultiCursorCoordinator, CoordinatorSwarmMixin)
     assert issubclass(MultiCursorCoordinator, CoordinatorVisionMixin)
     assert SCHEMA_TOOLS is SERVER_TOOLS
-    assert len(SERVER_TOOLS) == 73
+    assert len(SERVER_TOOLS) == 75
 
 
 def test_swarm_run_honors_pause_gate_and_resumes() -> None:

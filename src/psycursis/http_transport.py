@@ -438,6 +438,8 @@ class StreamableHttpMcpServer:
                         "sse_subscribers": coord.event_bus.subscriber_count,
                         "paused": bool(getattr(coord, "paused", False)),
                         "pending_escalations": len(getattr(coord, "_escalations", {})),
+                        "wormholes": coord.wormholes.stats(active_cursors=len(coord.slots)),
+                        "local_fleet": coord.local_fleet.status(),
                     }
                 ).encode("utf-8")
                 await self._write_response(

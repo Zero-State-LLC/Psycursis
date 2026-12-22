@@ -77,6 +77,88 @@ _OVERLAY_RUNTIME_JS = r"""
   let trailLenScale = 1;
   const ripples = [];
   const tethers = [];
+  const portals = [];
+  const packetArcs = [];
+  const wormholeNexus = {
+    active: false,
+    manual: false,
+    x: Math.round((window.innerWidth || 1280) * 0.5),
+    y: Math.round((window.innerHeight || 720) * 0.5),
+    label: 'NEXUS',
+    links: 0,
+    packets: 0,
+    color: '#a78bfa',
+    born: 0,
+    scale: 0,
+  };
+  function drawSpinningWormhole(ctx, x, y, radius, now, color, label, alpha, spinSign = 1) {
+    if (alpha <= 0.01 || radius <= 1) return;
+    const t = now * 0.0022 * spinSign;
+    ctx.save();
+    ctx.translate(x, y);
+    // Dark gravitational event-horizon core
+    ctx.globalAlpha = alpha * 0.88;
+    const core = ctx.createRadialGradient(0, 0, radius * 0.08, 0, 0, radius * 0.92);
+    core.addColorStop(0, 'rgba(2, 6, 18, 0.96)');
+    core.addColorStop(0.55, 'rgba(18, 12, 48, 0.72)');
+    core.addColorStop(1, 'rgba(0, 0, 0, 0)');
+    ctx.fillStyle = core;
+    ctx.beginPath();
+    ctx.arc(0, 0, radius * 0.92, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Counter-spinning plasma accretion arcs
+    ctx.globalCompositeOperation = 'lighter';
+    const colors = [color || '#a78bfa', '#22d3ee', '#34d399'];
+    for (let ring = 0; ring < 3; ring++) {
+      const rr = radius * (0.48 + ring * 0.22);
+      const dir = ring % 2 === 0 ? 1 : -1;
+      const baseA = t * (1.2 + ring * 0.45) * dir;
+      ctx.strokeStyle = colors[ring % colors.length];
+      ctx.lineWidth = Math.max(1.2, 3.0 - ring * 0.55);
+      ctx.globalAlpha = alpha * (0.85 - ring * 0.16);
+      for (let seg = 0; seg < 3; seg++) {
+        const a0 = baseA + seg * ((Math.PI * 2) / 3);
+        ctx.beginPath();
+        ctx.arc(0, 0, rr, a0, a0 + 1.15);
+        ctx.stroke();
+      }
+    }
+
+    // Orbiting spark nodes along the outer horizon
+    for (let k = 0; k < 6; k++) {
+      const ka = -t * 1.6 + k * (Math.PI / 3);
+      const px = Math.cos(ka) * (radius * 0.86);
+      const py = Math.sin(ka) * (radius * 0.86);
+      ctx.globalAlpha = alpha * 0.92;
+      ctx.fillStyle = k % 2 === 0 ? '#ffffff' : '#67e8f9';
+      ctx.beginPath();
+      ctx.arc(px, py, 2.0, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    if (label) {
+      const txt = String(label).slice(0, 22);
+      ctx.globalCompositeOperation = 'source-over';
+      ctx.font = '800 9.5px ui-monospace, SFMono-Regular, Menlo, monospace';
+      const tw = ctx.measureText(txt).width;
+      const pw = tw + 12;
+      const py = -radius - 16;
+      ctx.globalAlpha = alpha * 0.92;
+      ctx.fillStyle = 'rgba(4, 10, 22, 0.92)';
+      ctx.strokeStyle = color || '#a78bfa';
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.roundRect ? ctx.roundRect(-pw / 2, py, pw, 15, 7) : ctx.rect(-pw / 2, py, pw, 15);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#f5f3ff';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(txt, 0, py + 7.5);
+    }
+    ctx.restore();
+  }
   const primeAnchor = {
     x: Math.round((window.innerWidth || 1280) * 0.5),
     y: Math.round((window.innerHeight || 720) * 0.5),
@@ -552,6 +634,95 @@ _OVERLAY_RUNTIME_JS = r"""
         ctx.beginPath();
         ctx.arc(rp.x, rp.y, r, 0, Math.PI * 2);
         ctx.stroke();
+        ctx.restore();
+      }
+
+      // Auto-materialize gravitational wormhole nexus when swarm is cooking (>=4 active satellites)
+      let activeSatCount = 0;
+      let sumX = 0, sumY = 0;
+      for (const c of cursors.values()) {
+        if (!c.isPrime && c.state === 'active') {
+          activeSatCount++;
+          sumX += c.rx;
+          sumY += c.ry;
+        }
+      }
+      const shouldAutoNexus = activeSatCount >= 4;
+      if (wormholeNexus.manual || shouldAutoNexus) {
+        if (!wormholeNexus.active) {
+          wormholeNexus.active = true;
+          wormholeNexus.born = now;
+        }
+        const tx = wormholeNexus.manual ? wormholeNexus.x : (sumX / Math.max(1, activeSatCount));
+        const ty = wormholeNexus.manual ? wormholeNexus.y : (sumY / Math.max(1, activeSatCount));
+        wormholeNexus.x += (tx - wormholeNexus.x) * 0.14;
+        wormholeNexus.y += (ty - wormholeNexus.y) * 0.14;
+        wormholeNexus.scale += (1.0 - wormholeNexus.scale) * 0.16;
+        keepAlive = true;
+      } else if (wormholeNexus.active || wormholeNexus.scale > 0.02) {
+        // Smoothly implode back into AI-01 when swarm settles
+        wormholeNexus.active = false;
+        wormholeNexus.x += (primePos.x - wormholeNexus.x) * 0.22;
+        wormholeNexus.y += (primePos.y - wormholeNexus.y) * 0.22;
+        wormholeNexus.scale *= 0.80;
+        if (wormholeNexus.scale <= 0.02) {
+          wormholeNexus.scale = 0;
+        } else {
+          keepAlive = true;
+        }
+      }
+      if (wormholeNexus.scale > 0.02) {
+        const nxLabel = wormholeNexus.packets > 0
+          ? `${wormholeNexus.label} · ${wormholeNexus.packets} PKT`
+          : wormholeNexus.label;
+        drawSpinningWormhole(
+          ctx, wormholeNexus.x, wormholeNexus.y,
+          34 * wormholeNexus.scale + Math.min(14, activeSatCount * 1.4),
+          now, wormholeNexus.color, nxLabel, Math.min(1, wormholeNexus.scale), 1
+        );
+      }
+
+      // Draw transient entry/exit wormhole portals
+      for (let i = portals.length - 1; i >= 0; i--) {
+        const pt = portals[i];
+        const age = now - pt.born;
+        if (age >= pt.dur) { portals.splice(i, 1); continue; }
+        keepAlive = true;
+        const p = age / pt.dur;
+        const env = p < 0.2 ? minJerk(p / 0.2) : (p > 0.72 ? (1 - minJerk((p - 0.72) / 0.28)) : 1.0);
+        const rad = pt.direction === 'in' ? (26 + p * 18) : (42 - p * 12);
+        drawSpinningWormhole(
+          ctx, pt.x, pt.y, Math.max(8, rad), now, pt.color, pt.label, env,
+          pt.direction === 'in' ? -1.4 : 1.4
+        );
+      }
+
+      // Draw high-speed packet arcs diving between wormholes
+      for (let i = packetArcs.length - 1; i >= 0; i--) {
+        const arc = packetArcs[i];
+        const age = now - arc.born;
+        if (age >= arc.dur) { packetArcs.splice(i, 1); continue; }
+        keepAlive = true;
+        const t = minJerk(age / arc.dur);
+        const mx = (arc.fromX + arc.toX) * 0.5;
+        const my = (arc.fromY + arc.toY) * 0.5 - 56;
+        const u = 1 - t;
+        const px = u * u * arc.fromX + 2 * u * t * mx + t * t * arc.toX;
+        const py = u * u * arc.fromY + 2 * u * t * my + t * t * arc.toY;
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
+        ctx.strokeStyle = arc.color;
+        ctx.globalAlpha = (1 - t * 0.5) * 0.65;
+        ctx.lineWidth = 2.4;
+        ctx.beginPath();
+        ctx.moveTo(arc.fromX, arc.fromY);
+        ctx.quadraticCurveTo(mx, my, arc.toX, arc.toY);
+        ctx.stroke();
+        ctx.fillStyle = '#ffffff';
+        ctx.globalAlpha = 0.95;
+        ctx.beginPath();
+        ctx.arc(px, py, 4.5, 0, Math.PI * 2);
+        ctx.fill();
         ctx.restore();
       }
     }
@@ -1120,21 +1291,67 @@ _OVERLAY_RUNTIME_JS = r"""
       shield.style.height = `${d}px`;
       return { ok: true, active: true, x, y, radius };
     },
-    openPortal(x, y, direction = 'out', label = 'PORTAL', color = '#a78bfa') {
-      const ring = document.createElement('div');
-      const scaleFrom = direction === 'in' ? '0.2' : '1.1';
-      ring.style.cssText = `position:fixed;left:${x}px;top:${y}px;width:72px;height:72px;transform:translate(-50%,-50%) scale(${scaleFrom});border-radius:50%;border:3px solid ${color};box-shadow:0 0 28px ${color},inset 0 0 18px ${color};pointer-events:none;transition:transform .65s cubic-bezier(.22,1,.36,1),opacity .65s;display:grid;place-items:center;`;
-      const tag = document.createElement('span');
-      tag.style.cssText = `background:rgba(4,8,18,0.92);border:1px solid ${color};color:#f5f3ff;font:800 8.5px/1 ui-monospace,monospace;padding:2px 5px;border-radius:999px;white-space:nowrap;`;
-      tag.textContent = String(label).slice(0, 18);
-      ring.appendChild(tag);
-      candLayer.appendChild(ring);
-      requestAnimationFrame(() => {
-        ring.style.transform = `translate(-50%,-50%) scale(${direction === 'in' ? '1.35' : '0.15'})`;
-        ring.style.opacity = '0';
+    openPortal(x, y, direction = 'out', label = 'PORTAL', color = '#a78bfa', opts = null) {
+      const dur = Math.max(450, Math.min(4000, Number((opts && opts.duration_ms) || 1250)));
+      const cleanLabel = String(label).slice(0, 22);
+      portals.push({
+        x: Number(x) || 0,
+        y: Number(y) || 0,
+        direction: direction === 'in' ? 'in' : 'out',
+        label: cleanLabel,
+        color: color || '#a78bfa',
+        born: performance.now(),
+        dur,
       });
-      setTimeout(() => ring.remove(), 750);
-      return { ok: true, x, y, direction, label: String(label).slice(0, 18) };
+      wormholeNexus.packets += 1;
+      addCanvasRipple(Number(x) || 0, Number(y) || 0, color || '#a78bfa', 52, 460);
+      scheduleFrame();
+      return { ok: true, x, y, direction: direction === 'in' ? 'in' : 'out', label: cleanLabel, portals_live: portals.length };
+    },
+    wormholePulse(fromX, fromY, toX, toY, label = 'PKT', color = '#a78bfa') {
+      packetArcs.push({
+        fromX: Number(fromX) || 0,
+        fromY: Number(fromY) || 0,
+        toX: Number(toX) || 0,
+        toY: Number(toY) || 0,
+        label: String(label).slice(0, 18),
+        color: color || '#a78bfa',
+        born: performance.now(),
+        dur: 520,
+      });
+      wormholeNexus.packets += 1;
+      scheduleFrame();
+      return { ok: true, packets: wormholeNexus.packets };
+    },
+    setWormholeNexus(active, x = null, y = null, meta = null) {
+      wormholeNexus.manual = Boolean(active);
+      if (x !== null && Number.isFinite(Number(x))) wormholeNexus.x = Number(x);
+      if (y !== null && Number.isFinite(Number(y))) wormholeNexus.y = Number(y);
+      if (meta && typeof meta === 'object') {
+        if (meta.label) wormholeNexus.label = String(meta.label).slice(0, 20);
+        if (meta.color) wormholeNexus.color = String(meta.color);
+        if (Number.isFinite(Number(meta.links))) wormholeNexus.links = Number(meta.links);
+        if (Number.isFinite(Number(meta.packets))) wormholeNexus.packets = Number(meta.packets);
+      }
+      if (wormholeNexus.manual && !wormholeNexus.active) {
+        wormholeNexus.active = true;
+        wormholeNexus.born = performance.now();
+      }
+      scheduleFrame();
+      return this.wormholeState();
+    },
+    wormholeState() {
+      return {
+        active: Boolean(wormholeNexus.active || wormholeNexus.scale > 0.05),
+        manual: Boolean(wormholeNexus.manual),
+        links: wormholeNexus.links,
+        packets: wormholeNexus.packets,
+        portals_live: portals.length,
+        arcs_live: packetArcs.length,
+        x: Math.round(wormholeNexus.x),
+        y: Math.round(wormholeNexus.y),
+        label: wormholeNexus.label,
+      };
     },
     captureState() {
       const ls = {};

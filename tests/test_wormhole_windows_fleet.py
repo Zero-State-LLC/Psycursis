@@ -1,0 +1,363 @@
+"""Tests for functional WormholeHub, Multi-Window layout/CDP, and Authenticated FleetMesh."""
+
+from __future__ import annotations
+
+import asyncio
+import json
+import shutil
+import socket
+import subprocess
+import tempfile
+import time
+import urllib.error
+from pathlib import Path
+from typing import Any
+
+import pytest
+from _http_helpers import http_json
+
+from psycursis.backends.cdp_overlay_js import _OVERLAY_RUNTIME_JS
+from psycursis.backends.mock import MockMultiCursorBackend
+from psycursis.browser_launcher import discover_browsers, launch_browser_cdp
+from psycursis.cli import build_parser
+from psycursis.coordinator import MultiCursorCoordinator
+from psycursis.fleet import plan_fleet_allocation
+from psycursis.http_transport import StreamableHttpMcpServer
+from psycursis.mcp_server import MultiCursorMcpServer
+from psycursis.models import TargetWindow
+from psycursis.windows import WindowBounds, compute_facing_portal_points, compute_window_layout
+from psycursis.wormhole import WormholeHub, sanitize_session_summary
+
+
+def _free_port() -> int:
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
+        s.bind(("127.0.0.1", 0))
+        return int(s.getsockname()[1])
+
+
+def test_wormhole_hub_typed_channels_redaction_and_work_stealing() -> None:
+    hub = WormholeHub()
+    assert hub.cooking_level(0) == 0.0
+    assert hub.cooking_level(8) == 1.0
+
+    # Session payload redacts raw cookie & token values in preview while preserving queue payload.
+    sess = {
+        "origin": "https://app.example.com",
+        "cookies": [{"name": "sid", "value": "SUPER_SECRET_COOKIE_123"}],
+        "local_storage": {"auth_token": "jwt.secret.token", "theme": "dark"},
+        "session_storage": {"draft": "hello"},
+    }
+    summary = sanitize_session_summary(sess)
+    assert summary["cookies"] == 1
+    assert summary["cookie_names"] == ["sid"]
+    assert "SUPER_SECRET_COOKIE_123" not in json.dumps(summary)
+
+    pushed = hub.push("auth-bus", "sess_a", sess, payload_type="session", source="c1", dest="c2")
+    assert pushed["payload_type"] == "session"
+    assert "SUPER_SECRET_COOKIE_123" not in json.dumps(pushed["preview"])
+    assert pushed["queued"] == 1
+
+    # Form map redacts sensitive keys.
+    fm = hub.push(
+        "form-bus",
+        "creds",
+        {"username": "ada", "api_token": "tok_secret_999"},
+        payload_type="form_map",
+        source="c1",
+        dest="c3",
+    )
+    assert fm["preview"]["username"] == "ada"
+    assert fm["preview"]["api_token"] == "<redacted>"
+
+    # Work-stealing pull returns full unredacted payload to consumer.
+    pulled = hub.pull("auth-bus", consumer="c2", limit=1)
+    assert len(pulled) == 1
+    assert pulled[0]["value"]["cookies"][0]["value"] == "SUPER_SECRET_COOKIE_123"
+    assert hub.pull("auth-bus", consumer="c3", limit=1) == []
+
+    stats = hub.stats(active_cursors=6)
+    assert stats["active_channels"] == 2
+    assert stats["packets_transferred"] == 2
+    assert stats["bytes_transferred"] > 0
+    assert stats["cooking_level"] >= 0.5
+
+
+def test_window_layouts_and_facing_portal_geometry() -> None:
+    for count in (1, 2, 4, 6, 9, 25):
+        grid = compute_window_layout(count, layout="grid", screen_width=1920, screen_height=1080)
+        assert len(grid) == count
+        for b in grid:
+            assert b["width"] > 0 and b["height"] > 0
+            assert b["left"] >= 0 and b["top"] >= 0
+            assert b["left"] + b["width"] <= 1920
+            assert b["top"] + b["height"] <= 1080
+
+    sh = compute_window_layout(2, layout="split_h", screen_width=1920, screen_height=1080, gap=8)
+    assert sh[0]["left"] == 0 and sh[1]["left"] > sh[0]["width"]
+    sv = compute_window_layout(2, layout="split_v", screen_width=1920, screen_height=1080, gap=8)
+    assert sv[0]["top"] == 0 and sv[1]["top"] > sv[0]["height"]
+    fs = compute_window_layout(4, layout="focus_sidebar", screen_width=1920, screen_height=1080)
+    assert fs[0]["width"] > fs[1]["width"]
+    cs = compute_window_layout(5, layout="cascade", screen_width=1920, screen_height=1080)
+    assert len(cs) == 5 and cs[1]["left"] > cs[0]["left"]
+
+    # Left <-> right facing border points
+    src_pt, dst_pt = compute_facing_portal_points(
+        WindowBounds(0, 0, 956, 1080),
+        WindowBounds(964, 0, 956, 1080),
+    )
+    assert src_pt[0] > 900 and dst_pt[0] < 60
+
+    # Top <-> bottom facing border points
+    src_v, dst_v = compute_facing_portal_points(
+        WindowBounds(0, 0, 1920, 536),
+        WindowBounds(0, 544, 1920, 536),
+    )
+    assert src_v[1] > 480 and dst_v[1] < 60
+
+
+def test_overlay_wormhole_js_valid_and_zero_innerhtml() -> None:
+    assert ".innerHTML" not in _OVERLAY_RUNTIME_JS
+    for sym in ("setWormholeNexus", "wormholePulse", "wormholeState", "drawSpinningWormhole"):
+        assert sym in _OVERLAY_RUNTIME_JS
+    if shutil.which("node"):
+        with tempfile.NamedTemporaryFile("w", suffix=".js", delete=False, encoding="utf-8") as fh:
+            fh.write(_OVERLAY_RUNTIME_JS)
+            js_path = fh.name
+        try:
+            proc = subprocess.run(["node", "--check", js_path], capture_output=True, text=True)
+            assert proc.returncode == 0, f"node --check failed: {proc.stderr}"
+        finally:
+            Path(js_path).unlink(missing_ok=True)
+
+
+def test_plan_fleet_allocation_30_browsers_across_3_hosts() -> None:
+    nodes = [
+        {"name": "workstation", "weight": 3, "max_browsers": 15},
+        {"name": "laptop", "weight": 2, "max_browsers": 10},
+        {"name": "mini", "weight": 1, "max_browsers": 5},
+    ]
+    alloc = plan_fleet_allocation(30, nodes)
+    assert sum(alloc.values()) == 30
+    assert alloc == {"workstation": 15, "laptop": 10, "mini": 5}
+
+    # Capped overflow respects max_browsers.
+    alloc_small = plan_fleet_allocation(40, nodes)
+    assert sum(alloc_small.values()) == 30
+
+
+def test_cli_worker_and_fleet_flags() -> None:
+    parser = build_parser()
+    args = parser.parse_args(
+        [
+            "--worker",
+            "--browsers", "10",
+            "--browser-isolation", "context",
+            "--contexts-per-browser", "5",
+            "--fleet", "http://10.0.0.1:8790,http://10.0.0.2:8790",
+            "--auth-token", "fleet-secret",
+        ]
+    )
+    assert args.worker is True
+    assert args.browsers == 10
+    assert args.browser_isolation == "context"
+    assert args.contexts_per_browser == 5
+    assert args.fleet == "http://10.0.0.1:8790,http://10.0.0.2:8790"
+    assert args.auth_token == "fleet-secret"
+
+
+def test_multi_node_authenticated_fleet_failover_and_wormhole_relay() -> None:
+    async def _run() -> None:
+        token = "test-fleet-token-xyz"
+        workers: list[tuple[str, MultiCursorCoordinator, StreamableHttpMcpServer, str]] = []
+        for idx in range(3):
+            wc = MultiCursorCoordinator(MockMultiCursorBackend(latency_ms=0.0))
+            await wc.init_pool(count=2, target=TargetWindow(pid=idx + 1))
+            wsrv = StreamableHttpMcpServer(
+                MultiCursorMcpServer(wc),
+                host="127.0.0.1",
+                port=0,
+                auth_token=token,
+            )
+            host, port = await wsrv.start()
+            workers.append((f"w{idx + 1}", wc, wsrv, f"http://{host}:{port}"))
+
+        hub = MultiCursorCoordinator(MockMultiCursorBackend(latency_ms=0.0))
+        await hub.init_pool(count=2, target=TargetWindow(pid=99))
+        try:
+            # Verify unauthenticated /mcp returns HTTP 401.
+            with pytest.raises(urllib.error.HTTPError) as exc_info:
+                await asyncio.to_thread(
+                    http_json,
+                    f"{workers[0][3]}/mcp",
+                    "POST",
+                    {"jsonrpc": "2.0", "id": 1, "method": "tools/list", "params": {}},
+                )
+            assert exc_info.value.code == 401
+
+            # Register all 3 workers on hub with Bearer token; list_nodes must NOT leak token.
+            for name, _wc, _wsrv, url in workers:
+                reg = await hub.fleet_manage(
+                    action="register_node",
+                    name=name,
+                    url=url,
+                    auth_token=token,
+                    weight=2 if name == "w1" else 1,
+                    max_browsers=10,
+                    tags=["linux"],
+                )
+                assert reg["node"]["has_auth"] is True
+                assert "auth_token" not in reg["node"]
+            assert all("auth_token" not in n for n in hub.mesh.list_nodes())
+
+            hc = await hub.fleet_manage(action="health")
+            assert hc["healthy_nodes"] == 3
+
+            # Cross-node authenticated wormhole relay from hub -> w2!
+            wh = await hub.portal_teleport(
+                source_cursor_id="c1",
+                dest_cursor_id="c2",
+                key="shared_token",
+                value="fleet-payload-42",
+                payload_type="text",
+                dest_node="w2",
+            )
+            assert wh["teleported"] is True
+            assert wh["relay_result"]["relayed"] is True
+            bb_entries = {
+                e["key"]: e["value"] for e in workers[1][1].blackboard.snapshot()["entries"]
+            }
+            assert bb_entries["shared_token"] == "fleet-payload-42"
+
+            # Stop w1 and verify automatic failover succeeds on w2/w3!
+            await workers[0][2].stop()
+            res = await hub.fleet_manage(
+                action="fanout",
+                tool_name="pool_status",
+                calls=[{}, {}, {}],
+                strategy="round_robin",
+                retry_failover=True,
+            )
+            assert res["errors"] == 0
+            assert res["failovers"] >= 1
+        finally:
+            await hub.close_pool()
+            for _name, wc, wsrv, _url in workers:
+                await wsrv.stop()
+                await wc.close_pool()
+
+    asyncio.run(_run())
+
+
+def test_live_chromium_multi_window_spawn_and_session_wormhole() -> None:
+    import http.server
+    import socketserver
+    import threading
+
+    runnable = [
+        b
+        for b in discover_browsers()
+        if not b["is_snap_stub"] and b["platform"] != "wsl_host"
+    ]
+    if not runnable:
+        pytest.skip("No runnable local Chromium binary found")
+
+    class _Handler(http.server.BaseHTTPRequestHandler):
+        def do_GET(self) -> None:
+            body = b"<!doctype html><html><head><title>MW</title></head><body><h1>Win</h1></body></html>"
+            self.send_response(200)
+            self.send_header("Content-Type", "text/html")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+        def log_message(self, format: str, *args: Any) -> None:  # noqa: A002
+            return
+
+    class _Srv(socketserver.TCPServer):
+        allow_reuse_address = True
+
+    page_srv = _Srv(("127.0.0.1", 0), _Handler)
+    page_url = f"http://127.0.0.1:{page_srv.server_address[1]}/"
+    threading.Thread(target=page_srv.serve_forever, daemon=True).start()
+
+    port = _free_port()
+    profile_dir = tempfile.mkdtemp(prefix="psycursis-mw-e2e-")
+    info = launch_browser_cdp(
+        port=port,
+        url=page_url,
+        headless=True,
+        binary=str(runnable[0]["path"]),
+        user_data_dir=profile_dir,
+    )
+    proc = info["process"]
+    cdp_url = str(info["cdp_url"])
+
+    async def _run() -> None:
+        deadline = time.monotonic() + 15.0
+        ready = False
+        while time.monotonic() < deadline:
+            if proc.poll() is not None:
+                pytest.skip("Headless Chromium exited early in this environment")
+            try:
+                ver = await asyncio.to_thread(http_json, f"{cdp_url}/json/version", "GET", None, None, 1.0)
+                if isinstance(ver, dict) and ver.get("webSocketDebuggerUrl"):
+                    ready = True
+                    break
+            except Exception:
+                await asyncio.sleep(0.15)
+        if not ready:
+            pytest.skip("CDP endpoint did not become ready")
+
+        coord = MultiCursorCoordinator(MockMultiCursorBackend(latency_ms=0.0))
+        try:
+            await coord.init_pool(count=2, target=TargetWindow(cdp_url=cdp_url), cdp_url=cdp_url)
+            spawn = await coord.cdp_windows(
+                action="spawn",
+                cdp_url=cdp_url,
+                count=2,
+                urls=[page_url, page_url],
+                layout="split_h",
+                isolated=True,
+                bind_cursors=True,
+                mode="pointer",
+            )
+            c1_cdp = coord.cdp_pool.backend_for_cursor("c1")
+            c2_cdp = coord.cdp_pool.backend_for_cursor("c2")
+            assert spawn["spawned"] == 2
+            assert c1_cdp is not None and c2_cdp is not None
+
+            await c1_cdp.set_wormhole_nexus(True, 320.0, 240.0, {"label": "MW-NEXUS"})
+            wh = await coord.portal_teleport(
+                source_cursor_id="c1",
+                dest_cursor_id="c2",
+                key="auth_bundle",
+                value={
+                    "origin": page_url.rstrip("/"),
+                    "cookies": [{"name": "demo", "value": "val123", "url": page_url}],
+                    "local_storage": {"wormhole_key": "teleported_ok"},
+                },
+                payload_type="session",
+            )
+            assert wh["teleported"] is True
+            assert "val123" not in json.dumps(wh["value"])
+            # Confirm destination isolated window ACTUALLY received localStorage payload!
+            dest_check = await c2_cdp._eval_runtime("localStorage.getItem('wormhole_key')")
+            assert c2_cdp._extract_eval_value(dest_check) == "teleported_ok"
+            ws = await c1_cdp.wormhole_state()
+            assert ws.get("active") is True
+            assert int(ws.get("packets", 0)) >= 1
+        finally:
+            await coord.close_pool()
+
+    try:
+        asyncio.run(_run())
+    finally:
+        proc.terminate()
+        try:
+            proc.wait(timeout=4.0)
+        except Exception:
+            proc.kill()
+        shutil.rmtree(profile_dir, ignore_errors=True)
+        page_srv.shutdown()
+        page_srv.server_close()

@@ -843,7 +843,7 @@ TOOL_DEFINITIONS: list[dict[str, Any]] = [
     },
     {
         "name": "portal_teleport",
-        "description": "Open a visual wormhole between two cursors/tabs and teleport a redacted Blackboard value.",
+        "description": "Open a gravitational wormhole between cursors, OS windows, or remote fleet nodes to teleport text, JSON, session cookies/storage, form maps, or queued tasks.",
         "inputSchema": {
             "type": "object",
             "required": ["source_cursor_id", "dest_cursor_id", "key"],
@@ -852,6 +852,14 @@ TOOL_DEFINITIONS: list[dict[str, Any]] = [
                 "dest_cursor_id": {"type": "string"},
                 "key": {"type": "string"},
                 "value": {},
+                "payload_type": {
+                    "type": "string",
+                    "enum": ["auto", "text", "json", "session", "form_map", "task"],
+                    "default": "auto",
+                },
+                "channel": {"type": "string"},
+                "dest_node": {"type": "string"},
+                "pull_channel": {"type": "boolean", "default": False},
                 "extract_mode": {"type": "string", "enum": ["text", "links", "tables"]},
                 "paste_dest": {"type": "boolean"},
                 "dest_ref": {"type": "string"},
@@ -875,7 +883,7 @@ TOOL_DEFINITIONS: list[dict[str, Any]] = [
     },
     {
         "name": "mesh_dispatch",
-        "description": "Register, health-check, or fan out MCP tool calls across a distributed Streamable HTTP FleetMesh.",
+        "description": "Register, health-check, or fan out authenticated capacity-weighted MCP calls across a distributed FleetMesh.",
         "inputSchema": {
             "type": "object",
             "required": ["action"],
@@ -883,8 +891,86 @@ TOOL_DEFINITIONS: list[dict[str, Any]] = [
                 "action": {"type": "string", "enum": ["register", "remove", "list", "health", "dispatch"]},
                 "name": {"type": "string"},
                 "url": {"type": "string"},
+                "auth_token": {"type": "string"},
+                "weight": {"type": "integer", "default": 1},
+                "max_browsers": {"type": "integer", "default": 10},
+                "tags": {"type": "array", "items": {"type": "string"}},
+                "strategy": {"type": "string", "enum": ["capacity", "round_robin", "broadcast"], "default": "capacity"},
+                "retry_failover": {"type": "boolean", "default": True},
+                "required_tag": {"type": "string"},
                 "tool_name": {"type": "string"},
                 "calls": {"type": "array", "items": {"type": "object"}},
+            },
+        },
+    },
+    {
+        "name": "cdp_windows",
+        "description": "List, spawn, tile-arrange, attach across multiple CDP ports, focus, resize, or close real separate Chromium OS windows.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "action": {
+                    "type": "string",
+                    "enum": ["list", "spawn", "arrange", "attach", "bounds", "focus", "close"],
+                    "default": "list",
+                },
+                "cdp_url": {"type": "string"},
+                "cdp_urls": {"type": "array", "items": {"type": "string"}},
+                "count": {"type": "integer", "default": 2},
+                "urls": {"type": "array", "items": {"type": "string"}},
+                "layout": {
+                    "type": "string",
+                    "enum": ["grid", "split_h", "split_v", "focus_sidebar", "cascade"],
+                    "default": "grid",
+                },
+                "screen_width": {"type": "integer", "default": 1920},
+                "screen_height": {"type": "integer", "default": 1080},
+                "isolated": {"type": "boolean", "default": True},
+                "bind_cursors": {"type": "boolean", "default": True},
+                "mode": {"type": "string", "enum": ["hybrid", "pointer", "touch"], "default": "pointer"},
+                "window_id": {"type": "integer"},
+                "bounds": {"type": "object"},
+                "target_id": {"type": "string"},
+            },
+        },
+    },
+    {
+        "name": "fleet_manage",
+        "description": "Provision, scale, health-check, and fan out workloads across 20-30+ isolated browsers spanning local processes and remote worker machines.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "action": {
+                    "type": "string",
+                    "enum": [
+                        "status",
+                        "spawn_local",
+                        "scale_local",
+                        "shutdown_local",
+                        "register_node",
+                        "remove_node",
+                        "health",
+                        "provision_fleet",
+                        "fanout",
+                    ],
+                    "default": "status",
+                },
+                "count": {"type": "integer"},
+                "isolation": {"type": "string", "enum": ["context", "process"], "default": "context"},
+                "contexts_per_browser": {"type": "integer", "default": 5},
+                "headless": {"type": "boolean", "default": True},
+                "base_url": {"type": "string", "default": "about:blank"},
+                "name": {"type": "string"},
+                "url": {"type": "string"},
+                "auth_token": {"type": "string"},
+                "weight": {"type": "integer", "default": 1},
+                "max_browsers": {"type": "integer", "default": 10},
+                "tags": {"type": "array", "items": {"type": "string"}},
+                "tool_name": {"type": "string"},
+                "calls": {"type": "array", "items": {"type": "object"}},
+                "urls": {"type": "array", "items": {"type": "string"}},
+                "strategy": {"type": "string", "enum": ["capacity", "round_robin", "broadcast"], "default": "capacity"},
+                "retry_failover": {"type": "boolean", "default": True},
             },
         },
     },
@@ -1435,6 +1521,8 @@ _TOOL_ANNOTATIONS: dict[str, dict[str, bool]] = {
     "portal_teleport": _DESTR_CDP,
     "swarm_plan_dag": _DESTR_CDP,
     "mesh_dispatch": _DESTR_CDP,
+    "cdp_windows": _DESTR_CDP,
+    "fleet_manage": _DESTR_CDP,
 }
 
 for _tool in TOOL_DEFINITIONS:
@@ -1485,6 +1573,7 @@ _BROWSER_TOOLS: frozenset[str] = _CORE_TOOLS | frozenset(
         "cdp_network_capture",
         "cdp_network_mock",
         "cdp_locate_healed",
+        "cdp_windows",
     }
 )
 

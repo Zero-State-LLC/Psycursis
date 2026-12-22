@@ -209,6 +209,34 @@ def build_parser() -> argparse.ArgumentParser:
         default=8789,
         help="Bind port for --serve-decks HTTP server (default: 8789).",
     )
+    parser.add_argument(
+        "--worker",
+        action="store_true",
+        help="Run as a Streamable HTTP worker node serving a local isolated browser fleet.",
+    )
+    parser.add_argument(
+        "--browsers",
+        type=int,
+        default=None,
+        help="Number of local isolated browsers to spawn when --worker is set (default: 4).",
+    )
+    parser.add_argument(
+        "--browser-isolation",
+        choices=["context", "process"],
+        default="context",
+        help="Isolation mode for --worker local browser fleet (default: context).",
+    )
+    parser.add_argument(
+        "--contexts-per-browser",
+        type=int,
+        default=5,
+        help="Isolated BrowserContexts per Chromium process in context mode (default: 5).",
+    )
+    parser.add_argument(
+        "--fleet",
+        default=None,
+        help="Comma-separated remote Streamable HTTP Psycursis worker URLs to register on startup.",
+    )
     return parser
 
 
@@ -351,6 +379,45 @@ async def _run_async(args: argparse.Namespace) -> int:
 
     coordinator = _create_coordinator(args)
 
+    if getattr(args, "worker", False):
+        args.transport = "http"
+    fleet_urls = (
+        [u.strip() for u in str(args.fleet).split(",") if u.strip()]
+        if getattr(args, "fleet", None)
+        else []
+    )
+    fleet_token = (
+        args.auth_token
+        or os.environ.get("PSYCURSIS_FLEET_TOKEN")
+        or os.environ.get("PSYCURSIS_AUTH_TOKEN")
+        or ""
+    ).strip() or None
+    for idx, peer_url in enumerate(fleet_urls):
+        coordinator.mesh.register_node(
+            name=f"worker-{idx + 1}",
+            url=peer_url,
+            auth_token=fleet_token,
+            max_browsers=int(getattr(args, "browsers", None) or 10),
+        )
+    if getattr(args, "worker", False):
+        spawn_n = int(getattr(args, "browsers", None) or 4)
+        try:
+            st = await coordinator.local_fleet.spawn(
+                count=spawn_n,
+                isolation=str(getattr(args, "browser_isolation", "context")),
+                contexts_per_browser=int(getattr(args, "contexts_per_browser", 5)),
+                headless=bool(args.headless),
+            )
+            if not args.cdp_url and st.get("cdp_urls"):
+                args.cdp_url = str(st["cdp_urls"][0])
+                coordinator.default_target = TargetWindow(cdp_url=args.cdp_url)
+            sys.stderr.write(
+                f"[psycursis] Worker fleet ready: {st['total_browsers']} browsers "
+                f"across {st['process_count']} Chromium process(es) ({st['isolation']})\n"
+            )
+        except Exception as exc:
+            sys.stderr.write(f"[psycursis] WARNING: Worker browser spawn failed: {exc}\n")
+
     if args.doctor:
         try:
             report = await run_doctor(coordinator, tool_profile=args.tool_profile)
@@ -407,6 +474,8 @@ async def _run_async(args: argparse.Namespace) -> int:
             await server.run_stdio()
     finally:
         await coordinator.close_pool()
+        if getattr(args, "worker", False):
+            await coordinator.close_local_fleet()
         if decks_httpd is not None:
             decks_httpd.shutdown()
             decks_httpd.server_close()

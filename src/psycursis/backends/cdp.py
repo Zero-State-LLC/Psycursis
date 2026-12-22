@@ -33,10 +33,14 @@ __all__ = [
     "_is_local_host",
     "close_cdp_tab",
     "create_cdp_tab",
+    "create_cdp_window",
     "create_isolated_cdp_tab",
+    "get_window_for_target",
     "list_cdp_targets",
+    "list_cdp_windows",
     "resolve_cdp_ws_url",
     "send_browser_cdp",
+    "set_window_bounds",
 ]
 
 # CDP key definitions for common non-printable keys.
@@ -178,6 +182,169 @@ async def create_isolated_cdp_tab(
         "created_context": created_context,
         "isolated": True,
     }
+
+
+async def get_window_for_target(
+    cdp_url: str, target_id: str, timeout: float = 5.0
+) -> dict[str, Any]:
+    """Return `{window_id, bounds}` for a CDP target ID via `Browser.getWindowForTarget`."""
+    res = await send_browser_cdp(
+        cdp_url, "Browser.getWindowForTarget", {"targetId": target_id}, timeout=timeout
+    )
+    return {
+        "window_id": res.get("windowId"),
+        "bounds": dict(res.get("bounds") or {}),
+    }
+
+
+async def set_window_bounds(
+    cdp_url: str,
+    window_id: int,
+    bounds: dict[str, Any],
+    timeout: float = 5.0,
+) -> dict[str, Any]:
+    """Move, resize, or change windowState of an OS browser window via CDP."""
+    clean: dict[str, Any] = {}
+    for key in ("left", "top", "width", "height"):
+        if key in bounds and bounds[key] is not None:
+            clean[key] = int(bounds[key])
+    if bounds.get("window_state") or bounds.get("windowState"):
+        clean["windowState"] = str(bounds.get("window_state") or bounds.get("windowState"))
+    await send_browser_cdp(
+        cdp_url,
+        "Browser.setWindowBounds",
+        {"windowId": int(window_id), "bounds": clean},
+        timeout=timeout,
+    )
+    return {"ok": True, "window_id": int(window_id), "bounds": clean}
+
+
+async def create_cdp_window(
+    cdp_url: str,
+    url: str = "about:blank",
+    bounds: dict[str, Any] | None = None,
+    isolated: bool = False,
+    context_id: str | None = None,
+    timeout: float = 5.0,
+) -> dict[str, Any]:
+    """Open a real separate browser window via `Target.createTarget(newWindow=True)`."""
+    created_context = False
+    ctx_id: str | None = str(context_id) if context_id else None
+    if isolated and not ctx_id:
+        ctx_res = await send_browser_cdp(cdp_url, "Target.createBrowserContext", {}, timeout=timeout)
+        ctx_id = str(ctx_res.get("browserContextId") or "")
+        if not ctx_id:
+            raise RuntimeError(f"Target.createBrowserContext returned no browserContextId: {ctx_res}")
+        created_context = True
+
+    params: dict[str, Any] = {"url": url, "newWindow": True}
+    if ctx_id:
+        params["browserContextId"] = ctx_id
+    if bounds:
+        for key in ("width", "height"):
+            if bounds.get(key) is not None:
+                params[key] = int(bounds[key])
+    try:
+        tgt_res = await send_browser_cdp(cdp_url, "Target.createTarget", params, timeout=timeout)
+    except Exception:
+        # Some headless builds reject width/height on createTarget; retry minimal.
+        params.pop("width", None)
+        params.pop("height", None)
+        tgt_res = await send_browser_cdp(cdp_url, "Target.createTarget", params, timeout=timeout)
+
+    tid = str(tgt_res.get("targetId") or "")
+    if not tid:
+        raise RuntimeError(f"Target.createTarget returned no targetId: {tgt_res}")
+
+    meta: dict[str, Any] | None = None
+    for _ in range(12):
+        try:
+            targets = await list_cdp_targets(cdp_url, timeout=timeout)
+            for t in targets:
+                if t.get("target_id") == tid and t.get("ws_url"):
+                    meta = t
+                    break
+        except Exception:
+            pass
+        if meta is not None:
+            break
+        await asyncio.sleep(0.05)
+
+    if meta is None:
+        ws_url = ""
+        if not cdp_url.startswith(("ws://", "wss://")):
+            try:
+                info = await asyncio.to_thread(_http_get_json, cdp_url.rstrip("/") + "/json/version", timeout)
+                parsed = urllib.parse.urlparse(str(info.get("webSocketDebuggerUrl") or ""))
+                if parsed.scheme and parsed.netloc:
+                    ws_url = f"{parsed.scheme}://{parsed.netloc}/devtools/page/{tid}"
+            except Exception:
+                pass
+        meta = {"target_id": tid, "type": "page", "title": "", "url": url, "ws_url": ws_url}
+
+    win_id: int | None = None
+    actual_bounds: dict[str, Any] = dict(bounds or {})
+    try:
+        win_info = await get_window_for_target(cdp_url, tid, timeout=timeout)
+        if win_info.get("window_id") is not None:
+            win_id = int(win_info["window_id"])
+            if bounds:
+                try:
+                    await set_window_bounds(cdp_url, win_id, bounds, timeout=timeout)
+                    actual_bounds = dict(bounds)
+                except Exception:
+                    if win_info.get("bounds"):
+                        actual_bounds = dict(win_info["bounds"])
+            elif win_info.get("bounds"):
+                actual_bounds = dict(win_info["bounds"])
+    except Exception:
+        pass
+
+    return {
+        **meta,
+        "cdp_url": cdp_url,
+        "window_id": win_id,
+        "bounds": actual_bounds,
+        "browser_context_id": ctx_id,
+        "created_context": created_context,
+        "isolated": bool(isolated or ctx_id),
+        "new_window": True,
+    }
+
+
+async def list_cdp_windows(cdp_urls: list[str], timeout: float = 5.0) -> list[dict[str, Any]]:
+    """Inventory browser windows and page targets across one or many CDP endpoints."""
+    windows: list[dict[str, Any]] = []
+    for base in cdp_urls:
+        try:
+            targets = await list_cdp_targets(base, timeout=timeout)
+        except Exception as exc:
+            windows.append({"cdp_url": base, "error": str(exc), "targets": []})
+            continue
+        page_targets = [t for t in targets if t.get("type") == "page"] or targets
+        grouped: dict[str, dict[str, Any]] = {}
+        for t in page_targets:
+            tid = str(t["target_id"])
+            win_id: Any = tid
+            bounds: dict[str, Any] = {}
+            try:
+                wi = await get_window_for_target(base, tid, timeout=min(timeout, 2.0))
+                if wi.get("window_id") is not None:
+                    win_id = wi["window_id"]
+                bounds = dict(wi.get("bounds") or {})
+            except Exception:
+                pass
+            key = f"{base}::{win_id}"
+            if key not in grouped:
+                grouped[key] = {
+                    "cdp_url": base,
+                    "window_id": win_id,
+                    "bounds": bounds,
+                    "targets": [],
+                }
+            grouped[key]["targets"].append(t)
+        windows.extend(grouped.values())
+    return windows
 
 
 async def close_cdp_tab(cdp_url: str, target_id: str, timeout: float = 5.0) -> dict[str, Any]:
@@ -1287,6 +1454,141 @@ class CdpMultiPointerBackend:
         val = self._extract_eval_value(resp)
         return val if isinstance(val, dict) else {}
 
+    async def set_wormhole_nexus(
+        self,
+        active: bool,
+        x: float | None = None,
+        y: float | None = None,
+        meta: dict[str, Any] | None = None,
+    ) -> dict[str, Any]:
+        """Activate, update, or collapse the spinning Canvas2D gravitational wormhole nexus."""
+        xj = "null" if x is None else str(float(x))
+        yj = "null" if y is None else str(float(y))
+        mj = "null" if meta is None else json.dumps(meta)
+        try:
+            resp = await self._eval_runtime(
+                f"window.__psycursis.setWormholeNexus({'true' if active else 'false'}, {xj}, {yj}, {mj})"
+            )
+            val = self._extract_eval_value(resp)
+            return val if isinstance(val, dict) else {"ok": True}
+        except Exception:
+            return {"ok": False}
+
+    async def wormhole_pulse(
+        self,
+        from_x: float,
+        from_y: float,
+        to_x: float,
+        to_y: float,
+        label: str = "PKT",
+        color: str = "#a78bfa",
+    ) -> dict[str, Any]:
+        """Emit a high-speed packet arc diving between two wormhole coordinates."""
+        try:
+            resp = await self._eval_runtime(
+                f"window.__psycursis.wormholePulse({float(from_x)}, {float(from_y)}, "
+                f"{float(to_x)}, {float(to_y)}, {json.dumps(label)}, {json.dumps(color)})"
+            )
+            val = self._extract_eval_value(resp)
+            return val if isinstance(val, dict) else {"ok": True}
+        except Exception:
+            return {"ok": False}
+
+    async def wormhole_state(self) -> dict[str, Any]:
+        """Inspect live wormhole nexus, portal, and packet-arc telemetry in the overlay runtime."""
+        try:
+            resp = await self._eval_runtime("window.__psycursis.wormholeState()")
+            val = self._extract_eval_value(resp)
+            return val if isinstance(val, dict) else {}
+        except Exception:
+            return {}
+
+    async def export_session_state(self) -> dict[str, Any]:
+        """Export cookies + localStorage + sessionStorage from the active tab for teleportation."""
+        cookies: list[dict[str, Any]] = []
+        try:
+            cres = await self.send("Network.getCookies", {})
+            raw_c = cres.get("cookies") if isinstance(cres, dict) else None
+            if isinstance(raw_c, list):
+                cookies = [c for c in raw_c if isinstance(c, dict)]
+        except Exception:
+            pass
+        storage_js = """(() => {
+          const read = (st) => {
+            const out = {};
+            try {
+              for (let i = 0; i < Math.min(st.length, 100); i++) {
+                const k = st.key(i);
+                if (k !== null) out[k] = String(st.getItem(k) || '');
+              }
+            } catch (_) {}
+            return out;
+          };
+          return {
+            origin: String(location.origin || ''),
+            url: String(location.href || ''),
+            local_storage: read(localStorage),
+            session_storage: read(sessionStorage),
+          };
+        })()"""
+        sresp = await self._eval_runtime(storage_js)
+        sval = self._extract_eval_value(sresp)
+        st = sval if isinstance(sval, dict) else {}
+        return {
+            "origin": str(st.get("origin") or ""),
+            "url": str(st.get("url") or ""),
+            "cookies": cookies,
+            "local_storage": dict(st.get("local_storage") or {}),
+            "session_storage": dict(st.get("session_storage") or {}),
+        }
+
+    async def import_session_state(self, state: dict[str, Any]) -> dict[str, Any]:
+        """Inject teleported cookies + localStorage + sessionStorage into the active tab."""
+        cookies_set = 0
+        raw_cookies = state.get("cookies")
+        if isinstance(raw_cookies, list) and raw_cookies:
+            sanitized: list[dict[str, Any]] = []
+            for c in raw_cookies:
+                if not isinstance(c, dict) or not c.get("name"):
+                    continue
+                item: dict[str, Any] = {
+                    "name": str(c["name"]),
+                    "value": str(c.get("value", "")),
+                }
+                for field in ("url", "domain", "path", "secure", "httpOnly", "sameSite", "expires"):
+                    if field in c and c[field] is not None:
+                        item[field] = c[field]
+                sanitized.append(item)
+            if sanitized:
+                try:
+                    await self.send("Network.setCookies", {"cookies": sanitized})
+                    cookies_set = len(sanitized)
+                except Exception:
+                    pass
+
+        ls_json = json.dumps(dict(state.get("local_storage") or {}))
+        ss_json = json.dumps(dict(state.get("session_storage") or {}))
+        inject_js = f"""(() => {{
+          let lsN = 0, ssN = 0;
+          try {{
+            const ls = {ls_json};
+            for (const [k, v] of Object.entries(ls)) {{ localStorage.setItem(k, String(v)); lsN++; }}
+          }} catch (_) {{}}
+          try {{
+            const ss = {ss_json};
+            for (const [k, v] of Object.entries(ss)) {{ sessionStorage.setItem(k, String(v)); ssN++; }}
+          }} catch (_) {{}}
+          return {{ local_storage_set: lsN, session_storage_set: ssN }};
+        }})()"""
+        r = await self._eval_runtime(inject_js)
+        val = self._extract_eval_value(r)
+        counts = val if isinstance(val, dict) else {}
+        return {
+            "cookies_set": cookies_set,
+            "local_storage_set": int(counts.get("local_storage_set", 0)),
+            "session_storage_set": int(counts.get("session_storage_set", 0)),
+        }
+
     async def close(self) -> None:
         for task in list(self._dialog_tasks):
             task.cancel()
@@ -1327,8 +1629,99 @@ class CdpMultiTabPool:
     def target_id_for_cursor(self, cursor_id: str) -> str | None:
         return self._cursor_to_target.get(cursor_id)
 
+    def window_meta(self, target_id: str) -> dict[str, Any]:
+        return dict(self._target_meta.get(target_id) or {})
+
+    def window_meta_for_cursor(self, cursor_id: str) -> dict[str, Any]:
+        tid = self._cursor_to_target.get(cursor_id)
+        return dict(self._target_meta.get(tid) or {}) if tid else {}
+
+    def update_window_meta(
+        self,
+        target_id: str,
+        *,
+        cdp_url: str | None = None,
+        window_id: int | None = None,
+        bounds: dict[str, Any] | None = None,
+    ) -> None:
+        meta = self._target_meta.setdefault(target_id, {"target_id": target_id})
+        if cdp_url is not None:
+            meta["cdp_url"] = cdp_url
+        if window_id is not None:
+            meta["window_id"] = int(window_id)
+        if bounds is not None:
+            meta["bounds"] = dict(bounds)
+
     def all_backends(self) -> list[CdpMultiPointerBackend]:
         return list(self._backends.values())
+
+    async def attach_windows(
+        self,
+        cdp_urls: list[str],
+        cursor_ids: list[str],
+        mapping: dict[str, str] | None = None,
+        mode: str = "pointer",
+    ) -> dict[str, Any]:
+        """Attach pool cursors across multiple independent CDP browser endpoints/windows."""
+        all_targets: list[dict[str, Any]] = []
+        for url in cdp_urls:
+            try:
+                targets = await list_cdp_targets(url)
+            except Exception:
+                continue
+            page_targets = [t for t in targets if t.get("type") == "page"] or targets
+            for t in page_targets:
+                all_targets.append({**t, "cdp_url": url})
+        if not all_targets:
+            raise RuntimeError(f"No CDP page targets found across {cdp_urls}")
+
+        by_id = {str(t["target_id"]): t for t in all_targets}
+        assignments: dict[str, str] = {}
+        needed_ids: list[str] = []
+        for idx, cid in enumerate(cursor_ids):
+            requested = mapping.get(cid) if mapping else None
+            if requested:
+                if requested not in by_id:
+                    raise KeyError(
+                        f"Requested target_id {requested!r} not found across {cdp_urls}."
+                    )
+                tid = requested
+            else:
+                tid = str(all_targets[idx % len(all_targets)]["target_id"])
+            assignments[cid] = tid
+            if tid not in needed_ids:
+                needed_ids.append(tid)
+
+        async def _ensure_one(tid: str) -> None:
+            meta = by_id[tid]
+            existing = self._backends.get(tid)
+            if existing is not None and existing.is_available() and existing.mode == mode:
+                self._target_meta[tid] = {**self._target_meta.get(tid, {}), **meta}
+                return
+            if existing is not None:
+                await existing.close()
+            backend = CdpMultiPointerBackend(meta["ws_url"], mode=mode)
+            await backend.start()
+            self._backends[tid] = backend
+            self._target_meta[tid] = dict(meta)
+
+        await asyncio.gather(*(_ensure_one(tid) for tid in needed_ids))
+        self._cursor_to_target.update(assignments)
+        return {
+            "cdp_urls": list(cdp_urls),
+            "mode": mode,
+            "attached_windows": len(needed_ids),
+            "assignments": [
+                {
+                    "cursor_id": cid,
+                    "target_id": tid,
+                    "cdp_url": by_id[tid].get("cdp_url", ""),
+                    "title": by_id[tid].get("title", ""),
+                    "url": by_id[tid].get("url", ""),
+                }
+                for cid, tid in assignments.items()
+            ],
+        }
 
     async def attach_single_cursor(
         self, cursor_id: str, target_meta: dict[str, Any], mode: str = "hybrid"
