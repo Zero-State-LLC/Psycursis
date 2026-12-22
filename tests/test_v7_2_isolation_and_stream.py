@@ -5,12 +5,13 @@ from __future__ import annotations
 import asyncio
 import base64
 
+from _http_helpers import http_json, http_raw
+
 from psycursis.backends.mock import MockMultiCursorBackend
 from psycursis.coordinator import MultiCursorCoordinator
 from psycursis.http_transport import StreamableHttpMcpServer
 from psycursis.mcp_server import MultiCursorMcpServer, validate_tool_arguments
 from psycursis.vision import encode_rgb_png
-from tests._http_helpers import http_json, http_raw
 
 _MINIMAL_JPEG = b"\xff\xd8\xff\xe0\x00\x10JFIF\x00\x01\x01\x00\x00\x01\x00\x01\x00\x00\xff\xd9"
 
