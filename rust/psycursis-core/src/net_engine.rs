@@ -25,7 +25,10 @@ const SUPPORTED_PROTOCOLS: &[&str] = &["2024-11-05", "2025-03-26", "2025-06-18",
 const PKG_VERSION: &str = env!("CARGO_PKG_VERSION");
 
 /// Read a single HTTP/WS line bounded to `max_bytes` bytes (excluding trailing check byte).
-fn read_line_bounded<R: BufRead>(reader: &mut R, max_bytes: usize) -> Result<Option<String>, &'static str> {
+fn read_line_bounded<R: BufRead>(
+    reader: &mut R,
+    max_bytes: usize,
+) -> Result<Option<String>, &'static str> {
     let mut line = String::new();
     let n = reader
         .by_ref()
@@ -744,7 +747,9 @@ mod tests {
         let mut out_orig = String::new();
         s_orig.read_to_string(&mut out_orig).unwrap();
         assert!(out_orig.starts_with("HTTP/1.1 403"));
-        assert!(!out_orig.to_ascii_lowercase().contains("access-control-allow-origin"));
+        assert!(!out_orig
+            .to_ascii_lowercase()
+            .contains("access-control-allow-origin"));
 
         // 2. Oversized header line -> 431
         let long_hdr = format!(
