@@ -3,7 +3,9 @@ name = "psycursis-core"
 version = "6.0.0"
 edition = "2021"
 description = "Zero-dependency Rust native engine for Psycursis v6.0 Singularity (Boids, Sys-0 Vision, Optical Flow, RGBA Overlay Compositor & Native HTTP/WS MCP Server)"
-license = "MIT"
+license = "Apache-2.0"
+authors = ["Zero-State LLC"]
+repository = "https://github.com/Zero-State-LLC/Psycursis"
 
 [lib]
 name = "psycursis_core"

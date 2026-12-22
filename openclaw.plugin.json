@@ -2,6 +2,9 @@
   "id": "psycursis",
   "name": "Psycursis Multi-Cursor Swarm",
   "version": "6.1.0",
+  "license": "Apache-2.0",
+  "author": "Zero-State LLC",
+  "repository": "https://github.com/Zero-State-LLC/Psycursis",
   "description": "Cross-platform multi-cursor AI swarm MCP server with tiered CDP, X11 MPX, OS multi-touch, and zero-crate Rust System-0 vision.",
   "skills": [
     "skills/psycursis"

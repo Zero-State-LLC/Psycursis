@@ -45,3 +45,12 @@ git push origin main vX.Y.Z
 - Never write anything except newline-delimited JSON-RPC 2.0 messages to `stdout` in `mcp_server.py` — log diagnostics to `stderr` only.
 - Never import OS-only modules (like `ctypes.wintypes` or `fcntl`) unconditionally at module load time.
 - Be honest in `capabilities.py`: report `serialized_fallback` whenever a platform/target cannot execute true simultaneous same-window drags.
+
+## License & Contributor Rights
+
+All contributions submitted to **Psycursis** are licensed under the [Apache License, Version 2.0](./LICENSE) (see Section 5 — *Submission of Contributions*, including the explicit patent license grant).
+
+- License text: [LICENSE](./LICENSE)
+- Attribution & trademark notice: [NOTICE](./NOTICE)
+- Security disclosures: [SECURITY.md](./SECURITY.md)
+- Community expectations: [CODE_OF_CONDUCT.md](./CODE_OF_CONDUCT.md)

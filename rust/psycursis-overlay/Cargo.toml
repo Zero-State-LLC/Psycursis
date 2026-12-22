@@ -3,7 +3,9 @@ name = "psycursis-overlay"
 version = "6.0.0"
 edition = "2021"
 description = "Zero-dependency native desktop click-through overlay daemon for Psycursis v6.0 Singularity"
-license = "MIT"
+license = "Apache-2.0"
+authors = ["Zero-State LLC"]
+repository = "https://github.com/Zero-State-LLC/Psycursis"
 
 [dependencies]
 psycursis-core = { path = "../psycursis-core" }

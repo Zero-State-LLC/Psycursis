@@ -8,7 +8,7 @@
 [![CI](https://img.shields.io/github/actions/workflow/status/Zero-State-LLC/Psycursis/ci.yml?branch=main&label=CI&style=for-the-badge)](./.github/workflows/ci.yml)
 [![MCP Tools](https://img.shields.io/badge/MCP-61%20tools%20%C2%B7%2013%20resources%20%C2%B7%205%20prompts-0ea5e9?style=for-the-badge)](./docs/MCP_TOOLS.md)
 [![Platforms](https://img.shields.io/badge/platforms-Linux%20%7C%20macOS%20%7C%20Windows-14b8a6?style=for-the-badge)](./docs/ARCHITECTURE.md)
-[![License](https://img.shields.io/badge/license-MIT-22c55e?style=for-the-badge)](./LICENSE)
+[![License](https://img.shields.io/badge/license-Apache%202.0-22c55e?style=for-the-badge)](./LICENSE)
 
 <img src="docs/assets/hero.jpg" alt="Psycursis — multi-cursor AI swarm across a tiled workspace" width="920" />
 
@@ -150,11 +150,16 @@ google-chrome --remote-debugging-port=9222 examples/swarm_playground.html
 ## Documentation
 
 - [Architecture & 4-Tier Model](./docs/ARCHITECTURE.md)
-- [MCP Tools Reference (32 Tools)](./docs/MCP_TOOLS.md)
+- [MCP Tools, Resources & Prompts Reference](./docs/MCP_TOOLS.md)
+- [Universal Agent Harness Guide](./docs/AGENT_HARNESS.md)
 - [WSL2 → Windows Host Bridge](./docs/WSL2_BRIDGE.md)
-- [Contributing & Versioning Checklist](./CONTRIBUTING.md)
+- [Contributing & Contributor Rights](./CONTRIBUTING.md)
+- [Security Policy](./SECURITY.md)
+- [Code of Conduct](./CODE_OF_CONDUCT.md)
 - [Changelog](./CHANGELOG.md)
 
-## License
+## License & Rights
 
-[MIT License](./LICENSE) © 2026 Zero-State LLC
+Open source under the **[Apache License, Version 2.0](./LICENSE)** (permissive license with explicit patent grant and trademark reservation under Section 6). See [NOTICE](./NOTICE) for attribution details.
+
+Copyright © 2026 **Zero-State LLC**
