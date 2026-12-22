@@ -4,6 +4,17 @@ All notable changes to **Psycursis** are documented in this file.
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [7.4.0] - 2026-12-22
+
+### Fixed
+- **Cross-Platform CI Permission & Zero-Dep Test Hardening:**
+  - Guarded `_playwright_candidates()` in `src/psycursis/browser_launcher.py` against `OSError` / `PermissionError` (fixes `PermissionError: '/root/.cache/ms-playwright'` on Linux CI runners).
+  - Replaced `from PIL import Image` in `test_v7_1_autonomy.py`, `test_v7_2_isolation_and_stream.py`, and `test_v7_3_mjpeg_and_healing.py` with Psycursis's stdlib `encode_rgb_png` encoder and a minimal JPEG literal so the entire test suite runs with **zero optional third-party deps** on Windows/macOS/Linux.
+  - Added `test_zero_optional_third_party_imports_in_tests()` (**13th governance check**).
+- **`ruff` & `mypy` Zero-Error Compliance (`0` / `0`):**
+  - Installed `ruff` + `mypy` in `.venv` for exact CI parity.
+  - Fixed all **50 `ruff` diagnostics** (sorted imports, moved `cdp.py` imports to top of file, completed `__all__` exports, removed unused imports) and all **397 `mypy` diagnostics** across 40 source files (`TYPE_CHECKING` `__getattr__` stubs on all 4 coordinator mixins + clean type narrowing in `capabilities.py`, `coordinator.py`, `mcp_server.py`, `http_transport.py`, `cli.py`, `native_bridge.py`, `healer.py`, `conductor.py`, `jev.py`, `mesh.py`, `coord_qa.py`, and unused `type: ignore` cleanup).
+
 ## [7.3.0] - 2026-12-22
 
 ### Added

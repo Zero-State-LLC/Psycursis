@@ -14,6 +14,7 @@ from collections.abc import Sequence
 from pathlib import Path
 
 from . import __version__
+from .backends.base import CursorBackend
 from .backends.cdp import CdpMultiPointerBackend
 from .backends.cua_driver import CuaDriverBackend
 from .backends.mock import MockMultiCursorBackend
@@ -227,6 +228,7 @@ def build_mcp_config(args: argparse.Namespace) -> dict[str, object]:
 
 
 def _create_coordinator(args: argparse.Namespace) -> MultiCursorCoordinator:
+    primary: CursorBackend
     if args.backend == "mock":
         primary = MockMultiCursorBackend()
     elif args.backend == "cua-driver":

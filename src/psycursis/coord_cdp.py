@@ -2,9 +2,8 @@
 
 from __future__ import annotations
 
-import asyncio
 import time
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from .backends.cdp import (
     CdpMultiPointerBackend,
@@ -21,13 +20,15 @@ from .backends.cdp_extensions import (
     wait_for_download_file,
 )
 from .healer import ElementFingerprint, resolve_against_elements
-from .jev import is_url_allowed
 from .models import CursorSlot, TargetWindow
 from .policy import enforce_url_policy, redact_sensitive_data
 
 
 class CoordinatorCdpMixin:
     """Browser/CDP operations mixed into MultiCursorCoordinator."""
+
+    if TYPE_CHECKING:
+        def __getattr__(self, name: str) -> Any: ...
 
     async def cdp_list_tabs(self, cdp_url: str | None = None) -> dict[str, Any]:
         """List open Chromium/Electron targets at `cdp_url`."""
@@ -542,7 +543,6 @@ class CoordinatorCdpMixin:
         files: list[str],
         cursor_id: str | None = None,
     ) -> dict[str, Any]:
-        from .backends.cdp_extensions import validate_upload_files
 
         if self.cdp_backend is not None and self.cdp_backend.is_available():
             _s, cdp = self._require_cdp(cursor_id)

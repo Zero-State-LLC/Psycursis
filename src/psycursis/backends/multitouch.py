@@ -163,7 +163,7 @@ class WindowsSyntheticTouchBackend:
             return
         if sys.platform != "win32":
             raise RuntimeError("WindowsSyntheticTouchBackend requires Windows.")
-        user32 = ctypes.WinDLL("user32", use_last_error=True)  # type: ignore[attr-defined]
+        user32 = ctypes.WinDLL("user32", use_last_error=True)
         user32.CreateSyntheticPointerDevice.restype = ctypes.c_void_p
         user32.CreateSyntheticPointerDevice.argtypes = [
             ctypes.c_uint32,
@@ -181,7 +181,7 @@ class WindowsSyntheticTouchBackend:
             PT_TOUCH, self.max_contacts, POINTER_FEEDBACK_INDIRECT
         )
         if not device:
-            raise OSError(ctypes.get_last_error(), "CreateSyntheticPointerDevice failed")  # type: ignore[attr-defined]
+            raise OSError(ctypes.get_last_error(), "CreateSyntheticPointerDevice failed")
         self._user32 = user32
         self._device = device
 

@@ -72,14 +72,20 @@ def _playwright_candidates() -> list[tuple[str, str, str]]:
     out: list[tuple[str, str, str]] = []
     seen: set[str] = set()
     for root in roots:
-        if not root.is_dir():
+        try:
+            if not root.is_dir():
+                continue
+            for pat, label, tag in globs:
+                for match in sorted(root.glob(pat), reverse=True):
+                    try:
+                        s = str(match)
+                        if s not in seen and match.is_file():
+                            seen.add(s)
+                            out.append((s, label, tag))
+                    except OSError:
+                        continue
+        except OSError:
             continue
-        for pat, label, tag in globs:
-            for match in sorted(root.glob(pat), reverse=True):
-                s = str(match)
-                if s not in seen and match.is_file():
-                    seen.add(s)
-                    out.append((s, label, tag))
     return out
 
 

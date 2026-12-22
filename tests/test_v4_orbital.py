@@ -10,15 +10,15 @@ import struct
 from pathlib import Path
 
 import pytest
-
 from _http_helpers import http_raw
+
 from psycursis import __version__
-from psycursis.backends.cdp import CdpMultiPointerBackend, _OVERLAY_RUNTIME_JS
+from psycursis.backends.cdp import _OVERLAY_RUNTIME_JS, CdpMultiPointerBackend
 from psycursis.backends.mock import MockMultiCursorBackend
 from psycursis.conductor import parse_swarm_command
 from psycursis.coordinator import MultiCursorCoordinator
 from psycursis.http_transport import StreamableHttpMcpServer
-from psycursis.mcp_server import MultiCursorMcpServer, TOOL_DEFINITIONS
+from psycursis.mcp_server import TOOL_DEFINITIONS, MultiCursorMcpServer
 from psycursis.orbital import PlaybookStore
 
 ROOT = Path(__file__).resolve().parent.parent

@@ -168,10 +168,10 @@ def test_no_duplicate_http_proxy_helpers_in_tests() -> None:
 
 def test_mcp_tools_resources_prompts_parity() -> None:
     from psycursis.mcp_server import (
-        TOOL_DEFINITIONS,
-        TOOL_PROFILES,
         _PROMPT_DEFINITIONS,
         _RESOURCE_DEFINITIONS,
+        TOOL_DEFINITIONS,
+        TOOL_PROFILES,
         _render_prompt,
     )
 
@@ -265,4 +265,20 @@ def test_web_decks_use_shared_chrome_css() -> None:
     for deck in ("obstacle_course.html", "swarm_playground.html", "trace_cinema.html"):
         html = (examples_dir / deck).read_text(encoding="utf-8")
         assert 'href="psycursis_chrome.css"' in html, f"{deck} does not link psycursis_chrome.css"
+
+
+def test_zero_optional_third_party_imports_in_tests() -> None:
+    banned = {"PIL", "numpy", "cv2"}
+    hits: list[str] = []
+    for path in sorted((REPO_ROOT / "tests").glob("test_*.py")):
+        tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+        for node in tree.body:
+            if isinstance(node, ast.Import):
+                for alias in node.names:
+                    if alias.name.split(".")[0] in banned:
+                        hits.append(f"{path.name}:{node.lineno}:{alias.name}")
+            elif isinstance(node, ast.ImportFrom) and node.module:
+                if node.module.split(".")[0] in banned:
+                    hits.append(f"{path.name}:{node.lineno}:{node.module}")
+    assert hits == [], f"Optional third-party imports found in tests: {hits}"
 

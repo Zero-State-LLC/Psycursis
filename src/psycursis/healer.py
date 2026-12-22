@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import math
 import re
-from dataclasses import asdict, dataclass, field
+from dataclasses import asdict, dataclass
 from typing import Any, Callable
 
 
@@ -33,9 +33,9 @@ class ElementFingerprint:
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> "ElementFingerprint":
         raw_bb = data.get("rel_bbox")
-        rel_bbox = None
+        rel_bbox: tuple[float, float, float, float] | None = None
         if isinstance(raw_bb, (list, tuple)) and len(raw_bb) == 4:
-            rel_bbox = tuple(float(v) for v in raw_bb)  # type: ignore[assignment]
+            rel_bbox = (float(raw_bb[0]), float(raw_bb[1]), float(raw_bb[2]), float(raw_bb[3]))
         return cls(
             ref=str(data["ref"]) if data.get("ref") else None,
             testid=str(data["testid"]) if data.get("testid") else None,

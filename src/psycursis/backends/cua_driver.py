@@ -56,7 +56,7 @@ class CuaDriverBackend(CursorBackend):
             return [found]
         if self._has_sdk():
             try:
-                import cua_driver  # type: ignore[import-not-found]
+                import cua_driver
 
                 bundled = cua_driver.get_binary_path()
                 if bundled:
@@ -141,7 +141,7 @@ class CuaDriverBackend(CursorBackend):
         }
 
     async def _start_sdk(self) -> None:
-        import cua_driver  # type: ignore[import-not-found]
+        import cua_driver
 
         self._sdk_driver = cua_driver.CuaDriver.create()
         raw = await self._sdk_driver.list_tools_json()

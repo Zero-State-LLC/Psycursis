@@ -34,7 +34,7 @@ class StreamableHttpMcpServer:
         self._server = await asyncio.start_server(
             self._handle_client, self.host, self.port
         )
-        sockets = self._server.sockets or []
+        sockets = list(self._server.sockets or ())
         if sockets:
             sock_addr = sockets[0].getsockname()
             self.bound_port = int(sock_addr[1])

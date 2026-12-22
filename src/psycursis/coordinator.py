@@ -20,11 +20,10 @@ from .capabilities import detect_capabilities
 from .coord_cdp import CoordinatorCdpMixin
 from .coord_qa import CoordinatorQaMixin
 from .coord_swarm import CoordinatorSwarmMixin
-from .coord_vision import CoordinatorVisionMixin, DEFAULT_CURSOR_COLORS
+from .coord_vision import DEFAULT_CURSOR_COLORS, CoordinatorVisionMixin
 from .jev import JevClient
 from .mesh import FleetMesh
 from .models import (
-    BackendTier,
     Capabilities,
     ConflictPolicy,
     CursorLease,
@@ -44,13 +43,13 @@ from .orbital import (
 from .policy import (
     SecurityPolicy,
     enforce_destructive_policy,
-    enforce_url_policy,
 )
 from .singularity import SwarmMemory
-from .swarm_ops import HumanBubble, ReflexCompiler, deflect_point, SwarmBlackboard
+from .swarm_ops import HumanBubble, ReflexCompiler, SwarmBlackboard, deflect_point
 from .trace import TraceRecorder
-from .tuning import TUNING_PRESETS, recommend_tuning, resolve_tuning
+from .tuning import TUNING_PRESETS, resolve_tuning
 from .watchers import VisionWatcherManager
+
 
 class MultiCursorCoordinator(CoordinatorCdpMixin, CoordinatorSwarmMixin, CoordinatorQaMixin, CoordinatorVisionMixin):
     """Coordinates 1-64 virtual cursors against one or more windows or browser tabs."""
@@ -390,9 +389,10 @@ class MultiCursorCoordinator(CoordinatorCdpMixin, CoordinatorSwarmMixin, Coordin
         if cursor_id is not None:
             slot = self._resolve_slot(cursor_id)
         else:
-            slot = next((s for s in self.slots.values() if s.cursor_id not in self.leases), None)
-            if slot is None:
+            found_slot = next((s for s in self.slots.values() if s.cursor_id not in self.leases), None)
+            if found_slot is None:
                 raise ValueError("No unleased cursors available in pool")
+            slot = found_slot
 
         existing = self.leases.get(slot.cursor_id)
         if existing is not None and existing.owner != owner:

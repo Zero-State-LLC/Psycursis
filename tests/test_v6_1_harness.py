@@ -9,8 +9,8 @@ import sys
 from pathlib import Path
 
 import pytest
-
 from _http_helpers import http_request
+
 from psycursis import __version__
 from psycursis.backends.mock import MockMultiCursorBackend
 from psycursis.coordinator import MultiCursorCoordinator

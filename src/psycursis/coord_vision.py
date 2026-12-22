@@ -4,20 +4,19 @@ from __future__ import annotations
 
 import asyncio
 import base64
-import time
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from .models import CursorSlot, TargetWindow
+from .native_bridge import frame_diff_hotspots as native_frame_diff
+from .native_bridge import locate_template as native_locate_template
 from .native_bridge import (
-    frame_diff_hotspots as native_frame_diff,
-    locate_template as native_locate_template,
     native_status,
-    optical_flow_predict as native_optical_flow,
-    plan_swarm_step as native_plan_step,
-    render_overlay_rgba as native_render_overlay,
     run_native_benchmark,
-    ssim_diff as native_ssim_diff,
 )
+from .native_bridge import optical_flow_predict as native_optical_flow
+from .native_bridge import plan_swarm_step as native_plan_step
+from .native_bridge import render_overlay_rgba as native_render_overlay
+from .native_bridge import ssim_diff as native_ssim_diff
 
 # High-contrast accessible palette for up to 16 simultaneous cursors (cycles for up to 64).
 DEFAULT_CURSOR_COLORS = [
@@ -42,6 +41,9 @@ DEFAULT_CURSOR_COLORS = [
 
 class CoordinatorVisionMixin:
     """Native System-0 vision, physics, overlay, and watcher ops mixed into MultiCursorCoordinator."""
+
+    if TYPE_CHECKING:
+        def __getattr__(self, name: str) -> Any: ...
 
     def native_engine_status(
         self, run_bench: bool = False, cursors: int = 64, frames: int = 40

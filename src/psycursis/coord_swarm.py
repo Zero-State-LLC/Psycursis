@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import time
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from .backends.cdp import CdpMultiPointerBackend
 from .conductor import parse_swarm_command
@@ -16,6 +16,9 @@ from .swarm_ops import HumanBubble, deflect_point
 
 class CoordinatorSwarmMixin:
     """High-level multi-cursor swarm orchestration mixed into MultiCursorCoordinator."""
+
+    if TYPE_CHECKING:
+        def __getattr__(self, name: str) -> Any: ...
 
     async def swarm_step(
         self,

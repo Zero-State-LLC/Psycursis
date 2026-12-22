@@ -36,8 +36,9 @@ class FleetMesh:
 
     def register_node(self, name: str, url: str, weight: int = 1) -> dict[str, Any]:
         clean = str(url).rstrip("/")
-        node = {"name": str(name), "url": clean, "weight": max(1, int(weight))}
-        self._nodes[node["name"]] = node
+        node_name = str(name)
+        node: dict[str, Any] = {"name": node_name, "url": clean, "weight": max(1, int(weight))}
+        self._nodes[node_name] = node
         return node
 
     def remove_node(self, name: str) -> bool:

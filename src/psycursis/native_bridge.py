@@ -306,12 +306,11 @@ def plan_swarm_step(
         for i, c in enumerate(cursors):
             t = tgt_list[i] if i < len(tgt_list) else {}
             lease = c.get("lease_bounds")
-            has_l = isinstance(lease, dict)
             arr[i].x = float(c.get("x", 0.0))
             arr[i].y = float(c.get("y", 0.0))
             arr[i].tx = float(t.get("x", arr[i].x))
             arr[i].ty = float(t.get("y", arr[i].y))
-            if has_l:
+            if isinstance(lease, dict):
                 lx = float(lease["x"])
                 ly = float(lease["y"])
                 arr[i].min_x = lx

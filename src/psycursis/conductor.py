@@ -152,7 +152,8 @@ def compare_ghost_traces(
             continue
 
         cur_ev = action_events[idx]
-        payload = cur_ev.get("payload") if isinstance(cur_ev.get("payload"), dict) else cur_ev
+        raw_payload = cur_ev.get("payload")
+        payload: dict[str, Any] = raw_payload if isinstance(raw_payload, dict) else cur_ev
         bx, by = base.get("x"), base.get("y")
         cx, cy = payload.get("x"), payload.get("y")
         dist_px = 0.0

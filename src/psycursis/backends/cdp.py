@@ -5,24 +5,29 @@ from __future__ import annotations
 import asyncio
 import base64
 import fnmatch
-import hashlib
 import json
-import os
-import re
-import struct
 import time
 import urllib.parse
 import urllib.request
 from pathlib import Path
 from typing import Any
 
-from .cdp_ws import AsyncWebSocketClient, _http_get_json, _http_request, _is_local_host
 from ..models import BackendTier, CursorSlot, DragSpec, TargetWindow
+from .cdp_extensions import (
+    CdpContextRegistry,
+    NetworkCaptureBuffer,
+    NetworkMockRegistry,
+    build_fetch_fulfill_params,
+    validate_upload_files,
+)
+from .cdp_overlay_js import _OVERLAY_RUNTIME_JS
+from .cdp_ws import AsyncWebSocketClient, _http_get_json, _http_request, _is_local_host
 
 __all__ = [
     "AsyncWebSocketClient",
     "CdpMultiPointerBackend",
     "CdpMultiTabPool",
+    "_OVERLAY_RUNTIME_JS",
     "_http_get_json",
     "_http_request",
     "_is_local_host",
@@ -56,15 +61,6 @@ _SPECIAL_KEYS: dict[str, tuple[str, int, str | None]] = {
 }
 
 _MODIFIER_BITS = {"alt": 1, "ctrl": 2, "control": 2, "meta": 4, "cmd": 4, "command": 4, "shift": 8}
-
-from .cdp_overlay_js import _OVERLAY_RUNTIME_JS  # noqa: F401
-from .cdp_extensions import (
-    CdpContextRegistry,
-    NetworkCaptureBuffer,
-    NetworkMockRegistry,
-    build_fetch_fulfill_params,
-    validate_upload_files,
-)
 
 
 async def list_cdp_targets(cdp_url: str, timeout: float = 5.0) -> list[dict[str, Any]]:

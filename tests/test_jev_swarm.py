@@ -13,7 +13,6 @@ from psycursis import (
     JevClient,
     MultiCursorCoordinator,
     RegionBounds,
-    TargetWindow,
     build_legal_action_table,
 )
 from psycursis.backends.mock import MockMultiCursorBackend

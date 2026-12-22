@@ -4,27 +4,23 @@ from __future__ import annotations
 
 import asyncio
 import base64
-import io
-
-from PIL import Image
 
 from psycursis.backends.mock import MockMultiCursorBackend
 from psycursis.coordinator import MultiCursorCoordinator
 from psycursis.http_transport import StreamableHttpMcpServer
 from psycursis.mcp_server import MultiCursorMcpServer, validate_tool_arguments
+from psycursis.vision import encode_rgb_png
 from tests._http_helpers import http_json, http_raw
+
+_MINIMAL_JPEG = b"\xff\xd8\xff\xe0\x00\x10JFIF\x00\x01\x01\x00\x00\x01\x00\x01\x00\x00\xff\xd9"
 
 
 def _png_bytes() -> bytes:
-    buf = io.BytesIO()
-    Image.new("RGB", (16, 16), (34, 211, 238)).save(buf, format="PNG")
-    return buf.getvalue()
+    return encode_rgb_png(bytes((34, 211, 238)) * (16 * 16), 16, 16)
 
 
 def _jpeg_bytes() -> bytes:
-    buf = io.BytesIO()
-    Image.new("RGB", (16, 16), (16, 185, 129)).save(buf, format="JPEG")
-    return buf.getvalue()
+    return _MINIMAL_JPEG
 
 
 class _FakeStreamCdp:

@@ -330,7 +330,7 @@ class JevClient:
             scores[act.action_id] = base
 
         probs = _softmax(scores)
-        chosen_id = max(probs, key=probs.get) if probs else "escalate"
+        chosen_id = max(probs, key=lambda k: probs[k]) if probs else "escalate"
         confidence = float(probs.get(chosen_id, 0.0))
         cycle_status = (
             "complete"

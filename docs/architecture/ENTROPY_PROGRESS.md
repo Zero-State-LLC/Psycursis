@@ -46,4 +46,8 @@ Branch: `refactor/entropy-reduction` (branched from `main` @ `c6dfee5`)
 
 - **P3 Completed (Shared Web-Deck Chrome):** Extracted `examples/psycursis_chrome.css` and linked it across `obstacle_course.html`, `swarm_playground.html`, and `trace_cinema.html`.
 - **P4 Completed (Static Quality Gate):** Added zero-dependency AST quality gate `test_static_code_quality_ast_gate()` (clean compile, zero wildcard imports, zero bare `except:`) and `test_web_decks_use_shared_chrome_css()` (**12 governance checks** total).
-- **All original entropy-reduction backlog items (`P1`–`P5`) are now complete!**
+## v7.4.0 CI Parity Update
+
+- Installed `ruff` & `mypy` locally in `.venv`: **`ruff check src tests` → `0` errors**, **`mypy src/psycursis` → `0` errors (40 source files)**.
+- Removed `PIL` from all tests and added `test_zero_optional_third_party_imports_in_tests()` (**13 governance checks** total).
+- Guarded `browser_launcher._playwright_candidates()` against `OSError` / `PermissionError` on unreadable Linux cache roots.

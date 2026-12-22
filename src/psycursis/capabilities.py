@@ -57,7 +57,7 @@ def detect_capabilities(
             available_tiers.append(BackendTier.LINUX_MPX.value)
 
     touch_available = touch_backend is not None and touch_backend.is_available()
-    if touch_available:
+    if touch_available and touch_backend is not None:
         available_tiers.append(touch_backend.name)
 
     cdp_active = cdp_backend is not None and cdp_backend.is_available()

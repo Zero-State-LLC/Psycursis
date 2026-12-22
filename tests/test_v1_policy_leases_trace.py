@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import asyncio
-import time
 from pathlib import Path
 
 import pytest
@@ -11,12 +10,11 @@ import pytest
 from psycursis.backends.mock import MockMultiCursorBackend
 from psycursis.coordinator import MultiCursorCoordinator
 from psycursis.policy import (
-    SecurityPolicy,
     redact_sensitive_data,
     redact_sensitive_text,
     strip_invisible_chars,
 )
-from psycursis.trace import TraceRecorder, build_replay_summary, load_trace
+from psycursis.trace import build_replay_summary, load_trace
 
 
 def test_secret_redaction_and_invisible_char_stripping() -> None:

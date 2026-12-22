@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8" />
-<title>Psycursis v7.3 — Apex Lab &amp; Cognitive Whiteboard</title>
+<title>Psycursis v7.4 — Apex Lab &amp; Cognitive Whiteboard</title>
 <link rel="stylesheet" href="psycursis_chrome.css" />
 <style>
   * { user-select: none; }
@@ -322,7 +322,7 @@
 <body class="psy-hud-left">
 <header>
   <div class="psy-hdr-group">
-    <span class="brand">PSYCURSIS <span>v7.3</span></span>
+    <span class="brand">PSYCURSIS <span>v7.4</span></span>
     <nav class="psy-nav-tabs" aria-label="Psycursis decks">
       <a href="obstacle_course.html">Obstacle Deck</a>
       <a href="swarm_playground.html" class="active">Playground &amp; Art</a>
@@ -366,7 +366,7 @@
     </div>
   </div>
   <div class="drawer-sec">
-    <div class="drawer-sec-title">Apex v7.3 (12D+)</div>
+    <div class="drawer-sec-title">Apex v7.4 (12D+)</div>
     <div class="drawer-grid">
       <button class="tool" id="btn-webgl-warp">🌌 WebGL2 Warp</button>
       <button class="tool" id="btn-lead-intercept">🎯 Predict Lead</button>
@@ -514,7 +514,7 @@
 </main>
 
 <div id="psy-reel-banner" role="status" aria-live="polite" aria-label="Promo Director Reel">
-  <div id="psy-reel-kicker">PSYCURSIS v7.3 · FULL-CAPACITY REEL</div>
+  <div id="psy-reel-kicker">PSYCURSIS v7.4 · FULL-CAPACITY REEL</div>
   <div id="psy-reel-title">READY</div>
   <div id="psy-reel-sub">71 MCP Tools · 14 Resources · 5 Prompts · Rust abi=700</div>
   <div id="psy-reel-prog"><div id="psy-reel-prog-fill"></div></div>
@@ -1168,7 +1168,7 @@
   });
   document.getElementById('btn-native-bench').addEventListener('click', () => {
     if (window.PsyFx) window.PsyFx.shockwave(window.innerWidth * 0.5, window.innerHeight * 0.5, '#fbbf24', 110);
-    log('[Rust Core v7.3] abi=700 · 64c Boids 6.68µs · Diff 83.3µs · OpticalFlow 48.8µs · SSIM 208.8µs · Sweep 12.3µs');
+    log('[Rust Core v7.4] abi=700 · 64c Boids 6.68µs · Diff 83.3µs · OpticalFlow 48.8µs · SSIM 208.8µs · Sweep 12.3µs');
   });
 
   // Apex v7.0 controls: WebGL2 Warp, Optical-Flow Predict Lead, DAG Mission, Swarm Memory
@@ -1466,7 +1466,7 @@
   let reelProgTimer = null;
 
   const setReelBanner = (act, total, title, sub, durMs) => {
-    reelKicker.textContent = `ACT 0${act} / 0${total} · PSYCURSIS v7.3`;
+    reelKicker.textContent = `ACT 0${act} / 0${total} · PSYCURSIS v7.4`;
     reelTitle.textContent = title;
     reelSub.textContent = sub;
     reelBanner.classList.add('show');

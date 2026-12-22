@@ -217,3 +217,17 @@ def test_bidirectional_mission_control_http_endpoints() -> None:
             await coord.close_pool()
 
     asyncio.run(_run())
+
+
+def test_playwright_candidates_ignores_permission_error(monkeypatch) -> None:
+    from psycursis import browser_launcher
+
+    orig_is_dir = Path.is_dir
+
+    def _boom(self: Path) -> bool:
+        if "ms-playwright" in str(self):
+            raise PermissionError("simulated unreadable cache")
+        return orig_is_dir(self)
+
+    monkeypatch.setattr(Path, "is_dir", _boom)
+    assert browser_launcher._playwright_candidates() == []

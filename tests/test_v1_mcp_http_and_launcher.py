@@ -6,6 +6,7 @@ import asyncio
 import json
 
 from _http_helpers import http_request
+
 from psycursis import __version__
 from psycursis.backends.mock import MockMultiCursorBackend
 from psycursis.backends.mpx_x11 import LinuxMpxBackend

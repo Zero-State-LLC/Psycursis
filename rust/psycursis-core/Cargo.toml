@@ -1,6 +1,6 @@
 [package]
 name = "psycursis-core"
-version = "7.3.0"
+version = "7.4.0"
 edition = "2021"
 description = "Zero-dependency Rust native engine for Psycursis v6.0 Singularity (Boids, Sys-0 Vision, Optical Flow, RGBA Overlay Compositor & Native HTTP/WS MCP Server)"
 license = "Apache-2.0"

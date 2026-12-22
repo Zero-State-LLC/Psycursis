@@ -30,6 +30,8 @@ __all__ = [
     "MockMultiCursorBackend",
     "WindowsSyntheticTouchBackend",
     "build_mt_frame_events",
+    "close_cdp_tab",
+    "create_cdp_tab",
     "create_os_multitouch_backend",
     "list_cdp_targets",
 ]

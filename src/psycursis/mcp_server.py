@@ -10,17 +10,12 @@ from typing import Any
 from ._version import __version__
 from .coordinator import MultiCursorCoordinator
 from .mcp_schemas import (
-    TOOL_DEFINITIONS,
-    TOOL_PROFILES,
-    _BROWSER_TOOLS,
-    _CORE_TOOLS,
     _PROMPT_DEFINITIONS,
-    _QA_TOOLS,
     _RESOURCE_DEFINITIONS,
     _SUPPORTED_PROTOCOLS,
-    _TOOL_SCHEMAS,
+    TOOL_DEFINITIONS,
+    TOOL_PROFILES,
     _render_prompt,
-    _type_matches,
     filter_tools,
     validate_tool_arguments,
 )
@@ -790,7 +785,7 @@ class MultiCursorMcpServer:
                 sys.stdout.write(json.dumps(resp) + "\n")
                 sys.stdout.flush()
                 continue
-            resp = await self.handle_message(msg)
-            if resp is not None:
-                sys.stdout.write(json.dumps(resp) + "\n")
+            maybe_resp = await self.handle_message(msg)
+            if maybe_resp is not None:
+                sys.stdout.write(json.dumps(maybe_resp) + "\n")
                 sys.stdout.flush()

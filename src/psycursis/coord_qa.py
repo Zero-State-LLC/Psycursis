@@ -3,15 +3,14 @@
 from __future__ import annotations
 
 import asyncio
-import base64
 import hashlib
 import time
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from .conductor import compare_ghost_traces
 from .healer import compile_trace_to_playbook
 from .jev import build_legal_action_table
-from .models import BackendTier, CursorSlot, DragSpec, RegionBounds, TargetWindow
+from .models import BackendTier, DragSpec, RegionBounds, TargetWindow
 from .native_bridge import ssim_diff as native_ssim_diff
 from .orbital import compute_matrix_diff
 from .policy import redact_sensitive_data
@@ -21,6 +20,9 @@ from .tuning import recommend_tuning
 
 class CoordinatorQaMixin:
     """QA, benchmarks, chaos, matrices, playbooks, and whiteboard ops mixed into MultiCursorCoordinator."""
+
+    if TYPE_CHECKING:
+        def __getattr__(self, name: str) -> Any: ...
 
     async def course_benchmark(
         self,
@@ -476,7 +478,7 @@ class CoordinatorQaMixin:
             )
             iter_items: list[dict[str, Any]] = []
             for item in batch_res:
-                if isinstance(item, Exception):
+                if isinstance(item, BaseException):
                     error_count += 1
                     iter_items.append({"error": str(item)})
                 else:

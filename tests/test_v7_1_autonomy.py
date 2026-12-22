@@ -4,9 +4,6 @@ from __future__ import annotations
 
 import asyncio
 import base64
-import io
-
-from PIL import Image
 
 from psycursis.backends.mock import MockMultiCursorBackend
 from psycursis.coord_cdp import CoordinatorCdpMixin
@@ -16,12 +13,13 @@ from psycursis.coordinator import MultiCursorCoordinator
 from psycursis.mcp_schemas import TOOL_DEFINITIONS as SCHEMA_TOOLS
 from psycursis.mcp_server import TOOL_DEFINITIONS as SERVER_TOOLS
 from psycursis.orbital import compute_matrix_diff
+from psycursis.vision import encode_rgb_png
 
 
 def _make_png_b64(color: tuple[int, int, int], size: tuple[int, int] = (32, 32)) -> str:
-    buf = io.BytesIO()
-    Image.new("RGB", size, color).save(buf, format="PNG")
-    return base64.b64encode(buf.getvalue()).decode("ascii")
+    w, h = size
+    rgb = bytes(color) * (w * h)
+    return base64.b64encode(encode_rgb_png(rgb, w, h)).decode("ascii")
 
 
 def test_coordinator_mixin_mro_and_schema_reexport() -> None:
