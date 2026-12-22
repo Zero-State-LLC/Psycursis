@@ -1,6 +1,6 @@
-# MCP Tools, Resources & Prompts Reference (v7.5.0)
+# MCP Tools, Resources & Prompts Reference (v8.0.0)
 
-Psycursis exposes **72 tools**, **14 live MCP resources**, and **5 workflow prompts** over both newline-delimited JSON-RPC 2.0 (`stdio`) and Streamable HTTP/SSE (`--transport http`). All tool arguments are validated against `TOOL_DEFINITIONS` schemas before execution. Use `--tool-profile core|browser|qa|full` (**15 / 34 / 45 / 72** tools) to trim prompt tokens.
+Psycursis exposes **73 tools**, **14 live MCP resources**, and **5 workflow prompts** over both newline-delimited JSON-RPC 2.0 (`stdio`) and Streamable HTTP/SSE (`--transport http`). All tool arguments are validated against `TOOL_DEFINITIONS` schemas before execution, and every tool carries MCP `annotations` (`readOnlyHint`, `destructiveHint`, `idempotentHint`, `openWorldHint`). Use `--tool-profile core|browser|qa|full` (**15 / 34 / 46 / 73** tools) to trim prompt tokens.
 
 ## Tool Summary
 
@@ -200,6 +200,13 @@ Psycursis exposes **72 tools**, **14 live MCP resources**, and **5 workflow prom
 | **Kinematics** | `cursor_trajectory_plan` | Flash & Hogan 5th-order minimum-jerk curved cursor path with Co-Op Human Bubble deflection (`abi=750`, optional `apply: true`) |
 | **Watchers** | `vision_watch` | Named ROI visual watchers emitting `EventBus` alerts on thresholded frame deltas |
 | **Resource** | `psycursis://watchers` | Active visual watchers and recent trigger alerts |
+
+## v8.0.0 Launch Apex Additions (Core Web Vitals, Annotations, `--auto-connect` & HTTP Security)
+
+- **Core Web Vitals Audit (`cdp_perf_audit`, tool #73):** Exposed in `qa` and `full` profiles (**15 / 34 / 46 / 73**). Collects live Chromium performance metrics (LCP, CLS, TTFB, long tasks, and paint/layout timings) over CDP.
+- **MCP Tool Annotations:** All **73 tools** now declare MCP `annotations` (`readOnlyHint`, `destructiveHint`, `idempotentHint`, `openWorldHint`) for safer client approval prompts.
+- **HTTP Transport Security Hardening:** `--transport http` validates `Mcp-Protocol-Version` headers and supports Origin allowlisting and Bearer token authentication flags.
+- **Zero-Friction Attach (`--auto-connect`):** Automatically attaches to an existing local Chromium/Chrome DevTools endpoint without manual `--cdp-url` wiring.
 
 ## v7.1–v7.5 Additions (Live Autonomy, Isolated Personas, MJPEG, Kinematics & Telemetry)
 

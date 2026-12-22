@@ -4,6 +4,21 @@ All notable changes to **Psycursis** are documented in this file.
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [8.0.0] — 2026-12-22 ("Launch Apex")
+
+### Added
+- **Core Web Vitals Performance Audit (`cdp_perf_audit`, tool #73):** Added live Chromium performance auditing (LCP, CLS, TTFB, long tasks, and paint/layout timings) in `qa` and `full` profiles — new tool profile counts are **`core: 15 · browser: 34 · qa: 46 · full: 73`**.
+- **Zero-Friction Browser Attach (`--auto-connect`):** Added automatic discovery and attachment to an already-running Chrome/Chromium DevTools session.
+- **MCP Tool Annotations & Protocol/HTTP Security Hardening:** Added MCP `annotations` metadata across all **73 tools**, plus Streamable HTTP Origin allowlisting, Bearer token authentication, and `Mcp-Protocol-Version` validation flags.
+- **Official MCP Registry & Release Automation:** Added `server.json` (`io.github.Zero-State-LLC/psycursis`) and `.github/workflows/release.yml` automated release workflow.
+- **Reproducible Benchmarks, Animated Demo GIF & Launch Kit:**
+  - Added stdlib-only `examples/benchmark_suite.py` measuring Rust `abi=750` micro-benchmarks, `smooth_trajectory` (`rust_cdylib` vs `python_fallback`), and live headless Chromium `1c` sequential vs `8c`/`4c` parallel speedup (`5.33×` 8-input form fill, `3.77×` 4-puck drag).
+  - Added looping `800×450` `docs/assets/demo.gif` captured live across all 3 v8.0 web decks.
+  - Refreshed `README.md` with Comparison Matrix, 5-second Quickstart, and measured benchmarks; added `docs/LAUNCH_POST.md` (X thread, Show HN, `r/MCPservers`).
+
+### Changed
+- Bumped package, plugin, skill, Rust crate, and web deck version manifests to **`8.0.0`** while keeping Rust **`PSY_ABI_VERSION = 750`** unchanged.
+
 ## [7.5.0] - 2026-12-22
 
 ### Added

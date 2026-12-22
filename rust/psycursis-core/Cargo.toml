@@ -1,8 +1,8 @@
 [package]
 name = "psycursis-core"
-version = "7.5.0"
+version = "8.0.0"
 edition = "2021"
-description = "Zero-dependency Rust native engine for Psycursis v6.0 Singularity (Boids, Sys-0 Vision, Optical Flow, RGBA Overlay Compositor & Native HTTP/WS MCP Server)"
+description = "Zero-dependency Rust native engine for Psycursis v8.0.0 Launch Apex (Boids, Minimum-Jerk Kinematics, Sys-0 Vision, Optical Flow, SSIM/dHash, RGBA Overlay Compositor & Native HTTP/WS MCP Server)"
 license = "Apache-2.0"
 authors = ["Zero-State LLC"]
 repository = "https://github.com/Zero-State-LLC/Psycursis"

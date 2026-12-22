@@ -1,7 +1,7 @@
 ---
 name: psycursis
 description: Cross-platform multi-cursor AI swarm MCP server for parallel browser/Electron CDP automation, form filling, QA race/A11y/chaos testing, topological DAG execution, and zero-crate Rust System-0 vision interception.
-version: 7.5.0
+version: 8.0.0
 license: Apache-2.0
 ---
 
@@ -13,10 +13,10 @@ Use Psycursis whenever you need **1–64 labeled virtual cursors (`AI-01`..`AI-6
 
 Pass `--tool-profile` when launching the MCP server to minimize prompt token cost:
 
-- `core` (14 tools): Pool lifecycle, single/batch cursor ops, leases, window state.
-- `browser` (33 tools): `core` + CDP multi-tab, isolated contexts, session vault, uploads/downloads, wire API capture/mock, 5-anchor self-healing locator.
-- `qa` (44 tools): `browser` + race tests, chaos swarm, layout/A11y audits, HTTP fault proxy, checkpoints, hotfix preview, matrix diffs, traces, playbook compiler, SSIM/dHash diff.
-- `full` (71 tools): Everything including Jev System-1 loops, Cognitive Whiteboard, DAG planner, swarm memory, Rust Boids physics, System-0 vision & ROI watchers, and native overlay renderer.
+- `core` (15 tools): Pool lifecycle, single/batch cursor ops, leases, window state, minimum-jerk kinematics.
+- `browser` (34 tools): `core` + CDP multi-tab, isolated contexts, session vault, uploads/downloads, wire API capture/mock, 5-anchor self-healing locator.
+- `qa` (46 tools): `browser` + race tests, chaos swarm, layout/A11y/`cdp_perf_audit` Core Web Vitals audits, HTTP fault proxy, checkpoints, hotfix preview, matrix diffs, traces, playbook compiler, SSIM/dHash diff.
+- `full` (73 tools): Everything including Jev System-1 loops, Cognitive Whiteboard, DAG planner, swarm memory, Rust Boids physics, System-0 vision & ROI watchers, and native overlay renderer. All 73 tools emit MCP `annotations`.
 
 ## Standard 1-Turn Parallel Workflow
 
@@ -28,12 +28,14 @@ Pass `--tool-profile` when launching the MCP server to minimize prompt token cos
 
 ## High-Value Swarm Capabilities
 
-- **QA & Resilience:** `cdp_state_checkpoint` (save/rewind), `cdp_a11y_audit` (WCAG contrast/ARIA/target sizes), `cdp_layout_audit` (overlap radar), `cdp_network_fault` (HTTP 503/latency chaos), `qa_race_test` (double-submit traps).
+- **QA & Performance:** `cdp_state_checkpoint` (save/rewind), `cdp_perf_audit` (Core Web Vitals: LCP, CLS, TTFB, long tasks, layout/paint timings), `cdp_a11y_audit` (WCAG contrast/ARIA/target sizes), `cdp_layout_audit` (overlap radar), `cdp_network_fault` (HTTP 503/latency chaos), `qa_race_test` (double-submit traps).
 - **Planning & Visualization:** `swarm_plan_dag` executes dependency waves in parallel and sketches the DAG to the Cognitive Whiteboard (`psycursis://dag`, `psycursis://sketch`). Persist learned selectors and latency history with `memory_manage` (`psycursis://memory`).
-- **Rust System-0 Vision (`abi=600`):** `vision_diff_hotspots`, `vision_locate_template`, `vision_predict_intercept` (optical flow lead), and `swarm_physics_plan` (Boids separation).
+- **Rust System-0 Vision (`abi=750`):** `vision_diff_hotspots`, `vision_locate_template`, `vision_predict_intercept` (optical flow lead), `vision_ssim_diff` (SSIM/dHash), `cursor_trajectory_plan` (minimum-jerk kinematics), and `swarm_physics_plan` (Boids separation).
 
 ## Safety Rules
 
 - Enable `policy_set(block_destructive=true)` or launch with `--block-destructive` before running autonomous swarms on sensitive apps.
 - Restrict browsing targets with `allowed_hosts` on `pool_init`.
+- Use `--auto-connect` to attach to an already-running Chrome/Chromium DevTools session automatically.
+- Streamable HTTP security: configure Origin allowlist, Bearer token authentication, and `Mcp-Protocol-Version` validation flags before exposing `--transport http` beyond loopback.
 - Verify setup anytime with `psycursis --doctor`.

@@ -10,9 +10,9 @@ MCP Client(s) / Parallel Subagents  (stdio JSON-RPC 2.0 / Streamable HTTP)
                           ▼
 ┌──────────────────────────────────────────────────────────┐
 │                        Psycursis                         │
-│  • 72 MCP tools + 14 resources + 5 prompts               │
-│  • Tool profiles: core (15) · browser (34) · qa (45) ·   │
-│    full (72) — works across Hermes/OpenClaw/Codex/Claude │
+│  • 73 MCP tools + 14 resources + 5 prompts (annotated)   │
+│  • Tool profiles: core (15) · browser (34) · qa (46) ·   │
+│    full (73) — works across Hermes/OpenClaw/Codex/Claude │
 │  • Rust native core (abi=750, zero external crates)      │
 │  • Acyclic mixins: coord_cdp · coord_swarm · coord_vision│
 │  • Live pause gate · auto-poll watchers · SSIM matrix    │
@@ -77,8 +77,16 @@ Subagents sharing a single window can claim exclusive ownership via `cursor_leas
 ## Rust Native Core (`abi=750`, Zero External Crates)
 
 - **`rust/psycursis-core/`:** Compiles offline with zero crates into both `libpsycursis_core` (auto-loaded via `ctypes` in `native_bridge.py` with transparent Python fallback) and the standalone `psycursis-core` CLI (`version`, `probe`, `bench`, `sse-tail`, `serve`, `cdp-ping`).
-- **Release benchmarks (`linux x86_64`):** `64c` Boids **`6.68 µs`**, `500`-rect sweep-line **`12.28 µs`**, optical-flow intercept **`48.84 µs`**, `320×180` frame-diff **`83.25 µs`**, `8×8` SSIM + `dHash` **`208.78 µs`**, template locate **`874.62 µs`**.
+- **Release benchmarks (`linux x86_64`, `examples/benchmark_suite.py`):** `64c` Boids **`6.93 µs`**, `500`-rect sweep-line **`11.98 µs`**, optical-flow intercept **`49.74 µs`**, `320×180` frame-diff **`84.35 µs`**, `8×8` SSIM + `dHash` **`201.62 µs`**, template locate **`904.14 µs`**, `32`-step min-jerk kinematics **`27.1 µs`** (`rust_cdylib`) vs `30.37 µs` Python (`1.12×`).
 - **`rust/psycursis-overlay/`:** Zero-crate click-through overlay daemon subscribing to `GET /events` with raw Win32 `UpdateLayeredWindow` FFI bindings, `--probe`, and `--headless --dump-ppm`.
+
+## Launch Apex (v8.0.0)
+
+- **Core Web Vitals (`cdp_perf_audit`, tool #73):** Live CDP performance audit exposed in `qa` and `full` profiles (`core: 15 · browser: 34 · qa: 46 · full: 73`).
+- **MCP Tool Annotations:** All 73 tool schemas expose MCP `annotations` hints so clients can classify read-only, destructive, idempotent, and open-world actions.
+- **HTTP Transport Security (`http_transport.py`):** Enforces Origin allowlisting, Bearer token auth, and `Mcp-Protocol-Version` validation on Streamable HTTP endpoints.
+- **Zero-Friction Attach (`--auto-connect`):** Auto-discovers and connects to a running Chrome/Chromium DevTools endpoint on startup.
+- **Registry & Release Distribution:** Official MCP Registry descriptor (`server.json` for `io.github.Zero-State-LLC/psycursis`) and automated release pipeline (`.github/workflows/release.yml`), plus stdlib-only `examples/benchmark_suite.py`.
 
 ## Apex Modular Extensions (v7.0.0)
 
