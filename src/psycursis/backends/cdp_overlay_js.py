@@ -15,9 +15,28 @@ _OVERLAY_RUNTIME_JS = r"""
   container.id = '__psycursis_overlay';
   container.style.cssText = 'position:fixed;inset:0;pointer-events:none;z-index:2147483647;overflow:hidden;';
 
-  const trailSvg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-  trailSvg.style.cssText = 'position:fixed;inset:0;width:100%;height:100%;pointer-events:none;';
-  container.appendChild(trailSvg);
+  const trailCanvas = document.createElement('canvas');
+  trailCanvas.dataset.psyTrailCanvas = '1';
+  trailCanvas.style.cssText = 'position:fixed;inset:0;width:100%;height:100%;pointer-events:none;';
+  container.appendChild(trailCanvas);
+  let trailCtx = null;
+  let canvasW = 0;
+  let canvasH = 0;
+  function resizeCanvas() {
+    const dpr = Math.max(1, Math.min(2, window.devicePixelRatio || 1));
+    canvasW = Math.max(1, window.innerWidth || 1280);
+    canvasH = Math.max(1, window.innerHeight || 720);
+    trailCanvas.width = Math.round(canvasW * dpr);
+    trailCanvas.height = Math.round(canvasH * dpr);
+    try {
+      trailCtx = trailCanvas.getContext('2d');
+      if (trailCtx) trailCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    } catch (_) {
+      trailCtx = null;
+    }
+  }
+  resizeCanvas();
+  window.addEventListener('resize', resizeCanvas);
 
   function mountOverlay() {
     const root = document.documentElement || document.body;
@@ -29,7 +48,9 @@ _OVERLAY_RUNTIME_JS = r"""
       style.textContent = `
       @keyframes psyRipple { from { transform: translate(-50%,-50%) scale(.2); opacity: .9; } to { transform: translate(-50%,-50%) scale(2.4); opacity: 0; } }
       @keyframes psyPulse { 0%,100% { box-shadow: 0 0 0 0 rgba(245,158,11,.55); } 50% { box-shadow: 0 0 12px 3px rgba(245,158,11,.85); } }
+      @keyframes psyPrimeBreathe { 0%,100% { filter: drop-shadow(0 0 6px var(--psy-prime-col, #E53935)); } 50% { filter: drop-shadow(0 0 14px var(--psy-prime-col, #E53935)); } }
       .psy-esc-badge { animation: psyPulse 1.1s ease-in-out infinite; }
+      .psy-prime-svg { animation: psyPrimeBreathe 2.4s ease-in-out infinite; }
       #__psycursis_hud { position:fixed; right:12px; bottom:62px; width:300px; background:rgba(11,16,24,.88); backdrop-filter:blur(10px); border:1px solid rgba(56,189,248,.35); border-radius:10px; color:#e2e8f0; font:11px/1.35 system-ui,sans-serif; padding:8px 10px; box-shadow:0 8px 28px rgba(0,0,0,.45); pointer-events:auto; z-index:2147483647; }
       #__psycursis_hud .psy-hud-head { display:flex; justify-content:space-between; align-items:center; font-weight:700; font-size:11px; color:#f8fafc; margin-bottom:6px; cursor:pointer; }
       #__psycursis_hud .psy-bar { height:6px; border-radius:999px; background:#1e293b; overflow:hidden; display:flex; margin:4px 0 6px; }
@@ -45,10 +66,48 @@ _OVERLAY_RUNTIME_JS = r"""
 
   const cursors = new Map();
   const captures = new Map();
-  const MAX_TRAIL = 14;
+  const PRIME_PID = 101;
+  const TRAIL_TTL_MS = 520;
+  const IDLE_CONVERGE_MS = 950;
   const MAX_MUTATIONS = 30;
   let observer = null;
   let obsState = null;
+  let rafId = null;
+  let convergeTimer = null;
+  let trailLenScale = 1;
+  const ripples = [];
+  const tethers = [];
+  const primeAnchor = {
+    x: Math.round((window.innerWidth || 1280) * 0.5),
+    y: Math.round((window.innerHeight || 720) * 0.5),
+  };
+
+  function minJerk(t) {
+    const c = t < 0 ? 0 : (t > 1 ? 1 : t);
+    return c * c * c * (10 - 15 * c + 6 * c * c);
+  }
+  function cubicAt(p0, p1, p2, p3, s) {
+    const u = 1 - s;
+    const u2 = u * u, s2 = s * s;
+    return u2 * u * p0 + 3 * u2 * s * p1 + 3 * u * s2 * p2 + s2 * s * p3;
+  }
+  function cubicDeriv(p0, p1, p2, p3, s) {
+    const u = 1 - s;
+    return 3 * u * u * (p1 - p0) + 6 * u * s * (p2 - p1) + 3 * s * s * (p3 - p2);
+  }
+  function addCanvasRipple(x, y, color, maxR = 36, dur = 420) {
+    ripples.push({ x, y, color: color || '#22d3ee', maxR, born: performance.now(), dur });
+    scheduleFrame();
+  }
+  function addTether(fromX, fromY, toId, color) {
+    tethers.push({ fromX, fromY, toId, color: color || '#38bdf8', born: performance.now(), dur: 260 });
+    scheduleFrame();
+  }
+  function primeRenderPos() {
+    const p = cursors.get(PRIME_PID);
+    if (p && p.state === 'active') return { x: p.rx, y: p.ry };
+    return { x: primeAnchor.x, y: primeAnchor.y };
+  }
 
   if (!mountOverlay()) {
     document.addEventListener('DOMContentLoaded', mountOverlay, { once: true });
@@ -181,9 +240,11 @@ _OVERLAY_RUNTIME_JS = r"""
     if (!container.isConnected) mountOverlay();
     let entry = cursors.get(id);
     if (entry) return entry;
+    const isPrime = Number(id) === PRIME_PID;
+    const origin = primeRenderPos();
     const el = document.createElement('div');
     el.dataset.cursorId = String(id);
-    el.style.cssText = 'position:fixed;left:0;top:0;pointer-events:none;transform:translate(-9999px,-9999px);display:flex;align-items:flex-start;gap:2px;transition:filter .15s;';
+    el.style.cssText = 'position:fixed;left:0;top:0;pointer-events:none;transform:translate(-9999px,-9999px);display:flex;align-items:flex-start;gap:2px;will-change:transform,opacity;opacity:' + (isPrime ? '1' : '0') + ';';
     const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
     svg.setAttribute('width', '20');
     svg.setAttribute('height', '20');
@@ -191,41 +252,315 @@ _OVERLAY_RUNTIME_JS = r"""
     svg.setAttribute('fill', color);
     svg.setAttribute('stroke', '#ffffff');
     svg.setAttribute('stroke-width', '1.5');
-    svg.style.cssText = `filter:drop-shadow(0 0 5px ${color}99);transition:transform .09s;`;
+    if (isPrime) {
+      svg.classList.add('psy-prime-svg');
+      svg.style.setProperty('--psy-prime-col', color);
+    } else {
+      svg.style.cssText = `filter:drop-shadow(0 0 6px ${color}aa);transition:transform .09s;`;
+    }
     const pathEl = document.createElementNS('http://www.w3.org/2000/svg', 'path');
     pathEl.setAttribute('d', 'M4 3l16 7-7 2.5L10.5 20 4 3z');
     svg.appendChild(pathEl);
     const badge = document.createElement('span');
     badge.dataset.badge = '1';
-    badge.style.cssText = `background:${color};color:#fff;font:600 10px/1.2 system-ui,sans-serif;padding:2px 6px;border-radius:999px;box-shadow:0 1px 4px rgba(0,0,0,.45);margin-top:12px;white-space:nowrap;`;
+    badge.style.cssText = `background:${color};color:#fff;font:600 10px/1.2 system-ui,sans-serif;padding:2px 6px;border-radius:999px;box-shadow:0 1px 6px rgba(0,0,0,.5);margin-top:12px;white-space:nowrap;`;
     badge.textContent = String(label);
     el.appendChild(svg);
     el.appendChild(badge);
     container.appendChild(el);
-
-    const trail = document.createElementNS('http://www.w3.org/2000/svg', 'polyline');
-    trail.setAttribute('fill', 'none');
-    trail.setAttribute('stroke', color);
-    trail.setAttribute('stroke-width', '2.5');
-    trail.setAttribute('stroke-linecap', 'round');
-    trail.setAttribute('stroke-linejoin', 'round');
-    trail.setAttribute('stroke-opacity', '0.52');
-    trailSvg.appendChild(trail);
 
     const selBox = document.createElement('div');
     selBox.dataset.cursorSelection = String(id);
     selBox.style.cssText = `position:fixed;display:none;pointer-events:none;border:1.5px solid ${color};background:${color}22;border-radius:3px;box-sizing:border-box;`;
     container.appendChild(selBox);
 
-    entry = { el, svg, badge, trail, trailPts: [], selBox, dragStartX: 0, dragStartY: 0, x: 0, y: 0, down: false, color, label };
+    entry = {
+      id: Number(id),
+      isPrime,
+      el,
+      svg,
+      badge,
+      selBox,
+      dragStartX: 0,
+      dragStartY: 0,
+      x: origin.x,
+      y: origin.y,
+      rx: origin.x,
+      ry: origin.y,
+      vx: 0,
+      vy: 0,
+      down: false,
+      color,
+      label,
+      state: isPrime ? 'active' : 'dormant',
+      anim: null,
+      ribbon: [],
+      lastActiveAt: performance.now(),
+      scale: isPrime ? 1 : 0.25,
+      tilt: 0,
+    };
+    if (isPrime) {
+      el.style.transform = `translate(${origin.x}px, ${origin.y}px) scale(1)`;
+    }
     cursors.set(id, entry);
     return entry;
   }
 
+  function applyCursorTransform(c) {
+    if (c.state === 'dormant' && !c.isPrime) {
+      c.el.style.opacity = '0';
+      return;
+    }
+    let op = 1;
+    let sc = c.scale;
+    if (c.state === 'returning' && c.anim) {
+      const p = Math.min(1, Math.max(0, (performance.now() - c.anim.start) / c.anim.dur));
+      op = Math.max(0, 1 - p * 0.88);
+      sc = 1 - p * 0.65;
+    }
+    c.el.style.opacity = String(op.toFixed(3));
+    c.el.style.transform = `translate(${c.rx.toFixed(1)}px, ${c.ry.toFixed(1)}px) scale(${sc.toFixed(3)}) rotate(${c.tilt.toFixed(1)}deg)`;
+  }
+
+  function startSplineTo(c, x, y, now, opts = {}) {
+    const isReturn = Boolean(opts.returning);
+    const origin = primeRenderPos();
+    let sx = c.rx;
+    let sy = c.ry;
+    let spawned = false;
+
+    if (!c.isPrime && c.state === 'dormant' && !isReturn) {
+      sx = origin.x;
+      sy = origin.y;
+      c.rx = sx;
+      c.ry = sy;
+      c.vx = 0;
+      c.vy = 0;
+      c.scale = 0.28;
+      c.state = 'active';
+      spawned = true;
+      addCanvasRipple(sx, sy, c.color, 44, 380);
+      addTether(sx, sy, c.id, c.color);
+    } else if (!isReturn) {
+      c.state = 'active';
+    }
+
+    const dx = x - sx;
+    const dy = y - sy;
+    const dist = Math.hypot(dx, dy);
+    const idx = Math.max(0, c.id - PRIME_PID);
+    const sign = (idx % 2 === 0 ? 1 : -1);
+    let bowMag = dist > 60 ? (0.14 + 0.055 * (idx % 3)) : 0.06;
+    if (x < 80 || x > canvasW - 80 || y < 60 || y > canvasH - 60) bowMag *= 0.45;
+    const nx = dist > 1e-3 ? -dy / dist : 0;
+    const ny = dist > 1e-3 ? dx / dist : -1;
+    const bow = bowMag * dist * sign;
+    const carry = Math.min(0.28, dist / 900);
+
+    const p1x = sx + dx * 0.28 + nx * bow + c.vx * carry;
+    const p1y = sy + dy * 0.28 + ny * bow + c.vy * carry;
+    const p2x = sx + dx * 0.72 + nx * bow * (isReturn ? 0.9 : 0.55);
+    const p2y = sy + dy * 0.72 + ny * bow * (isReturn ? 0.9 : 0.55);
+    const dur = isReturn
+      ? Math.max(200, Math.min(340, 150 + dist * 0.24))
+      : Math.max(140, Math.min(300, 110 + dist * 0.22));
+
+    c.x = x;
+    c.y = y;
+    c.lastActiveAt = now;
+    if (c.isPrime && !isReturn) {
+      primeAnchor.x = x;
+      primeAnchor.y = y;
+    }
+    c.anim = {
+      p0x: sx, p0y: sy,
+      p1x, p1y,
+      p2x, p2y,
+      p3x: x, p3y: y,
+      start: now + (spawned ? Math.min(54, (idx % 6) * 9) : 0),
+      dur,
+      returning: isReturn,
+      spawnPop: spawned,
+    };
+    scheduleFrame();
+  }
+
   function pushTrail(c, x, y) {
-    c.trailPts.push([x, y]);
-    if (c.trailPts.length > MAX_TRAIL) c.trailPts.shift();
-    c.trail.setAttribute('points', c.trailPts.map(([px, py]) => `${px},${py}`).join(' '));
+    startSplineTo(c, x, y, performance.now(), { returning: false });
+  }
+
+  function triggerConverge(delayMs = 0) {
+    if (convergeTimer) { clearTimeout(convergeTimer); convergeTimer = null; }
+    const run = () => {
+      const now = performance.now();
+      const target = primeRenderPos();
+      for (const c of cursors.values()) {
+        if (c.isPrime || c.down || c.state !== 'active') continue;
+        c.state = 'returning';
+        startSplineTo(c, target.x, target.y, now, { returning: true });
+      }
+      scheduleFrame();
+    };
+    if (delayMs > 0) convergeTimer = setTimeout(run, delayMs);
+    else run();
+  }
+
+  function renderFrame(now) {
+    rafId = null;
+    if (!trailCtx) resizeCanvas();
+    const ctx = trailCtx;
+    if (ctx) {
+      ctx.clearRect(0, 0, canvasW, canvasH);
+    }
+
+    let keepAlive = false;
+    const ttl = Math.max(180, TRAIL_TTL_MS * trailLenScale);
+    const primePos = primeRenderPos();
+
+    // Update cursor spline animations & auto-idle convergence
+    for (const c of cursors.values()) {
+      if (c.anim) {
+        if (now < c.anim.start) {
+          keepAlive = true;
+          applyCursorTransform(c);
+        } else {
+          const rawT = Math.min(1, Math.max(0, (now - c.anim.start) / c.anim.dur));
+          const s = minJerk(rawT);
+          const p3x = c.anim.returning ? primePos.x : c.anim.p3x;
+          const p3y = c.anim.returning ? primePos.y : c.anim.p3y;
+          const nx = cubicAt(c.anim.p0x, c.anim.p1x, c.anim.p2x, p3x, s);
+          const ny = cubicAt(c.anim.p0y, c.anim.p1y, c.anim.p2y, p3y, s);
+          const dx = cubicDeriv(c.anim.p0x, c.anim.p1x, c.anim.p2x, p3x, s);
+          const dy = cubicDeriv(c.anim.p0y, c.anim.p1y, c.anim.p2y, p3y, s);
+          c.rx = nx;
+          c.ry = ny;
+          c.vx = dx * 0.25;
+          c.vy = dy * 0.25;
+          c.tilt = Math.max(-10, Math.min(10, dx * 0.025));
+          if (c.anim.spawnPop) {
+            c.scale = rawT < 0.72 ? (0.28 + (rawT / 0.72) * 0.80) : (1.08 - ((rawT - 0.72) / 0.28) * 0.08);
+          } else if (!c.anim.returning) {
+            c.scale = 1;
+          }
+          c.ribbon.push({ x: nx, y: ny, t: now });
+          if (c.ribbon.length > 48) c.ribbon.shift();
+
+          if (rawT >= 1) {
+            const wasReturning = c.anim.returning;
+            c.anim = null;
+            c.vx = 0;
+            c.vy = 0;
+            c.tilt = 0;
+            c.scale = 1;
+            if (wasReturning && !c.isPrime) {
+              c.state = 'dormant';
+              c.ribbon.length = 0;
+              const prime = cursors.get(PRIME_PID);
+              addCanvasRipple(primePos.x, primePos.y, prime ? prime.color : c.color, 34, 340);
+            }
+          } else {
+            keepAlive = true;
+          }
+          applyCursorTransform(c);
+        }
+      } else if (!c.isPrime && c.state === 'active' && !c.down && (now - c.lastActiveAt) > IDLE_CONVERGE_MS) {
+        c.state = 'returning';
+        startSplineTo(c, primePos.x, primePos.y, now, { returning: true });
+        keepAlive = true;
+      } else if (!c.isPrime && c.state === 'active') {
+        keepAlive = true;
+      }
+
+      // Prune expired ribbon samples
+      while (c.ribbon.length && (now - c.ribbon[0].t) > ttl) c.ribbon.shift();
+      if (c.ribbon.length > 1) keepAlive = true;
+    }
+
+    if (ctx) {
+      // Draw mitosis energy tethers
+      for (let i = tethers.length - 1; i >= 0; i--) {
+        const te = tethers[i];
+        const age = now - te.born;
+        if (age >= te.dur) { tethers.splice(i, 1); continue; }
+        keepAlive = true;
+        const sat = cursors.get(te.toId);
+        if (!sat) continue;
+        const alpha = (1 - age / te.dur) * 0.65;
+        const mx = (te.fromX + sat.rx) * 0.5;
+        const my = (te.fromY + sat.ry) * 0.5 - 24;
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
+        ctx.strokeStyle = te.color;
+        ctx.globalAlpha = alpha;
+        ctx.lineWidth = 2.0;
+        ctx.beginPath();
+        ctx.moveTo(te.fromX, te.fromY);
+        ctx.quadraticCurveTo(mx, my, sat.rx, sat.ry);
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      // Draw calligraphic tapered glowing ribbons (dual-pass bloom + crisp core)
+      ctx.save();
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+      for (const c of cursors.values()) {
+        const pts = c.ribbon;
+        if (pts.length < 2) continue;
+        for (let i = 1; i < pts.length; i++) {
+          const p0 = pts[i - 1];
+          const p1 = pts[i];
+          const life = Math.max(0, 1 - (now - p1.t) / ttl);
+          if (life <= 0.01) continue;
+          const frac = i / (pts.length - 1);
+          const alpha = life * life * frac;
+          // Outer soft bloom
+          ctx.globalCompositeOperation = 'lighter';
+          ctx.strokeStyle = c.color;
+          ctx.globalAlpha = alpha * 0.42;
+          ctx.lineWidth = 1.2 + frac * 6.5 * life;
+          ctx.beginPath();
+          ctx.moveTo(p0.x, p0.y);
+          ctx.lineTo(p1.x, p1.y);
+          ctx.stroke();
+          // Crisp bright core
+          ctx.globalAlpha = alpha * 0.85;
+          ctx.lineWidth = 0.6 + frac * 2.1 * life;
+          ctx.strokeStyle = '#ffffff';
+          ctx.beginPath();
+          ctx.moveTo(p0.x, p0.y);
+          ctx.lineTo(p1.x, p1.y);
+          ctx.stroke();
+        }
+      }
+      ctx.restore();
+
+      // Draw expanding click/mitosis/absorption ripples
+      for (let i = ripples.length - 1; i >= 0; i--) {
+        const rp = ripples[i];
+        const age = now - rp.born;
+        if (age >= rp.dur) { ripples.splice(i, 1); continue; }
+        keepAlive = true;
+        const p = minJerk(age / rp.dur);
+        const r = 6 + p * rp.maxR;
+        const alpha = (1 - age / rp.dur) * 0.82;
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
+        ctx.strokeStyle = rp.color;
+        ctx.globalAlpha = alpha;
+        ctx.lineWidth = Math.max(0.8, 2.6 * (1 - p));
+        ctx.beginPath();
+        ctx.arc(rp.x, rp.y, r, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+      }
+    }
+
+    if (keepAlive) scheduleFrame();
+  }
+
+  function scheduleFrame() {
+    if (rafId === null) rafId = window.requestAnimationFrame(renderFrame);
   }
   function updateSelBox(c, x, y) {
     if (!c.down) { c.selBox.style.display = 'none'; return; }
@@ -259,21 +594,68 @@ _OVERLAY_RUNTIME_JS = r"""
     },
     setTrailLen(n) {
       if (prevFx && typeof prevFx.setTrailLen === 'function') return prevFx.setTrailLen(n);
+      const val = Number(n);
+      if (Number.isFinite(val) && val > 0) trailLenScale = Math.max(0.4, Math.min(2.5, val / 14));
+      return { ok: true, trailLenScale };
+    },
+    initSingularity(x, y, color = '#E53935', label = 'AI-01') {
+      const tx = Number.isFinite(Number(x)) ? Number(x) : Math.round((window.innerWidth || 1280) * 0.5);
+      const ty = Number.isFinite(Number(y)) ? Number(y) : Math.round((window.innerHeight || 720) * 0.5);
+      primeAnchor.x = tx;
+      primeAnchor.y = ty;
+      const prime = ensureCursor(PRIME_PID, color, label);
+      prime.state = 'active';
+      prime.anim = null;
+      prime.rx = tx; prime.ry = ty; prime.x = tx; prime.y = ty;
+      prime.vx = 0; prime.vy = 0; prime.scale = 1; prime.tilt = 0;
+      prime.lastActiveAt = performance.now();
+      applyCursorTransform(prime);
+      for (const c of cursors.values()) {
+        if (c.isPrime) continue;
+        c.state = 'dormant';
+        c.anim = null;
+        c.ribbon.length = 0;
+        c.rx = tx; c.ry = ty; c.x = tx; c.y = ty;
+        c.el.style.opacity = '0';
+      }
+      addCanvasRipple(tx, ty, color, 40, 460);
+      return { ok: true, prime_id: PRIME_PID, x: tx, y: ty };
+    },
+    converge(delayMs = 0) {
+      triggerConverge(Math.max(0, Number(delayMs) || 0));
+      return { ok: true, delay_ms: Math.max(0, Number(delayMs) || 0) };
+    },
+    choreographyState() {
+      let visible = 0, activeSat = 0, dormantSat = 0, returningSat = 0;
+      for (const c of cursors.values()) {
+        const isVis = c.isPrime ? c.state === 'active' : c.state !== 'dormant';
+        if (isVis) visible++;
+        if (!c.isPrime) {
+          if (c.state === 'active') activeSat++;
+          else if (c.state === 'returning') returningSat++;
+          else dormantSat++;
+        }
+      }
+      return {
+        prime_id: PRIME_PID,
+        visible_cursors: visible,
+        active_satellites: activeSat,
+        dormant_satellites: dormantSat,
+        returning_satellites: returningSat,
+        trail_engine: 'canvas2d_bezier_minjerk',
+      };
     },
     visualMove(pointerId, x, y, color, label) {
       const c = ensureCursor(pointerId, color, label);
-      c.x = x; c.y = y;
-      c.el.style.transform = `translate(${x}px, ${y}px)`;
       pushTrail(c, x, y);
       updateSelBox(c, x, y);
       return { ok: true, pointerId, x, y };
     },
     visualClick(pointerId, x, y, color, label) {
       const c = ensureCursor(pointerId, color, label);
-      c.x = x; c.y = y;
-      c.el.style.transform = `translate(${x}px, ${y}px)`;
       pushTrail(c, x, y);
       if (c.svg) { c.svg.style.transform = 'scale(0.8)'; setTimeout(() => { c.svg.style.transform = 'scale(1)'; }, 110); }
+      addCanvasRipple(x, y, color, 34, 420);
       spawnRipple(x, y, color);
       return { ok: true, pointerId, x, y };
     },
@@ -953,6 +1335,9 @@ _OVERLAY_RUNTIME_JS = r"""
       };
     },
     clear() {
+      if (convergeTimer) { clearTimeout(convergeTimer); convergeTimer = null; }
+      if (rafId !== null) { window.cancelAnimationFrame(rafId); rafId = null; }
+      window.removeEventListener('resize', resizeCanvas);
       if (observer) { observer.disconnect(); observer = null; }
       container.remove();
       delete window.__psycursis;

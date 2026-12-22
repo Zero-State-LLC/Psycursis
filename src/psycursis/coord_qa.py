@@ -276,6 +276,10 @@ class CoordinatorQaMixin:
             )
 
         results = await asyncio.gather(*(_fill_one(i, f) for i, f in enumerate(fields)))
+        if self._cdp_active_for(resolved) and self.cdp_backend is not None:
+            conv_fn = getattr(self.cdp_backend, "converge", None)
+            if callable(conv_fn):
+                await conv_fn(delay_ms=220)
         out: dict[str, Any] = {"count": len(results), "results": list(results)}
         if observe:
             out["observation"] = await self._end_observation(resolved, obs_token)
@@ -366,6 +370,10 @@ class CoordinatorQaMixin:
                     "results": results,
                 }
 
+            if self._cdp_active_for(resolved) and self.cdp_backend is not None:
+                conv_fn = getattr(self.cdp_backend, "converge", None)
+                if callable(conv_fn):
+                    await conv_fn(delay_ms=220)
             if observe:
                 outcome["observation"] = await self._end_observation(resolved, obs_token)
             return outcome

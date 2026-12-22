@@ -265,6 +265,10 @@ class MultiCursorCoordinator(CoordinatorCdpMixin, CoordinatorSwarmMixin, Coordin
             session_results.append(await self.primary_backend.ensure_session(slot))
 
         self._initialized = True
+        if self.cdp_backend is not None and "c1" in self.slots:
+            init_fn = getattr(self.cdp_backend, "init_singularity", None)
+            if callable(init_fn):
+                await init_fn(self.slots["c1"])
         self.tracer.record(
             "pool_init",
             {"count": len(self.slots), "conflict_policy": self.conflict_policy.value},
@@ -938,6 +942,10 @@ class MultiCursorCoordinator(CoordinatorCdpMixin, CoordinatorSwarmMixin, Coordin
                 )
             )
         out: dict[str, Any] = {"count": len(results), "results": results}
+        if self.cdp_backend is not None and len(actions) > 1:
+            conv_fn = getattr(self.cdp_backend, "converge", None)
+            if callable(conv_fn):
+                await conv_fn(delay_ms=220)
         if observe:
             out["observation"] = await self._end_observation(resolved, obs_token)
         return out
