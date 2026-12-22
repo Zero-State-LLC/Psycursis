@@ -978,7 +978,7 @@
     // Dual-ring concentric shockwave ripples
     for (let i = shockwaves.length - 1; i >= 0; i--) {
       const s = shockwaves[i];
-      const u = (now - s.born) / s.dur;
+      const u = Math.max(0, (now - s.born) / s.dur);
       if (u >= 1) { shockwaves.splice(i, 1); continue; }
       const ease = 1 - Math.pow(1 - u, 3);
       fxCtx.save();
@@ -986,16 +986,16 @@
       fxCtx.shadowColor = s.color;
       fxCtx.shadowBlur = 10;
       fxCtx.globalAlpha = (1 - u) * 0.9;
-      fxCtx.lineWidth = 2.4 * (1 - u * 0.55);
+      fxCtx.lineWidth = Math.max(0.5, 2.4 * (1 - u * 0.55));
       fxCtx.beginPath();
-      fxCtx.arc(s.x, s.y, 6 + ease * s.maxR, 0, Math.PI * 2);
+      fxCtx.arc(s.x, s.y, Math.max(0.5, 6 + ease * s.maxR), 0, Math.PI * 2);
       fxCtx.stroke();
       if (s.dual && u > 0.14) {
         const u2 = (u - 0.14) / 0.86;
         fxCtx.globalAlpha = (1 - u2) * 0.55;
         fxCtx.lineWidth = 1.4;
         fxCtx.beginPath();
-        fxCtx.arc(s.x, s.y, 4 + u2 * s.maxR * 0.68, 0, Math.PI * 2);
+        fxCtx.arc(s.x, s.y, Math.max(0.5, 4 + u2 * s.maxR * 0.68), 0, Math.PI * 2);
         fxCtx.stroke();
       }
       fxCtx.restore();
