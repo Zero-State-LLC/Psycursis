@@ -4,21 +4,99 @@
 
 ### Cross-platform multi-cursor AI swarm MCP server
 
-[![Version](https://img.shields.io/badge/version-7.5.0-ec4899?style=for-the-badge)](./VERSION)
+[![Version](https://img.shields.io/badge/version-8.0.0-ec4899?style=for-the-badge)](./VERSION)
 [![CI](https://img.shields.io/github/actions/workflow/status/Zero-State-LLC/Psycursis/ci.yml?branch=main&label=CI&style=for-the-badge)](./.github/workflows/ci.yml)
-[![MCP Tools](https://img.shields.io/badge/MCP-72%20tools%20%C2%B7%2014%20resources%20%C2%B7%205%20prompts-0ea5e9?style=for-the-badge)](./docs/MCP_TOOLS.md)
+[![MCP Tools](https://img.shields.io/badge/MCP-73%20tools%20%C2%B7%2014%20resources%20%C2%B7%205%20prompts-0ea5e9?style=for-the-badge)](./docs/MCP_TOOLS.md)
+[![Rust ABI](https://img.shields.io/badge/Rust-abi%3D750-f97316?style=for-the-badge)](./rust/psycursis-core)
 [![Platforms](https://img.shields.io/badge/platforms-Linux%20%7C%20macOS%20%7C%20Windows-14b8a6?style=for-the-badge)](./docs/ARCHITECTURE.md)
 [![License](https://img.shields.io/badge/license-Apache%202.0-22c55e?style=for-the-badge)](./LICENSE)
 
+<img src="docs/assets/demo.gif" alt="Psycursis v8.0 multi-cursor swarm live demo" width="800" />
+
+<br />
+
 <img src="docs/assets/hero.jpg" alt="Psycursis — multi-cursor AI swarm across a tiled workspace" width="920" />
 
-**One MCP interface. 1–64 labeled virtual cursors (`AI-01`..`AI-64`). Zero required runtime dependencies.**
+**One MCP interface. 1–64 labeled virtual cursors (`AI-01`..`AI-64`). Zero required runtime Python dependencies.**
 
-Psycursis wraps [`cua-driver`](https://cua.ai) with a 4-tier execution engine and a zero-crate **Rust native core (`abi=750`, `6.68µs` 64-cursor Boids, minimum-jerk kinematics, `208.78µs` SSIM/dHash)** — combining embedded `cua-driver` SDK control, Linux X11 MPX, OS multi-touch, and a zero-dependency Chromium/Electron CDP multi-tab & isolated-context swarm — while reporting honest OS capabilities instead of pretending every native window supports 64 simultaneous mouse drags.
+Psycursis wraps [`cua-driver`](https://cua.ai) with a 4-tier execution engine and a zero-crate **Rust native core (`abi=750`, `6.93µs` 64-cursor Boids, minimum-jerk kinematics, `201.62µs` SSIM/dHash)** — combining embedded `cua-driver` SDK control, Linux X11 MPX, OS multi-touch, and a zero-dependency Chromium/Electron CDP multi-tab & isolated-context swarm — while reporting honest OS capabilities instead of pretending every native window supports 64 simultaneous mouse drags.
 
-[Install](#install) · [Use Cases](#use-cases) · [Agent Harness](./docs/AGENT_HARNESS.md) · [Architecture](./docs/ARCHITECTURE.md) · [MCP Tools](./docs/MCP_TOOLS.md) · [WSL2 Bridge](./docs/WSL2_BRIDGE.md) · [Live Decks](#live-decks-obstacle-course-playground--trace-cinema) · [Changelog](./CHANGELOG.md)
+**Official MCP Registry:** `io.github.Zero-State-LLC/psycursis` (`server.json`)
+
+[5s Quickstart](#5-second-quickstart) · [Benchmarks](#benchmarks) · [Comparison](#comparison-matrix) · [Use Cases](#use-cases) · [Architecture](./docs/ARCHITECTURE.md) · [MCP Tools](./docs/MCP_TOOLS.md) · [Launch Kit](./docs/LAUNCH_POST.md) · [Changelog](./CHANGELOG.md)
 
 </div>
+
+---
+
+## 5-Second Quickstart
+
+Copy-paste into your terminal or MCP client config. Zero third-party Python dependencies required.
+
+```bash
+# Instant launch with uvx (auto-attaches to a running Chrome/Chromium DevTools session)
+uvx --from git+https://github.com/Zero-State-LLC/Psycursis.git psycursis --auto-connect --tool-profile browser
+
+# Streamable HTTP MCP server with security hardening & live decks
+psycursis --transport http --host 127.0.0.1 --port 8790 --auto-connect --serve-decks
+```
+
+```bash
+# One-command configs for popular MCP clients (profiles: core 15 · browser 34 · qa 46 · full 73)
+psycursis --print-config claude
+psycursis --print-config cursor
+psycursis --print-config codex --tool-profile browser
+psycursis --print-config hermes
+psycursis --print-config openclaw --transport http --port 8790
+psycursis --doctor
+```
+
+> **v8.0.0 Security & Protocol Hardening:** Every one of the **73 MCP tools** carries MCP `annotations` (`readOnlyHint`, `destructiveHint`, `idempotentHint`, `openWorldHint`), and `--transport http` enforces Origin allowlisting, Bearer token auth, and `Mcp-Protocol-Version` checks so remote exposure stays locked down by default.
+
+---
+
+## Benchmarks
+
+Reproduce locally with `python examples/benchmark_suite.py` (stdlib + `psycursis` only, zero third-party deps; pass `--no-browser` for Rust-only).
+
+### Rust Native Core (`abi=750`, zero external crates, release build)
+
+| Benchmark | Workload | Measured | Notes |
+|---|---|---:|---|
+| Boids separation | `64c` step (500 iters) | **6.93 µs** | `psy_plan_swarm_step` |
+| Sweep-line overlap | `500` rects | **11.98 µs** | `O(n log n)` layout radar |
+| Optical-flow intercept | `320×180` patch lead | **49.74 µs** | Predictive `(vx, vy)` lead |
+| Frame-diff hotspots | `320×180` RGB (60 frames) | **84.35 µs** | BFS connected components |
+| Perceptual SSIM + dHash | `320×180` RGB (60 frames) | **201.62 µs** | 8×8 luminance + 64-bit dHash |
+| Template locate | `320×180` ← `16×16` SAD | **904.14 µs** | Coarse-to-fine search |
+| Min-jerk kinematics (`rust_cdylib`) | 32 steps (median of 50) | **27.1 µs** | vs 30.37 µs Python fallback (**1.12×**) |
+
+### Headless Chromium Parallel Speedup (`chrome`, `1280×800`, `cdp_pointer`, median of 3 runs)
+
+| Workflow (`examples/obstacle_course.html`) | 1-Cursor Sequential | Psycursis Parallel | Speedup |
+|---|---:|---:|---:|
+| 8-input form fill (`fill_form_parallel`) | 68.78 ms | **12.9 ms** (8c) | **5.33×** |
+| 4-puck drag (`parallel_drag`) | 818.29 ms | **217.33 ms** (4c) | **3.77×** |
+
+---
+
+## Comparison Matrix
+
+An honest look at how Psycursis fits alongside other browser and computer-use tools:
+
+| Capability | **Psycursis v8.0** | Playwright MCP | Chrome DevTools MCP | Browser-Use | Single-Cursor CUA |
+|---|:---:|:---:|:---:|:---:|:---:|
+| True Multi-Cursor Swarm (`AI-01`..`AI-64`) | **Yes** (1–64) | No (1) | No (1) | No (1) | No (1) |
+| 1-Turn Parallel Form Fill / Multi-Drag | **Yes** (`fill_form_parallel` / `cursor_parallel_drag`) | Sequential | Sequential | Agent loop | Sequential |
+| Isolated Contexts (1 persona / cursor) | **Yes** (`cdp_context_manage` / `isolate_contexts`) | Single / manual | Single | Tab-based | No |
+| Race-Condition & Chaos Fault QA | **Yes** (`qa_race_test`, `cdp_network_fault`) | No | Network inspect | No | No |
+| Core Web Vitals Audit | **Yes** (`cdp_perf_audit`) | No | **Yes** (Perf traces) | No | No |
+| Zero-Crate Rust Vision / Physics | **Yes** (`abi=750`, Boids/SSIM/Flow/Min-Jerk) | No | No | No | No |
+| Zero Runtime Python Deps | **Yes** (`dependencies = []`) | Node.js + Playwright | Node.js + Puppeteer | Python + Playwright + LLM | Varies |
+| MCP Tool Annotations | **Yes** (all 73 tools) | Partial / varies | Partial / varies | N/A | Varies |
+| HTTP Origin / Bearer Security | **Yes** (Origin, Bearer, `Mcp-Protocol-Version`) | Optional / client | Local stdio focus | Library | Varies |
+
+*Notes: Playwright MCP excels at mature cross-browser (Firefox/WebKit) selector tooling. Chrome DevTools MCP excels at deep Chromium DevTools trace profiling. Browser-Use provides an autonomous Python agent loop built on Playwright. Psycursis focuses on parallel multi-cursor swarms, concurrency/chaos QA, zero-dep portability, and microsecond Rust System-0 vision/physics.*
 
 ---
 
@@ -28,10 +106,10 @@ Psycursis wraps [`cua-driver`](https://cua.ai) with a 4-tier execution engine an
 |---|---|
 | Sequential `screenshot → think → click` loops waste 6–10 turns | **1-turn parallel batching** (`cursor_batch`, `fill_form_parallel`) with compact `ref` targeting and `observe: true` deltas |
 | Parallel subagents hijack each other's cursors and drags | **Colored labeled sessions** (`AI-01`..`AI-64`) + **region/pane leases with TTL expiry** (`cursor_lease` / `enforce_leases`) |
-| Single-tab automation bottlenecks research & QA | **Multi-tab CDP pool** (`1 cursor = 1 tab`) + **OOPIF flattened sessions** + **CSP-safe overlay** |
-| Single-cursor E2E tests miss concurrency bugs | **Barrier-synchronized race harness** (`qa_race_test`) capturing **HTTP 4xx/5xx & console errors** + **Jev `jev_verdict`** |
-| All 64 cursors wait 5–15s per turn for a System-2 LLM | **Parallel Jev System-1 reflex loops** (`swarm_step`, `swarm_run`, `swarm_resume`) + **Rust `abi=600` (`6.95µs` Boids)** + **redacted JSONL trace replay** (`trace_control`) |
-| Agents run with unsafe defaults or brittle stdio-only transport | **Coordinator `SecurityPolicy`** (`policy_set`, secret redaction, invisible-char stripping) + **Streamable HTTP / SSE MCP transport** |
+| Single-tab automation bottlenecks research & QA | **Multi-tab CDP pool** (`1 cursor = 1 tab`) + **isolated persona contexts** + **OOPIF flattened sessions** + **CSP-safe overlay** |
+| Single-cursor E2E tests miss concurrency bugs | **Barrier-synchronized race harness** (`qa_race_test`) capturing **HTTP 4xx/5xx & console errors** + **`cdp_perf_audit`** Core Web Vitals |
+| All 64 cursors wait 5–15s per turn for a System-2 LLM | **Parallel Jev System-1 reflex loops** (`swarm_step`, `swarm_run`, `swarm_resume`) + **Rust `abi=750` (`6.93µs` Boids)** + **redacted JSONL trace replay** (`trace_control`) |
+| Agents run with unsafe defaults or brittle stdio-only transport | **Coordinator `SecurityPolicy`** (`policy_set`, secret redaction, invisible-char stripping) + **Origin/Bearer/`Mcp-Protocol-Version` hardened Streamable HTTP** + **MCP tool annotations** |
 | Native OSes restrict parallel mouse pointers in one window | **4-tier escalation + honest `pool_capabilities`** (`cdp_pointer` / `cdp_touch` → `x11_mpx` → `os_multitouch` → `serialized_fallback`) |
 
 ---
@@ -39,39 +117,32 @@ Psycursis wraps [`cua-driver`](https://cua.ai) with a 4-tier execution engine an
 ## Use Cases
 
 ### 1. 1-Turn Parallel Form Filling & CRM / ERP Data Entry
-Collapse 8–20 sequential `screenshot → think → click → type` turns into a single parallel batch across labeled cursors (`AI-01`..`AI-64`) using compact `data-cua-ref` handles and `MutationObserver` delta checks.
+Collapse 8–20 sequential `screenshot → think → click → type` turns into a single parallel batch across labeled cursors (`AI-01`..`AI-64`) using compact `data-cua-ref` handles and `MutationObserver` delta checks (`5.33×` faster on 8 inputs in headless Chromium).
 - **Tools:** `cdp_snapshot`, `fill_form_parallel`, `cursor_batch` (`observe: true`)
-- **Ideal for:** Onboarding wizards, insurance/intake portals, spreadsheet/ERP updates, checkout flows.
 
 ### 2. Multi-Tab Research, Extraction & Cross-Viewport Matrix QA
-Bind one cursor per browser tab (`1 cursor = 1 tab`) to research or scrape concurrently, or replay the same flow across desktop/mobile viewports, themes, and staging/production URLs in parallel to diff divergences.
+Bind one cursor per browser tab (`1 cursor = 1 tab`) or per isolated cookie/`localStorage` persona context (`isolate_contexts: true`), and replay flows across desktop/mobile viewports with Rust SSIM/dHash regression diffs.
 - **Tools:** `cdp_list_tabs`, `cdp_new_tab`, `cdp_attach_tabs`, `cdp_extract`, `swarm_matrix`
-- **Ideal for:** Competitive research, price/catalog verification, responsive & dark-mode regression matrices.
 
-### 3. Concurrency, Race-Condition, Chaos & WCAG Accessibility QA
-Catch bugs that single-cursor E2E suites never see: double-submit checkouts, competing drags, HTTP `503` / latency failures (without touching backend code), overlapping layouts, and contrast/ARIA/target-size regressions — with live CSS hotfix preview.
-- **Tools:** `qa_race_test`, `qa_chaos_swarm`, `cdp_network_fault`, `cdp_hotfix_preview`, `cdp_a11y_audit`, `cdp_layout_audit`
-- **Ideal for:** Pre-launch QA gates, payment/booking double-click audits, WCAG 2.1 AA compliance checks.
+### 3. Concurrency, Race-Condition, Chaos, Performance & WCAG Accessibility QA
+Catch bugs that single-cursor E2E suites never see: double-submit checkouts, competing drags, HTTP `503` / latency failures, Core Web Vitals regressions (`LCP`, `CLS`, `TTFB`, long tasks), overlapping layouts, and contrast/ARIA/target-size regressions — with live CSS hotfix preview.
+- **Tools:** `qa_race_test`, `qa_chaos_swarm`, `cdp_network_fault`, `cdp_perf_audit`, `cdp_hotfix_preview`, `cdp_a11y_audit`, `cdp_layout_audit`
 
 ### 4. Collision-Free Multi-Agent Workspaces & Human Co-Op
-Run multiple subagents inside a shared app without fighting over the same button or pane. TTL-expiring region leases isolate quadrants automatically, while the Co-Op Shield keeps AI cursors out of the human operator's moving bubble and wormhole portals pass redacted values across tabs.
-- **Tools:** `cursor_lease`, `cursor_release`, `coop_set_human_bubble`, `swarm_relay`, `portal_teleport`
-- **Ideal for:** Human-in-the-loop operations, multi-agent IDE/dashboard workflows, live pair debugging.
+TTL-expiring region leases isolate quadrants automatically, while the Co-Op Shield keeps AI cursors out of the human operator's moving bubble and wormhole portals pass redacted values across tabs.
+- **Tools:** `cursor_lease`, `cursor_release`, `coop_set_human_bubble`, `cursor_trajectory_plan`, `swarm_relay`, `portal_teleport`
 
 ### 5. Topological DAG Orchestration, Speculative Forking & Zero-Token Reflexes
-Schedule dependent multi-step objectives into parallel Kahn-algorithm waves visualized live on the Cognitive Whiteboard, race N speculative strategies in parallel and cancel losers on the first win, and compile repeated paths into zero-token muscle-memory reflexes backed by persistent memory.
+Schedule dependent multi-step objectives into parallel Kahn-algorithm waves visualized live on the Cognitive Whiteboard, race N speculative strategies in parallel, and compile repeated paths into zero-token muscle-memory reflexes backed by persistent memory.
 - **Tools:** `swarm_plan_dag`, `swarm_fork`, `memory_manage`, `reflex_manage`, `playbook_manage`
-- **Ideal for:** Complex multi-stage deployments, flaky-UI recovery, repeatable back-office SOPs.
 
 ### 6. Microsecond System-0 Vision & Moving-Target Interception
-Offload spatial reasoning from slow VLMs to the zero-crate Rust native core (`abi=600`): detect frame-diff motion hotspots, locate templates via coarse-to-fine SAD search, predict future `(pred_x, pred_y)` coordinates on moving targets via optical flow, and separate up to 64 cursors with Boids physics in `6.95µs`.
-- **Tools:** `vision_diff_hotspots`, `vision_locate_template`, `vision_predict_intercept`, `swarm_physics_plan`, `native_engine_status`
-- **Ideal for:** Canvas/WebGL/game UIs, real-time dashboards, moving widgets, high-density cursor swarms.
+Offload spatial reasoning from slow VLMs to the zero-crate Rust native core (`abi=750`): detect frame-diff motion hotspots, locate templates via coarse-to-fine SAD search, predict future `(pred_x, pred_y)` coordinates on moving targets via optical flow, diff screenshots with 8×8 SSIM + 64-bit `dHash`, and separate up to 64 cursors with Boids physics in `6.93µs`.
+- **Tools:** `vision_diff_hotspots`, `vision_locate_template`, `vision_predict_intercept`, `vision_ssim_diff`, `swarm_physics_plan`, `native_engine_status`
 
 ### 7. Time-Travel Debugging, Safety Guardrails & Compliance Audit Trails
-Record redacted JSONL execution traces (stripping secrets and masking passwords), diff live runs against baseline reflexes for drift, block destructive actions via `SecurityPolicy` before execution, and pause/resume individual `ESC`-flagged cursors cleanly without halting the rest of the swarm.
+Record redacted JSONL execution traces, diff live runs against baseline reflexes for drift, block destructive actions via `SecurityPolicy` before execution, and pause/resume individual `ESC`-flagged cursors cleanly without halting the rest of the swarm.
 - **Tools:** `trace_control`, `ghost_compare`, `policy_set`, `swarm_resume`, `cdp_state_checkpoint`
-- **Ideal for:** Regulated/enterprise automation, post-mortem replay, CI artifact diagnostics.
 
 ---
 
@@ -101,9 +172,13 @@ python3 -m venv --system-site-packages .venv
 
 # Optional: native desktop control (macOS, Windows, Linux)
 .venv/bin/pip install cua-driver
+
+# Optional: build zero-crate Rust native engine (abi=750)
+cargo build --release --manifest-path rust/psycursis-core/Cargo.toml
+cargo build --release --manifest-path rust/psycursis-overlay/Cargo.toml
 ```
 
-### Verify & Generate MCP Config
+### Verify & Run
 
 ```bash
 .venv/bin/psycursis --version
@@ -111,15 +186,15 @@ python3 -m venv --system-site-packages .venv
 .venv/bin/psycursis --wsl-bridge
 .venv/bin/psycursis --print-mcp-config
 
-# Streamable HTTP / SSE MCP server (with optional browser auto-launch & JSONL tracing)
-.venv/bin/psycursis --transport http --host 127.0.0.1 --port 8790 --launch-browser --trace-file trace.jsonl
+# Streamable HTTP / SSE MCP server (with --auto-connect, live decks & JSONL tracing)
+.venv/bin/psycursis --transport http --host 127.0.0.1 --port 8790 --auto-connect --serve-decks --trace-file trace.jsonl
 ```
 
 ### Docker
 
 ```bash
-docker build -t psycursis:7.0.0 .
-docker run --rm -p 8790:8790 psycursis:7.0.0
+docker build -t psycursis:8.0.0 .
+docker run --rm -p 8790:8790 psycursis:8.0.0
 ```
 
 Paste the generated block into your MCP client (`mcp_config.json`, `~/.cursor/mcp.json`, Claude Code, etc.):
@@ -129,7 +204,7 @@ Paste the generated block into your MCP client (`mcp_config.json`, `~/.cursor/mc
   "mcpServers": {
     "psycursis": {
       "command": "/path/to/Psycursis/.venv/bin/psycursis",
-      "args": ["--backend", "auto"]
+      "args": ["--backend", "auto", "--auto-connect"]
     }
   }
 }
@@ -137,7 +212,7 @@ Paste the generated block into your MCP client (`mcp_config.json`, `~/.cursor/mc
 
 ### Works Across Every Agent Harness
 
-Generate ready-to-paste configs with trimmed `--tool-profile` presets (`core` 14 · `browser` 33 · `qa` 44 · `full` 71), portable [`skills/psycursis/SKILL.md`](./skills/psycursis/SKILL.md), and plugin manifests ([`openclaw.plugin.json`](./openclaw.plugin.json), [`.claude-plugin/plugin.json`](./.claude-plugin/plugin.json)):
+Generate ready-to-paste configs with trimmed `--tool-profile` presets (`core` 15 · `browser` 34 · `qa` 46 · `full` 73), portable [`skills/psycursis/SKILL.md`](./skills/psycursis/SKILL.md), plugin manifests ([`openclaw.plugin.json`](./openclaw.plugin.json), [`.claude-plugin/plugin.json`](./.claude-plugin/plugin.json)), and Official MCP Registry metadata (`server.json`):
 
 ```bash
 .venv/bin/psycursis --print-config hermes
@@ -154,24 +229,15 @@ See [docs/AGENT_HARNESS.md](./docs/AGENT_HARNESS.md) for the full setup matrix, 
 
 ## Live Decks: Obstacle Course, Playground & Trace Cinema
 
-- **9-Stage (`3×3`) Sci-Fi Obstacle Deck (`examples/obstacle_course.html`):** fits completely inside a single `1280×800` frame (`100/100` WCAG A11y, compact collapsible HUD pill, `0` overlap) featuring Form Gauntlet, Open Shadow DOM Vault, Orbital Iframe Lead Intercept, 4-Pointer Sync Multi-Drag, Async & Scroll Fold, Race Trap & Safety Gate, **Chaos `503` Proxy & Auto-Heal**, **3-Wave Kahn Topological DAG**, and **Region Lease & Boids Arena**, plus a **`🐢 1-Cursor` baseline toggle** for live measured speedup comparisons (`~5×–6×`).
-- **2×2 Telemetry Lab & Infinite Procedural AI Blackboard (`examples/swarm_playground.html`, `examples/swarm_blackboard.js`):** live scaling across **`8c` / `16c` / `32c` / `64c`**, WebGL2 spacetime warp shader, moving orbital target (`+120ms` lead intercept), causal `HTTP 503` Chaos → Auto-Heal weld, **`ops/s` & `Rust abi=600`** telemetry, and **12 crypto-seeded emergent art generators** with no-repeat `sessionStorage` shuffle bags, harmonic palettes, PNG export, and full-screen **⛶ Studio** mode.
+- **9-Stage (`3×3`) Sci-Fi Obstacle Deck (`examples/obstacle_course.html`):** fits cleanly inside a single `1280×800` frame (`100/100` WCAG A11y, compact collapsible HUD pill, `0` overlap) featuring Form Gauntlet, Open Shadow DOM Vault, Orbital Iframe Lead Intercept, 4-Pointer Sync Multi-Drag, Async & Scroll Fold, Race Trap & Safety Gate, **Chaos `503` Proxy & Auto-Heal**, **3-Wave Kahn Topological DAG**, and **Region Lease & Boids Arena**.
+- **2×2 Telemetry Lab & Infinite Procedural AI Blackboard (`examples/swarm_playground.html`, `examples/swarm_blackboard.js`):** live scaling across **`8c` / `16c` / `32c` / `64c`**, WebGL2 spacetime warp shader, moving orbital target (`+120ms` lead intercept), causal `HTTP 503` Chaos → Auto-Heal weld, **`ops/s` & `Rust abi=750`** telemetry, and **12 crypto-seeded emergent art generators** with PNG export and full-screen **⛶ Studio** mode.
 - **Trace Cinema Flight Recorder Studio (`examples/trace_cinema.html`):** 3-column studio with 6-pane `<canvas>` Spatial Flight Map (real thermal heatmap + Ghost Diff dashed trails), filterable Event Timeline, Jev Decision & Payload Inspector (`Copy Repro`), JSONL import/export + drag-and-drop + live `:8790/events/recent` pull, annotated scrubber, and causal **6-Way Speculative Fork Arena** with **`✓ Apply Winner to Timeline`** live splicing.
 
-Run the scored benchmark from the CLI:
+Run the reproducible benchmark suite or scored obstacle course from the CLI:
 
 ```bash
+.venv/bin/python examples/benchmark_suite.py
 .venv/bin/python examples/run_obstacle_course.py --dry-run --preset turbo
-```
-
-To drive the playground externally over live CDP:
-
-```bash
-# 1. Start Chrome/Chromium with remote debugging
-google-chrome --remote-debugging-port=9222 examples/swarm_playground.html
-
-# 2. Run the 8-cursor CDP choreography (or pass --dry-run for offline mode)
-.venv/bin/python examples/run_cdp_swarm_demo.py --cdp-url http://127.0.0.1:9222 --cdp-mode pointer
 ```
 
 ---
@@ -179,10 +245,10 @@ google-chrome --remote-debugging-port=9222 examples/swarm_playground.html
 ## Tests
 
 ```bash
-# Python unit, governance & live Chromium E2E suite (84 passed, 0 skipped)
+# Python unit, governance & live Chromium E2E suite
 .venv/bin/python -m pytest -v
 
-# Zero-crate Rust native core (abi=750) & overlay compositor tests (12 + 1 passed)
+# Zero-crate Rust native core (abi=750) & overlay compositor tests
 cargo test --manifest-path rust/psycursis-core/Cargo.toml
 cargo test --manifest-path rust/psycursis-overlay/Cargo.toml
 
@@ -202,6 +268,7 @@ cargo test --manifest-path rust/psycursis-overlay/Cargo.toml
 - [MCP Tools, Resources & Prompts Reference](./docs/MCP_TOOLS.md)
 - [Universal Agent Harness Guide](./docs/AGENT_HARNESS.md)
 - [WSL2 → Windows Host Bridge](./docs/WSL2_BRIDGE.md)
+- [Launch Kit (X / Show HN / r/MCPservers)](./docs/LAUNCH_POST.md)
 - [Contributing & Contributor Rights](./CONTRIBUTING.md)
 - [Security Policy](./SECURITY.md)
 - [Code of Conduct](./CODE_OF_CONDUCT.md)

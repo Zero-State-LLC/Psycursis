@@ -850,7 +850,7 @@
         title: 'Universal Agent Harness Topology',
         w1: ['Hermes YAML', 'OpenClaw HTTP', 'Codex TOML', 'Claude MCP'],
         w2: ['Tool Profile', 'Prompts/Get', 'Session ID', 'SSE /events'],
-        w3: ['Rust abi=600', 'CDP Swarm', 'X11 MPX', 'OS Touch'],
+        w3: ['Rust abi=750', 'CDP Swarm', 'X11 MPX', 'OS Touch'],
       },
       {
         title: 'Chaos → Auto-Heal Loop',

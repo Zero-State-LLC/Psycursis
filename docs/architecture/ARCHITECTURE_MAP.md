@@ -38,10 +38,10 @@ Updated by the entropy-reduction refactor on branch `refactor/entropy-reduction`
 | **Orchestration** | `src/psycursis/coord_qa.py` | 810 | `CoordinatorQaMixin`: benchmarks, race/chaos QA, SSIM `swarm_matrix`, playbooks, trace compiler, whiteboard, ghost diff. |
 | **Orchestration** | `src/psycursis/coord_vision.py` | 434 | `CoordinatorVisionMixin`: Rust System-0 physics, vision diff/flow/SSIM, auto-polling `vision_watch`, overlay, window state. |
 | **Protocol** | `src/psycursis/mcp_server.py` | 792 | JSON-RPC 2.0 `MultiCursorMcpServer` (`_call_tool`, `_read_resource`, stdio loop) re-exporting schemas. |
-| **Protocol** | `src/psycursis/mcp_schemas.py` | 1,415 | `TOOL_DEFINITIONS` (71), `TOOL_PROFILES`, `filter_tools`, `_RESOURCE_DEFINITIONS` (14), `_PROMPT_DEFINITIONS` (5), validation. |
-| **Protocol** | `src/psycursis/http_transport.py` | 271 | `StreamableHttpMcpServer` (`GET /health`, `GET /events`, `GET /events/recent`, `POST /mcp`, `DELETE /mcp`, `Mcp-Session-Id`). |
+| **Protocol** | `src/psycursis/mcp_schemas.py` | 1,415 | `TOOL_DEFINITIONS` (73, annotated), `TOOL_PROFILES` (`15/34/46/73`), `filter_tools`, `_RESOURCE_DEFINITIONS` (14), `_PROMPT_DEFINITIONS` (5), validation. |
+| **Protocol** | `src/psycursis/http_transport.py` | 271 | `StreamableHttpMcpServer` (`GET /`, `/health`, `/metrics`, `/events`, `/events/recent`, `POST/DELETE /mcp`, `Mcp-Session-Id`, `Mcp-Protocol-Version`, Origin/Bearer hardening). |
 | **Harness & CLI** | `src/psycursis/harness.py` | 268 | `build_stdio_server_entry`, `render_client_config` (8 clients), `detect_installed_harnesses`, `run_doctor` (imports `TOOL_PROFILES`/`filter_tools` one-way from `mcp_server`). |
-| **Harness & CLI** | `src/psycursis/cli.py` | 290 | `psycursis` CLI entrypoint (delegates `build_mcp_config` to `harness.build_stdio_server_entry`). |
+| **Harness & CLI** | `src/psycursis/cli.py` | 290 | `psycursis` CLI entrypoint (`--auto-connect`, `--serve-decks`, delegates `build_mcp_config` to `harness.build_stdio_server_entry`). |
 
 ## State Ownership Map
 
@@ -60,9 +60,14 @@ Updated by the entropy-reduction refactor on branch `refactor/entropy-reduction`
 
 ## Native Crates & Web Decks
 
-- `rust/psycursis-core/` (`lib.rs`, `main.rs`, `net_engine.rs`) — zero external crates, `abi=600`.
+- `rust/psycursis-core/` (`lib.rs`, `main.rs`, `net_engine.rs`) — zero external crates, `abi=750`.
 - `rust/psycursis-overlay/` (`main.rs`) — zero external crates click-through overlay daemon.
+- `server.json` — Official MCP Registry descriptor (`io.github.Zero-State-LLC/psycursis`).
+- `.github/workflows/release.yml` — automated v8.0.0 release workflow.
+- `examples/benchmark_suite.py` — stdlib-only reproducible Rust `abi=750` + headless Chromium speedup benchmark suite.
 - `examples/psycursis_chrome.css` (shared tokens/header/brand chrome), `examples/psycursis_fx.js`, `examples/psycursis_webgl.js`, `examples/swarm_blackboard.js`, `examples/swarm_playground.html`, `examples/obstacle_course.html`, `examples/trace_cinema.html`.
+- `docs/assets/demo.gif` — looping `800×450` animated showcase captured live from the v8.0 decks.
+- Note: `cdp_perf_audit` (tool #73) provides Core Web Vitals auditing inside the `qa` and `full` profiles.
 
 ## Machine-Enforced Invariants (`tests/test_architecture_governance.py`)
 

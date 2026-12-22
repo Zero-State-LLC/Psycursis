@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8" />
-<title>Psycursis v7.5 — Apex Lab &amp; Cognitive Whiteboard</title>
+<title>Psycursis v8.0 — Apex Lab &amp; Cognitive Whiteboard</title>
 <link rel="stylesheet" href="psycursis_chrome.css" />
 <style>
   * { user-select: none; }
@@ -322,7 +322,7 @@
 <body class="psy-hud-left">
 <header>
   <div class="psy-hdr-group">
-    <span class="brand">PSYCURSIS <span>v7.5</span></span>
+    <span class="brand">PSYCURSIS <span>v8.0</span></span>
     <nav class="psy-nav-tabs" aria-label="Psycursis decks">
       <a href="obstacle_course.html">Obstacle Deck</a>
       <a href="swarm_playground.html" class="active">Playground &amp; Art</a>
@@ -366,7 +366,7 @@
     </div>
   </div>
   <div class="drawer-sec">
-    <div class="drawer-sec-title">Apex v7.5 (12D+)</div>
+    <div class="drawer-sec-title">Apex v8.0 (12D+)</div>
     <div class="drawer-grid">
       <button class="tool" id="btn-webgl-warp">🌌 WebGL2 Warp</button>
       <button class="tool" id="btn-lead-intercept">🎯 Predict Lead</button>
@@ -514,9 +514,9 @@
 </main>
 
 <div id="psy-reel-banner" role="status" aria-live="polite" aria-label="Promo Director Reel">
-  <div id="psy-reel-kicker">PSYCURSIS v7.5 · FULL-CAPACITY REEL</div>
+  <div id="psy-reel-kicker">PSYCURSIS v8.0 · FULL-CAPACITY REEL</div>
   <div id="psy-reel-title">READY</div>
-  <div id="psy-reel-sub">72 MCP Tools · 14 Resources · 5 Prompts · Rust abi=750</div>
+  <div id="psy-reel-sub">73 MCP Tools · 14 Resources · 5 Prompts · Rust abi=750</div>
   <div id="psy-reel-prog"><div id="psy-reel-prog-fill"></div></div>
 </div>
 
@@ -524,7 +524,7 @@
   <strong style="color:#22d3ee;letter-spacing:0.05em;">TELEMETRY:</strong>
   <div id="log">Ready. Click ▶ Start Swarm or 🎬 Promo to launch the 8-cursor lab.</div>
   <div class="stats">
-    <span class="pill" id="rust-pill">Rust abi=750 · 6.68µs</span>
+    <span class="pill" id="rust-pill">Rust abi=750 · 6.93µs</span>
     <span class="pill" id="fps-pill">60 fps</span>
     <span class="pill" id="ops-rate">0 ops/s</span>
     <span class="pill" id="active-pointers">Active: 0</span>
@@ -1168,7 +1168,7 @@
   });
   document.getElementById('btn-native-bench').addEventListener('click', () => {
     if (window.PsyFx) window.PsyFx.shockwave(window.innerWidth * 0.5, window.innerHeight * 0.5, '#fbbf24', 110);
-    log('[Rust Core v7.5] abi=750 · 64c Boids 6.68µs · Min-Jerk Kin · Diff 83.3µs · OpticalFlow 48.8µs · SSIM 208.8µs');
+    log('[Rust Core v8.0] abi=750 · 64c Boids 6.93µs · Min-Jerk Kin · Diff 84.4µs · OpticalFlow 49.7µs · SSIM 201.6µs');
   });
 
   // Apex v7.0 controls: WebGL2 Warp, Optical-Flow Predict Lead, DAG Mission, Swarm Memory
@@ -1466,7 +1466,7 @@
   let reelProgTimer = null;
 
   const setReelBanner = (act, total, title, sub, durMs) => {
-    reelKicker.textContent = `ACT 0${act} / 0${total} · PSYCURSIS v7.5`;
+    reelKicker.textContent = `ACT 0${act} / 0${total} · PSYCURSIS v8.0`;
     reelTitle.textContent = title;
     reelSub.textContent = sub;
     reelBanner.classList.add('show');
@@ -1519,14 +1519,14 @@
         if (psyLabOn) document.getElementById('btn-psy').click();
         if (heatOn) document.getElementById('btn-heatmap').click();
         if (paneGraph2) paneGraph2.classList.remove('psy-fault-broken', 'psy-healed-flash');
-        setReelBanner(1, 6, 'HYPER-SWARM + WEBGL2 12D WARP', '12 Live Cursors · 71 MCP Tools · 14 Resources · 5 Prompts', ACT_MS);
+        setReelBanner(1, 6, 'HYPER-SWARM + WEBGL2 12D WARP', '12 Live Cursors · 73 MCP Tools · 14 Resources · 5 Prompts', ACT_MS);
         log('[Promo Act 1/6] 12-Cursor Live Swarm + WebGL2 12D spacetime gravity warp!');
       },
       () => {
         setSwarmCount(32);
         if (!psyLabOn) document.getElementById('btn-psy').click();
         if (window.PsyFx) window.PsyFx.launchHyperBurst(32);
-        setReelBanner(2, 6, '32-CURSOR LIVE RUST BOIDS SWARM', '6.95 µs / step · libpsycursis_core.so · Zero External Crates', ACT_MS);
+        setReelBanner(2, 6, '32-CURSOR LIVE RUST BOIDS SWARM', '6.93 µs / step · libpsycursis_core.so · Zero External Crates', ACT_MS);
         log('[Promo Act 2/6] Scaled to 32 live working cursors + orbital starburst!');
       },
       () => {
@@ -1534,7 +1534,7 @@
         if (psyLabOn) document.getElementById('btn-psy').click();
         document.getElementById('btn-sys0-vision').click();
         setTimeout(() => { if (alive()) triggerIntercept(); }, 950);
-        setReelBanner(3, 6, 'SYSTEM-0 LIDAR + OPTICAL FLOW CATCH', '49.08 µs Predictive Lead · Moving Orbital Target Intercepted', ACT_MS);
+        setReelBanner(3, 6, 'SYSTEM-0 LIDAR + OPTICAL FLOW CATCH', '49.74 µs Predictive Lead · Moving Orbital Target Intercepted', ACT_MS);
         log('[Promo Act 3/6] System-0 vision LiDAR lock + moving target +120ms catch!');
       },
       () => {

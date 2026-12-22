@@ -1,4 +1,4 @@
-//! Psycursis v7.5.0 ("Minimum-Jerk Kinematics, Prometheus Telemetry & Rust ABI 750") zero-dependency Rust native engine.
+//! Psycursis v8.0.0 ("Launch Apex") zero-dependency Rust native engine.
 //!
 //! Exports a stable C ABI (`psy_abi_version() == 750`) loaded by Python `ctypes`:
 //! - `psy_plan_swarm_step`: Boids inter-cursor separation + Co-Op Shield deflection + lease clamping
