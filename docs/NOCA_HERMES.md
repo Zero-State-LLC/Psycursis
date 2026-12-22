@@ -51,8 +51,15 @@ Psycursis itself has **zero LLM API dependencies** — Hermes handles planning v
 
    Or register via CLI:
    ```bash
-   hermes mcp add psycursis --command python3 --env PYTHONPATH=/path/to/Psycursis/src --args -m psycursis.cli --backend noca-lite --noca-sandbox my-lite --auto-connect --tool-profile browser
+   hermes mcp add psycursis --command python3 --env PYTHONPATH=/path/to/Psycursis/src --args -m psycursis.cli --backend noca-lite --noca-sandbox my-lite --auto-connect --preset turbo --tool-profile browser
    ```
+
+## Performance Tuning
+
+- **Default `--preset turbo` on `hermes-noca`:** Instant dispatch (`move_steps=1`, `move_duration_ms=0`, faster drag/poll intervals).
+- **`cursor_batch` → `POST /actions` coalescing:** Consecutive `click`, `scroll`, and `drag` actions of the same mode (visual or AX) are packed into a single NOCA `POST /actions` call (up to 20 actions/call), cutting per-action `noca` CLI subprocess overhead by **~5×** on multi-step desktop sequences.
+- **`final_successor` inline PNG reuse:** Mutating NOCA visual actions return a fresh successor `state_id` and inline PNG. `capture_screenshot_png(max_age_s=1.0)` reuses that frame with zero extra `noca task view` round-trips.
+- **Smart `--auto-connect` ranking:** Probes local ports `9222–9229` and prefers endpoints hosting real loaded `http://`/`https://` pages over idle `about:blank` background browsers.
 
 3. **Verify NOCA Lite readiness before invoking desktop tools:**
    ```bash

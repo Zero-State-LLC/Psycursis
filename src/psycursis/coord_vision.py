@@ -131,14 +131,22 @@ class CoordinatorVisionMixin:
             "trajectory": trajectory,
         }
 
-    async def _capture_frame_png_b64(self, cursor_id: str | None = None) -> str:
+    async def _capture_frame_png_b64(
+        self,
+        cursor_id: str | None = None,
+        *,
+        max_age_s: float = 0.0,
+    ) -> str:
         """Capture a PNG frame via CDP if attached, else via primary_backend if supported."""
         if getattr(self, "cdp_backend", None) is not None:
             shot = await self.cdp_screenshot(cursor_id=cursor_id, fmt="png")
             return str(shot.get("data") or "")
         capture_fn = getattr(getattr(self, "primary_backend", None), "capture_screenshot_png", None)
         if callable(capture_fn):
-            png = await capture_fn()
+            try:
+                png = await capture_fn(max_age_s=max_age_s)
+            except TypeError:
+                png = await capture_fn()
             return base64.b64encode(png).decode("ascii")
         shot = await self.cdp_screenshot(cursor_id=cursor_id, fmt="png")
         return str(shot.get("data") or "")
@@ -161,9 +169,9 @@ class CoordinatorVisionMixin:
             rgb_a, wa, ha = load_image_rgb(path=image_a_path, b64_png=image_a_b64)
             rgb_b, wb, hb = load_image_rgb(path=image_b_path, b64_png=image_b_b64)
         else:
-            shot_a_b64 = await self._capture_frame_png_b64(cursor_id=cursor_id)
+            shot_a_b64 = await self._capture_frame_png_b64(cursor_id=cursor_id, max_age_s=1.0)
             await asyncio.sleep(max(20, int(delay_ms)) / 1000.0)
-            shot_b_b64 = await self._capture_frame_png_b64(cursor_id=cursor_id)
+            shot_b_b64 = await self._capture_frame_png_b64(cursor_id=cursor_id, max_age_s=0.0)
             rgb_a, wa, ha = load_image_rgb(b64_png=shot_a_b64)
             rgb_b, wb, hb = load_image_rgb(b64_png=shot_b_b64)
 
@@ -196,7 +204,7 @@ class CoordinatorVisionMixin:
         if screen_path or screen_b64:
             scr_rgb, sw, sh = load_image_rgb(path=screen_path, b64_png=screen_b64)
         else:
-            shot_b64 = await self._capture_frame_png_b64(cursor_id=cursor_id)
+            shot_b64 = await self._capture_frame_png_b64(cursor_id=cursor_id, max_age_s=1.0)
             scr_rgb, sw, sh = load_image_rgb(b64_png=shot_b64)
 
         res = native_locate_template(scr_rgb, sw, sh, tpl_rgb, tw, th)

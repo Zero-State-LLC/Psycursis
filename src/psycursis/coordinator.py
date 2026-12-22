@@ -24,6 +24,7 @@ from .coord_vision import DEFAULT_CURSOR_COLORS, CoordinatorVisionMixin
 from .jev import JevClient
 from .mesh import FleetMesh
 from .models import (
+    BackendTier,
     Capabilities,
     ConflictPolicy,
     CursorLease,
@@ -822,20 +823,121 @@ class MultiCursorCoordinator(CoordinatorCdpMixin, CoordinatorSwarmMixin, Coordin
             )
         raise ValueError(f"Unsupported batch action: {kind!r}")
 
+    async def _batch_noca_lite(
+        self,
+        actions: list[dict[str, Any]],
+        default_target: TargetWindow | None,
+    ) -> list[dict[str, Any]]:
+        """Coalesce consecutive visual/AX NOCA Lite ops into `POST /actions` calls."""
+        results: list[dict[str, Any]] = []
+        run_mode: str | None = None
+        run_entries: list[tuple[dict[str, Any], CursorSlot, dict[str, Any]]] = []
+        build_fn = self.primary_backend.build_batch_item  # type: ignore[attr-defined]
+        batch_fn = self.primary_backend.batch_actions  # type: ignore[attr-defined]
+
+        async def _flush() -> None:
+            nonlocal run_mode, run_entries
+            if not run_entries or run_mode is None:
+                return
+            if len(run_entries) == 1:
+                act_only, _slot_only, _item_only = run_entries[0]
+                results.append(await self._dispatch_action(act_only, default_target))
+            else:
+                noca_items = [item for _act, _slot, item in run_entries]
+                batch_res = await batch_fn(noca_items, mode=run_mode)
+                chunk_results = list(batch_res.get("results") or [])
+                last_sid = chunk_results[-1].get("state_id") if chunk_results else None
+                last_code = int(chunk_results[-1].get("status_code", 200)) if chunk_results else 200
+                for act_item, slot_item, noca_item in run_entries:
+                    kind = str(act_item.get("action") or act_item.get("type") or "")
+                    if kind == "drag":
+                        to_pt = noca_item["to"]["point"]
+                        slot_item.x, slot_item.y = float(to_pt["x"]), float(to_pt["y"])
+                    elif run_mode == "visual" and "target" in noca_item and "point" in noca_item["target"]:
+                        pt = noca_item["target"]["point"]
+                        slot_item.x, slot_item.y = float(pt["x"]), float(pt["y"])
+                    results.append(
+                        {
+                            "backend": BackendTier.NOCA_LITE.value,
+                            "coalesced": True,
+                            "action": kind,
+                            "cursor_id": slot_item.cursor_id,
+                            "mode": run_mode,
+                            "state_id": last_sid,
+                            "status_code": last_code,
+                        }
+                    )
+            run_mode = None
+            run_entries = []
+
+        for raw_action in actions:
+            cursor_id = str(raw_action["cursor_id"])
+            slot = self._resolve_slot(cursor_id)
+            act_target = self._resolve_target(TargetWindow.from_dict(raw_action.get("target")) or default_target)
+            if self._cdp_for_cursor(slot, act_target) is not None:
+                await _flush()
+                results.append(await self._dispatch_action(raw_action, default_target))
+                continue
+
+            prepared = dict(raw_action)
+            owner = prepared.get("owner")
+            kind = str(prepared.get("action") or prepared.get("type") or "")
+            if self.human_bubble.active and owner != "human":
+                if kind in {"click", "scroll"} and prepared.get("x") is not None and prepared.get("y") is not None:
+                    dx, dy = deflect_point(float(prepared["x"]), float(prepared["y"]), self.human_bubble)
+                    prepared["x"], prepared["y"] = dx, dy
+                elif kind == "drag" and all(prepared.get(k) is not None for k in ("from_x", "from_y", "to_x", "to_y")):
+                    fx, fy = deflect_point(float(prepared["from_x"]), float(prepared["from_y"]), self.human_bubble)
+                    tx, ty = deflect_point(float(prepared["to_x"]), float(prepared["to_y"]), self.human_bubble)
+                    prepared["from_x"], prepared["from_y"], prepared["to_x"], prepared["to_y"] = fx, fy, tx, ty
+
+            built = build_fn(prepared)
+            if built is None:
+                await _flush()
+                results.append(await self._dispatch_action(raw_action, default_target))
+                continue
+
+            mode, noca_item = built
+            if mode == "visual":
+                if kind == "drag":
+                    self._check_lease_access(slot, act_target, x=float(prepared["from_x"]), y=float(prepared["from_y"]), owner=owner)
+                    self._check_lease_access(slot, act_target, x=float(prepared["to_x"]), y=float(prepared["to_y"]), owner=owner)
+                else:
+                    self._check_lease_access(slot, act_target, x=float(prepared["x"]), y=float(prepared["y"]), owner=owner)
+            else:
+                self._check_lease_access(slot, act_target, owner=owner)
+
+            if run_mode is not None and run_mode != mode:
+                await _flush()
+            run_mode = mode
+            run_entries.append((prepared, slot, noca_item))
+
+        await _flush()
+        return results
+
     async def batch(
         self,
         actions: list[dict[str, Any]],
         target: TargetWindow | None = None,
         observe: bool = False,
     ) -> dict[str, Any]:
-        """Fan out heterogeneous actions across multiple cursors concurrently."""
+        """Fan out heterogeneous actions across multiple cursors (coalescing NOCA Lite `/actions`)."""
         resolved = self._resolve_target(target)
         obs_token = await self._begin_observation(resolved) if observe else None
-        results = await asyncio.gather(
-            *(self._dispatch_action(act, target) for act in actions),
-            return_exceptions=False,
-        )
-        out: dict[str, Any] = {"count": len(results), "results": list(results)}
+        if (
+            self.primary_backend.name == BackendTier.NOCA_LITE.value
+            and hasattr(self.primary_backend, "batch_actions")
+            and hasattr(self.primary_backend, "build_batch_item")
+        ):
+            results = await self._batch_noca_lite(actions, target)
+        else:
+            results = list(
+                await asyncio.gather(
+                    *(self._dispatch_action(act, target) for act in actions),
+                    return_exceptions=False,
+                )
+            )
+        out: dict[str, Any] = {"count": len(results), "results": results}
         if observe:
             out["observation"] = await self._end_observation(resolved, obs_token)
         return out

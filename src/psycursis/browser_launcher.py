@@ -138,13 +138,56 @@ def discover_browsers() -> list[dict[str, Any]]:
     return found
 
 
+_INTERNAL_URL_PREFIXES = ("about:", "chrome://", "chrome-extension://", "devtools://", "edge://")
+
+
+def _score_cdp_targets(
+    opener: urllib.request.OpenerDirector,
+    host: str,
+    port: int,
+    timeout: float,
+) -> tuple[int, int, str | None]:
+    """Rank a CDP endpoint by whether it hosts real loaded pages vs idle about:blank."""
+    list_url = f"http://{host}:{int(port)}/json/list"
+    try:
+        with opener.open(list_url, timeout=timeout) as resp:
+            if getattr(resp, "status", 200) != 200:
+                return (1, 0, None)
+            targets = json.loads(resp.read().decode("utf-8"))
+    except (urllib.error.URLError, TimeoutError, OSError, ValueError):
+        return (1, 0, None)
+
+    if not isinstance(targets, list):
+        return (1, 0, None)
+
+    active_pages = 0
+    best_score = 1
+    preferred_url: str | None = None
+    for item in targets:
+        if not isinstance(item, dict) or item.get("type") != "page":
+            continue
+        raw_url = str(item.get("url") or "").strip()
+        if not raw_url or raw_url.startswith(_INTERNAL_URL_PREFIXES):
+            continue
+        active_pages += 1
+        if raw_url.startswith(("http://", "https://")):
+            if best_score < 3:
+                best_score = 3
+                preferred_url = raw_url
+        elif best_score < 2:
+            best_score = 2
+            preferred_url = raw_url
+    return (best_score, active_pages, preferred_url)
+
+
 def discover_running_cdp(
     ports: Sequence[int] = range(9222, 9230),
     host: str = "127.0.0.1",
     timeout: float = 0.35,
 ) -> dict[str, Any] | None:
-    """Probe local ports for an already-running Chromium/Chrome/Edge/Brave CDP endpoint."""
+    """Probe local ports for CDP and prefer endpoints hosting real loaded pages."""
     opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+    candidates: list[tuple[tuple[int, int], dict[str, Any]]] = []
     for port in ports:
         url = f"http://{host}:{int(port)}/json/version"
         try:
@@ -153,15 +196,26 @@ def discover_running_cdp(
                     continue
                 data = json.loads(resp.read().decode("utf-8"))
             if isinstance(data, dict) and (data.get("webSocketDebuggerUrl") or data.get("Browser")):
-                return {
-                    "cdp_url": f"http://{host}:{int(port)}",
-                    "port": int(port),
-                    "browser": str(data.get("Browser", "")),
-                    "ws_url": data.get("webSocketDebuggerUrl"),
-                }
+                score, active_pages, preferred_url = _score_cdp_targets(opener, host, int(port), timeout)
+                candidates.append(
+                    (
+                        (score, -int(port)),
+                        {
+                            "cdp_url": f"http://{host}:{int(port)}",
+                            "port": int(port),
+                            "browser": str(data.get("Browser", "")),
+                            "ws_url": data.get("webSocketDebuggerUrl"),
+                            "active_pages": active_pages,
+                            "preferred_url": preferred_url,
+                        },
+                    )
+                )
         except (urllib.error.URLError, TimeoutError, OSError, ValueError):
             continue
-    return None
+    if not candidates:
+        return None
+    candidates.sort(key=lambda pair: pair[0], reverse=True)
+    return candidates[0][1]
 
 
 def launch_browser_cdp(

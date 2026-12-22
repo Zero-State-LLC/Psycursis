@@ -361,6 +361,8 @@ def test_cli_harness_and_capabilities_integration() -> None:
     assert '"noca-lite"' in cfg
     assert '"demo-lite"' in cfg
     assert '"--auto-connect"' in cfg
+    assert '"--preset"' in cfg
+    assert '"turbo"' in cfg
     assert "noca task session start demo-lite" in cfg
 
     backend = NocaLiteBackend(sandbox="my-lite", noca_bin="noca", runner=_FakeNocaRunner())
@@ -429,5 +431,63 @@ def test_adopts_final_successor_state_and_inline_png() -> None:
         assert backend._visual_state is not None
         assert backend._visual_state["screenshot_png"] == succ_png
         assert (backend._visual_state["width"], backend._visual_state["height"]) == (16, 12)
+
+        # Fresh inline successor PNG is reused when max_age_s covers it (0 extra task view calls!)
+        reused = await backend.capture_screenshot_png(max_age_s=2.0)
+        assert reused == succ_png
+        assert view_calls == 1
+
+        # max_age_s=0.0 forces a fresh capture
+        fresh = await backend.capture_screenshot_png(max_age_s=0.0)
+        assert fresh != succ_png
+        assert view_calls == 2
+
+    asyncio.run(_run())
+
+
+def test_coordinator_batch_coalesces_noca_actions_and_respects_boundaries() -> None:
+    async def _run() -> None:
+        runner = _FakeNocaRunner()
+        backend = NocaLiteBackend(sandbox="my-lite", noca_bin="noca", runner=runner)
+        coord = MultiCursorCoordinator(primary_backend=backend)
+        try:
+            await coord.init_pool(count=4)
+            await coord.coop_set_human_bubble(x=200.0, y=200.0, radius=40.0, active=True)
+
+            actions = [
+                {"action": "click", "cursor_id": "c1", "x": 200, "y": 200},
+                {"action": "click", "cursor_id": "c2", "x": 300, "y": 150},
+                {"action": "scroll", "cursor_id": "c3", "x": 320, "y": 160, "dy": 3},
+                {"action": "drag", "cursor_id": "c4", "from_x": 10, "from_y": 20, "to_x": 40, "to_y": 50},
+                {"action": "click", "cursor_id": "c1", "x": 500, "y": 400},
+                # Non-coalescable move breaks the run cleanly
+                {"action": "move", "cursor_id": "c2", "x": 100, "y": 100},
+                # AX clicks coalesce into their own AX /actions call
+                {"action": "click", "cursor_id": "c1", "element_token": "e1"},
+                {"action": "click", "cursor_id": "c2", "element_token": "e2"},
+            ]
+            res = await coord.batch(actions)
+            assert res["count"] == len(actions)
+            assert res["results"][0]["coalesced"] is True
+            assert res["results"][6]["coalesced"] is True
+
+            send_paths = [
+                cmd[cmd.index("--path") + 1]
+                for cmd in runner.calls
+                if cmd[1:3] == ["task", "send"]
+            ]
+            assert send_paths.count("/actions") == 2
+            assert "/mouse/moveTo" in send_paths
+
+            # Verify HumanBubble deflected c1's (200, 200) click before sending to NOCA
+            first_actions_cmd = next(
+                cmd for cmd in runner.calls if cmd[1:3] == ["task", "send"] and cmd[cmd.index("--path") + 1] == "/actions"
+            )
+            first_body = json.loads(first_actions_cmd[first_actions_cmd.index("--json") + 1])
+            assert len(first_body["actions"]) == 5
+            pt0 = first_body["actions"][0]["target"]["point"]
+            assert (pt0["x"], pt0["y"]) != (200, 200)
+        finally:
+            await coord.close_pool()
 
     asyncio.run(_run())

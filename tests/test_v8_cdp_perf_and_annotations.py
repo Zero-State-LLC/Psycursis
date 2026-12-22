@@ -257,9 +257,66 @@ def test_discover_running_cdp_and_cli_auto_connect_flag() -> None:
                 "port": port,
                 "browser": "Chrome/130.0.0.0",
                 "ws_url": "ws://127.0.0.1:9999/devtools/browser/abc",
+                "active_pages": 0,
+                "preferred_url": None,
             }
         finally:
             httpd.shutdown()
 
     # Now the server is closed; discovery should return None
     assert discover_running_cdp(ports=[port], timeout=0.2) is None
+
+
+def test_discover_running_cdp_prefers_real_page_over_about_blank() -> None:
+    def _make_handler(tabs: list[dict[str, str]]) -> type[http.server.BaseHTTPRequestHandler]:
+        class _Handler(http.server.BaseHTTPRequestHandler):
+            def do_GET(self) -> None:  # noqa: N802
+                if self.path == "/json/version":
+                    payload: object = {
+                        "Browser": "Chrome/130.0.0.0",
+                        "webSocketDebuggerUrl": "ws://127.0.0.1/devtools/browser/test",
+                    }
+                elif self.path == "/json/list":
+                    payload = tabs
+                else:
+                    self.send_response(404)
+                    self.end_headers()
+                    return
+                body = json.dumps(payload).encode("utf-8")
+                self.send_response(200)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+
+            def log_message(self, format: str, *args: object) -> None:  # noqa: A002
+                return None
+
+        return _Handler
+
+    class _ReusableTCPServer(socketserver.TCPServer):
+        allow_reuse_address = True
+
+    idle_handler = _make_handler([{"type": "page", "url": "about:blank"}])
+    live_handler = _make_handler([{"type": "page", "url": "http://127.0.0.1:9119/kanban"}])
+
+    with (
+        _ReusableTCPServer(("127.0.0.1", 0), idle_handler) as s_idle,
+        _ReusableTCPServer(("127.0.0.1", 0), live_handler) as s_live,
+    ):
+        p_idle = s_idle.server_address[1]
+        p_live = s_live.server_address[1]
+        t1 = threading.Thread(target=s_idle.serve_forever, daemon=True)
+        t2 = threading.Thread(target=s_live.serve_forever, daemon=True)
+        t1.start()
+        t2.start()
+        try:
+            # Even when idle about:blank is probed first, the real http:// page wins.
+            found = discover_running_cdp(ports=[p_idle, p_live], timeout=1.0)
+            assert found is not None
+            assert found["port"] == p_live
+            assert found["active_pages"] == 1
+            assert found["preferred_url"] == "http://127.0.0.1:9119/kanban"
+        finally:
+            s_idle.shutdown()
+            s_live.shutdown()
