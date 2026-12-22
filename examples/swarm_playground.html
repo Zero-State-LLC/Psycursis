@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8" />
-<title>Psycursis v3.1 — Telemetry Lab &amp; Autonomous AI Blackboard</title>
+<title>Psycursis v3.2 — Telemetry Lab &amp; Autonomous AI Blackboard</title>
 <style>
   :root {
     --bg: #040812;
@@ -30,22 +30,28 @@
     align-items: center;
     justify-content: space-between;
     gap: 10px;
-    padding: 8px 14px;
-    background: rgba(6,13,26,0.82);
+    padding: 7px 14px;
+    background: rgba(6,13,26,0.88);
     backdrop-filter: blur(12px);
     border-bottom: 1px solid rgba(34,211,238,0.28);
+    min-height: 48px;
   }
-  .toolbar { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+  .toolbar { display: flex; align-items: center; gap: 6px; flex-wrap: nowrap; }
   .brand {
     font-weight: 800;
     font-size: 13px;
     color: #f0f9ff;
-    margin-right: 8px;
+    margin-right: 4px;
     letter-spacing: 0.06em;
     text-transform: uppercase;
+    white-space: nowrap;
     text-shadow: 0 0 12px rgba(34,211,238,0.5);
   }
-  .brand span { color: var(--accent); }
+  .brand span { color: var(--accent); font-size: 11px; }
+  @media (max-width: 960px) {
+    header { flex-wrap: wrap; }
+    .psy-hdr-group { flex-wrap: wrap; }
+  }
   button.tool, a.tool {
     background: rgba(18,30,52,0.85);
     color: var(--text);
@@ -241,34 +247,59 @@
   }
   .handle { cursor: ew-resize; }
   .handle-v { cursor: ns-resize; }
-  body.psy-promo .toolbar button:not(#btn-demo):not(#btn-promo):not(#btn-sfx),
-  body.psy-promo .toolbar a.tool { opacity: 0.72; }
+  body.psy-promo header .psy-icon-btn:not(#btn-sfx) { opacity: 0.78; }
 </style>
 </head>
-<body>
+<body class="psy-hud-left">
 <header>
-  <div class="toolbar">
-    <span class="brand">PSYCURSIS <span>// LAB &amp; BLACKBOARD v3.1</span></span>
-    <button class="tool" id="btn-plot">Plot Stacked</button>
-    <button class="tool" id="btn-norm">Normalize</button>
-    <button class="tool" id="btn-palette">Palette</button>
-    <button class="tool" id="btn-peak">Find Peaks</button>
-    <button class="tool" id="btn-clear">Clear</button>
-    <button class="tool primary" id="btn-demo">▶ 8-Cursor Swarm</button>
-    <button class="tool" id="btn-promo">🎬 Promo Mode</button>
-    <button class="tool" id="btn-psy">🌀 Psycursis</button>
-    <button class="tool" id="btn-portal">🕳 Portal Drop</button>
-    <button class="tool" id="btn-coop">🤝 Co-Op Shield</button>
-    <button class="tool" id="btn-radar">📡 Layout Radar</button>
-    <button class="tool" id="btn-sfx">🔊 SFX: OFF</button>
-    <a class="tool" href="trace_cinema.html">⏱ Trace Cinema</a>
-    <a class="tool" href="obstacle_course.html">Obstacle Course →</a>
+  <div class="psy-hdr-group">
+    <span class="brand">PSYCURSIS <span>v3.2</span></span>
+    <nav class="psy-nav-tabs" aria-label="Psycursis decks">
+      <a href="obstacle_course.html">Obstacle Deck</a>
+      <a href="swarm_playground.html" class="active">Playground &amp; Art</a>
+      <a href="trace_cinema.html">Trace Cinema</a>
+    </nav>
   </div>
-  <div class="stats">
-    <span class="pill" id="active-pointers">Active: 0</span>
-    <span class="pill" id="event-count">Events: 0</span>
+  <div class="psy-hdr-group">
+    <button class="tool primary" id="btn-demo">▶ Start Swarm</button>
+    <button class="tool" id="btn-promo">🎬 Promo</button>
+    <button class="tool" id="btn-studio">⛶ Art Studio</button>
+  </div>
+  <div class="psy-hdr-group">
+    <button class="psy-icon-btn" id="btn-drawer" aria-expanded="false" aria-controls="psy-drawer">⚙ Controls</button>
+    <button class="psy-icon-btn" id="btn-sfx" title="Toggle WebAudio SFX" aria-label="Toggle WebAudio SFX">🔊</button>
+    <button class="psy-icon-btn" id="btn-help" title="Quick Guide" aria-label="Quick Guide">❓</button>
   </div>
 </header>
+
+<aside class="psy-drawer" id="psy-drawer" aria-label="Controls Drawer">
+  <div class="drawer-head">
+    <span>⚙ Lab &amp; FX Controls</span>
+    <button class="drawer-close" id="drawer-close" aria-label="Close Controls">✕</button>
+  </div>
+  <div class="drawer-sec">
+    <div class="drawer-sec-title">FX &amp; Modes</div>
+    <div class="drawer-grid">
+      <button class="tool" id="btn-psy">🌀 Psycursis</button>
+      <button class="tool" id="btn-coop">🤝 Co-Op Shield</button>
+      <button class="tool" id="btn-portal">🕳 Portal Drop</button>
+      <button class="tool" id="btn-radar">📡 Layout Radar</button>
+    </div>
+  </div>
+  <div class="drawer-sec">
+    <div class="drawer-sec-title">Telemetry Lab Controls</div>
+    <div class="drawer-grid">
+      <button class="tool" id="btn-plot">Plot Stacked</button>
+      <button class="tool" id="btn-norm">Normalize</button>
+      <button class="tool" id="btn-palette">Palette</button>
+      <button class="tool" id="btn-peak">Find Peaks</button>
+      <button class="tool" id="btn-clear" style="grid-column:1 / span 2;">Clear Selections</button>
+    </div>
+  </div>
+  <div class="drawer-hint">
+    Swarm Brain HUD is docked bottom-left so the AI Blackboard stays 100% unobstructed. Press <strong>Esc</strong> to close.
+  </div>
+</aside>
 
 <main>
   <section class="pane psy-glass" data-pane="Book1" id="pane-book1">
@@ -338,10 +369,7 @@
   <section class="pane psy-glass" data-pane="Blackboard" id="pane-blackboard">
     <div class="pane-head">
       <span>AI BLACKBOARD · <span id="bb-title" style="color:#67e8f9;">Initializing…</span></span>
-      <span style="display:flex;gap:4px;">
-        <button class="tool" id="btn-new-art" style="padding:2px 7px;font-size:10px;">🎨 Next Vision</button>
-        <button class="tool" id="btn-studio" style="padding:2px 7px;font-size:10px;">⛶ Studio</button>
-      </span>
+      <button class="tool" id="btn-new-art" style="padding:2px 8px;font-size:10px;">🎨 Next Vision</button>
     </div>
     <div class="pane-body" style="padding:6px;">
       <canvas id="swarm-blackboard"></canvas>
@@ -351,7 +379,11 @@
 
 <footer>
   <strong style="color:#22d3ee;letter-spacing:0.05em;">TELEMETRY:</strong>
-  <div id="log">Ready. Activate ▶ 8-Cursor Swarm or 🎬 Promo Mode.</div>
+  <div id="log">Ready. Click ▶ Start Swarm or 🎬 Promo to launch the 8-cursor lab.</div>
+  <div class="stats">
+    <span class="pill" id="active-pointers">Active: 0</span>
+    <span class="pill" id="event-count">Events: 0</span>
+  </div>
 </footer>
 
 <script src="psycursis_fx.js"></script>
@@ -686,7 +718,7 @@
     });
     document.getElementById('btn-studio').addEventListener('click', (e) => {
       const studio = document.body.classList.toggle('blackboard-studio');
-      e.target.textContent = studio ? '⊠ Grid' : '⛶ Studio';
+      e.target.textContent = studio ? '⊠ Grid' : '⛶ Art Studio';
       setTimeout(() => {
         if (bbCtrl) {
           bbCtrl.resize();
@@ -696,12 +728,26 @@
     });
   }
 
+  // Controls Drawer & Quick Guide modal
+  const drawer = document.getElementById('psy-drawer');
+  const btnDrawer = document.getElementById('btn-drawer');
+  const setDrawer = (open) => {
+    drawer.classList.toggle('open', open);
+    btnDrawer.classList.toggle('active', open);
+    btnDrawer.setAttribute('aria-expanded', String(open));
+  };
+  btnDrawer.addEventListener('click', () => setDrawer(!drawer.classList.contains('open')));
+  document.getElementById('drawer-close').addEventListener('click', () => setDrawer(false));
+  document.getElementById('btn-help').addEventListener('click', () => {
+    if (window.PsyFx && window.PsyFx.toggleHelp) window.PsyFx.toggleHelp();
+  });
+
   // SFX toggle
   const btnSfx = document.getElementById('btn-sfx');
   btnSfx.addEventListener('click', () => {
     const next = !(window.PsyFx && window.PsyFx.isSfxEnabled());
     if (window.PsyFx) window.PsyFx.setSfxEnabled(next);
-    btnSfx.textContent = next ? '🔊 SFX: ON' : '🔊 SFX: OFF';
+    btnSfx.textContent = next ? '🔊 ON' : '🔊';
     btnSfx.classList.toggle('psy-sfx-on', next);
     if (next && window.PsyFx) window.PsyFx.sfx.playLock();
   });
@@ -749,7 +795,7 @@
     if (demoRunning && !forceOn) {
       demoToken++;
       demoRunning = false;
-      btnDemo.textContent = '▶ 8-Cursor Swarm';
+      btnDemo.textContent = '▶ Start Swarm';
       return;
     }
     if (demoRunning) return;
@@ -867,7 +913,7 @@
     promoMode = !promoMode;
     document.body.classList.toggle('psy-promo', promoMode);
     btnPromo.classList.toggle('psy-promo-active', promoMode);
-    btnPromo.textContent = promoMode ? '■ Exit Promo' : '🎬 Promo Mode';
+    btnPromo.textContent = promoMode ? '■ Exit Promo' : '🎬 Promo';
     if (promoMode) {
       window.__psycursis.setTrailLen(24);
       toggleDemo(true);

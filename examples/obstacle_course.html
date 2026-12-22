@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8" />
-<title>Psycursis v3.0 — Hyper-Swarm Obstacle Deck</title>
+<title>Psycursis v3.2 — Hyper-Swarm Obstacle Deck</title>
 <style>
   :root {
     --bg: #040812;
@@ -27,19 +27,35 @@
     font: 12px/1.35 system-ui, -apple-system, sans-serif;
     overflow-x: hidden;
   }
-  header, .tuning-bar, main, footer { position: relative; z-index: 4; }
+  header, .score-strip, .tuning-bar, main, footer { position: relative; z-index: 4; }
   header {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    flex-wrap: wrap;
-    gap: 8px;
-    padding: 8px 14px;
-    background: rgba(6,13,26,0.82);
+    flex-wrap: nowrap;
+    gap: 10px;
+    padding: 7px 14px;
+    min-height: 48px;
+    background: rgba(6,13,26,0.88);
     backdrop-filter: blur(12px);
     -webkit-backdrop-filter: blur(12px);
     border-bottom: 1px solid rgba(34,211,238,0.28);
     box-shadow: 0 4px 24px rgba(0,0,0,0.45);
+  }
+  .score-strip {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    flex-wrap: wrap;
+    padding: 6px 14px;
+    background: rgba(5,11,22,0.78);
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
+    border-bottom: 1px solid rgba(34,211,238,0.18);
+  }
+  @media (max-width: 960px) {
+    header { flex-wrap: wrap; }
+    .psy-hdr-group { flex-wrap: wrap; }
   }
   .row { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
   .brand {
@@ -47,11 +63,12 @@
     font-size: 13px;
     letter-spacing: 0.06em;
     color: #f0f9ff;
-    margin-right: 6px;
+    margin-right: 4px;
     text-transform: uppercase;
+    white-space: nowrap;
     text-shadow: 0 0 12px rgba(34,211,238,0.55);
   }
-  .brand span { color: var(--accent); }
+  .brand span { color: var(--accent); font-size: 11px; }
   button.btn, a.btn {
     background: rgba(18,30,52,0.85);
     color: var(--text);
@@ -102,17 +119,18 @@
   .pill.warn { border-color: rgba(245,158,11,0.75); color: #fcd34d; }
   .pill.bad { border-color: rgba(244,63,94,0.85); color: #fda4af; box-shadow: 0 0 12px rgba(244,63,94,0.3); }
   .tuning-bar {
-    display: flex;
+    display: none;
     align-items: center;
     gap: 14px;
     flex-wrap: wrap;
     padding: 6px 14px;
-    background: rgba(7,14,28,0.78);
+    background: rgba(7,14,28,0.84);
     backdrop-filter: blur(10px);
     border-bottom: 1px solid rgba(34,211,238,0.18);
     font-size: 11px;
     color: var(--muted);
   }
+  .tuning-bar.open { display: flex; }
   .tuning-bar label { display: flex; align-items: center; gap: 6px; }
   .tuning-bar select, .tuning-bar input[type="range"] {
     accent-color: var(--accent);
@@ -298,34 +316,70 @@
 </head>
 <body>
 <header>
-  <div class="row">
-    <span class="brand">PSYCURSIS <span>// HYPER-SWARM v3.0</span></span>
-    <button class="btn primary" id="btn-run-course">▶ Run Wave</button>
-    <button class="btn" id="btn-promo">🎬 Promo Mode</button>
-    <button class="btn" id="btn-psy">🌀 Psycursis</button>
-    <button class="btn" id="btn-ghost">👻 Ghost Fleet</button>
-    <button class="btn" id="btn-portal">🕳 Portal Drop</button>
-    <button class="btn" id="btn-director">🎥 Director Cam</button>
-    <button class="btn" id="btn-rec">⏺ Rec Reel</button>
-    <button class="btn" id="btn-coop">🤝 Co-Op Shield</button>
-    <button class="btn" id="btn-reflex">⚡ Reflex: OFF</button>
-    <button class="btn" id="btn-chaos">👾 Chaos Gremlins</button>
-    <button class="btn" id="btn-radar">📡 Layout Radar</button>
-    <button class="btn" id="btn-sfx">🔊 SFX: OFF</button>
-    <button class="btn" id="btn-reset">Reset</button>
-    <a class="btn" href="trace_cinema.html">⏱ Trace Cinema</a>
-    <a class="btn" href="swarm_playground.html">2×2 Lab →</a>
+  <div class="psy-hdr-group">
+    <span class="brand">PSYCURSIS <span>v3.2</span></span>
+    <nav class="psy-nav-tabs" aria-label="Psycursis decks">
+      <a href="obstacle_course.html" class="active">Obstacle Deck</a>
+      <a href="swarm_playground.html">Playground &amp; Art</a>
+      <a href="trace_cinema.html">Trace Cinema</a>
+    </nav>
   </div>
-  <div class="row">
-    <span class="pill cyan" id="stat-wave">Wave 1</span>
-    <span class="pill" id="stat-score">Score: 0 / 6</span>
-    <span class="pill" id="stat-active">Active: 0</span>
-    <span class="pill" id="stat-peak">Peak: 0</span>
-    <span class="pill warn" id="stat-race">Race Bugs: 0</span>
-    <span class="pill cyan" id="stat-threats">Threats Blocked: 0</span>
-    <span class="pill good" id="stat-breach">Safety Breaches: 0</span>
+  <div class="psy-hdr-group">
+    <button class="btn primary" id="btn-run-course">▶ Run Wave</button>
+    <button class="btn" id="btn-promo">🎬 Promo</button>
+    <button class="btn" id="btn-reset">Reset</button>
+  </div>
+  <div class="psy-hdr-group">
+    <button class="psy-icon-btn" id="btn-drawer" aria-expanded="false" aria-controls="psy-drawer">⚙ Controls</button>
+    <button class="psy-icon-btn" id="btn-sfx" title="Toggle WebAudio SFX" aria-label="Toggle WebAudio SFX">🔊</button>
+    <button class="psy-icon-btn" id="btn-help" title="Quick Guide" aria-label="Quick Guide">❓</button>
   </div>
 </header>
+
+<div class="score-strip" aria-label="Wave Scoreboard">
+  <span class="pill cyan" id="stat-wave">Wave 1</span>
+  <span class="pill" id="stat-score">Score: 0 / 6</span>
+  <span class="pill" id="stat-active">Active: 0</span>
+  <span class="pill" id="stat-peak">Peak: 0</span>
+  <span class="pill warn" id="stat-race">Race Bugs: 0</span>
+  <span class="pill cyan" id="stat-threats">Threats Blocked: 0</span>
+  <span class="pill good" id="stat-breach">Safety Breaches: 0</span>
+</div>
+
+<aside class="psy-drawer" id="psy-drawer" aria-label="Controls Drawer">
+  <div class="drawer-head">
+    <span>⚙ Swarm &amp; QA Controls</span>
+    <button class="drawer-close" id="drawer-close" aria-label="Close Controls">✕</button>
+  </div>
+  <div class="drawer-sec">
+    <div class="drawer-sec-title">Visual FX</div>
+    <div class="drawer-grid">
+      <button class="btn" id="btn-psy">🌀 Psycursis</button>
+      <button class="btn" id="btn-ghost">👻 Ghost Fleet</button>
+      <button class="btn" id="btn-director">🎥 Director Cam</button>
+      <button class="btn" id="btn-rec">⏺ Rec Reel</button>
+    </div>
+  </div>
+  <div class="drawer-sec">
+    <div class="drawer-sec-title">Interactive &amp; QA</div>
+    <div class="drawer-grid">
+      <button class="btn" id="btn-coop">🤝 Co-Op Shield</button>
+      <button class="btn" id="btn-reflex">⚡ Reflex: OFF</button>
+      <button class="btn" id="btn-chaos">👾 Chaos Gremlins</button>
+      <button class="btn" id="btn-radar">📡 Layout Radar</button>
+      <button class="btn" id="btn-portal" style="grid-column:1 / span 2;">🕳 Portal Drop</button>
+    </div>
+  </div>
+  <div class="drawer-sec">
+    <div class="drawer-sec-title">Wave Tuning</div>
+    <div class="drawer-grid">
+      <button class="btn" id="btn-toggle-tuning" style="grid-column:1 / span 2;">Show Wave Tuning</button>
+    </div>
+  </div>
+  <div class="drawer-hint">
+    Press <strong>/</strong> for the Voice/Command bar, <strong>Alt+Click</strong> to summon a cursor (with Co-Op Shield), or <strong>Esc</strong> to close.
+  </div>
+</aside>
 
 <div class="tuning-bar">
   <label>Preset
@@ -442,7 +496,7 @@
 
 <footer>
   <strong style="color:#22d3ee;letter-spacing:0.05em;">SYS LOG:</strong>
-  <div id="course-log">Command deck online. Launch a wave or activate 🎬 Promo Mode.</div>
+  <div id="course-log">Command deck online. Click ▶ Run Wave, 🎬 Promo, or open ⚙ Controls.</div>
 </footer>
 
 <script src="psycursis_fx.js"></script>
@@ -856,16 +910,37 @@
     promoMode = false;
     document.body.classList.remove('psy-promo');
     btnPromo.classList.remove('psy-promo-active');
-    btnPromo.textContent = '🎬 Promo Mode';
+    btnPromo.textContent = '🎬 Promo';
     if (window.PsyFx) window.PsyFx.clearAll();
     resetCourse(false);
     log('Command deck reset to Wave 1.');
   });
 
+  // Controls Drawer, Tuning Bar toggle & Quick Guide modal
+  const drawer = document.getElementById('psy-drawer');
+  const btnDrawer = document.getElementById('btn-drawer');
+  const tuningBar = document.querySelector('.tuning-bar');
+  const btnToggleTuning = document.getElementById('btn-toggle-tuning');
+  const setDrawer = (open) => {
+    drawer.classList.toggle('open', open);
+    btnDrawer.classList.toggle('active', open);
+    btnDrawer.setAttribute('aria-expanded', String(open));
+  };
+  btnDrawer.addEventListener('click', () => setDrawer(!drawer.classList.contains('open')));
+  document.getElementById('drawer-close').addEventListener('click', () => setDrawer(false));
+  btnToggleTuning.addEventListener('click', () => {
+    const open = tuningBar.classList.toggle('open');
+    btnToggleTuning.textContent = open ? 'Hide Wave Tuning' : 'Show Wave Tuning';
+    btnToggleTuning.classList.toggle('psy-v2-active', open);
+  });
+  document.getElementById('btn-help').addEventListener('click', () => {
+    if (window.PsyFx && window.PsyFx.toggleHelp) window.PsyFx.toggleHelp();
+  });
+
   btnSfx.addEventListener('click', () => {
     const next = !(window.PsyFx && window.PsyFx.isSfxEnabled());
     if (window.PsyFx) window.PsyFx.setSfxEnabled(next);
-    btnSfx.textContent = next ? '🔊 SFX: ON' : '🔊 SFX: OFF';
+    btnSfx.textContent = next ? '🔊 ON' : '🔊';
     btnSfx.classList.toggle('psy-sfx-on', next);
     if (next && window.PsyFx) window.PsyFx.sfx.playLock();
   });
@@ -1395,7 +1470,7 @@
     promoMode = !promoMode;
     document.body.classList.toggle('psy-promo', promoMode);
     btnPromo.classList.toggle('psy-promo-active', promoMode);
-    btnPromo.textContent = promoMode ? '■ Exit Promo' : '🎬 Promo Mode';
+    btnPromo.textContent = promoMode ? '■ Exit Promo' : '🎬 Promo';
     if (promoMode) {
       tunePreset.value = 'showcase';
       tunePreset.dispatchEvent(new Event('change'));

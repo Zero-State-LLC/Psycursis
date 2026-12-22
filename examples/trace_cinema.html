@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8" />
-<title>Psycursis v3.0 — Trace Cinema &amp; Speculative Fork Studio</title>
+<title>Psycursis v3.2 — Trace Cinema &amp; Speculative Fork Studio</title>
 <style>
   :root {
     --bg: #040812;
@@ -26,15 +26,19 @@
   }
   header, main, footer { position: relative; z-index: 4; }
   header {
-    display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px;
-    padding: 8px 14px;
-    background: rgba(6,13,26,0.84);
+    display: flex; align-items: center; justify-content: space-between; flex-wrap: nowrap; gap: 10px;
+    padding: 7px 14px; min-height: 48px;
+    background: rgba(6,13,26,0.88);
     backdrop-filter: blur(12px);
     border-bottom: 1px solid rgba(34,211,238,0.28);
   }
+  @media (max-width: 960px) {
+    header { flex-wrap: wrap; }
+    .psy-hdr-group { flex-wrap: wrap; }
+  }
   .row { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
-  .brand { font-weight: 800; font-size: 13px; letter-spacing: 0.06em; color: #f0f9ff; text-transform: uppercase; text-shadow: 0 0 12px rgba(34,211,238,0.5); }
-  .brand span { color: var(--accent); }
+  .brand { font-weight: 800; font-size: 13px; letter-spacing: 0.06em; color: #f0f9ff; text-transform: uppercase; white-space: nowrap; text-shadow: 0 0 12px rgba(34,211,238,0.5); }
+  .brand span { color: var(--accent); font-size: 11px; }
   button.btn, a.btn, select.btn {
     background: rgba(18,30,52,0.85); color: var(--text);
     border: 1px solid rgba(56,189,248,0.32); border-radius: 6px;
@@ -87,17 +91,23 @@
 </head>
 <body>
 <header>
-  <div class="row">
-    <span class="brand">PSYCURSIS <span>// TRACE CINEMA v3.0</span></span>
-    <button class="btn primary" id="btn-fork">🌌 Launch 6-Way Speculative Fork</button>
+  <div class="psy-hdr-group">
+    <span class="brand">PSYCURSIS <span>v3.2</span></span>
+    <nav class="psy-nav-tabs" aria-label="Psycursis decks">
+      <a href="obstacle_course.html">Obstacle Deck</a>
+      <a href="swarm_playground.html">Playground &amp; Art</a>
+      <a href="trace_cinema.html" class="active">Trace Cinema</a>
+    </nav>
+  </div>
+  <div class="psy-hdr-group">
+    <button class="btn primary" id="btn-fork">🌌 Launch 6-Way Fork</button>
     <button class="btn" id="btn-ghost-diff">👻 Ghost Diff</button>
     <button class="btn" id="btn-psy">🌀 Psycursis</button>
-    <button class="btn" id="btn-load-sample">Load Sample Mission</button>
-    <a class="btn" href="obstacle_course.html">← Obstacle Deck</a>
-    <a class="btn" href="swarm_playground.html">2×2 Lab</a>
+    <button class="btn" id="btn-load-sample">Load Sample</button>
   </div>
-  <div class="row">
+  <div class="psy-hdr-group">
     <span class="btn" id="source-pill" style="cursor:default;">Source: Sample</span>
+    <button class="psy-icon-btn" id="btn-help" title="Quick Guide" aria-label="Quick Guide">❓</button>
   </div>
 </header>
 
@@ -330,6 +340,9 @@
       log(`🕳 Cross-tab portal caught in Trace Cinema: ${d.key}=${d.value}`);
     });
   }
+  document.getElementById('btn-help').addEventListener('click', () => {
+    if (window.PsyFx && window.PsyFx.toggleHelp) window.PsyFx.toggleHelp();
+  });
   document.getElementById('btn-fork-here').addEventListener('click', () => {
     log(`Forking 6-way speculative beam search from Frame ${Number(scrubber.value) + 1}…`);
     document.getElementById('btn-fork').click();

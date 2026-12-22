@@ -1,4 +1,4 @@
-/* Psycursis v0.6.0 — Shared Sci-Fi FX, Neural Tethers, HUD Oscilloscope & WebAudio Engine
+/* Psycursis v3.2.0 — Shared Sci-Fi FX, Neural Tethers, HUD Oscilloscope & WebAudio Engine
  * Zero external dependencies. Works over http://127.0.0.1 and file://.
  */
 (() => {
@@ -166,18 +166,242 @@
         position: fixed;
         right: 14px;
         bottom: 52px;
-        width: 288px;
-        background: linear-gradient(160deg, rgba(6,13,26,0.92), rgba(4,8,18,0.95));
+        width: 256px;
+        background: linear-gradient(160deg, rgba(6,13,26,0.90), rgba(4,8,18,0.94));
         backdrop-filter: blur(14px);
         -webkit-backdrop-filter: blur(14px);
-        border: 1px solid rgba(34,211,238,0.45);
+        border: 1px solid rgba(34,211,238,0.42);
         border-radius: 12px;
         color: #e2e8f0;
         font: 11px/1.35 system-ui, -apple-system, sans-serif;
-        padding: 9px 11px;
-        box-shadow: 0 12px 38px rgba(0,0,0,0.65), 0 0 22px rgba(34,211,238,0.16);
+        padding: 8px 10px;
+        box-shadow: 0 12px 38px rgba(0,0,0,0.65), 0 0 22px rgba(34,211,238,0.14);
         pointer-events: auto;
         z-index: 2147483647;
+      }
+      body.psy-hud-left #__psycursis_hud {
+        left: 14px;
+        right: auto;
+        bottom: 52px;
+      }
+      /* v3.2.0 Clean Command UX: Nav Tabs, Control Drawer & Quick Guide Modal */
+      .psy-hdr-group {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        flex-wrap: nowrap;
+        min-width: 0;
+      }
+      .psy-nav-tabs {
+        display: inline-flex;
+        align-items: center;
+        gap: 2px;
+        padding: 3px;
+        border-radius: 999px;
+        background: rgba(4,9,20,0.78);
+        border: 1px solid rgba(56,189,248,0.26);
+        box-shadow: inset 0 1px 0 rgba(125,211,252,0.08);
+      }
+      .psy-nav-tabs a {
+        color: #94a3b8;
+        text-decoration: none;
+        font: 700 10.5px/1 system-ui, -apple-system, sans-serif;
+        padding: 5px 10px;
+        border-radius: 999px;
+        white-space: nowrap;
+        transition: color .14s, background .14s, box-shadow .14s;
+      }
+      .psy-nav-tabs a:hover {
+        color: #e0f2fe;
+        background: rgba(34,211,238,0.10);
+      }
+      .psy-nav-tabs a.active {
+        color: #040812;
+        background: linear-gradient(135deg, #22d3ee, #38bdf8);
+        box-shadow: 0 0 12px rgba(34,211,238,0.45);
+      }
+      .psy-icon-btn {
+        background: rgba(18,30,52,0.85);
+        color: #e2e8f0;
+        border: 1px solid rgba(56,189,248,0.32);
+        border-radius: 7px;
+        padding: 5px 9px;
+        font: 700 11px/1 system-ui, sans-serif;
+        cursor: pointer;
+        white-space: nowrap;
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+        transition: background .14s, border-color .14s, box-shadow .14s;
+      }
+      .psy-icon-btn:hover {
+        background: rgba(24,42,72,0.95);
+        border-color: #22d3ee;
+        box-shadow: 0 0 12px rgba(34,211,238,0.25);
+      }
+      .psy-icon-btn.active {
+        background: rgba(8,51,68,0.92);
+        border-color: #22d3ee;
+        color: #67e8f9;
+        box-shadow: 0 0 14px rgba(34,211,238,0.35);
+      }
+      .psy-drawer {
+        position: fixed;
+        top: 56px;
+        right: 14px;
+        width: 310px;
+        max-height: calc(100vh - 116px);
+        overflow-y: auto;
+        display: none;
+        flex-direction: column;
+        gap: 12px;
+        padding: 12px 13px;
+        border-radius: 12px;
+        background: linear-gradient(160deg, rgba(6,13,26,0.95), rgba(4,8,18,0.97));
+        backdrop-filter: blur(18px);
+        -webkit-backdrop-filter: blur(18px);
+        border: 1px solid rgba(34,211,238,0.42);
+        box-shadow: 0 18px 48px rgba(0,0,0,0.72), 0 0 28px rgba(34,211,238,0.16);
+        z-index: 2147483644;
+        color: #e6f4ff;
+      }
+      .psy-drawer.open { display: flex; }
+      .drawer-head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding-bottom: 8px;
+        border-bottom: 1px solid rgba(34,211,238,0.22);
+        font: 800 11px/1 ui-monospace, SFMono-Regular, Menlo, monospace;
+        letter-spacing: 0.08em;
+        color: #67e8f9;
+        text-transform: uppercase;
+      }
+      .drawer-close {
+        background: rgba(15,23,42,0.8);
+        border: 1px solid rgba(56,189,248,0.3);
+        color: #cbd5e1;
+        border-radius: 6px;
+        padding: 2px 7px;
+        font: 700 11px/1.2 ui-monospace, monospace;
+        cursor: pointer;
+      }
+      .drawer-close:hover { border-color: #22d3ee; color: #fff; }
+      .drawer-sec { display: flex; flex-direction: column; gap: 6px; }
+      .drawer-sec-title {
+        font: 700 9.5px/1 ui-monospace, SFMono-Regular, Menlo, monospace;
+        letter-spacing: 0.09em;
+        text-transform: uppercase;
+        color: #7ea0c4;
+      }
+      .drawer-grid {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 6px;
+      }
+      .drawer-grid button, .drawer-grid a {
+        justify-content: center;
+        text-align: center;
+        width: 100%;
+        padding: 7px 8px !important;
+        font-size: 10.5px !important;
+        white-space: nowrap;
+      }
+      .drawer-hint {
+        font: 10px/1.4 ui-monospace, SFMono-Regular, Menlo, monospace;
+        color: #7ea0c4;
+        background: rgba(12,22,40,0.65);
+        border: 1px solid rgba(56,189,248,0.18);
+        border-radius: 7px;
+        padding: 7px 9px;
+      }
+      #psy-help-modal {
+        position: fixed;
+        inset: 0;
+        display: none;
+        align-items: center;
+        justify-content: center;
+        background: rgba(2,6,14,0.68);
+        backdrop-filter: blur(8px);
+        -webkit-backdrop-filter: blur(8px);
+        z-index: 2147483647;
+        padding: 16px;
+      }
+      #psy-help-modal.open { display: flex; }
+      #psy-help-modal .help-card {
+        width: min(560px, 96vw);
+        max-height: 88vh;
+        overflow-y: auto;
+        border-radius: 14px;
+        padding: 16px 18px;
+        background: linear-gradient(160deg, rgba(8,16,32,0.96), rgba(4,8,18,0.98));
+        border: 1.5px solid rgba(34,211,238,0.52);
+        box-shadow: 0 24px 64px rgba(0,0,0,0.78), 0 0 34px rgba(34,211,238,0.22);
+        color: #e6f4ff;
+        font: 12px/1.45 system-ui, -apple-system, sans-serif;
+      }
+      #psy-help-modal .help-head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding-bottom: 10px;
+        margin-bottom: 12px;
+        border-bottom: 1px solid rgba(34,211,238,0.24);
+      }
+      #psy-help-modal .help-head h3 {
+        margin: 0;
+        font: 800 13px/1.2 ui-monospace, SFMono-Regular, Menlo, monospace;
+        letter-spacing: 0.08em;
+        color: #67e8f9;
+        text-transform: uppercase;
+      }
+      #psy-help-modal .help-grid {
+        display: grid;
+        grid-template-columns: repeat(3, 1fr);
+        gap: 8px;
+        margin-bottom: 12px;
+      }
+      @media (max-width: 560px) {
+        #psy-help-modal .help-grid { grid-template-columns: 1fr; }
+      }
+      #psy-help-modal .help-item {
+        background: rgba(12,22,40,0.72);
+        border: 1px solid rgba(56,189,248,0.22);
+        border-radius: 9px;
+        padding: 9px 10px;
+      }
+      #psy-help-modal .help-item strong {
+        display: block;
+        color: #f0f9ff;
+        font-size: 11.5px;
+        margin-bottom: 3px;
+      }
+      #psy-help-modal .help-item span {
+        color: #94a3b8;
+        font-size: 10.5px;
+      }
+      #psy-help-modal .help-section-label {
+        font: 700 10px/1 ui-monospace, monospace;
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+        color: #67e8f9;
+        margin: 10px 0 6px;
+      }
+      #psy-help-modal .help-list {
+        margin: 0;
+        padding-left: 16px;
+        color: #cbd5e1;
+        font-size: 11px;
+      }
+      #psy-help-modal .help-list li { margin-bottom: 4px; }
+      #psy-help-modal kbd {
+        display: inline-block;
+        padding: 1px 5px;
+        border-radius: 4px;
+        background: rgba(15,23,42,0.92);
+        border: 1px solid rgba(56,189,248,0.45);
+        color: #67e8f9;
+        font: 700 10px/1.2 ui-monospace, monospace;
       }
       #__psycursis_hud::before,
       #__psycursis_hud::after {
@@ -691,7 +915,7 @@
   const runLayoutAudit = () => {
     const sel = 'button, a, input, select, textarea, [role="button"]';
     const nodes = Array.from(document.querySelectorAll(sel)).filter((el) => {
-      if (el.closest && el.closest('#__psycursis_overlay,#__psycursis_hud')) return false;
+      if (el.closest && el.closest('#__psycursis_overlay,#__psycursis_hud,#psy-drawer,#psy-help-modal')) return false;
       const r = el.getBoundingClientRect();
       if (r.width < 2 || r.height < 2) return false;
       const st = window.getComputedStyle(el);
@@ -742,7 +966,7 @@
     }
     const el = document.createElement('div');
     el.style.cssText = 'position:fixed;left:0;top:0;pointer-events:none;transform:translate(-9999px,-9999px);display:flex;align-items:flex-start;gap:3px;will-change:transform;';
-    el.innerHTML = `<svg width="21" height="21" viewBox="0 0 24 24" fill="${color}" stroke="#f8fafc" stroke-width="1.4" style="transform-origin:4px 3px;filter:drop-shadow(0 0 8px ${color}) drop-shadow(0 0 2px #fff);transition:transform 0.07s ease-out;"><path d="M4 3l16 7-7 2.5L10.5 20 4 3z"/></svg><span data-badge="1" style="background:rgba(6,13,26,0.88);border:1px solid ${color};color:#f8fafc;box-shadow:0 0 10px ${color}66;font:700 9.5px/1.2 ui-monospace,SFMono-Regular,Menlo,monospace;padding:2px 6px;border-radius:999px;margin-top:12px;white-space:nowrap;backdrop-filter:blur(6px);">${label}</span>`;
+    el.innerHTML = `<svg width="20" height="20" viewBox="0 0 24 24" fill="${color}" stroke="#f8fafc" stroke-width="1.4" style="transform-origin:4px 3px;filter:drop-shadow(0 0 7px ${color}) drop-shadow(0 0 2px #fff);transition:transform 0.07s ease-out;"><path d="M4 3l16 7-7 2.5L10.5 20 4 3z"/></svg><span data-badge="1" style="background:rgba(6,13,26,0.88);border:1px solid ${color};color:#f8fafc;box-shadow:0 0 8px ${color}55;font:700 9px/1.2 ui-monospace,SFMono-Regular,Menlo,monospace;padding:1.5px 5.5px;border-radius:999px;margin-top:11px;white-space:nowrap;backdrop-filter:blur(6px);">${label}</span>`;
     container.appendChild(el);
 
     const selBox = document.createElement('div');
@@ -1006,8 +1230,9 @@
     fxCtx.clearRect(0, 0, W, H);
     const anchor = getHudAnchor();
 
-    // Neural tether arcs from Swarm Brain HUD to active cursors
+    // Neural tether arcs from Swarm Brain HUD to active cursors (skip Blackboard artists pid >= 201)
     cursors.forEach((c) => {
+      if (c.pid >= 201) return;
       const age = now - c.lastSeen;
       if (c.x < -500 || age > 2800) return;
       const isEsc = c.state === 'escalated' || now < c.escUntil;
@@ -1023,11 +1248,11 @@
       const cy = Math.min(anchor.y, c.y) - 60 - Math.abs(c.x - anchor.x) * 0.06;
 
       fxCtx.save();
-      fxCtx.globalAlpha = alpha * (isEsc ? 0.85 : 0.42);
+      fxCtx.globalAlpha = alpha * (isEsc ? 0.85 : 0.20);
       fxCtx.strokeStyle = tColor;
-      fxCtx.lineWidth = isEsc ? 2.4 : 1.45;
+      fxCtx.lineWidth = isEsc ? 2.4 : 1.2;
       fxCtx.shadowColor = tColor;
-      fxCtx.shadowBlur = isEsc ? 14 : 9;
+      fxCtx.shadowBlur = isEsc ? 14 : 6;
       if (isEsc) fxCtx.setLineDash([7, 6]);
       fxCtx.beginPath();
       fxCtx.moveTo(anchor.x, anchor.y);
@@ -1040,10 +1265,10 @@
       const inv = 1 - pt;
       const px = inv * inv * anchor.x + 2 * inv * pt * cx + pt * pt * (c.x + 3);
       const py = inv * inv * anchor.y + 2 * inv * pt * cy + pt * pt * (c.y + 3);
-      fxCtx.globalAlpha = alpha * 0.95;
+      fxCtx.globalAlpha = alpha * (isEsc ? 0.95 : 0.62);
       fxCtx.fillStyle = isEsc ? '#fef08a' : '#e0f2fe';
       fxCtx.beginPath();
-      fxCtx.arc(px, py, isEsc ? 3.2 : 2.3, 0, Math.PI * 2);
+      fxCtx.arc(px, py, isEsc ? 3.2 : 2.0, 0, Math.PI * 2);
       fxCtx.fill();
 
       // Hazard diamond near escalated cursor
@@ -1507,7 +1732,7 @@
               <span data-hud-split style="color:#6ee7b7;">100% Jev</span>
             </div>
             <div class="psy-bar"><div class="psy-bar-s1" style="width:100%"></div><div class="psy-bar-s2" style="width:0%"></div></div>
-            <canvas class="psy-spark" data-hud-spark width="260" height="44"></canvas>
+            <canvas class="psy-spark" data-hud-spark width="232" height="44"></canvas>
             <div class="psy-ticker" data-hud-ticker>Neural link online · awaiting swarm…</div>
           </div>`;
         hudEl.querySelector('.psy-hud-head').addEventListener('click', () => {
@@ -1519,7 +1744,7 @@
         });
         container.appendChild(hudEl);
         sparkCanvas = hudEl.querySelector('[data-hud-spark]');
-        sparkCanvas.width = Math.floor(260 * DPR);
+        sparkCanvas.width = Math.floor(232 * DPR);
         sparkCanvas.height = Math.floor(44 * DPR);
         sparkCtx = sparkCanvas.getContext('2d');
         sparkCtx.setTransform(DPR, 0, 0, DPR, 0, 0);
@@ -1566,6 +1791,70 @@
       captures.clear();
     },
   };
+
+  // Quick Guide modal & global Escape dismissal for drawers/modals
+  const ensureHelpModal = () => {
+    let modal = document.getElementById('psy-help-modal');
+    if (modal) return modal;
+    modal = document.createElement('div');
+    modal.id = 'psy-help-modal';
+    modal.setAttribute('role', 'dialog');
+    modal.setAttribute('aria-label', 'Psycursis Quick Guide');
+    modal.innerHTML = `
+      <div class="help-card">
+        <div class="help-head">
+          <h3>Psycursis · Quick Guide (v3.2)</h3>
+          <button class="drawer-close" data-help-close aria-label="Close">✕</button>
+        </div>
+        <div class="help-grid">
+          <div class="help-item">
+            <strong>Obstacle Deck</strong>
+            <span>6 randomized stages (Form, Shadow DOM, Orbital Iframe, 4-Ptr Drag, Async, Safety Gate).</span>
+          </div>
+          <div class="help-item">
+            <strong>Playground &amp; Art</strong>
+            <span>2×2 live telemetry XRD lab + autonomous 8-cursor AI neon-chalk Blackboard.</span>
+          </div>
+          <div class="help-item">
+            <strong>Trace Cinema</strong>
+            <span>6-way speculative fork arena, time-travel JSONL scrubber &amp; Ghost Diff inspector.</span>
+          </div>
+        </div>
+        <div class="help-section-label">Key Controls</div>
+        <ul class="help-list">
+          <li><strong>▶ Start / Run Wave</strong> launches the multi-cursor swarm. <strong>🎬 Promo</strong> auto-loops with showcase pacing.</li>
+          <li><strong>⚙ Controls</strong> opens the collapsible right drawer with visual FX, Co-Op Shield, Layout Radar, Chaos Gremlins, and chart/wave tuning.</li>
+          <li><strong>⛶ Art Studio</strong> (Playground) expands the autonomous AI Blackboard full-screen; <strong>🎨 Next Vision</strong> picks a fresh artwork.</li>
+        </ul>
+        <div class="help-section-label">Shortcuts</div>
+        <ul class="help-list">
+          <li><kbd>/</kbd> Focus the Voice/Command bar on the Obstacle Deck (try <code>psy</code>, <code>ghost</code>, <code>portal</code>, <code>radar</code>).</li>
+          <li><kbd>Alt</kbd> + <kbd>Click</kbd> Summon a cursor directly to your pointer while Co-Op Shield is enabled.</li>
+          <li><kbd>Esc</kbd> Close the Controls drawer or this Quick Guide.</li>
+        </ul>
+      </div>`;
+    modal.addEventListener('click', (e) => {
+      if (e.target === modal || e.target.closest('[data-help-close]')) {
+        modal.classList.remove('open');
+      }
+    });
+    document.body.appendChild(modal);
+    return modal;
+  };
+  const toggleHelp = (force) => {
+    const modal = ensureHelpModal();
+    const next = typeof force === 'boolean' ? force : !modal.classList.contains('open');
+    modal.classList.toggle('open', next);
+    return next;
+  };
+  document.addEventListener('keydown', (e) => {
+    if (e.key !== 'Escape') return;
+    document.querySelectorAll('.psy-drawer.open').forEach((el) => el.classList.remove('open'));
+    const drawerBtn = document.getElementById('btn-drawer');
+    if (drawerBtn) drawerBtn.classList.remove('active');
+    const modal = document.getElementById('psy-help-modal');
+    if (modal) modal.classList.remove('open');
+  });
 
   window.__psycursis = psyApi;
   window.PsyFx = {
@@ -1619,5 +1908,6 @@
     directorFocus,
     toggleReelRecord,
     mountCommandBar,
+    toggleHelp,
   };
 })();

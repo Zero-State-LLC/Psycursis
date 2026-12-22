@@ -1,4 +1,4 @@
-# MCP Tools & Resources Reference (v3.1.0)
+# MCP Tools & Resources Reference (v3.2.0)
 
 Psycursis exposes **45 tools** and **7 live MCP resources** over both newline-delimited JSON-RPC 2.0 (`stdio`) and Streamable HTTP/SSE (`--transport http`). All tool arguments are validated against `TOOL_DEFINITIONS` schemas before execution.
 

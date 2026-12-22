@@ -4,6 +4,15 @@ All notable changes to **Psycursis** are documented in this file.
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.2.0] - 2026-12-21
+
+### Changed
+- **Clean Command UX across all 3 web decks (`swarm_playground.html`, `obstacle_course.html`, `trace_cinema.html`, `psycursis_fx.js`):**
+  - Replaced crowded wrapped 14–15 button headers with sleek **single-row headers** featuring a unified segmented pill switcher (**Obstacle Deck** · **Playground & Art** · **Trace Cinema**), primary action buttons, and compact right-side utilities (`⚙ Controls`, `🔊`, `❓`).
+  - Grouped secondary FX, QA, and Telemetry Lab controls into a collapsible right-anchored glass **`#psy-drawer`** (plus on-demand Wave Tuning bar toggle on Obstacle Deck, hidden by default) and added a dedicated `.score-strip` below the Obstacle Deck header.
+  - Added a dismissible **`#psy-help-modal` Quick Guide** (`PsyFx.toggleHelp()`) explaining the 3 decks, key modes, and shortcuts (`/`, `Alt+Click`, `Esc`). Global `Escape` dismisses open drawers and modals.
+  - Docked `#__psycursis_hud` bottom-left on `swarm_playground.html` (`body.psy-hud-left`), slimmed its width (`256px`), moved `#active-pointers` / `#event-count` pills to the footer, calmed normal neural tether opacity (`0.42` → `0.20`), and skipped HUD tethers for autonomous Blackboard artist cursors (`pid >= 201`) so the AI Blackboard stays 100% unobstructed.
+
 ## [3.1.0] - 2026-12-21
 
 ### Added

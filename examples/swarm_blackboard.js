@@ -1,4 +1,4 @@
-/* Psycursis v3.1.0 — Autonomous Multi-Cursor AI Chalk/Neon Blackboard
+/* Psycursis v3.2.0 — Autonomous Multi-Cursor AI Chalk/Neon Blackboard
  * Zero user prompts. 8 cursors spontaneously invent & draw a different artwork every run.
  */
 (() => {
