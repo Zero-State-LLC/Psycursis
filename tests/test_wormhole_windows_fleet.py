@@ -203,6 +203,124 @@ def test_fleet_mesh_url_validation_and_ssrf_guards() -> None:
         guarded.register_node("blocked", "https://evil.example.com:8790", auth_token="tok")
 
 
+def test_local_browser_fleet_heal_and_worker_join(monkeypatch: pytest.MonkeyPatch) -> None:
+    import psycursis.fleet as fleet_mod
+    from psycursis.fleet import LocalBrowserFleet, register_with_hub
+
+    seq = {"pid": 1000, "tid": 0}
+
+    class _FakeProc:
+        def __init__(self, pid: int) -> None:
+            self.pid = pid
+            self.exit_code: int | None = None
+
+        def poll(self) -> int | None:
+            return self.exit_code
+
+        def terminate(self) -> None:
+            self.exit_code = -15
+
+        def wait(self, timeout: float = 3.0) -> int:
+            return self.exit_code if self.exit_code is not None else 0
+
+        def kill(self) -> None:
+            self.exit_code = -9
+
+    def _fake_launch(port: int, url: str = "about:blank", headless: bool = True, binary: str | None = None) -> dict[str, Any]:
+        seq["pid"] += 1
+        p = _FakeProc(seq["pid"])
+        return {
+            "pid": p.pid,
+            "process": p,
+            "cdp_url": f"http://127.0.0.1:{port}",
+            "user_data_dir": tempfile.mkdtemp(prefix="psy-fake-fleet-"),
+        }
+
+    async def _fake_ready(_cdp_url: str, timeout_s: float = 12.0) -> bool:
+        return True
+
+    async def _fake_create_tab(cdp_url: str, url: str = "about:blank") -> dict[str, Any]:
+        seq["tid"] += 1
+        return {
+            "target_id": f"tgt-{seq['tid']}",
+            "browser_context_id": f"ctx-{seq['tid']}",
+            "ws_url": f"ws://127.0.0.1/devtools/page/tgt-{seq['tid']}",
+            "url": url,
+        }
+
+    monkeypatch.setattr(fleet_mod, "launch_browser_cdp", _fake_launch)
+    monkeypatch.setattr(fleet_mod, "_wait_cdp_ready", _fake_ready)
+    monkeypatch.setattr(fleet_mod, "create_isolated_cdp_tab", _fake_create_tab)
+
+    async def _run() -> None:
+        fleet = LocalBrowserFleet(max_browsers=6, max_processes=2)
+        st = await fleet.spawn(count=4, isolation="context", contexts_per_browser=2)
+        assert st["total_browsers"] == 4
+        assert st["process_count"] == 2
+        assert st["alive_processes"] == 2
+
+        # Exceeding max_processes in process mode raises RuntimeError cleanly
+        with pytest.raises(RuntimeError, match="max_processes"):
+            await fleet.spawn(count=5, isolation="process", contexts_per_browser=1)
+
+        # Simulate first Chromium process crashing (SIGKILL 137)
+        crashed_proc = fleet._processes[0]["process"]
+        crashed_proc.exit_code = 137
+        mid = fleet.status()
+        assert mid["dead_processes"] == 1
+        assert mid["alive_processes"] == 1
+
+        # check_and_heal() reaps dead process and respawns lost browser slots
+        healed = await fleet.check_and_heal()
+        assert healed["checked"] is True
+        assert healed["reaped_processes"] == 1
+        assert healed["dead_processes"] == 0
+        assert healed["healed_browsers"] == 2
+        assert healed["total_browsers"] == 4
+        assert healed["alive_processes"] == 2
+        await fleet.shutdown_all()
+
+        # Verify live worker register_with_hub() against authenticated StreamableHttpMcpServer
+        token = "join-secret-123"
+        hub = MultiCursorCoordinator(MockMultiCursorBackend(latency_ms=0.0))
+        hub_srv = StreamableHttpMcpServer(MultiCursorMcpServer(hub), host="127.0.0.1", port=0, auth_token=token)
+        h_host, h_port = await hub_srv.start()
+        try:
+            resp = await register_with_hub(
+                f"http://{h_host}:{h_port}",
+                worker_name="auto-w1",
+                advertise_url="http://127.0.0.1:9999",
+                max_browsers=8,
+                auth_token=token,
+                tags=["gpu"],
+            )
+            assert "result" in resp
+            nodes = hub.mesh.list_nodes()
+            assert len(nodes) == 1
+            assert nodes[0]["name"] == "auto-w1"
+            assert nodes[0]["max_browsers"] == 8
+            assert nodes[0]["tags"] == ["gpu"]
+        finally:
+            await hub_srv.stop()
+            await hub.close_pool()
+
+    asyncio.run(_run())
+
+    args = build_parser().parse_args(
+        [
+            "--worker",
+            "--join", "http://127.0.0.1:8790",
+            "--worker-name", "node-alpha",
+            "--advertise-url", "http://127.0.0.1:8791",
+            "--heartbeat-interval", "15",
+        ]
+    )
+    assert args.join == "http://127.0.0.1:8790"
+    assert args.worker_name == "node-alpha"
+    assert args.advertise_url == "http://127.0.0.1:8791"
+    assert args.heartbeat_interval == 15.0
+
+
 def test_multi_node_authenticated_fleet_failover_and_wormhole_relay() -> None:
     async def _run() -> None:
         token = "test-fleet-token-xyz"

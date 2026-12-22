@@ -947,6 +947,7 @@ TOOL_DEFINITIONS: list[dict[str, Any]] = [
                         "spawn_local",
                         "scale_local",
                         "shutdown_local",
+                        "heal",
                         "register_node",
                         "remove_node",
                         "health",

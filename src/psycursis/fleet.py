@@ -8,9 +8,57 @@ import socket
 import time
 from typing import Any
 
-from .backends.cdp import create_isolated_cdp_tab, send_browser_cdp
+from .backends.cdp_windows import create_isolated_cdp_tab, send_browser_cdp
 from .backends.cdp_ws import _http_get_json
 from .browser_launcher import launch_browser_cdp
+from .mesh import _post_json_rpc
+
+
+def is_proc_alive(proc_info: dict[str, Any]) -> bool:
+    """Return True when a tracked Chromium subprocess is still running (or synthetic)."""
+    proc = proc_info.get("process")
+    if proc is None:
+        return True
+    poll = getattr(proc, "poll", None)
+    if callable(poll):
+        return poll() is None
+    return True
+
+
+async def register_with_hub(
+    hub_url: str,
+    *,
+    worker_name: str,
+    advertise_url: str,
+    max_browsers: int,
+    auth_token: str | None = None,
+    tags: list[str] | None = None,
+    timeout: float = 8.0,
+) -> dict[str, Any]:
+    """Register (or heartbeat-refresh) this worker node with a coordinator hub's `/mcp`."""
+    args: dict[str, Any] = {
+        "action": "register_node",
+        "name": str(worker_name),
+        "url": str(advertise_url).rstrip("/"),
+        "max_browsers": max(1, int(max_browsers)),
+    }
+    if auth_token:
+        args["auth_token"] = auth_token
+    if tags:
+        args["tags"] = [str(t) for t in tags if str(t).strip()]
+    rpc = {
+        "jsonrpc": "2.0",
+        "id": 1,
+        "method": "tools/call",
+        "params": {"name": "fleet_manage", "arguments": args},
+    }
+    return await asyncio.to_thread(
+        _post_json_rpc,
+        f"{hub_url.rstrip('/')}/mcp",
+        rpc,
+        timeout,
+        auth_token,
+    )
 
 
 def _pick_free_port() -> int:
@@ -78,12 +126,15 @@ def plan_fleet_allocation(
 class LocalBrowserFleet:
     """Supervises 1..32 isolated local browsers (context-packed or process-per-browser)."""
 
-    def __init__(self, max_browsers: int = 32) -> None:
+    def __init__(self, max_browsers: int = 32, max_processes: int = 8) -> None:
         self.max_browsers = max(1, int(max_browsers))
+        self.max_processes = max(1, int(max_processes))
         self._processes: list[dict[str, Any]] = []
         self._browsers: list[dict[str, Any]] = []
         self._isolation: str = "context"
         self._contexts_per_browser: int = 5
+        self._last_base_url: str = "about:blank"
+        self._last_headless: bool = True
 
     async def spawn(
         self,
@@ -97,23 +148,50 @@ class LocalBrowserFleet:
         target_count = max(1, min(self.max_browsers, int(count)))
         iso = "process" if str(isolation).lower() == "process" else "context"
         cpb = max(1, int(contexts_per_browser))
-        self._isolation = iso
-        self._contexts_per_browser = cpb
 
         needed = target_count - len(self._browsers)
         if needed <= 0:
+            self._isolation = iso
+            self._contexts_per_browser = cpb
+            self._last_base_url = base_url
+            self._last_headless = bool(headless)
             return self.status()
+
+        # Pre-check process budget before mutating saved isolation settings.
+        alive_procs = [p for p in self._processes if is_proc_alive(p)]
+        if iso == "process":
+            extra_procs = needed
+        else:
+            free_ctx_slots = sum(max(0, cpb - int(p.get("active_contexts", 0))) for p in alive_procs)
+            deficit = max(0, needed - free_ctx_slots)
+            extra_procs = (deficit + cpb - 1) // cpb if deficit > 0 else 0
+        if len(alive_procs) + extra_procs > self.max_processes:
+            raise RuntimeError(
+                f"LocalBrowserFleet max_processes cap reached ({self.max_processes}); "
+                "increase max_processes or use isolation='context'"
+            )
+
+        self._isolation = iso
+        self._contexts_per_browser = cpb
+        self._last_base_url = base_url
+        self._last_headless = bool(headless)
 
         created: list[dict[str, Any]] = []
         for _ in range(needed):
             reuse_proc: dict[str, Any] | None = None
             if iso == "context":
                 for p in self._processes:
-                    if int(p.get("active_contexts", 0)) < cpb:
+                    if is_proc_alive(p) and int(p.get("active_contexts", 0)) < cpb:
                         reuse_proc = p
                         break
 
             if reuse_proc is None:
+                alive_count = sum(1 for p in self._processes if is_proc_alive(p))
+                if alive_count >= self.max_processes:
+                    raise RuntimeError(
+                        f"LocalBrowserFleet max_processes cap reached ({self.max_processes}); "
+                        "increase max_processes or use isolation='context'"
+                    )
                 port = _pick_free_port()
                 proc_info = await asyncio.to_thread(
                     launch_browser_cdp,
@@ -228,11 +306,62 @@ class LocalBrowserFleet:
             **self.status(),
         }
 
+    async def check_and_heal(
+        self,
+        *,
+        headless: bool | None = None,
+        base_url: str | None = None,
+        binary: str | None = None,
+    ) -> dict[str, Any]:
+        """Detect crashed Chromium processes, reap dead slots, and respawn missing browsers."""
+        target_total = len(self._browsers)
+        dead_procs = [p for p in self._processes if not is_proc_alive(p)]
+        if not dead_procs:
+            return {
+                **self.status(),
+                "checked": True,
+                "reaped_processes": 0,
+                "healed_browsers": 0,
+            }
+        dead_urls = {str(p.get("cdp_url")) for p in dead_procs}
+        for p in dead_procs:
+            self._terminate_proc(p)
+        self._processes = [p for p in self._processes if str(p.get("cdp_url")) not in dead_urls]
+        surviving = [b for b in self._browsers if str(b.get("cdp_url")) not in dead_urls]
+        lost_count = target_total - len(surviving)
+        self._browsers = surviving
+        # Re-index surviving browser slots cleanly
+        for idx, b in enumerate(self._browsers):
+            b["browser_index"] = idx
+
+        healed = 0
+        if target_total > 0 and lost_count > 0:
+            res = await self.spawn(
+                count=target_total,
+                isolation=self._isolation,
+                contexts_per_browser=self._contexts_per_browser,
+                headless=self._last_headless if headless is None else bool(headless),
+                base_url=self._last_base_url if base_url is None else base_url,
+                binary=binary,
+            )
+            healed = int(res.get("spawned", 0))
+        return {
+            **self.status(),
+            "checked": True,
+            "reaped_processes": len(dead_procs),
+            "healed_browsers": healed,
+        }
+
     def status(self) -> dict[str, Any]:
+        alive_procs = sum(1 for p in self._processes if is_proc_alive(p))
+        dead_procs = len(self._processes) - alive_procs
         return {
             "total_browsers": len(self._browsers),
             "process_count": len(self._processes),
+            "alive_processes": alive_procs,
+            "dead_processes": dead_procs,
             "max_browsers": self.max_browsers,
+            "max_processes": self.max_processes,
             "available_slots": max(0, self.max_browsers - len(self._browsers)),
             "isolation": self._isolation,
             "contexts_per_browser": self._contexts_per_browser,
