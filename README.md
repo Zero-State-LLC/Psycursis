@@ -4,9 +4,9 @@
 
 ### Cross-platform multi-cursor AI swarm MCP server
 
-[![Version](https://img.shields.io/badge/version-2.0.0-7c3aed?style=for-the-badge)](./VERSION)
+[![Version](https://img.shields.io/badge/version-3.0.0-ec4899?style=for-the-badge)](./VERSION)
 [![CI](https://img.shields.io/github/actions/workflow/status/Zero-State-LLC/Psycursis/ci.yml?branch=main&label=CI&style=for-the-badge)](./.github/workflows/ci.yml)
-[![MCP Tools](https://img.shields.io/badge/MCP-41%20tools%20%2B%206%20resources-0ea5e9?style=for-the-badge)](./docs/MCP_TOOLS.md)
+[![MCP Tools](https://img.shields.io/badge/MCP-45%20tools%20%2B%207%20resources-0ea5e9?style=for-the-badge)](./docs/MCP_TOOLS.md)
 [![Platforms](https://img.shields.io/badge/platforms-Linux%20%7C%20macOS%20%7C%20Windows-14b8a6?style=for-the-badge)](./docs/ARCHITECTURE.md)
 [![License](https://img.shields.io/badge/license-MIT-22c55e?style=for-the-badge)](./LICENSE)
 
@@ -79,8 +79,8 @@ python3 -m venv --system-site-packages .venv
 ### Docker
 
 ```bash
-docker build -t psycursis:1.0.0 .
-docker run --rm -p 8790:8790 psycursis:1.0.0
+docker build -t psycursis:3.0.0 .
+docker run --rm -p 8790:8790 psycursis:3.0.0
 ```
 
 Paste the generated block into your MCP client (`mcp_config.json`, `~/.cursor/mcp.json`, Claude Code, etc.):

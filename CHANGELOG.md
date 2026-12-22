@@ -4,6 +4,16 @@ All notable changes to **Psycursis** are documented in this file.
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.0.0] - 2026-12-21
+
+### Added
+- **Natural-Language Voice/Text Conductor (`swarm_command`, `src/psycursis/conductor.py`):** zero-dependency intent parser routing natural utterances (`turbo`, `shield`, `gremlins`, `radar`, `fork`, `safe mode`, `reflex`) directly to the swarm, plus a bottom-left Voice/Command bar (`/` hotkey + Web Speech API `🎙` mic button) on `obstacle_course.html`.
+- **Cross-Tab Wormhole Teleportation (`portal_teleport`, `BroadcastChannel('psycursis_portal')`):** swirling multi-ring violet-cyan exit/entry wormholes in CDP & FX canvases teleporting redacted Blackboard payloads across tabs/windows and boosting live Telemetry Lab FWHM bars on arrival.
+- **Ghost Fleet Regression Diffing (`ghost_compare`, `compare_ghost_traces`):** compares compiled baseline reflexes against live trace events to detect pixel drift, latency regressions, missing steps, and self-heals — rendered as holographic ghost cursors in `obstacle_course.html` and `trace_cinema.html`.
+- **Distributed HTTP Fleet Mesh (`mesh_dispatch`, `src/psycursis/mesh.py`):** registers, health-checks, and fans out real JSON-RPC MCP `tools/call` requests across multiple Streamable HTTP Psycursis worker nodes concurrently.
+- **Psycursis Overdrive Mode, Director Cam & WebM Reel Recorder:** prismatic HSL cyber-grid, **3 recursive orbiting fractal mini-cursors** around every active cursor, psychedelic WebAudio warp arpeggio, spring-damped **Director Cam** auto-cinematographer zooming onto `ESC` threats, and `MediaRecorder` `.webm` capture.
+- **Frozen v3.0.0 MCP Contract:** **45 tools + 7 live resources** (added `psycursis://mesh`).
+
 ## [2.0.0] - 2026-12-21
 
 ### Added

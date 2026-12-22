@@ -1,6 +1,6 @@
-# MCP Tools & Resources Reference (v2.0.0)
+# MCP Tools & Resources Reference (v3.0.0)
 
-Psycursis exposes **41 tools** and **6 live MCP resources** over both newline-delimited JSON-RPC 2.0 (`stdio`) and Streamable HTTP/SSE (`--transport http`). All tool arguments are validated against `TOOL_DEFINITIONS` schemas before execution.
+Psycursis exposes **45 tools** and **7 live MCP resources** over both newline-delimited JSON-RPC 2.0 (`stdio`) and Streamable HTTP/SSE (`--transport http`). All tool arguments are validated against `TOOL_DEFINITIONS` schemas before execution.
 
 ## Tool Summary
 
@@ -47,6 +47,10 @@ Psycursis exposes **41 tools** and **6 live MCP resources** over both newline-de
 | | `cdp_layout_audit` | Detect overlapping interactive elements, clipped text, and offscreen controls (magenta highlights) |
 | | `coop_set_human_bubble` | Set human operator's moving force-field bubble so AI cursors yield around it |
 | | `reflex_manage` | Compile, list, run (zero-token fast path with Jev self-healing), or delete reflexes |
+| **v3.0 Hyper-Swarm** | `swarm_command` | Natural-language Voice/Text Conductor routing intents directly to the swarm |
+| | `portal_teleport` | Open swirling wormholes and teleport redacted values across cursors/tabs |
+| | `ghost_compare` | Diff a compiled baseline reflex against live trace events for drift/regressions |
+| | `mesh_dispatch` | Register, health-check, or fan out MCP calls across a distributed HTTP `FleetMesh` |
 
 ## MCP Resources (`resources/list` · `resources/read`)
 
@@ -58,6 +62,7 @@ Psycursis exposes **41 tools** and **6 live MCP resources** over both newline-de
 | `psycursis://trace/latest` | `application/json` | Latest redacted trace events and replay summary |
 | `psycursis://blackboard` | `application/json` | Live shared `SwarmBlackboard` keys and history count |
 | `psycursis://reflexes` | `application/json` | Compiled zero-token muscle-memory reflexes |
+| `psycursis://mesh` | `application/json` | Registered distributed HTTP `FleetMesh` worker nodes |
 
 ## Common Workflows
 

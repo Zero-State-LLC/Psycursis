@@ -712,6 +712,22 @@ _OVERLAY_RUNTIME_JS = r"""
       shield.style.height = `${d}px`;
       return { ok: true, active: true, x, y, radius };
     },
+    openPortal(x, y, direction = 'out', label = 'PORTAL', color = '#a78bfa') {
+      const ring = document.createElement('div');
+      const scaleFrom = direction === 'in' ? '0.2' : '1.1';
+      ring.style.cssText = `position:fixed;left:${x}px;top:${y}px;width:72px;height:72px;transform:translate(-50%,-50%) scale(${scaleFrom});border-radius:50%;border:3px solid ${color};box-shadow:0 0 28px ${color},inset 0 0 18px ${color};pointer-events:none;transition:transform .65s cubic-bezier(.22,1,.36,1),opacity .65s;display:grid;place-items:center;`;
+      const tag = document.createElement('span');
+      tag.style.cssText = `background:rgba(4,8,18,0.92);border:1px solid ${color};color:#f5f3ff;font:800 8.5px/1 ui-monospace,monospace;padding:2px 5px;border-radius:999px;white-space:nowrap;`;
+      tag.textContent = String(label).slice(0, 18);
+      ring.appendChild(tag);
+      candLayer.appendChild(ring);
+      requestAnimationFrame(() => {
+        ring.style.transform = `translate(-50%,-50%) scale(${direction === 'in' ? '1.35' : '0.15'})`;
+        ring.style.opacity = '0';
+      });
+      setTimeout(() => ring.remove(), 750);
+      return { ok: true, x, y, direction, label: String(label).slice(0, 18) };
+    },
     clear() {
       if (observer) { observer.disconnect(); observer = null; }
       container.remove();
@@ -1425,6 +1441,22 @@ class CdpMultiPointerBackend:
         resp = await self._eval_runtime(expr)
         val = self._extract_eval_value(resp)
         return val if isinstance(val, dict) else {"ok": True, "active": active}
+
+    async def open_portal(
+        self,
+        x: float,
+        y: float,
+        direction: str = "out",
+        label: str = "PORTAL",
+        color: str = "#a78bfa",
+    ) -> dict[str, Any]:
+        expr = (
+            f"window.__psycursis.openPortal({float(x)}, {float(y)}, "
+            f"{json.dumps(direction)}, {json.dumps(label)}, {json.dumps(color)})"
+        )
+        resp = await self._eval_runtime(expr)
+        val = self._extract_eval_value(resp)
+        return val if isinstance(val, dict) else {"ok": True}
 
     async def emulate_network(
         self, offline: bool = False, latency_ms: int = 0

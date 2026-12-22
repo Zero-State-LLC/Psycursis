@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8" />
-<title>Psycursis v2.0 — Trace Cinema &amp; Speculative Fork Studio</title>
+<title>Psycursis v3.0 — Trace Cinema &amp; Speculative Fork Studio</title>
 <style>
   :root {
     --bg: #040812;
@@ -88,8 +88,10 @@
 <body>
 <header>
   <div class="row">
-    <span class="brand">PSYCURSIS <span>// TRACE CINEMA v2.0</span></span>
+    <span class="brand">PSYCURSIS <span>// TRACE CINEMA v3.0</span></span>
     <button class="btn primary" id="btn-fork">🌌 Launch 6-Way Speculative Fork</button>
+    <button class="btn" id="btn-ghost-diff">👻 Ghost Diff</button>
+    <button class="btn" id="btn-psy">🌀 Psycursis</button>
     <button class="btn" id="btn-load-sample">Load Sample Mission</button>
     <a class="btn" href="obstacle_course.html">← Obstacle Deck</a>
     <a class="btn" href="swarm_playground.html">2×2 Lab</a>
@@ -304,6 +306,30 @@
     }, ms);
   });
   document.getElementById('btn-load-sample').addEventListener('click', () => loadTrace(SAMPLE_TRACE, 'Sample Mission'));
+  let ghostDiffOn = false, psyCinemaOn = false;
+  document.getElementById('btn-ghost-diff').addEventListener('click', (e) => {
+    ghostDiffOn = !ghostDiffOn;
+    e.target.classList.toggle('psy-v2-active', ghostDiffOn);
+    if (window.PsyFx) {
+      window.PsyFx.setGhostEnabled(ghostDiffOn);
+      window.PsyFx.setGhostSnapshot(trace.slice(0, 8).map((ev, i) => ({
+        x: (ev.x || 0.2 + i * 0.08) * window.innerWidth,
+        y: (ev.y || 0.35) * window.innerHeight,
+        label: `BASE-${i + 1}`,
+      })));
+    }
+    log(ghostDiffOn ? '👻 Ghost Diff overlay enabled — comparing baseline against scrubbed frames.' : 'Ghost Diff off.');
+  });
+  document.getElementById('btn-psy').addEventListener('click', (e) => {
+    psyCinemaOn = !psyCinemaOn;
+    e.target.classList.toggle('psy-overdrive-active', psyCinemaOn);
+    if (window.PsyFx) window.PsyFx.setPsycursisMode(psyCinemaOn);
+  });
+  if (window.PsyFx) {
+    window.PsyFx.onPortalReceive((d) => {
+      log(`🕳 Cross-tab portal caught in Trace Cinema: ${d.key}=${d.value}`);
+    });
+  }
   document.getElementById('btn-fork-here').addEventListener('click', () => {
     log(`Forking 6-way speculative beam search from Frame ${Number(scrubber.value) + 1}…`);
     document.getElementById('btn-fork').click();

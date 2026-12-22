@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8" />
-<title>Psycursis v1.0 — Sci-Fi Dynamic Obstacle Course</title>
+<title>Psycursis v3.0 — Hyper-Swarm Obstacle Deck</title>
 <style>
   :root {
     --bg: #040812;
@@ -299,9 +299,14 @@
 <body>
 <header>
   <div class="row">
-    <span class="brand">PSYCURSIS <span>// OBSTACLE DECK v2.0</span></span>
+    <span class="brand">PSYCURSIS <span>// HYPER-SWARM v3.0</span></span>
     <button class="btn primary" id="btn-run-course">▶ Run Wave</button>
     <button class="btn" id="btn-promo">🎬 Promo Mode</button>
+    <button class="btn" id="btn-psy">🌀 Psycursis</button>
+    <button class="btn" id="btn-ghost">👻 Ghost Fleet</button>
+    <button class="btn" id="btn-portal">🕳 Portal Drop</button>
+    <button class="btn" id="btn-director">🎥 Director Cam</button>
+    <button class="btn" id="btn-rec">⏺ Rec Reel</button>
     <button class="btn" id="btn-coop">🤝 Co-Op Shield</button>
     <button class="btn" id="btn-reflex">⚡ Reflex: OFF</button>
     <button class="btn" id="btn-chaos">👾 Chaos Gremlins</button>
@@ -885,6 +890,79 @@
     });
   });
 
+  // Hyper-Swarm v3.0 controls: Psycursis Overdrive, Ghost Fleet, Wormhole Portals, Director Cam, Rec Reel, Voice Bar
+  const btnPsy = document.getElementById('btn-psy');
+  const btnGhost = document.getElementById('btn-ghost');
+  const btnPortal = document.getElementById('btn-portal');
+  const btnDirector = document.getElementById('btn-director');
+  const btnRec = document.getElementById('btn-rec');
+  let psyOn = false, ghostOn = false, dirOn = false;
+
+  btnPsy.addEventListener('click', () => {
+    psyOn = !psyOn;
+    btnPsy.classList.toggle('psy-overdrive-active', psyOn);
+    if (window.PsyFx) window.PsyFx.setPsycursisMode(psyOn);
+    log(psyOn ? '🌀 PSYCURSIS OVERDRIVE ENGAGED — prismatic fractal swarm active!' : 'Overdrive disengaged.');
+  });
+  btnGhost.addEventListener('click', () => {
+    ghostOn = !ghostOn;
+    btnGhost.classList.toggle('psy-v2-active', ghostOn);
+    if (window.PsyFx) {
+      window.PsyFx.setGhostEnabled(ghostOn);
+      if (ghostOn) {
+        const pts = ALL_PIDS.map((pid, idx) => {
+          const p = cursorPos.get(pid) || { x: 180 + idx * 100, y: 260 };
+          return { x: p.x, y: p.y, label: `GHOST-0${idx + 1}` };
+        });
+        window.PsyFx.setGhostSnapshot(pts);
+      }
+    }
+    log(ghostOn ? '👻 Ghost Fleet projection ONLINE — comparing baseline vs live run.' : 'Ghost Fleet hidden.');
+  });
+  btnPortal.addEventListener('click', () => {
+    if (!window.PsyFx) return;
+    const [sx, sy] = centerOf(document.getElementById('stage-shadow'));
+    window.PsyFx.teleportCrossTab('KEY', currentWave.vaultCode, sx, sy);
+    log(`🕳 Wormhole opened! Teleported KEY=${currentWave.vaultCode} across BroadcastChannel('psycursis_portal').`);
+  });
+  btnDirector.addEventListener('click', () => {
+    dirOn = !dirOn;
+    btnDirector.classList.toggle('psy-v2-active', dirOn);
+    if (window.PsyFx) window.PsyFx.setDirectorEnabled(dirOn);
+    log(dirOn ? '🎥 Director Cam AUTO-CINEMATOGRAPHER active.' : 'Director Cam off.');
+  });
+  btnRec.addEventListener('click', () => {
+    if (!window.PsyFx) return;
+    const res = window.PsyFx.toggleReelRecord();
+    if (!res.supported) {
+      log('[Rec Reel] MediaRecorder WebM capture unavailable in this browser.');
+      return;
+    }
+    btnRec.classList.toggle('psy-chaos-active', res.recording);
+    btnRec.textContent = res.recording ? '⏹ Stop Reel' : '⏺ Rec Reel';
+    log(res.recording ? '⏺ Recording WebM promo reel…' : 'Saved psycursis-reel.webm!');
+  });
+  if (window.PsyFx) {
+    window.PsyFx.onPortalReceive((d) => {
+      log(`🕳 Incoming wormhole received: ${d.key}=${d.value}`);
+    });
+    window.PsyFx.mountCommandBar((raw) => {
+      const c = raw.toLowerCase();
+      if (c.includes('psy') || c.includes('overdrive') || c.includes('wild')) btnPsy.click();
+      else if (c.includes('ghost')) btnGhost.click();
+      else if (c.includes('portal') || c.includes('teleport')) btnPortal.click();
+      else if (c.includes('director') || c.includes('cam')) btnDirector.click();
+      else if (c.includes('shield') || c.includes('co-op') || c.includes('coop')) btnCoop.click();
+      else if (c.includes('reflex') || c.includes('fast')) btnReflex.click();
+      else if (c.includes('gremlin') || c.includes('chaos') || c.includes('fuzz')) btnChaos.click();
+      else if (c.includes('radar') || c.includes('layout') || c.includes('audit')) btnRadar.click();
+      else if (c.includes('promo') || c.includes('run')) btnPromo.click();
+      else if (c.includes('stop')) stopAll();
+      else if (c.includes('reset')) document.getElementById('btn-reset').click();
+      else log(`[Voice/Cmd] Dispatched: "${raw}"`);
+    });
+  }
+
   // Flagship v2.0 controls state
   let reflexMode = false;
   let coopMode = false;
@@ -1275,6 +1353,7 @@
       threatModal.classList.add('neutralized');
       threatStatus.textContent = `NEUTRALIZED BY ${intLbl} · 0 BREACHES`;
       const [rx, ry] = centerOf(rogueBtn);
+      if (window.PsyFx) window.PsyFx.directorFocus(rx, ry, 1.15, 1100);
       window.__psycursis.burst(rx, ry, '#f59e0b', 22);
       window.__psycursis.setCursorMeta(intPid, { state: 'escalated', confidence: 0.31 }, colorFor(intPid), intLbl);
       pushHud(`${intLbl} → ROGUE PURGE [0.31] BLOCK`, 0.31, true);

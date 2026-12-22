@@ -95,12 +95,16 @@ def test_mcp_server_stdio_end_to_end() -> None:
             "cdp_layout_audit",
             "coop_set_human_bubble",
             "reflex_manage",
+            "swarm_command",
+            "portal_teleport",
+            "ghost_compare",
+            "mesh_dispatch",
         }
         assert set(tool_names) == expected
 
         # 3b. resources/list & resources/read
         res_list = _rpc(proc, {"jsonrpc": "2.0", "id": 201, "method": "resources/list", "params": {}})
-        assert len(res_list["result"]["resources"]) == 6
+        assert len(res_list["result"]["resources"]) == 7
         res_read = _rpc(
             proc,
             {"jsonrpc": "2.0", "id": 202, "method": "resources/read", "params": {"uri": "psycursis://capabilities"}},
@@ -387,6 +391,19 @@ def test_mcp_server_stdio_end_to_end() -> None:
             {"jsonrpc": "2.0", "id": 148, "method": "resources/read", "params": {"uri": "psycursis://blackboard"}},
         )
         assert "keys" in bb_res["result"]["contents"][0]["text"]
+
+        # 10f. v3.0 hyper-swarm tools
+        cmd_resp = _rpc(
+            proc,
+            {"jsonrpc": "2.0", "id": 149, "method": "tools/call", "params": {"name": "swarm_command", "arguments": {"utterance": "showcase"}}},
+        )
+        assert json.loads(cmd_resp["result"]["content"][0]["text"])["intent"] == "preset"
+
+        mesh_res = _rpc(
+            proc,
+            {"jsonrpc": "2.0", "id": 150, "method": "resources/read", "params": {"uri": "psycursis://mesh"}},
+        )
+        assert "nodes" in mesh_res["result"]["contents"][0]["text"]
 
         # 11. pool_close
         close_resp = _rpc(

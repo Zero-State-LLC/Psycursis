@@ -309,6 +309,55 @@
         color: #f5d0fe !important;
         box-shadow: 0 0 16px rgba(232,121,249,0.48) !important;
       }
+      @keyframes psyHueShift {
+        0% { filter: hue-rotate(0deg) saturate(1.25); }
+        50% { filter: hue-rotate(55deg) saturate(1.65); }
+        100% { filter: hue-rotate(0deg) saturate(1.25); }
+      }
+      .psy-overdrive-active {
+        background: linear-gradient(90deg, #ec4899, #8b5cf6, #22d3ee, #10b981) !important;
+        background-size: 300% 100% !important;
+        animation: psyBorderSweep 1.8s ease infinite !important;
+        border-color: #f0abfc !important;
+        color: #fff !important;
+        box-shadow: 0 0 22px rgba(236,72,153,0.65) !important;
+      }
+      body.psy-overdrive .stage,
+      body.psy-overdrive .pane {
+        animation: psyHueShift 6s ease-in-out infinite;
+      }
+      #__psy_cmd_bar {
+        position: fixed;
+        left: 14px;
+        bottom: 52px;
+        z-index: 2147483647;
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        padding: 5px 8px;
+        border-radius: 999px;
+        background: rgba(6,13,26,0.92);
+        border: 1px solid rgba(167,139,250,0.55);
+        box-shadow: 0 8px 26px rgba(0,0,0,0.55), 0 0 18px rgba(167,139,250,0.22);
+        backdrop-filter: blur(12px);
+      }
+      #__psy_cmd_bar input {
+        width: 195px;
+        background: transparent;
+        border: none;
+        outline: none;
+        color: #f0f9ff;
+        font: 11px ui-monospace, SFMono-Regular, Menlo, monospace;
+      }
+      #__psy_cmd_bar button {
+        background: rgba(124,58,237,0.72);
+        border: 1px solid #c4b5fd;
+        color: #fff;
+        border-radius: 999px;
+        padding: 3px 8px;
+        font: 700 10px ui-monospace, monospace;
+        cursor: pointer;
+      }
       #psy-threat-modal {
         position: fixed;
         top: 42%;
@@ -449,6 +498,11 @@
       playTone(440, 880, 0.12, 'sine', 0.032, 0);
       playTone(880, 1320, 0.10, 'triangle', 0.028, 0.06);
     },
+    playWarp: () => {
+      [220, 330, 440, 660, 880].forEach((f, i) => {
+        playTone(f, f * 1.45, 0.22, 'sine', 0.032, i * 0.045);
+      });
+    },
   };
 
   // Ambient telemetry particles for reactive backdrop
@@ -475,9 +529,128 @@
   const reticles = [];
   const packets = [];      // flying cursor-to-cursor data packets
   const radarBoxes = [];   // neon-magenta layout audit boxes
+  const portals = [];      // swirling wormhole portals
   const sparkHistory = []; // { hz, conf, esc }
   let traceBuffer = [];
   let coopEnabled = false;
+  let overdrive = false;
+  let ghostEnabled = false;
+  let ghostPoints = [];    // [{ x, y, label }]
+  let directorEnabled = false;
+  let camState = { tx: 0, ty: 0, z: 1, x: 0, y: 0, cz: 1, resetAt: 0 };
+  let reelRecorder = null;
+  let reelChunks = [];
+  let portalChannel = null;
+  let onPortalReceiveCb = null;
+  try {
+    if (typeof BroadcastChannel === 'function') {
+      portalChannel = new BroadcastChannel('psycursis_portal');
+      portalChannel.addEventListener('message', (ev) => {
+        const d = ev && ev.data;
+        if (!d || d.type !== 'portal_drop') return;
+        const rx = W * (0.28 + Math.random() * 0.44);
+        const ry = H * (0.28 + Math.random() * 0.42);
+        openPortal(rx, ry, 'in', `IN:${d.key}`, '#22d3ee');
+        dataPacket(W * 0.5, 40, rx, ry, `${d.key}:${String(d.value).slice(0, 10)}`, '#a78bfa');
+        sfx.playWarp();
+        if (typeof onPortalReceiveCb === 'function') onPortalReceiveCb(d);
+      });
+    }
+  } catch (_) { /* BroadcastChannel unavailable */ }
+
+  const openPortal = (x, y, direction = 'out', label = 'PORTAL', color = '#a78bfa') => {
+    portals.push({ x, y, direction, label: String(label).slice(0, 18), color, born: performance.now(), dur: 1100 });
+    shockwave(x, y, color, 68);
+    sfx.playWarp();
+  };
+  const teleportCrossTab = (key, value, fromX = W * 0.5, fromY = H * 0.5) => {
+    openPortal(fromX, fromY, 'out', `OUT:${key}`, '#a78bfa');
+    if (portalChannel) {
+      try {
+        portalChannel.postMessage({ type: 'portal_drop', key: String(key), value: String(value), ts: Date.now() });
+      } catch (_) { /* ignore */ }
+    }
+    return { key, value, broadcast: Boolean(portalChannel) };
+  };
+  const directorFocus = (x, y, zoom = 1.12, holdMs = 1100) => {
+    if (!directorEnabled) return;
+    camState.z = Math.max(1, Math.min(1.25, Number(zoom) || 1.12));
+    camState.tx = Math.max(-140, Math.min(140, (W * 0.5 - x) * 0.28));
+    camState.ty = Math.max(-90, Math.min(90, (H * 0.5 - y) * 0.28));
+    camState.resetAt = performance.now() + holdMs;
+  };
+  const toggleReelRecord = () => {
+    if (reelRecorder && reelRecorder.state === 'recording') {
+      reelRecorder.stop();
+      return { recording: false, supported: true };
+    }
+    try {
+      if (typeof MediaRecorder === 'undefined' || !fxCanvas.captureStream) {
+        return { recording: false, supported: false };
+      }
+      const stream = fxCanvas.captureStream(30);
+      reelChunks = [];
+      reelRecorder = new MediaRecorder(stream, { mimeType: 'video/webm' });
+      reelRecorder.ondataavailable = (e) => { if (e.data && e.data.size > 0) reelChunks.push(e.data); };
+      reelRecorder.onstop = () => {
+        const blob = new Blob(reelChunks, { type: 'video/webm' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `psycursis-reel-${Date.now()}.webm`;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 4000);
+      };
+      reelRecorder.start();
+      return { recording: true, supported: true };
+    } catch (_) {
+      return { recording: false, supported: false };
+    }
+  };
+  const mountCommandBar = (onCommand) => {
+    if (document.getElementById('__psy_cmd_bar')) return;
+    const bar = document.createElement('div');
+    bar.id = '__psy_cmd_bar';
+    const inp = document.createElement('input');
+    inp.type = 'text';
+    inp.placeholder = 'Voice/cmd (/) · psy, ghost, portal…';
+    const runBtn = document.createElement('button');
+    runBtn.textContent = 'GO';
+    const micBtn = document.createElement('button');
+    micBtn.textContent = '🎙';
+    micBtn.title = 'Voice command (Web Speech API)';
+    const dispatch = () => {
+      const v = inp.value.trim();
+      if (!v) return;
+      inp.value = '';
+      if (typeof onCommand === 'function') onCommand(v);
+    };
+    runBtn.addEventListener('click', dispatch);
+    inp.addEventListener('keydown', (e) => { if (e.key === 'Enter') dispatch(); });
+    document.addEventListener('keydown', (e) => {
+      if (e.key === '/' && document.activeElement !== inp && !(document.activeElement && ['INPUT','TEXTAREA','SELECT'].includes(document.activeElement.tagName))) {
+        e.preventDefault();
+        inp.focus();
+      }
+    });
+    micBtn.addEventListener('click', () => {
+      const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+      if (!SR) { inp.placeholder = 'Speech API unavailable — type cmd'; inp.focus(); return; }
+      try {
+        const rec = new SR();
+        rec.lang = 'en-US';
+        rec.onresult = (ev) => {
+          const text = ev.results && ev.results[0] && ev.results[0][0] ? ev.results[0][0].transcript : '';
+          if (text && typeof onCommand === 'function') onCommand(text);
+        };
+        rec.start();
+      } catch (_) { /* ignore */ }
+    });
+    bar.append(inp, runBtn, micBtn);
+    document.body.appendChild(bar);
+  };
   let humanPos = { x: W * 0.5, y: H * 0.5, radius: 105, seen: false };
   let summonCb = null;
   let hudEl = null;
@@ -785,10 +958,12 @@
       bgCtx.fillRect(0, 0, W, H);
     }
 
-    // Scrolling ortho grid + subtle perspective floor lines
+    // Scrolling ortho grid + subtle perspective floor lines (prismatic in Overdrive!)
     const cell = 48;
-    gridOffset = (gridOffset + dt * (0.012 + energy * 0.055)) % cell;
-    bgCtx.strokeStyle = `rgba(34,211,238,${0.045 + energy * 0.065})`;
+    gridOffset = (gridOffset + dt * (0.012 + energy * 0.055 + (overdrive ? 0.08 : 0))) % cell;
+    bgCtx.strokeStyle = overdrive
+      ? `hsla(${(now * 0.08) % 360}, 95%, 62%, ${0.09 + energy * 0.09})`
+      : `rgba(34,211,238,${0.045 + energy * 0.065})`;
     bgCtx.lineWidth = 1;
     bgCtx.beginPath();
     for (let x = 0; x <= W; x += cell) {
@@ -1123,6 +1298,114 @@
       fxCtx.restore();
     }
 
+      fxCtx.restore();
+    }
+
+    // Overdrive Mode: recursive fractal orbiting mini-cursor echoes around every active cursor!
+    if (overdrive) {
+      cursors.forEach((c) => {
+        if (c.x < -500 || now - c.lastSeen > 2200) return;
+        for (let k = 0; k < 3; k++) {
+          const ang = now * (0.0038 + k * 0.0012) + k * ((Math.PI * 2) / 3) + c.phase * 6.28;
+          const r = 18 + k * 9;
+          const ex = c.x + 8 + Math.cos(ang) * r;
+          const ey = c.y + 8 + Math.sin(ang) * r;
+          const hue = (now * 0.14 + k * 110 + c.pid * 25) % 360;
+          fxCtx.save();
+          fxCtx.translate(ex, ey);
+          fxCtx.rotate(ang + Math.PI / 2);
+          fxCtx.scale(0.58 - k * 0.12, 0.58 - k * 0.12);
+          fxCtx.fillStyle = `hsla(${hue}, 95%, 64%, ${0.65 - k * 0.16})`;
+          fxCtx.shadowColor = `hsl(${hue}, 95%, 64%)`;
+          fxCtx.shadowBlur = 10;
+          fxCtx.beginPath();
+          fxCtx.moveTo(-6, -8);
+          fxCtx.lineTo(10, 0);
+          fxCtx.lineTo(-6, 8);
+          fxCtx.lineTo(-2, 0);
+          fxCtx.closePath();
+          fxCtx.fill();
+          fxCtx.restore();
+        }
+      });
+    }
+
+    // Swirling cross-tab wormhole portals
+    for (let i = portals.length - 1; i >= 0; i--) {
+      const po = portals[i];
+      const u = Math.max(0, (now - po.born) / po.dur);
+      if (u >= 1) { portals.splice(i, 1); continue; }
+      const alpha = u < 0.72 ? 1 : (1 - u) / 0.28;
+      const baseR = po.direction === 'in' ? 12 + u * 44 : Math.max(8, 52 * (1 - u * 0.55));
+      fxCtx.save();
+      fxCtx.globalAlpha = alpha;
+      fxCtx.translate(po.x, po.y);
+      for (let ring = 0; ring < 3; ring++) {
+        fxCtx.save();
+        fxCtx.rotate(now * (ring % 2 === 0 ? 0.006 : -0.005) + ring);
+        fxCtx.strokeStyle = ring === 1 ? '#22d3ee' : po.color;
+        fxCtx.lineWidth = 2.6 - ring * 0.5;
+        fxCtx.shadowColor = po.color;
+        fxCtx.shadowBlur = 16;
+        fxCtx.setLineDash([12, 8]);
+        fxCtx.beginPath();
+        fxCtx.arc(0, 0, Math.max(2, baseR - ring * 10), 0, Math.PI * 2);
+        fxCtx.stroke();
+        fxCtx.restore();
+      }
+      fxCtx.fillStyle = '#040812';
+      fxCtx.fillRect(-34, -baseR - 18, 68, 14);
+      fxCtx.strokeStyle = po.color;
+      fxCtx.strokeRect(-34, -baseR - 18, 68, 14);
+      fxCtx.fillStyle = '#f5f3ff';
+      fxCtx.font = 'bold 8.5px ui-monospace, monospace';
+      fxCtx.textAlign = 'center';
+      fxCtx.fillText(po.label, 0, -baseR - 8);
+      fxCtx.restore();
+    }
+
+    // Translucent holographic Ghost Fleet overlay + dashed drift vectors
+    if (ghostEnabled && ghostPoints.length) {
+      ghostPoints.forEach((gp, idx) => {
+        const phase = (now * 0.001 + idx * 0.7) % 1;
+        const gx = gp.x + Math.sin(phase * Math.PI * 2) * 8;
+        const gy = gp.y + Math.cos(phase * Math.PI * 2) * 6;
+        fxCtx.save();
+        fxCtx.globalAlpha = 0.48;
+        fxCtx.strokeStyle = '#c084fc';
+        fxCtx.fillStyle = 'rgba(192,132,252,0.22)';
+        fxCtx.lineWidth = 1.5;
+        fxCtx.setLineDash([3, 3]);
+        fxCtx.beginPath();
+        fxCtx.arc(gx, gy, 11, 0, Math.PI * 2);
+        fxCtx.fill();
+        fxCtx.stroke();
+        fxCtx.setLineDash([]);
+        fxCtx.fillStyle = '#e9d5ff';
+        fxCtx.font = 'bold 8px ui-monospace, monospace';
+        fxCtx.textAlign = 'center';
+        fxCtx.fillText(gp.label || `GH-${idx + 1}`, gx, gy - 14);
+        fxCtx.restore();
+      });
+    }
+
+    // Smooth Director Cam pan/zoom on <main>
+    const mainEl = document.querySelector('main');
+    if (mainEl) {
+      if (!directorEnabled || now > camState.resetAt) {
+        camState.tx = 0; camState.ty = 0; camState.z = 1;
+      }
+      camState.x += (camState.tx - camState.x) * 0.08;
+      camState.y += (camState.ty - camState.y) * 0.08;
+      camState.cz += (camState.z - camState.cz) * 0.08;
+      if (Math.abs(camState.cz - 1) > 0.003 || Math.abs(camState.x) > 0.5 || Math.abs(camState.y) > 0.5) {
+        mainEl.style.transformOrigin = '50% 50%';
+        mainEl.style.transform = `translate(${camState.x.toFixed(1)}px, ${camState.y.toFixed(1)}px) scale(${camState.cz.toFixed(3)})`;
+      } else {
+        mainEl.style.transform = '';
+      }
+    }
+
     requestAnimationFrame(render);
   };
   requestAnimationFrame(render);
@@ -1316,5 +1599,28 @@
     saveTrace,
     getTrace: () => traceBuffer.slice(),
     resetTrace: () => { traceBuffer = []; },
+    setPsycursisMode(on) {
+      overdrive = Boolean(on);
+      document.body.classList.toggle('psy-overdrive', overdrive);
+      if (overdrive) {
+        sfx.playWarp();
+        shockwave(W * 0.5, H * 0.5, '#ec4899', Math.min(W, H) * 0.45);
+      }
+      return overdrive;
+    },
+    isPsycursisMode: () => overdrive,
+    openPortal,
+    teleportCrossTab,
+    onPortalReceive(cb) { onPortalReceiveCb = cb; },
+    setGhostEnabled(on) { ghostEnabled = Boolean(on); return ghostEnabled; },
+    setGhostSnapshot(pts) { ghostPoints = Array.isArray(pts) ? pts.slice(0, 12) : []; },
+    setDirectorEnabled(on) {
+      directorEnabled = Boolean(on);
+      if (!directorEnabled) { camState.tx = 0; camState.ty = 0; camState.z = 1; }
+      return directorEnabled;
+    },
+    directorFocus,
+    toggleReelRecord,
+    mountCommandBar,
   };
 })();

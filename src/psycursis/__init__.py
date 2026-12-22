@@ -22,9 +22,11 @@ from .models import (
 )
 from .tuning import TUNING_PRESETS, recommend_tuning, resolve_tuning
 
-__version__ = "2.0.0"
+__version__ = "3.0.0"
 
+from .conductor import compare_ghost_traces, parse_swarm_command
 from .http_transport import StreamableHttpMcpServer
+from .mesh import FleetMesh
 from .policy import SecurityPolicy
 from .swarm_ops import HumanBubble, ReflexCompiler, SwarmBlackboard
 from .trace import TraceRecorder

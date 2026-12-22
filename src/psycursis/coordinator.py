@@ -22,7 +22,9 @@ from .backends.multitouch import (
     create_os_multitouch_backend,
 )
 from .capabilities import detect_capabilities
+from .conductor import compare_ghost_traces, parse_swarm_command
 from .jev import JevClient, build_legal_action_table, is_url_allowed
+from .mesh import FleetMesh
 from .models import (
     BackendTier,
     Capabilities,
@@ -100,6 +102,7 @@ class MultiCursorCoordinator:
         self.blackboard: SwarmBlackboard = SwarmBlackboard()
         self.reflexes: ReflexCompiler = ReflexCompiler()
         self.human_bubble: HumanBubble = HumanBubble()
+        self.mesh: FleetMesh = FleetMesh()
         self._escalations: dict[str, dict[str, Any]] = {}
         self.tuning: SwarmTuning = TUNING_PRESETS["balanced"]
         self.default_target: TargetWindow = TargetWindow()
@@ -2243,6 +2246,150 @@ class MultiCursorCoordinator:
                 "results": results,
             }
         raise ValueError(f"Unsupported reflex_manage action: {action!r} (expected compile|list|run|delete)")
+
+    # ------------------------------------------------------------------
+    # Hyper-Swarm v3.0: Voice Conductor, Portals, Ghost Diff & Fleet Mesh
+    # ------------------------------------------------------------------
+
+    async def swarm_command(
+        self,
+        utterance: str,
+        x: float | None = None,
+        y: float | None = None,
+        target: TargetWindow | None = None,
+    ) -> dict[str, Any]:
+        """Parse and execute a natural-language voice or text command."""
+        parsed = parse_swarm_command(utterance, x=x, y=y)
+        intent = parsed["intent"]
+        params = parsed["params"]
+        if intent == "preset":
+            result: dict[str, Any] = self.set_tuning(preset=params["preset"])
+        elif intent == "coop_shield":
+            result = await self.coop_set_human_bubble(
+                x=params["x"], y=params["y"], active=params["active"], target=target
+            )
+        elif intent == "chaos":
+            result = await self.qa_chaos_swarm(cursor_count=params["cursor_count"], target=target)
+        elif intent == "layout_audit":
+            result = await self.cdp_layout_audit(highlight=params["highlight"])
+        elif intent == "fork":
+            if not self.slots:
+                await self.init_pool(count=3, target=target)
+            result = await self.swarm_fork(branches=params["branches"], target=target)
+        elif intent == "policy_lock":
+            result = self.set_policy(block_destructive=params["block_destructive"])
+        elif intent == "reflex":
+            result = await self.reflex_manage(action=params["action"], target=target)
+        else:
+            result = self.status()
+        self.tracer.record("swarm_command", {"utterance": utterance, "intent": intent})
+        return {"intent": intent, "parsed": parsed, "result": result}
+
+    async def portal_teleport(
+        self,
+        source_cursor_id: str,
+        dest_cursor_id: str,
+        key: str,
+        value: Any = None,
+        extract_mode: str | None = None,
+        paste_dest: bool = False,
+        dest_ref: str | None = None,
+        target: TargetWindow | None = None,
+    ) -> dict[str, Any]:
+        """Open a wormhole between two cursors/tabs and teleport a redacted Blackboard value."""
+        src = self._resolve_slot(source_cursor_id)
+        dst = self._resolve_slot(dest_cursor_id)
+        resolved = self._resolve_target(target)
+        payload_val = value
+        if payload_val is None and extract_mode:
+            extracted = await self.cdp_extract(cursor_id=src.cursor_id, mode=extract_mode, max_chars=400)
+            payload_val = extracted.get("text") if isinstance(extracted, dict) else extracted
+        entry = self.blackboard.publish(key, payload_val, publisher=src.cursor_id)
+
+        src_cdp = self._cdp_for_cursor(src, resolved)
+        dst_cdp = self._cdp_for_cursor(dst, resolved)
+        if src_cdp is not None:
+            try:
+                await src_cdp.open_portal(src.x or 180.0, src.y or 180.0, "out", f"OUT:{key}", "#a78bfa")
+            except Exception:
+                pass
+        if dst_cdp is not None:
+            try:
+                await dst_cdp.open_portal(dst.x or 600.0, dst.y or 300.0, "in", f"IN:{key}", "#22d3ee")
+                if src_cdp is dst_cdp:
+                    await dst_cdp.emit_data_packet(src, dst, label=f"PORTAL:{key}", color="#a78bfa")
+            except Exception:
+                pass
+
+        pasted = False
+        paste_res: dict[str, Any] | None = None
+        if paste_dest:
+            paste_res = await self.type_text(
+                dst.cursor_id,
+                text=str(entry["value"]),
+                ref=dest_ref,
+                target=resolved,
+            )
+            pasted = True
+
+        outcome = {
+            "teleported": True,
+            "key": str(key),
+            "source_cursor_id": src.cursor_id,
+            "dest_cursor_id": dst.cursor_id,
+            "value": entry["value"],
+            "pasted": pasted,
+            "paste_result": paste_res,
+        }
+        self.tracer.record("portal_teleport", outcome)
+        return outcome
+
+    def ghost_compare(
+        self,
+        baseline_name: str,
+        current_events: list[dict[str, Any]] | None = None,
+        tolerance_px: float = 24.0,
+        tolerance_ms: float = 50.0,
+    ) -> dict[str, Any]:
+        """Diff a compiled baseline reflex against live trace events for drift/regressions."""
+        reflex = self.reflexes.get(baseline_name)
+        if reflex is None:
+            raise KeyError(f"Unknown baseline reflex: {baseline_name!r}")
+        events = current_events if current_events is not None else self.tracer.events
+        return compare_ghost_traces(
+            reflex.steps,
+            events,
+            tolerance_px=tolerance_px,
+            tolerance_ms=tolerance_ms,
+        )
+
+    async def mesh_dispatch(
+        self,
+        action: str,
+        name: str | None = None,
+        url: str | None = None,
+        tool_name: str | None = None,
+        calls: list[dict[str, Any]] | None = None,
+    ) -> dict[str, Any]:
+        """Manage or fan out MCP calls across a distributed Streamable HTTP FleetMesh."""
+        if action == "register":
+            if not name or not url:
+                raise ValueError("mesh_dispatch register requires 'name' and 'url'")
+            return {"registered": True, "node": self.mesh.register_node(name, url)}
+        if action == "remove":
+            if not name:
+                raise ValueError("mesh_dispatch remove requires 'name'")
+            return {"removed": self.mesh.remove_node(name), "name": name}
+        if action == "list":
+            nodes = self.mesh.list_nodes()
+            return {"count": len(nodes), "nodes": nodes}
+        if action == "health":
+            return await self.mesh.health_check()
+        if action == "dispatch":
+            if not tool_name:
+                raise ValueError("mesh_dispatch dispatch requires 'tool_name'")
+            return await self.mesh.dispatch_tool(tool_name, arguments_list=calls)
+        raise ValueError(f"Unsupported mesh_dispatch action: {action!r}")
 
     async def window_state(
         self,

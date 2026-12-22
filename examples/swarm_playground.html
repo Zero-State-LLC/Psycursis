@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8" />
-<title>Psycursis v2.0 — Sci-Fi 2×2 Telemetry Lab</title>
+<title>Psycursis v3.0 — Sci-Fi 2×2 Telemetry Lab</title>
 <style>
   :root {
     --bg: #040812;
@@ -223,6 +223,8 @@
     <button class="tool" id="btn-clear">Clear</button>
     <button class="tool primary" id="btn-demo">▶ 8-Cursor Swarm</button>
     <button class="tool" id="btn-promo">🎬 Promo Mode</button>
+    <button class="tool" id="btn-psy">🌀 Psycursis</button>
+    <button class="tool" id="btn-portal">🕳 Portal Drop</button>
     <button class="tool" id="btn-coop">🤝 Co-Op Shield</button>
     <button class="tool" id="btn-radar">📡 Layout Radar</button>
     <button class="tool" id="btn-sfx">🔊 SFX: OFF</button>
@@ -591,6 +593,25 @@
     for (const id of selections.keys()) { selections.get(id).clear(); paintSheet(id); }
     flash(e.target, '[Toolbar] Cleared selections');
   });
+
+  // Overdrive, Portal Drop & Cross-Tab Receiver
+  let psyLabOn = false;
+  document.getElementById('btn-psy').addEventListener('click', (e) => {
+    psyLabOn = !psyLabOn;
+    e.target.classList.toggle('psy-overdrive-active', psyLabOn);
+    if (window.PsyFx) window.PsyFx.setPsycursisMode(psyLabOn);
+  });
+  document.getElementById('btn-portal').addEventListener('click', () => {
+    if (!window.PsyFx) return;
+    window.PsyFx.teleportCrossTab('PEAK', `${(10 + peakIndexA * 0.7).toFixed(1)}°`, window.innerWidth * 0.72, window.innerHeight * 0.3);
+    log('[Portal] Teleported live spectral peak across BroadcastChannel!');
+  });
+  if (window.PsyFx) {
+    window.PsyFx.onPortalReceive((d) => {
+      for (let i = 0; i < 4; i++) fwhmData[i].target = Math.min(2.08, fwhmData[i].target + 0.28);
+      log(`[Portal IN] Caught ${d.key}=${d.value} — spiked FWHM bars!`);
+    });
+  }
 
   // Co-Op Shield & Layout Radar toggles
   const btnCoopLab = document.getElementById('btn-coop');

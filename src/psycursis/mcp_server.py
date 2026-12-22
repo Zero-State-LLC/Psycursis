@@ -723,6 +723,67 @@ TOOL_DEFINITIONS: list[dict[str, Any]] = [
             },
         },
     },
+    {
+        "name": "swarm_command",
+        "description": "Natural-language Voice/Text Conductor routing directives (turbo, shield, gremlins, radar, fork, safe mode) directly to the swarm.",
+        "inputSchema": {
+            "type": "object",
+            "required": ["utterance"],
+            "properties": {
+                "utterance": {"type": "string"},
+                "x": {"type": "number"},
+                "y": {"type": "number"},
+                "target": _TARGET_SCHEMA,
+            },
+        },
+    },
+    {
+        "name": "portal_teleport",
+        "description": "Open a visual wormhole between two cursors/tabs and teleport a redacted Blackboard value.",
+        "inputSchema": {
+            "type": "object",
+            "required": ["source_cursor_id", "dest_cursor_id", "key"],
+            "properties": {
+                "source_cursor_id": {"type": "string"},
+                "dest_cursor_id": {"type": "string"},
+                "key": {"type": "string"},
+                "value": {},
+                "extract_mode": {"type": "string", "enum": ["text", "links", "tables"]},
+                "paste_dest": {"type": "boolean"},
+                "dest_ref": {"type": "string"},
+                "target": _TARGET_SCHEMA,
+            },
+        },
+    },
+    {
+        "name": "ghost_compare",
+        "description": "Diff a compiled baseline reflex against live trace events to detect pixel drift, latency regressions, or missing steps.",
+        "inputSchema": {
+            "type": "object",
+            "required": ["baseline_name"],
+            "properties": {
+                "baseline_name": {"type": "string"},
+                "current_events": {"type": "array", "items": {"type": "object"}},
+                "tolerance_px": {"type": "number"},
+                "tolerance_ms": {"type": "number"},
+            },
+        },
+    },
+    {
+        "name": "mesh_dispatch",
+        "description": "Register, health-check, or fan out MCP tool calls across a distributed Streamable HTTP FleetMesh.",
+        "inputSchema": {
+            "type": "object",
+            "required": ["action"],
+            "properties": {
+                "action": {"type": "string", "enum": ["register", "remove", "list", "health", "dispatch"]},
+                "name": {"type": "string"},
+                "url": {"type": "string"},
+                "tool_name": {"type": "string"},
+                "calls": {"type": "array", "items": {"type": "object"}},
+            },
+        },
+    },
 ]
 
 _TOOL_SCHEMAS: dict[str, dict[str, Any]] = {
@@ -736,6 +797,7 @@ _RESOURCE_DEFINITIONS: list[dict[str, str]] = [
     {"uri": "psycursis://trace/latest", "name": "Latest Swarm Trace", "mimeType": "application/json"},
     {"uri": "psycursis://blackboard", "name": "Swarm Blackboard", "mimeType": "application/json"},
     {"uri": "psycursis://reflexes", "name": "Compiled Reflexes", "mimeType": "application/json"},
+    {"uri": "psycursis://mesh", "name": "Distributed Fleet Mesh", "mimeType": "application/json"},
 ]
 
 
@@ -1086,6 +1148,39 @@ class MultiCursorMcpServer:
                 fallback_to_jev=bool(args.get("fallback_to_jev", True)),
                 target=target,
             )
+        if name == "swarm_command":
+            return await self.coordinator.swarm_command(
+                utterance=str(args["utterance"]),
+                x=float(args["x"]) if args.get("x") is not None else None,
+                y=float(args["y"]) if args.get("y") is not None else None,
+                target=target,
+            )
+        if name == "portal_teleport":
+            return await self.coordinator.portal_teleport(
+                source_cursor_id=str(args["source_cursor_id"]),
+                dest_cursor_id=str(args["dest_cursor_id"]),
+                key=str(args["key"]),
+                value=args.get("value"),
+                extract_mode=args.get("extract_mode"),
+                paste_dest=bool(args.get("paste_dest", False)),
+                dest_ref=args.get("dest_ref"),
+                target=target,
+            )
+        if name == "ghost_compare":
+            return self.coordinator.ghost_compare(
+                baseline_name=str(args["baseline_name"]),
+                current_events=args.get("current_events"),
+                tolerance_px=float(args.get("tolerance_px", 24.0)),
+                tolerance_ms=float(args.get("tolerance_ms", 50.0)),
+            )
+        if name == "mesh_dispatch":
+            return await self.coordinator.mesh_dispatch(
+                action=str(args["action"]),
+                name=args.get("name"),
+                url=args.get("url"),
+                tool_name=args.get("tool_name"),
+                calls=args.get("calls"),
+            )
         raise KeyError(f"Unknown tool: {name!r}")
 
     def _read_resource(self, uri: str) -> dict[str, Any]:
@@ -1101,6 +1196,8 @@ class MultiCursorMcpServer:
             return self.coordinator.blackboard.snapshot()
         if uri == "psycursis://reflexes":
             return {"reflexes": self.coordinator.reflexes.list_reflexes()}
+        if uri == "psycursis://mesh":
+            return {"nodes": self.coordinator.mesh.list_nodes()}
         raise KeyError(f"Unknown resource URI: {uri!r}")
 
     def notify_progress(
@@ -1134,7 +1231,7 @@ class MultiCursorMcpServer:
                     "capabilities": {"tools": {}, "resources": {}},
                     "serverInfo": {
                         "name": "psycursis",
-                        "version": "2.0.0",
+                        "version": "3.0.0",
                     },
                 },
             )
