@@ -51,7 +51,7 @@ Psycursis itself has **zero LLM API dependencies** — Hermes handles planning v
 
    Or register via CLI:
    ```bash
-   hermes mcp add psycursis -- python3 -m psycursis.cli --backend noca-lite --noca-sandbox my-lite --auto-connect --tool-profile browser
+   hermes mcp add psycursis --command python3 --env PYTHONPATH=/path/to/Psycursis/src --args -m psycursis.cli --backend noca-lite --noca-sandbox my-lite --auto-connect --tool-profile browser
    ```
 
 3. **Verify NOCA Lite readiness before invoking desktop tools:**

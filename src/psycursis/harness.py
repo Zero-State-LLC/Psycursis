@@ -162,9 +162,16 @@ def render_client_config(
         ) + "\n"
 
     if client in {"hermes", "hermes-noca"}:
+        if transport == "http":
+            hermes_add_cmd = f"hermes mcp add psycursis --url {http_url}"
+        else:
+            hermes_add_cmd = (
+                f"hermes mcp add psycursis --command {exe} "
+                f"--env PYTHONPATH={src_path} --args " + " ".join(cli_args)
+            )
         lines = [
             "# Paste into ~/.hermes/config.yaml",
-            f"# Or run: hermes mcp add psycursis -- {exe} " + " ".join(cli_args),
+            f"# Or run: {hermes_add_cmd}",
         ]
         if client == "hermes-noca":
             lines.append(

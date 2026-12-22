@@ -354,6 +354,8 @@ def test_cli_harness_and_capabilities_integration() -> None:
         python_exe="/usr/bin/python3",
     )
     assert "mcp_servers:" in cfg
+    assert "--command" in cfg
+    assert "--args" in cfg
     assert '"noca-lite"' in cfg
     assert '"demo-lite"' in cfg
     assert '"--auto-connect"' in cfg

@@ -49,7 +49,7 @@ psycursis --backend mock --doctor --tool-profile browser
 ### Hermes Agent (Nous Research)
 Paste the output of `psycursis --print-config hermes` into `~/.hermes/config.yaml`, or add via CLI:
 ```bash
-hermes mcp add psycursis -- psycursis --backend auto --tool-profile browser
+hermes mcp add psycursis --command python3 --env PYTHONPATH=/path/to/Psycursis/src --args -m psycursis.cli --backend auto --tool-profile browser
 ```
 
 For audited desktop control on a **NOCA Lite** sandbox (optionally paired with a 64-cursor CDP swarm via `--auto-connect`), use the `hermes-noca` preset — see [`docs/NOCA_HERMES.md`](NOCA_HERMES.md):
