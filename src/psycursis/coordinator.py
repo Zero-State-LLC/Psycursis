@@ -103,7 +103,7 @@ class MultiCursorCoordinator:
         touch_backend: WindowsSyntheticTouchBackend | LinuxUinputTouchBackend | None = None,
         cdp_backend: CdpMultiPointerBackend | None = None,
         jev_client: JevClient | None = None,
-        max_cursors: int = 16,
+        max_cursors: int = 64,
     ) -> None:
         self.primary_backend = primary_backend
         self.mpx_backend = mpx_backend if mpx_backend is not None else LinuxMpxBackend()

@@ -429,10 +429,11 @@
   </div>
   <div class="drawer-sec">
     <div class="drawer-sec-title">Active Swarm Scale</div>
-    <div class="drawer-grid" style="grid-template-columns:1fr 1fr 1fr;">
+    <div class="drawer-grid" style="grid-template-columns:repeat(4,1fr);">
       <button class="tool psy-v2-active" id="btn-scale-8" aria-label="Scale active swarm to 8 cursors">8c</button>
       <button class="tool" id="btn-scale-16" aria-label="Scale active swarm to 16 cursors">16c</button>
       <button class="tool" id="btn-scale-32" aria-label="Scale active swarm to 32 cursors">32c</button>
+      <button class="tool" id="btn-scale-64" aria-label="Scale active swarm to 64 cursors">64c</button>
     </div>
   </div>
   <div class="drawer-hint">
@@ -1211,13 +1212,13 @@
   const activeAgentPids = new Set();
 
   const setScaleButtons = (n) => {
-    [8, 16, 32].forEach((sz) => {
+    [8, 16, 32, 64].forEach((sz) => {
       const b = document.getElementById(`btn-scale-${sz}`);
       if (b) b.classList.toggle('psy-v2-active', sz === n);
     });
   };
   const setSwarmCount = (n) => {
-    swarmCount = Math.max(4, Math.min(32, Number(n) || 8));
+    swarmCount = Math.max(4, Math.min(64, Number(n) || 8));
     setScaleButtons(swarmCount);
     if (demoRunning && activeRunAgent) {
       for (let i = 1; i <= swarmCount; i++) {
@@ -1228,7 +1229,7 @@
     log(`[Swarm Scale] Active working swarm set to ${swarmCount} cursors.`);
     return swarmCount;
   };
-  [8, 16, 32].forEach((sz) => {
+  [8, 16, 32, 64].forEach((sz) => {
     const b = document.getElementById(`btn-scale-${sz}`);
     if (b) b.addEventListener('click', () => setSwarmCount(sz));
   });

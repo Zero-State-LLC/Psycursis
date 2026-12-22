@@ -38,7 +38,7 @@ def detect_capabilities(
     cdp_backend: CdpMultiPointerBackend | None = None,
     target_window: TargetWindow | None = None,
     conflict_policy: ConflictPolicy = ConflictPolicy.SWITCHED,
-    max_cursors: int = 16,
+    max_cursors: int = 64,
 ) -> Capabilities:
     """Compute honest multi-cursor capabilities for the host + target."""
     os_name = sys.platform

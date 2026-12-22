@@ -161,14 +161,14 @@ TOOL_DEFINITIONS: list[dict[str, Any]] = [
     {
         "name": "pool_init",
         "description": (
-            "Initialize or resize the virtual cursor pool (1-16 cursors, e.g. 5-10) "
+            "Initialize or resize the virtual cursor pool (1-64 cursors, e.g. 5-16 or 32-64) "
             "with colored badges (AI-01, AI-02, ...), optional pane labels, conflict policy, "
             "lease enforcement, and optional CDP / OS multi-touch backends."
         ),
         "inputSchema": {
             "type": "object",
             "properties": {
-                "count": {"type": "integer", "minimum": 1, "maximum": 16, "default": 5},
+                "count": {"type": "integer", "minimum": 1, "maximum": 64, "default": 5},
                 "target": _TARGET_SCHEMA,
                 "conflict_policy": {
                     "type": "string",
