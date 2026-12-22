@@ -38,6 +38,14 @@ from .models import (
     SwarmTuning,
     TargetWindow,
 )
+from .backends.cdp_extensions import (
+    CdpContextRegistry,
+    SessionVault,
+    get_env_download_dir,
+    summarize_download_dir,
+    wait_for_download_file,
+)
+from .healer import ElementFingerprint, compile_trace_to_playbook, resolve_against_elements
 from .native_bridge import (
     frame_diff_hotspots as native_frame_diff,
     locate_template as native_locate_template,
@@ -46,7 +54,9 @@ from .native_bridge import (
     plan_swarm_step as native_plan_step,
     render_overlay_rgba as native_render_overlay,
     run_native_benchmark,
+    ssim_diff as native_ssim_diff,
 )
+from .watchers import VisionWatcherManager
 from .singularity import SwarmMemory, dag_to_sketch, plan_dag_waves
 from .orbital import (
     CognitiveSketchBoard,
@@ -132,6 +142,11 @@ class MultiCursorCoordinator:
         # v6.0.0 Singularity primitives
         self.memory: SwarmMemory = SwarmMemory()
         self._last_dag: dict[str, Any] = {}
+        # v7.0.0 Apex primitives
+        self.session_vault: SessionVault = SessionVault()
+        self.context_registry: CdpContextRegistry = CdpContextRegistry()
+        self.watchers: VisionWatcherManager = VisionWatcherManager()
+        self.paused: bool = False
         self._escalations: dict[str, dict[str, Any]] = {}
         self.tuning: SwarmTuning = TUNING_PRESETS["balanced"]
         self.default_target: TargetWindow = TargetWindow()
@@ -3227,3 +3242,281 @@ class MultiCursorCoordinator:
             tree_format=tree_format,
             since=since,
         )
+
+    # ── v7.0.0 Apex capabilities ─────────────────────────────────────────
+
+    def set_paused(self, paused: bool) -> dict[str, Any]:
+        self.paused = bool(paused)
+        self.event_bus.publish("swarm_pause_state", {"paused": self.paused})
+        return {"ok": True, "paused": self.paused}
+
+    async def cdp_context_manage(
+        self,
+        action: str = "list",
+        context_id: str | None = None,
+        label: str | None = None,
+        cursor_id: str | None = None,
+    ) -> dict[str, Any]:
+        act = str(action or "list").lower()
+        if act == "list":
+            return self.context_registry.list()
+        if act == "create":
+            cid = str(context_id or f"ctx-{int(time.time() * 1000) % 1000000}")
+            isolated = False
+            if self.cdp_backend is not None and self.cdp_backend.is_available():
+                try:
+                    res = await self.cdp_backend.send("Target.createBrowserContext", {})
+                    if res.get("browserContextId"):
+                        cid = str(res["browserContextId"])
+                        isolated = True
+                except Exception:
+                    pass
+            entry = self.context_registry.register(
+                cid,
+                label=label or cid,
+                cursor_ids=[cursor_id] if cursor_id else [],
+                isolated=isolated,
+            )
+            self.event_bus.publish("cdp_context_created", entry)
+            return {"ok": True, "context": entry}
+        if act == "bind":
+            if not context_id or not cursor_id:
+                raise ValueError("context_id and cursor_id are required for action='bind'")
+            return {"ok": True, "context": self.context_registry.bind(context_id, cursor_id)}
+        if act == "dispose":
+            if not context_id:
+                raise ValueError("context_id is required for action='dispose'")
+            if self.cdp_backend is not None and self.cdp_backend.is_available():
+                try:
+                    await self.cdp_backend.send("Target.disposeBrowserContext", {"browserContextId": context_id})
+                except Exception:
+                    pass
+            return self.context_registry.remove(context_id)
+        raise ValueError(f"Unsupported cdp_context_manage action: {action!r}")
+
+    async def cdp_session_vault(
+        self,
+        action: str = "list",
+        name: str | None = None,
+        cursor_id: str | None = None,
+        cookies: list[dict[str, Any]] | None = None,
+        origins: dict[str, dict[str, Any]] | None = None,
+        redact: bool = True,
+    ) -> dict[str, Any]:
+        act = str(action or "list").lower()
+        if act == "list":
+            return self.session_vault.list()
+        if not name:
+            raise ValueError(f"name is required for cdp_session_vault action={act!r}")
+        if act == "delete":
+            return self.session_vault.delete(name)
+        if act == "save":
+            ck = list(cookies or [])
+            url = None
+            if not ck and self.cdp_backend is not None and self.cdp_backend.is_available():
+                _s, cdp = self._require_cdp(cursor_id)
+                ck = await cdp.get_all_cookies()
+                url = cdp.cdp_url
+            return self.session_vault.save(name, cookies=ck, origins=origins, url=url, redact=redact)
+        if act == "load":
+            entry = self.session_vault.load(name)
+            if entry is None:
+                return {"ok": False, "error": f"Unknown session: {name}"}
+            applied = 0
+            if self.cdp_backend is not None and self.cdp_backend.is_available():
+                try:
+                    _s, cdp = self._require_cdp(cursor_id)
+                    res = await cdp.set_cookies(list(entry.get("cookies") or []))
+                    applied = int(res.get("set_count", 0))
+                except Exception:
+                    pass
+            return {"ok": True, "name": name, "cookies_loaded": len(entry.get("cookies") or []), "cookies_applied": applied, "redacted": entry.get("redacted")}
+        raise ValueError(f"Unsupported cdp_session_vault action: {action!r}")
+
+    async def cdp_upload_files(
+        self,
+        selector: str,
+        files: list[str],
+        cursor_id: str | None = None,
+    ) -> dict[str, Any]:
+        from .backends.cdp_extensions import validate_upload_files
+
+        if self.cdp_backend is not None and self.cdp_backend.is_available():
+            _s, cdp = self._require_cdp(cursor_id)
+            return await cdp.set_file_input_files(selector, files)
+        resolved = validate_upload_files(files)
+        return {"ok": True, "mock": True, "selector": selector, "files": resolved, "count": len(resolved)}
+
+    async def cdp_wait_download(
+        self,
+        download_dir: str | None = None,
+        timeout_s: float = 10.0,
+        cursor_id: str | None = None,
+        before_files: list[str] | None = None,
+    ) -> dict[str, Any]:
+        ddir = download_dir or get_env_download_dir()
+        if self.cdp_backend is not None and self.cdp_backend.is_available():
+            try:
+                _s, cdp = self._require_cdp(cursor_id)
+                await cdp.send(
+                    "Browser.setDownloadBehavior",
+                    {"behavior": "allowAndName", "downloadPath": ddir, "eventsEnabled": True},
+                )
+            except Exception:
+                pass
+        seen = set(before_files) if before_files is not None else summarize_download_dir(ddir)
+        return await wait_for_download_file(ddir, seen, timeout_s=timeout_s)
+
+    async def cdp_network_capture(
+        self,
+        action: str = "list",
+        url_pattern: str = "*",
+        include_bodies: bool = True,
+        limit: int = 50,
+        cursor_id: str | None = None,
+    ) -> dict[str, Any]:
+        cdp = self.cdp_backend
+        if cursor_id and self.cdp_pool.backend_for_cursor(cursor_id) is not None:
+            cdp = self.cdp_pool.backend_for_cursor(cursor_id)
+        if cdp is None:
+            return {"ok": False, "error": "No CDP backend configured", "entries": []}
+        act = str(action or "list").lower()
+        if act == "start":
+            return {"ok": True, **cdp.capture_buffer.start(url_pattern=url_pattern, include_bodies=include_bodies)}
+        if act == "stop":
+            return {"ok": True, **cdp.capture_buffer.stop()}
+        if act == "clear":
+            return {"ok": True, **cdp.capture_buffer.clear()}
+        return {"ok": True, **cdp.capture_buffer.list(url_pattern=url_pattern if url_pattern != "*" else None, limit=limit)}
+
+    async def cdp_network_mock(
+        self,
+        action: str = "list",
+        url_pattern: str | None = None,
+        status: int = 200,
+        body: str | None = None,
+        json_body: Any = None,
+        headers: dict[str, str] | None = None,
+        cursor_id: str | None = None,
+    ) -> dict[str, Any]:
+        cdp = self.cdp_backend
+        if cursor_id and self.cdp_pool.backend_for_cursor(cursor_id) is not None:
+            cdp = self.cdp_pool.backend_for_cursor(cursor_id)
+        if cdp is None:
+            return {"ok": False, "error": "No CDP backend configured", "rules": []}
+        act = str(action or "list").lower()
+        if act == "add":
+            if not url_pattern:
+                raise ValueError("url_pattern is required for action='add'")
+            rule = cdp.mock_registry.add(url_pattern, status=status, body=body, json_body=json_body, headers=headers)
+            if cdp.is_available():
+                await cdp.sync_fetch_interception()
+            return {"ok": True, "rule": rule, **cdp.mock_registry.list()}
+        if act == "clear":
+            cdp.mock_registry.clear()
+            if cdp.is_available():
+                await cdp.sync_fetch_interception()
+            return {"ok": True, **cdp.mock_registry.list()}
+        return {"ok": True, **cdp.mock_registry.list()}
+
+    async def cdp_locate_healed(
+        self,
+        anchors: dict[str, Any],
+        action: str = "locate",
+        text: str | None = None,
+        cursor_id: str | None = None,
+        elements: list[dict[str, Any]] | None = None,
+        domain: str = "default",
+    ) -> dict[str, Any]:
+        fp = ElementFingerprint.from_dict(anchors or {})
+        elems = elements
+        if elems is None:
+            snap = await self.cdp_snapshot(cursor_id=cursor_id)
+            elems = list(snap.get("elements") or [])
+        mem_key = str(fp.testid or fp.label or fp.ref or "locator")
+        mem_hits = self.memory.query(domain=domain, key=mem_key)
+        mem_sel = None
+        if mem_hits.get("found") and isinstance(mem_hits.get("entry"), dict):
+            mem_sel = str(mem_hits["entry"].get("best_selector") or "") or None
+        resolved = resolve_against_elements(elems, fp, memory_selector=mem_sel)
+        if resolved.get("found") and resolved.get("healed"):
+            self.memory.record(
+                domain=domain,
+                key=mem_key,
+                success=True,
+                selector=str(resolved.get("css_path") or resolved.get("testid") or ""),
+            )
+        act = str(action or "locate").lower()
+        if resolved.get("found") and act in {"click", "type"} and cursor_id:
+            if act == "click":
+                await self.click(cursor_id=cursor_id, x=float(resolved["x"]), y=float(resolved["y"]))
+            elif act == "type" and text is not None:
+                await self.type_text(cursor_id=cursor_id, text=text, x=float(resolved["x"]), y=float(resolved["y"]))
+            resolved["action_executed"] = act
+        return resolved
+
+    async def trace_compile_playbook(
+        self,
+        name: str,
+        events: list[dict[str, Any]] | None = None,
+        parameterize: bool = True,
+    ) -> dict[str, Any]:
+        src_events = list(events) if events is not None else list(self.tracer.events)
+        compiled = compile_trace_to_playbook(
+            src_events,
+            name=name,
+            parameterize=parameterize,
+            redact_fn=(lambda s: str(redact_sensitive_data(s))) if self.policy.redact_secrets else None,
+        )
+        saved = self.playbooks.save(
+            name=compiled["name"],
+            steps=compiled["steps"],
+            description=compiled["description"],
+        )
+        return {"ok": True, "playbook": compiled, "saved": saved}
+
+    async def vision_ssim_diff(
+        self,
+        image_a_path: str | None = None,
+        image_b_path: str | None = None,
+        image_a_b64: str | None = None,
+        image_b_b64: str | None = None,
+    ) -> dict[str, Any]:
+        from .vision import load_image_rgb
+
+        rgb_a, wa, ha = load_image_rgb(path=image_a_path, b64_png=image_a_b64)
+        rgb_b, wb, hb = load_image_rgb(path=image_b_path, b64_png=image_b_b64)
+        if (wa, ha) != (wb, hb):
+            raise ValueError(f"Image dimensions must match for SSIM: {(wa, ha)} vs {(wb, hb)}")
+        return {"width": wa, "height": ha, **native_ssim_diff(rgb_a, rgb_b, wa, ha)}
+
+    async def vision_watch(
+        self,
+        action: str = "status",
+        watcher_id: str | None = None,
+        name: str | None = None,
+        cursor_id: str | None = None,
+        roi: list[int] | None = None,
+        threshold: float = 0.08,
+        image_path: str | None = None,
+        image_b64: str | None = None,
+    ) -> dict[str, Any]:
+        from .vision import load_image_rgb
+
+        act = str(action or "status").lower()
+        if act == "start":
+            w = self.watchers.start(name=name or watcher_id, cursor_id=cursor_id, roi=roi, threshold=threshold)
+            self.event_bus.publish("vision_watch_started", w)
+            return {"ok": True, "watcher": w}
+        if act == "stop":
+            return self.watchers.stop(watcher_id=watcher_id or name)
+        if act == "poll":
+            wid = watcher_id or name
+            if not wid:
+                raise ValueError("watcher_id is required for action='poll'")
+            rgb, w, h = load_image_rgb(path=image_path, b64_png=image_b64)
+            res = self.watchers.feed_frame(wid, rgb, w, h)
+            if res.get("triggered") and res.get("alert"):
+                self.event_bus.publish("vision_watch_triggered", res["alert"])
+            return {"ok": True, **res}
+        return {"ok": True, **self.watchers.snapshot()}

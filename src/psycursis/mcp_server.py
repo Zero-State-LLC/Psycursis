@@ -1132,6 +1132,149 @@ TOOL_DEFINITIONS: list[dict[str, Any]] = [
             },
         },
     },
+    {
+        "name": "cdp_context_manage",
+        "description": "Create, list, bind, or dispose isolated incognito browser contexts (1 persona/cookie jar per cursor).",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "action": {"type": "string", "enum": ["create", "list", "bind", "dispose"], "default": "list"},
+                "context_id": {"type": "string"},
+                "label": {"type": "string"},
+                "cursor_id": {"type": "string"},
+            },
+        },
+    },
+    {
+        "name": "cdp_session_vault",
+        "description": "Save, load, list, or delete redacted cookie & storage auth session snapshots in atomic JSON vault.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "action": {"type": "string", "enum": ["save", "load", "list", "delete"], "default": "list"},
+                "name": {"type": "string"},
+                "cursor_id": {"type": "string"},
+                "cookies": {"type": "array"},
+                "origins": {"type": "object"},
+                "redact": {"type": "boolean", "default": True},
+            },
+        },
+    },
+    {
+        "name": "cdp_upload_files",
+        "description": "Attach one or more local files to a file input element via DOM.setFileInputFiles.",
+        "inputSchema": {
+            "type": "object",
+            "required": ["selector", "files"],
+            "properties": {
+                "selector": {"type": "string"},
+                "files": {"type": "array", "items": {"type": "string"}},
+                "cursor_id": {"type": "string"},
+            },
+        },
+    },
+    {
+        "name": "cdp_wait_download",
+        "description": "Configure Chromium downloads and wait until a completed file lands in download_dir.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "download_dir": {"type": "string"},
+                "timeout_s": {"type": "number", "default": 10.0},
+                "cursor_id": {"type": "string"},
+                "before_files": {"type": "array", "items": {"type": "string"}},
+            },
+        },
+    },
+    {
+        "name": "cdp_network_capture",
+        "description": "Start, list, clear, or stop redacted wire-level XHR/fetch/JSON response capture.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "action": {"type": "string", "enum": ["start", "list", "clear", "stop"], "default": "list"},
+                "url_pattern": {"type": "string", "default": "*"},
+                "include_bodies": {"type": "boolean", "default": True},
+                "limit": {"type": "integer", "default": 50},
+                "cursor_id": {"type": "string"},
+            },
+        },
+    },
+    {
+        "name": "cdp_network_mock",
+        "description": "Add, list, or clear deterministic URL-pattern HTTP mock responses via CDP Fetch.fulfillRequest.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "action": {"type": "string", "enum": ["add", "list", "clear"], "default": "list"},
+                "url_pattern": {"type": "string"},
+                "status": {"type": "integer", "default": 200},
+                "body": {"type": "string"},
+                "json_body": {"type": "object"},
+                "headers": {"type": "object"},
+                "cursor_id": {"type": "string"},
+            },
+        },
+    },
+    {
+        "name": "cdp_locate_healed",
+        "description": "Resolve, click, or type via 5-anchor self-healing DOM locator (ref, testid, role+name, css_path, rel_bbox).",
+        "inputSchema": {
+            "type": "object",
+            "required": ["anchors"],
+            "properties": {
+                "anchors": {"type": "object"},
+                "action": {"type": "string", "enum": ["locate", "click", "type"], "default": "locate"},
+                "text": {"type": "string"},
+                "cursor_id": {"type": "string"},
+                "elements": {"type": "array"},
+                "domain": {"type": "string", "default": "default"},
+            },
+        },
+    },
+    {
+        "name": "trace_compile_playbook",
+        "description": "Auto-compile recorded JSONL trace events into a reusable parameterized playbook with secret redaction.",
+        "inputSchema": {
+            "type": "object",
+            "required": ["name"],
+            "properties": {
+                "name": {"type": "string"},
+                "events": {"type": "array"},
+                "parameterize": {"type": "boolean", "default": True},
+            },
+        },
+    },
+    {
+        "name": "vision_ssim_diff",
+        "description": "Compute perceptual 8x8 luminance SSIM, 64-bit dHash Hamming distance, and changed bbox (Rust abi=700).",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "image_a_path": {"type": "string"},
+                "image_b_path": {"type": "string"},
+                "image_a_b64": {"type": "string"},
+                "image_b_b64": {"type": "string"},
+            },
+        },
+    },
+    {
+        "name": "vision_watch",
+        "description": "Manage System-0 ROI visual watchers emitting EventBus alerts on thresholded frame deltas.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "action": {"type": "string", "enum": ["start", "poll", "status", "stop"], "default": "status"},
+                "watcher_id": {"type": "string"},
+                "name": {"type": "string"},
+                "cursor_id": {"type": "string"},
+                "roi": {"type": "array", "items": {"type": "integer"}},
+                "threshold": {"type": "number", "default": 0.08},
+                "image_path": {"type": "string"},
+                "image_b64": {"type": "string"},
+            },
+        },
+    },
 ]
 
 _TOOL_SCHEMAS: dict[str, dict[str, Any]] = {
@@ -1171,6 +1314,13 @@ _BROWSER_TOOLS: frozenset[str] = _CORE_TOOLS | frozenset(
         "cdp_extract",
         "cdp_screenshot",
         "fill_form_parallel",
+        "cdp_context_manage",
+        "cdp_session_vault",
+        "cdp_upload_files",
+        "cdp_wait_download",
+        "cdp_network_capture",
+        "cdp_network_mock",
+        "cdp_locate_healed",
     }
 )
 
@@ -1185,6 +1335,8 @@ _QA_TOOLS: frozenset[str] = _BROWSER_TOOLS | frozenset(
         "cdp_hotfix_preview",
         "swarm_matrix",
         "trace_control",
+        "trace_compile_playbook",
+        "vision_ssim_diff",
     }
 )
 
@@ -1223,6 +1375,7 @@ _RESOURCE_DEFINITIONS: list[dict[str, str]] = [
     {"uri": "psycursis://native", "name": "Rust Native Core Status", "mimeType": "application/json"},
     {"uri": "psycursis://memory", "name": "Persistent Swarm Memory", "mimeType": "application/json"},
     {"uri": "psycursis://dag", "name": "Latest Swarm DAG Execution", "mimeType": "application/json"},
+    {"uri": "psycursis://watchers", "name": "System-0 Visual Watchers", "mimeType": "application/json"},
 ]
 
 
@@ -1745,6 +1898,86 @@ class MultiCursorMcpServer:
                 height=int(args.get("height", 360)),
                 include_png_b64=bool(args.get("include_png_b64", True)),
             )
+        if name == "cdp_context_manage":
+            return await self.coordinator.cdp_context_manage(
+                action=str(args.get("action", "list")),
+                context_id=args.get("context_id"),
+                label=args.get("label"),
+                cursor_id=args.get("cursor_id"),
+            )
+        if name == "cdp_session_vault":
+            return await self.coordinator.cdp_session_vault(
+                action=str(args.get("action", "list")),
+                name=args.get("name"),
+                cursor_id=args.get("cursor_id"),
+                cookies=args.get("cookies"),
+                origins=args.get("origins"),
+                redact=bool(args.get("redact", True)),
+            )
+        if name == "cdp_upload_files":
+            return await self.coordinator.cdp_upload_files(
+                selector=str(args["selector"]),
+                files=list(args["files"]),
+                cursor_id=args.get("cursor_id"),
+            )
+        if name == "cdp_wait_download":
+            return await self.coordinator.cdp_wait_download(
+                download_dir=args.get("download_dir"),
+                timeout_s=float(args.get("timeout_s", 10.0)),
+                cursor_id=args.get("cursor_id"),
+                before_files=args.get("before_files"),
+            )
+        if name == "cdp_network_capture":
+            return await self.coordinator.cdp_network_capture(
+                action=str(args.get("action", "list")),
+                url_pattern=str(args.get("url_pattern", "*")),
+                include_bodies=bool(args.get("include_bodies", True)),
+                limit=int(args.get("limit", 50)),
+                cursor_id=args.get("cursor_id"),
+            )
+        if name == "cdp_network_mock":
+            return await self.coordinator.cdp_network_mock(
+                action=str(args.get("action", "list")),
+                url_pattern=args.get("url_pattern"),
+                status=int(args.get("status", 200)),
+                body=args.get("body"),
+                json_body=args.get("json_body"),
+                headers=args.get("headers"),
+                cursor_id=args.get("cursor_id"),
+            )
+        if name == "cdp_locate_healed":
+            return await self.coordinator.cdp_locate_healed(
+                anchors=dict(args["anchors"]),
+                action=str(args.get("action", "locate")),
+                text=args.get("text"),
+                cursor_id=args.get("cursor_id"),
+                elements=args.get("elements"),
+                domain=str(args.get("domain", "default")),
+            )
+        if name == "trace_compile_playbook":
+            return await self.coordinator.trace_compile_playbook(
+                name=str(args["name"]),
+                events=args.get("events"),
+                parameterize=bool(args.get("parameterize", True)),
+            )
+        if name == "vision_ssim_diff":
+            return await self.coordinator.vision_ssim_diff(
+                image_a_path=args.get("image_a_path"),
+                image_b_path=args.get("image_b_path"),
+                image_a_b64=args.get("image_a_b64"),
+                image_b_b64=args.get("image_b_b64"),
+            )
+        if name == "vision_watch":
+            return await self.coordinator.vision_watch(
+                action=str(args.get("action", "status")),
+                watcher_id=args.get("watcher_id"),
+                name=args.get("name"),
+                cursor_id=args.get("cursor_id"),
+                roi=args.get("roi"),
+                threshold=float(args.get("threshold", 0.08)),
+                image_path=args.get("image_path"),
+                image_b64=args.get("image_b64"),
+            )
         raise KeyError(f"Unknown tool: {name!r}")
 
     def _read_resource(self, uri: str) -> dict[str, Any]:
@@ -1774,6 +2007,8 @@ class MultiCursorMcpServer:
             return self.coordinator.memory.snapshot()
         if uri == "psycursis://dag":
             return dict(self.coordinator._last_dag)
+        if uri == "psycursis://watchers":
+            return self.coordinator.watchers.snapshot()
         raise KeyError(f"Unknown resource URI: {uri!r}")
 
     def notify_progress(

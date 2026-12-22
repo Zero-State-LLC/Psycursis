@@ -4,9 +4,9 @@
 
 ### Cross-platform multi-cursor AI swarm MCP server
 
-[![Version](https://img.shields.io/badge/version-6.1.0-ec4899?style=for-the-badge)](./VERSION)
+[![Version](https://img.shields.io/badge/version-7.0.0-ec4899?style=for-the-badge)](./VERSION)
 [![CI](https://img.shields.io/github/actions/workflow/status/Zero-State-LLC/Psycursis/ci.yml?branch=main&label=CI&style=for-the-badge)](./.github/workflows/ci.yml)
-[![MCP Tools](https://img.shields.io/badge/MCP-61%20tools%20%C2%B7%2013%20resources%20%C2%B7%205%20prompts-0ea5e9?style=for-the-badge)](./docs/MCP_TOOLS.md)
+[![MCP Tools](https://img.shields.io/badge/MCP-71%20tools%20%C2%B7%2014%20resources%20%C2%B7%205%20prompts-0ea5e9?style=for-the-badge)](./docs/MCP_TOOLS.md)
 [![Platforms](https://img.shields.io/badge/platforms-Linux%20%7C%20macOS%20%7C%20Windows-14b8a6?style=for-the-badge)](./docs/ARCHITECTURE.md)
 [![License](https://img.shields.io/badge/license-Apache%202.0-22c55e?style=for-the-badge)](./LICENSE)
 
@@ -14,7 +14,7 @@
 
 **One MCP interface. 1–64 labeled virtual cursors (`AI-01`..`AI-64`). Zero required runtime dependencies.**
 
-Psycursis wraps [`cua-driver`](https://cua.ai) with a 4-tier execution engine and a zero-crate **Rust native core (`abi=600`, `6.95µs` 64-cursor Boids)** — combining embedded `cua-driver` SDK control, Linux X11 MPX, OS multi-touch, and a zero-dependency Chromium/Electron CDP multi-tab & DOM-ref swarm — while reporting honest OS capabilities instead of pretending every native window supports 64 simultaneous mouse drags.
+Psycursis wraps [`cua-driver`](https://cua.ai) with a 4-tier execution engine and a zero-crate **Rust native core (`abi=700`, `6.68µs` 64-cursor Boids, `208.78µs` SSIM/dHash)** — combining embedded `cua-driver` SDK control, Linux X11 MPX, OS multi-touch, and a zero-dependency Chromium/Electron CDP multi-tab & isolated-context swarm — while reporting honest OS capabilities instead of pretending every native window supports 64 simultaneous mouse drags.
 
 [Install](#install) · [Use Cases](#use-cases) · [Agent Harness](./docs/AGENT_HARNESS.md) · [Architecture](./docs/ARCHITECTURE.md) · [MCP Tools](./docs/MCP_TOOLS.md) · [WSL2 Bridge](./docs/WSL2_BRIDGE.md) · [Live Decks](#live-decks-obstacle-course-playground--trace-cinema) · [Changelog](./CHANGELOG.md)
 
@@ -118,8 +118,8 @@ python3 -m venv --system-site-packages .venv
 ### Docker
 
 ```bash
-docker build -t psycursis:6.1.0 .
-docker run --rm -p 8790:8790 psycursis:6.1.0
+docker build -t psycursis:7.0.0 .
+docker run --rm -p 8790:8790 psycursis:7.0.0
 ```
 
 Paste the generated block into your MCP client (`mcp_config.json`, `~/.cursor/mcp.json`, Claude Code, etc.):
@@ -137,7 +137,7 @@ Paste the generated block into your MCP client (`mcp_config.json`, `~/.cursor/mc
 
 ### Works Across Every Agent Harness
 
-Generate ready-to-paste configs with trimmed `--tool-profile` presets (`core` 14 · `browser` 26 · `qa` 35 · `full` 61), portable [`skills/psycursis/SKILL.md`](./skills/psycursis/SKILL.md), and plugin manifests ([`openclaw.plugin.json`](./openclaw.plugin.json), [`.claude-plugin/plugin.json`](./.claude-plugin/plugin.json)):
+Generate ready-to-paste configs with trimmed `--tool-profile` presets (`core` 14 · `browser` 33 · `qa` 44 · `full` 71), portable [`skills/psycursis/SKILL.md`](./skills/psycursis/SKILL.md), and plugin manifests ([`openclaw.plugin.json`](./openclaw.plugin.json), [`.claude-plugin/plugin.json`](./.claude-plugin/plugin.json)):
 
 ```bash
 .venv/bin/psycursis --print-config hermes
@@ -179,10 +179,10 @@ google-chrome --remote-debugging-port=9222 examples/swarm_playground.html
 ## Tests
 
 ```bash
-# Python unit + architecture governance suite (76 passed, 1 skipped without Chromium)
+# Python unit, governance & live Chromium E2E suite (84 passed, 0 skipped)
 .venv/bin/python -m pytest -v
 
-# Zero-crate Rust native core & overlay compositor tests (9 + 1 passed)
+# Zero-crate Rust native core (abi=700) & overlay compositor tests (11 + 1 passed)
 cargo test --manifest-path rust/psycursis-core/Cargo.toml
 cargo test --manifest-path rust/psycursis-overlay/Cargo.toml
 

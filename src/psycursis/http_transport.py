@@ -175,9 +175,60 @@ class StreamableHttpMcpServer:
                         "tool_profile": self.mcp_server.tool_profile,
                         "sessions": len(self._sessions),
                         "sse_subscribers": coord.event_bus.subscriber_count,
+                        "paused": bool(getattr(coord, "paused", False)),
+                        "pending_escalations": len(getattr(coord, "_escalations", {})),
                     }
                 ).encode("utf-8")
                 await self._write_response(writer, 200, "OK", "application/json", payload)
+                return
+
+            if method == "GET" and path.startswith("/stream/"):
+                cid = path.split("/stream/", 1)[1].strip()
+                coord = self.mcp_server.coordinator
+                cdp = coord.cdp_pool.backend_for_cursor(cid) or coord.cdp_backend
+                if cdp is not None and cdp.is_available():
+                    try:
+                        shot = await cdp.screenshot(fmt="jpeg", quality=70)
+                        b64 = shot.get("data_base64")
+                        if b64:
+                            import base64 as _b64
+
+                            raw = _b64.b64decode(b64)
+                            await self._write_response(writer, 200, "OK", "image/jpeg", raw)
+                            return
+                    except Exception:
+                        pass
+                payload = json.dumps({"ok": False, "cursor_id": cid, "reason": "no_live_cdp_tab"}).encode("utf-8")
+                await self._write_response(writer, 200, "OK", "application/json", payload)
+                return
+
+            if method == "POST" and path.startswith("/control/"):
+                coord = self.mcp_server.coordinator
+                sub = path.split("/control/", 1)[1].strip()
+                data = json.loads(body.decode("utf-8")) if body else {}
+                if sub == "pause":
+                    res = coord.set_paused(True)
+                elif sub == "resume":
+                    res = coord.set_paused(False)
+                elif sub == "approve-esc":
+                    cid = str(data.get("cursor_id") or "")
+                    decision = str(data.get("decision") or "approve")
+                    res = await coord.swarm_resume(cursor_id=cid, decision=decision, reason=data.get("reason"))
+                    coord.event_bus.publish("esc_resolved", {"cursor_id": cid, "decision": decision})
+                elif sub == "bubble":
+                    res = await coord.coop_set_human_bubble(
+                        x=float(data.get("x", 0.0)),
+                        y=float(data.get("y", 0.0)),
+                        radius=float(data.get("radius", 90.0)),
+                        active=bool(data.get("active", True)),
+                    )
+                elif sub == "command":
+                    text = str(data.get("text") or "").strip()
+                    res = await coord.swarm_command(text)
+                else:
+                    await self._write_response(writer, 404, "Not Found", "application/json", b'{"error":"Unknown control endpoint"}')
+                    return
+                await self._write_response(writer, 200, "OK", "application/json", json.dumps({"ok": True, "result": res}).encode("utf-8"))
                 return
 
             if method == "GET" and path == "/events/recent":

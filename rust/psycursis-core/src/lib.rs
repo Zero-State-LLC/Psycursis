@@ -1,18 +1,41 @@
-//! Psycursis v6.0.0 ("Singularity") zero-dependency Rust native engine.
+//! Psycursis v7.0.0 ("Apex") zero-dependency Rust native engine.
 //!
-//! Exports a stable C ABI (`psy_abi_version() == 600`) loaded by Python `ctypes`:
+//! Exports a stable C ABI (`psy_abi_version() == 700`) loaded by Python `ctypes`:
 //! - `psy_plan_swarm_step`: Boids inter-cursor separation + Co-Op Shield deflection + lease clamping
 //! - `psy_frame_diff_hotspots`: System-0 RGB frame-diff motion hotspot detector (BFS connected components)
 //! - `psy_template_locate`: System-0 coarse-to-fine normalized SAD template grounder
 //! - `psy_layout_overlaps_sweep`: O(n log n) sweep-line spatial rectangle overlap detector
 //! - `psy_optical_flow_predict`: Dimension-12 optical-flow velocity & predictive intercept calculator
 //! - `psy_render_overlay_rgba`: Software RGBA desktop overlay compositor (arrows + halos + Co-Op Shield)
+//! - `psy_ssim_diff`: Perceptual 8×8 windowed luminance SSIM + 64-bit dHash Hamming distance + changed bbox
+//! - `psy_roi_delta`: Sub-millisecond ROI MAD & changed-pixel ratio for visual watchers
 
 pub mod net_engine;
 
 use std::collections::VecDeque;
 
-pub const PSY_ABI_VERSION: u32 = 600;
+pub const PSY_ABI_VERSION: u32 = 700;
+
+/// C-ABI output struct for `psy_ssim_diff`.
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Default)]
+pub struct PsySsimResult {
+    pub ssim: f64,
+    pub dhash_dist: u32,
+    pub bx: u32,
+    pub by: u32,
+    pub bw: u32,
+    pub bh: u32,
+    pub _pad: u32,
+}
+
+/// C-ABI output struct for `psy_roi_delta`.
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Default)]
+pub struct PsyRoiDeltaResult {
+    pub mad: f64,
+    pub changed_ratio: f64,
+}
 
 /// C-ABI cursor descriptor for `psy_render_overlay_rgba`.
 #[repr(C)]
@@ -762,7 +785,7 @@ mod tests {
 
     #[test]
     fn test_abi_version() {
-        assert_eq!(psy_abi_version(), 600);
+        assert_eq!(psy_abi_version(), 700);
     }
 
     #[test]
@@ -883,4 +906,257 @@ mod tests {
         assert_eq!(total, 1);
         assert_eq!((pairs[0].a, pairs[0].b), (0, 1));
     }
+
+    #[test]
+    fn test_ssim_identical_and_changed() {
+        let (w, h) = (32usize, 32usize);
+        let a = vec![40u8; w * h * 3];
+        let r_same = ssim_diff_rgb(&a, &a, w, h);
+        assert!((r_same.ssim - 1.0).abs() < 1e-6);
+        assert_eq!(r_same.dhash_dist, 0);
+        assert_eq!(r_same.bw, 0);
+
+        let mut b = a.clone();
+        for y in 8..24 {
+            for x in 8..24 {
+                let i = (y * w + x) * 3;
+                b[i] = 240;
+                b[i + 1] = 240;
+                b[i + 2] = 240;
+            }
+        }
+        let r_diff = ssim_diff_rgb(&a, &b, w, h);
+        assert!(r_diff.ssim < 0.85, "expected lower SSIM, got {}", r_diff.ssim);
+        assert!(r_diff.dhash_dist > 0);
+        assert!(r_diff.bw > 0 && r_diff.bh > 0);
+    }
+
+    #[test]
+    fn test_roi_delta_detects_change() {
+        let (w, h) = (32usize, 32usize);
+        let a = vec![20u8; w * h * 3];
+        let mut b = a.clone();
+        for y in 2..10 {
+            for x in 2..10 {
+                let i = (y * w + x) * 3;
+                b[i] = 220;
+                b[i + 1] = 220;
+                b[i + 2] = 220;
+            }
+        }
+        let r_inside = roi_delta_rgb(&a, &b, w, h, 2, 2, 8, 8);
+        let r_outside = roi_delta_rgb(&a, &b, w, h, 16, 16, 8, 8);
+        assert!(r_inside.mad > 0.7);
+        assert!(r_inside.changed_ratio > 0.99);
+        assert_eq!(r_outside.mad, 0.0);
+        assert_eq!(r_outside.changed_ratio, 0.0);
+    }
+}
+
+#[inline]
+fn rgb_luma(rgb: &[u8], idx: usize) -> f64 {
+    0.299 * (rgb[idx] as f64) + 0.587 * (rgb[idx + 1] as f64) + 0.114 * (rgb[idx + 2] as f64)
+}
+
+/// 64-bit gradient difference hash (dHash) over 9×8 bilinearly sampled luminance grid.
+fn dhash64_rgb(rgb: &[u8], w: usize, h: usize) -> u64 {
+    if w == 0 || h == 0 || rgb.len() < w * h * 3 {
+        return 0;
+    }
+    let mut grid = [0f64; 9 * 8];
+    for gy in 0..8 {
+        let sy = (gy * h) / 8;
+        for gx in 0..9 {
+            let sx = ((gx * w) / 9).min(w - 1);
+            let idx = (sy * w + sx) * 3;
+            grid[gy * 9 + gx] = rgb_luma(rgb, idx);
+        }
+    }
+    let mut bits = 0u64;
+    let mut bit_idx = 0u32;
+    for gy in 0..8 {
+        for gx in 0..8 {
+            if grid[gy * 9 + gx] > grid[gy * 9 + gx + 1] {
+                bits |= 1u64 << bit_idx;
+            }
+            bit_idx += 1;
+        }
+    }
+    bits
+}
+
+/// Pure-Rust 8×8 windowed luminance SSIM + 64-bit dHash Hamming distance + changed block bbox.
+pub fn ssim_diff_rgb(a: &[u8], b: &[u8], w: usize, h: usize) -> PsySsimResult {
+    let need = w.saturating_mul(h).saturating_mul(3);
+    if w == 0 || h == 0 || a.len() < need || b.len() < need {
+        return PsySsimResult::default();
+    }
+    let c1 = (0.01f64 * 255.0).powi(2);
+    let c2 = (0.03f64 * 255.0).powi(2);
+    let bw = 8usize.min(w);
+    let bh = 8usize.min(h);
+    let mut ssim_sum = 0.0f64;
+    let mut blocks = 0usize;
+    let mut min_x = w;
+    let mut min_y = h;
+    let mut max_x = 0usize;
+    let mut max_y = 0usize;
+    let mut any_changed = false;
+
+    let mut y0 = 0usize;
+    while y0 < h {
+        let y1 = (y0 + bh).min(h);
+        let mut x0 = 0usize;
+        while x0 < w {
+            let x1 = (x0 + bw).min(w);
+            let mut n = 0.0f64;
+            let mut sum_a = 0.0f64;
+            let mut sum_b = 0.0f64;
+            for y in y0..y1 {
+                for x in x0..x1 {
+                    let idx = (y * w + x) * 3;
+                    sum_a += rgb_luma(a, idx);
+                    sum_b += rgb_luma(b, idx);
+                    n += 1.0;
+                }
+            }
+            let mu_a = sum_a / n;
+            let mu_b = sum_b / n;
+            let mut var_a = 0.0f64;
+            let mut var_b = 0.0f64;
+            let mut cov = 0.0f64;
+            for y in y0..y1 {
+                for x in x0..x1 {
+                    let idx = (y * w + x) * 3;
+                    let da = rgb_luma(a, idx) - mu_a;
+                    let db = rgb_luma(b, idx) - mu_b;
+                    var_a += da * da;
+                    var_b += db * db;
+                    cov += da * db;
+                }
+            }
+            let denom = (n - 1.0).max(1.0);
+            var_a /= denom;
+            var_b /= denom;
+            cov /= denom;
+            let num = (2.0 * mu_a * mu_b + c1) * (2.0 * cov + c2);
+            let den = (mu_a * mu_a + mu_b * mu_b + c1) * (var_a + var_b + c2);
+            let s = (num / den).clamp(0.0, 1.0);
+            ssim_sum += s;
+            blocks += 1;
+            if s < 0.985 {
+                any_changed = true;
+                min_x = min_x.min(x0);
+                min_y = min_y.min(y0);
+                max_x = max_x.max(x1);
+                max_y = max_y.max(y1);
+            }
+            x0 += bw;
+        }
+        y0 += bh;
+    }
+
+    let ha = dhash64_rgb(a, w, h);
+    let hb = dhash64_rgb(b, w, h);
+    PsySsimResult {
+        ssim: if blocks > 0 { ssim_sum / (blocks as f64) } else { 1.0 },
+        dhash_dist: (ha ^ hb).count_ones(),
+        bx: if any_changed { min_x as u32 } else { 0 },
+        by: if any_changed { min_y as u32 } else { 0 },
+        bw: if any_changed { (max_x - min_x) as u32 } else { 0 },
+        bh: if any_changed { (max_y - min_y) as u32 } else { 0 },
+        _pad: 0,
+    }
+}
+
+/// Fast ROI mean absolute difference and changed-pixel ratio for visual watchers.
+pub fn roi_delta_rgb(
+    a: &[u8],
+    b: &[u8],
+    w: usize,
+    h: usize,
+    rx: usize,
+    ry: usize,
+    rw: usize,
+    rh: usize,
+) -> PsyRoiDeltaResult {
+    let need = w.saturating_mul(h).saturating_mul(3);
+    if w == 0 || h == 0 || a.len() < need || b.len() < need {
+        return PsyRoiDeltaResult::default();
+    }
+    let x0 = rx.min(w);
+    let y0 = ry.min(h);
+    let x1 = rx.saturating_add(rw).min(w);
+    let y1 = ry.saturating_add(rh).min(h);
+    if x1 <= x0 || y1 <= y0 {
+        return PsyRoiDeltaResult::default();
+    }
+    let mut sum = 0.0f64;
+    let mut changed = 0usize;
+    let mut total = 0usize;
+    for y in y0..y1 {
+        for x in x0..x1 {
+            let idx = (y * w + x) * 3;
+            let dr = (a[idx] as i32 - b[idx] as i32).abs();
+            let dg = (a[idx + 1] as i32 - b[idx + 1] as i32).abs();
+            let db = (a[idx + 2] as i32 - b[idx + 2] as i32).abs();
+            let px_d = (dr + dg + db) as f64 / (3.0 * 255.0);
+            sum += px_d;
+            if px_d >= (12.0 / 255.0) {
+                changed += 1;
+            }
+            total += 1;
+        }
+    }
+    if total == 0 {
+        return PsyRoiDeltaResult::default();
+    }
+    PsyRoiDeltaResult {
+        mad: sum / (total as f64),
+        changed_ratio: (changed as f64) / (total as f64),
+    }
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn psy_ssim_diff(
+    a_ptr: *const u8,
+    b_ptr: *const u8,
+    w: u32,
+    h: u32,
+    out_ptr: *mut PsySsimResult,
+) -> i32 {
+    if a_ptr.is_null() || b_ptr.is_null() || out_ptr.is_null() {
+        return -1;
+    }
+    let len = (w as usize).saturating_mul(h as usize).saturating_mul(3);
+    let a = unsafe { std::slice::from_raw_parts(a_ptr, len) };
+    let b = unsafe { std::slice::from_raw_parts(b_ptr, len) };
+    unsafe {
+        *out_ptr = ssim_diff_rgb(a, b, w as usize, h as usize);
+    }
+    0
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn psy_roi_delta(
+    a_ptr: *const u8,
+    b_ptr: *const u8,
+    w: u32,
+    h: u32,
+    rx: u32,
+    ry: u32,
+    rw: u32,
+    rh: u32,
+    out_ptr: *mut PsyRoiDeltaResult,
+) -> i32 {
+    if a_ptr.is_null() || b_ptr.is_null() || out_ptr.is_null() {
+        return -1;
+    }
+    let len = (w as usize).saturating_mul(h as usize).saturating_mul(3);
+    let a = unsafe { std::slice::from_raw_parts(a_ptr, len) };
+    let b = unsafe { std::slice::from_raw_parts(b_ptr, len) };
+    unsafe {
+        *out_ptr = roi_delta_rgb(a, b, w as usize, h as usize, rx as usize, ry as usize, rw as usize, rh as usize);
+    }
+    0
 }

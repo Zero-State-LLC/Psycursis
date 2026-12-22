@@ -1,6 +1,6 @@
-# MCP Tools, Resources & Prompts Reference (v6.1.0)
+# MCP Tools, Resources & Prompts Reference (v7.0.0)
 
-Psycursis exposes **61 tools**, **13 live MCP resources**, and **5 workflow prompts** over both newline-delimited JSON-RPC 2.0 (`stdio`) and Streamable HTTP/SSE (`--transport http`). All tool arguments are validated against `TOOL_DEFINITIONS` schemas before execution. Use `--tool-profile core|browser|qa|full` (14 / 26 / 35 / 61 tools) to trim prompt tokens.
+Psycursis exposes **71 tools**, **14 live MCP resources**, and **5 workflow prompts** over both newline-delimited JSON-RPC 2.0 (`stdio`) and Streamable HTTP/SSE (`--transport http`). All tool arguments are validated against `TOOL_DEFINITIONS` schemas before execution. Use `--tool-profile core|browser|qa|full` (**14 / 33 / 44 / 71** tools) to trim prompt tokens.
 
 ## Tool Summary
 
@@ -183,5 +183,21 @@ Psycursis exposes **61 tools**, **13 live MCP resources**, and **5 workflow prom
 | `chaos_qa_audit` | `url` | Checkpoint, WCAG A11y + layout audit, HTTP 503 fault proxy, and race test |
 | `dag_orchestration` | `objective` | Dependency-wave execution visualized on the Cognitive Whiteboard |
 | `vision_intercept` | `target_hint?` | Rust System-0 diff, template locate, optical flow lead, and Boids plan |
+
+## Apex v7.0.0 Tools & Resource
+
+| Group | Tool / Resource | Purpose |
+|---|---|---|
+| **Contexts** | `cdp_context_manage` | Create, list, bind, or dispose isolated incognito browser contexts (1 cookie jar per cursor) |
+| **Auth Vault** | `cdp_session_vault` | Save, load, list, or delete redacted cookie & storage snapshots via atomic JSON |
+| **Files** | `cdp_upload_files` | Attach local files via `DOM.setFileInputFiles` with path validation |
+| | `cdp_wait_download` | Configure Chromium downloads and wait until a completed file lands |
+| **Wire API** | `cdp_network_capture` | Redacted ring buffer capturing live XHR/fetch/JSON response bodies |
+| | `cdp_network_mock` | Deterministic URL-pattern stubs fulfilled via CDP `Fetch.fulfillRequest` |
+| **Self-Healing** | `cdp_locate_healed` | 5-anchor self-healing DOM locator (`ref`, `testid`, `role+name`, `css_path`, `rel_bbox`) + `SwarmMemory` |
+| **Compiler** | `trace_compile_playbook` | Auto-compile recorded JSONL trace events into parameterized `{param}` playbooks |
+| **SSIM / dHash** | `vision_ssim_diff` | Perceptual 8×8 luminance SSIM, 64-bit `dHash` distance, and changed bbox (`abi=700`) |
+| **Watchers** | `vision_watch` | Named ROI visual watchers emitting `EventBus` alerts on thresholded frame deltas |
+| **Resource** | `psycursis://watchers` | Active visual watchers and recent trigger alerts |
 
 See [AGENT_HARNESS.md](./AGENT_HARNESS.md) for Hermes, OpenClaw, Codex CLI, Claude, Cursor, Antigravity, Windsurf, and Streamable HTTP (`Mcp-Session-Id` + `DELETE /mcp`) setup.

@@ -56,6 +56,13 @@ _SPECIAL_KEYS: dict[str, tuple[str, int, str | None]] = {
 _MODIFIER_BITS = {"alt": 1, "ctrl": 2, "control": 2, "meta": 4, "cmd": 4, "command": 4, "shift": 8}
 
 from .cdp_overlay_js import _OVERLAY_RUNTIME_JS  # noqa: F401
+from .cdp_extensions import (
+    CdpContextRegistry,
+    NetworkCaptureBuffer,
+    NetworkMockRegistry,
+    build_fetch_fulfill_params,
+    validate_upload_files,
+)
 
 
 async def list_cdp_targets(cdp_url: str, timeout: float = 5.0) -> list[dict[str, Any]]:
@@ -175,6 +182,10 @@ class CdpMultiPointerBackend:
         # v4.0 CDP Fetch chaos fault-injection rules
         self._fault_rules: list[dict[str, Any]] = []
         self._fault_hits: int = 0
+        # v7.0 deterministic mocks, wire-level capture buffer, and contexts
+        self.mock_registry = NetworkMockRegistry()
+        self.capture_buffer = NetworkCaptureBuffer(max_entries=200)
+        self.context_registry = CdpContextRegistry()
 
     def is_available(self) -> bool:
         return self._ws is not None and self._ws.is_connected
@@ -222,12 +233,57 @@ class CdpMultiPointerBackend:
         self._dialog_tasks.add(task)
         task.add_done_callback(self._dialog_tasks.discard)
 
+    def _schedule_body_fetch(self, request_id: str, entry: dict[str, Any]) -> None:
+        async def _fetch() -> None:
+            try:
+                res = await self.send("Network.getResponseBody", {"requestId": request_id})
+                raw = res.get("body")
+                if isinstance(raw, str):
+                    self.capture_buffer.attach_body(entry, raw, bool(res.get("base64Encoded", False)))
+            except Exception:
+                pass
+
+        task = asyncio.create_task(_fetch())
+        self._dialog_tasks.add(task)
+        task.add_done_callback(self._dialog_tasks.discard)
+
+    async def set_file_input_files(self, selector: str, files: list[str]) -> dict[str, Any]:
+        resolved = validate_upload_files(files)
+        doc = await self.send("DOM.getDocument", {"depth": 1})
+        root_id = int(((doc or {}).get("root") or {}).get("nodeId") or 0)
+        q = await self.send("DOM.querySelector", {"nodeId": root_id, "selector": selector})
+        node_id = int((q or {}).get("nodeId") or 0)
+        if not node_id:
+            return {"ok": False, "error": f"File input not found for selector: {selector}"}
+        await self.send("DOM.setFileInputFiles", {"nodeId": node_id, "files": resolved})
+        return {"ok": True, "selector": selector, "files": resolved, "count": len(resolved)}
+
+    async def get_all_cookies(self) -> list[dict[str, Any]]:
+        try:
+            res = await self.send("Network.getAllCookies", {})
+            return list((res or {}).get("cookies") or [])
+        except Exception:
+            return []
+
+    async def set_cookies(self, cookies: list[dict[str, Any]]) -> dict[str, Any]:
+        if not cookies:
+            return {"ok": True, "set_count": 0}
+        await self.send("Network.setCookies", {"cookies": cookies})
+        return {"ok": True, "set_count": len(cookies)}
+
     def _schedule_fault_handler(self, params: dict[str, Any]) -> None:
         async def _handle() -> None:
             req_id = params.get("requestId")
             req = params.get("request") or {}
             url = str(req.get("url") or "")
             if not req_id:
+                return
+            mock_rule = self.mock_registry.match(url)
+            if mock_rule is not None:
+                try:
+                    await self.send("Fetch.fulfillRequest", build_fetch_fulfill_params(str(req_id), mock_rule))
+                except Exception:
+                    pass
                 return
             matched: dict[str, Any] | None = None
             for rule in list(self._fault_rules):
@@ -305,12 +361,18 @@ class CdpMultiPointerBackend:
             pass
         return self.list_network_faults()
 
-    async def clear_network_faults(self) -> dict[str, Any]:
-        self._fault_rules.clear()
+    async def sync_fetch_interception(self) -> None:
         try:
-            await self.send("Fetch.disable", {})
+            if self._fault_rules or self.mock_registry.rules:
+                await self.send("Fetch.enable", {"patterns": [{"urlPattern": "*"}]})
+            else:
+                await self.send("Fetch.disable", {})
         except Exception:
             pass
+
+    async def clear_network_faults(self) -> dict[str, Any]:
+        self._fault_rules.clear()
+        await self.sync_fetch_interception()
         return self.list_network_faults()
 
     def list_network_faults(self) -> dict[str, Any]:
@@ -471,6 +533,8 @@ class CdpMultiPointerBackend:
                             "line": details.get("lineNumber"),
                         }
                     )
+                elif method == "Network.requestWillBeSent":
+                    self.capture_buffer.on_request(params)
                 elif method == "Network.responseReceived":
                     resp = params.get("response") or {}
                     status = int(resp.get("status", 0) or 0)
@@ -482,6 +546,12 @@ class CdpMultiPointerBackend:
                                 "type": params.get("type"),
                             }
                         )
+                    entry = self.capture_buffer.on_response(params)
+                    if entry is not None and self.capture_buffer.include_bodies:
+                        mime = str(resp.get("mimeType") or "").lower()
+                        rid = str(params.get("requestId") or "")
+                        if rid and ("json" in mime or "text" in mime or "xml" in mime):
+                            self._schedule_body_fetch(rid, entry)
                 elif method == "Network.loadingFailed":
                     self.network_errors.append(
                         {

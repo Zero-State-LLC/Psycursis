@@ -452,17 +452,48 @@ _OVERLAY_RUNTIME_JS = r"""
         }
       }
       const chosen = visible.concat(offscreen).slice(0, maxElements);
+      const vw = Math.max(1, window.innerWidth || 1);
+      const vh = Math.max(1, window.innerHeight || 1);
+      const cssPathFor = (el) => {
+        if (!el || !el.tagName) return '';
+        if (el.id) return `#${el.id}`;
+        const parts = [];
+        let cur = el;
+        for (let d = 0; cur && cur.nodeType === 1 && d < 4; d++) {
+          let seg = cur.tagName.toLowerCase();
+          if (cur.id) { parts.unshift(`#${cur.id}`); break; }
+          const dt = cur.getAttribute && (cur.getAttribute('data-testid') || cur.getAttribute('data-test'));
+          if (dt) { parts.unshift(`${seg}[data-testid="${dt}"]`); break; }
+          const p = cur.parentElement;
+          if (p) {
+            const sibs = Array.from(p.children).filter((s) => s.tagName === cur.tagName);
+            if (sibs.length > 1) seg += `:nth-of-type(${sibs.indexOf(cur) + 1})`;
+          }
+          parts.unshift(seg);
+          cur = p;
+        }
+        return parts.join(' > ');
+      };
       const elements = chosen.map((it, idx) => {
         const ref = `e${idx + 1}`;
         it.el.setAttribute('data-cua-ref', ref);
         const cx = it.left + it.width / 2, cy = it.top + it.height / 2;
         const isPassword = (it.el.tagName || '').toLowerCase() === 'input' && String(it.el.type || '').toLowerCase() === 'password';
         const rawVal = ('value' in it.el && it.el.value !== undefined) ? String(it.el.value).slice(0, 60) : null;
+        const testid = (it.el.getAttribute && (it.el.getAttribute('data-testid') || it.el.getAttribute('data-test'))) || it.el.id || null;
         return {
           ref,
           tag: it.el.tagName.toLowerCase(),
           role: it.el.getAttribute('role') || it.el.type || it.el.tagName.toLowerCase(),
           label: elementLabel(it.el),
+          testid,
+          css_path: cssPathFor(it.el),
+          rel_bbox: [
+            Math.round((cx / vw) * 10000) / 10000,
+            Math.round((cy / vh) * 10000) / 10000,
+            Math.round((it.width / vw) * 10000) / 10000,
+            Math.round((it.height / vh) * 10000) / 10000,
+          ],
           href: it.el.getAttribute ? it.el.getAttribute('href') : null,
           value: isPassword ? (rawVal ? '••••' : '') : rawVal,
           is_password: isPassword,

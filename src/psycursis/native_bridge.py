@@ -11,7 +11,26 @@ from collections import deque
 from pathlib import Path
 from typing import Any
 
-EXPECTED_ABI_VERSION = 600
+EXPECTED_ABI_VERSION = 700
+
+
+class _PsySsimResult(ctypes.Structure):
+    _fields_ = [
+        ("ssim", ctypes.c_double),
+        ("dhash_dist", ctypes.c_uint32),
+        ("bx", ctypes.c_uint32),
+        ("by", ctypes.c_uint32),
+        ("bw", ctypes.c_uint32),
+        ("bh", ctypes.c_uint32),
+        ("_pad", ctypes.c_uint32),
+    ]
+
+
+class _PsyRoiDeltaResult(ctypes.Structure):
+    _fields_ = [
+        ("mad", ctypes.c_double),
+        ("changed_ratio", ctypes.c_double),
+    ]
 
 
 class _PsyFlowResult(ctypes.Structure):
@@ -196,6 +215,28 @@ def _load_native_lib() -> tuple[ctypes.CDLL | None, str | None, str | None]:
                 ctypes.c_char_p,
             ]
             lib.psy_render_overlay_rgba.restype = ctypes.c_size_t
+
+            lib.psy_ssim_diff.argtypes = [
+                ctypes.c_char_p,
+                ctypes.c_char_p,
+                ctypes.c_uint32,
+                ctypes.c_uint32,
+                ctypes.POINTER(_PsySsimResult),
+            ]
+            lib.psy_ssim_diff.restype = ctypes.c_int32
+
+            lib.psy_roi_delta.argtypes = [
+                ctypes.c_char_p,
+                ctypes.c_char_p,
+                ctypes.c_uint32,
+                ctypes.c_uint32,
+                ctypes.c_uint32,
+                ctypes.c_uint32,
+                ctypes.c_uint32,
+                ctypes.c_uint32,
+                ctypes.POINTER(_PsyRoiDeltaResult),
+            ]
+            lib.psy_roi_delta.restype = ctypes.c_int32
             return lib, str(path), None
         except Exception as exc:
             return None, None, f"Failed to load {path}: {exc}"
@@ -772,5 +813,152 @@ def render_overlay_rgba(
         "height": h,
         "cursor_count": n,
         "rgba_bytes": bytes(buf),
+        "elapsed_ms": round((time.perf_counter() - t0) * 1000.0, 3),
+    }
+
+
+def _rgb_luma(buf: bytes, idx: int) -> float:
+    return 0.299 * buf[idx] + 0.587 * buf[idx + 1] + 0.114 * buf[idx + 2]
+
+
+def _dhash64_py(rgb: bytes, w: int, h: int) -> int:
+    if w == 0 or h == 0 or len(rgb) < w * h * 3:
+        return 0
+    grid = []
+    for gy in range(8):
+        sy = (gy * h) // 8
+        row = []
+        for gx in range(9):
+            sx = min(w - 1, (gx * w) // 9)
+            row.append(_rgb_luma(rgb, (sy * w + sx) * 3))
+        grid.append(row)
+    bits = 0
+    bi = 0
+    for gy in range(8):
+        for gx in range(8):
+            if grid[gy][gx] > grid[gy][gx + 1]:
+                bits |= 1 << bi
+            bi += 1
+    return bits
+
+
+def ssim_diff(
+    rgb_a: bytes,
+    rgb_b: bytes,
+    width: int,
+    height: int,
+    force_python: bool = False,
+) -> dict[str, Any]:
+    """Compute perceptual 8×8 luminance SSIM, 64-bit dHash distance, and changed bbox."""
+    w, h = max(0, int(width)), max(0, int(height))
+    need = w * h * 3
+    if w == 0 or h == 0 or len(rgb_a) < need or len(rgb_b) < need:
+        return {
+            "engine": "invalid",
+            "ssim": 1.0,
+            "dhash_dist": 0,
+            "changed_bbox": {"x": 0, "y": 0, "w": 0, "h": 0},
+            "elapsed_ms": 0.0,
+        }
+    t0 = time.perf_counter()
+    if _NATIVE_LIB is not None and not force_python:
+        out = _PsySsimResult()
+        rc = int(_NATIVE_LIB.psy_ssim_diff(rgb_a, rgb_b, w, h, ctypes.byref(out)))
+        if rc == 0:
+            return {
+                "engine": "rust_cdylib",
+                "ssim": round(float(out.ssim), 6),
+                "dhash_dist": int(out.dhash_dist),
+                "changed_bbox": {"x": int(out.bx), "y": int(out.by), "w": int(out.bw), "h": int(out.bh)},
+                "elapsed_ms": round((time.perf_counter() - t0) * 1000.0, 3),
+            }
+
+    c1 = (0.01 * 255.0) ** 2
+    c2 = (0.03 * 255.0) ** 2
+    bw, bh = min(8, w), min(8, h)
+    ssim_sum = 0.0
+    blocks = 0
+    min_x, min_y, max_x, max_y, changed = w, h, 0, 0, False
+    for y0 in range(0, h, bh):
+        y1 = min(h, y0 + bh)
+        for x0 in range(0, w, bw):
+            x1 = min(w, x0 + bw)
+            vals_a = [_rgb_luma(rgb_a, (y * w + x) * 3) for y in range(y0, y1) for x in range(x0, x1)]
+            vals_b = [_rgb_luma(rgb_b, (y * w + x) * 3) for y in range(y0, y1) for x in range(x0, x1)]
+            n = float(len(vals_a))
+            mu_a = sum(vals_a) / n
+            mu_b = sum(vals_b) / n
+            den_n = max(1.0, n - 1.0)
+            var_a = sum((v - mu_a) ** 2 for v in vals_a) / den_n
+            var_b = sum((v - mu_b) ** 2 for v in vals_b) / den_n
+            cov = sum((va - mu_a) * (vb - mu_b) for va, vb in zip(vals_a, vals_b)) / den_n
+            s = max(0.0, min(1.0, ((2.0 * mu_a * mu_b + c1) * (2.0 * cov + c2)) / ((mu_a * mu_a + mu_b * mu_b + c1) * (var_a + var_b + c2))))
+            ssim_sum += s
+            blocks += 1
+            if s < 0.985:
+                changed = True
+                min_x, min_y = min(min_x, x0), min(min_y, y0)
+                max_x, max_y = max(max_x, x1), max(max_y, y1)
+    dist = (_dhash64_py(rgb_a, w, h) ^ _dhash64_py(rgb_b, w, h)).bit_count()
+    return {
+        "engine": "python_fallback",
+        "ssim": round(ssim_sum / max(1, blocks), 6),
+        "dhash_dist": int(dist),
+        "changed_bbox": {
+            "x": min_x if changed else 0,
+            "y": min_y if changed else 0,
+            "w": (max_x - min_x) if changed else 0,
+            "h": (max_y - min_y) if changed else 0,
+        },
+        "elapsed_ms": round((time.perf_counter() - t0) * 1000.0, 3),
+    }
+
+
+def roi_delta(
+    rgb_a: bytes,
+    rgb_b: bytes,
+    width: int,
+    height: int,
+    rx: int,
+    ry: int,
+    rw: int,
+    rh: int,
+    force_python: bool = False,
+) -> dict[str, Any]:
+    """Compute fast ROI MAD and changed-pixel ratio for visual watchers."""
+    w, h = max(0, int(width)), max(0, int(height))
+    need = w * h * 3
+    if w == 0 or h == 0 or len(rgb_a) < need or len(rgb_b) < need:
+        return {"engine": "invalid", "mad": 0.0, "changed_ratio": 0.0, "elapsed_ms": 0.0}
+    t0 = time.perf_counter()
+    if _NATIVE_LIB is not None and not force_python:
+        out = _PsyRoiDeltaResult()
+        rc = int(_NATIVE_LIB.psy_roi_delta(rgb_a, rgb_b, w, h, max(0, int(rx)), max(0, int(ry)), max(0, int(rw)), max(0, int(rh)), ctypes.byref(out)))
+        if rc == 0:
+            return {
+                "engine": "rust_cdylib",
+                "mad": round(float(out.mad), 6),
+                "changed_ratio": round(float(out.changed_ratio), 6),
+                "elapsed_ms": round((time.perf_counter() - t0) * 1000.0, 3),
+            }
+
+    x0, y0 = min(w, max(0, int(rx))), min(h, max(0, int(ry)))
+    x1, y1 = min(w, x0 + max(0, int(rw))), min(h, y0 + max(0, int(rh)))
+    total = 0
+    s = 0.0
+    changed = 0
+    thresh = 12.0 / 255.0
+    for y in range(y0, y1):
+        for x in range(x0, x1):
+            i = (y * w + x) * 3
+            d = (abs(rgb_a[i] - rgb_b[i]) + abs(rgb_a[i + 1] - rgb_b[i + 1]) + abs(rgb_a[i + 2] - rgb_b[i + 2])) / (3.0 * 255.0)
+            s += d
+            if d >= thresh:
+                changed += 1
+            total += 1
+    return {
+        "engine": "python_fallback",
+        "mad": round(s / max(1, total), 6),
+        "changed_ratio": round(changed / max(1, total), 6),
         "elapsed_ms": round((time.perf_counter() - t0) * 1000.0, 3),
     }

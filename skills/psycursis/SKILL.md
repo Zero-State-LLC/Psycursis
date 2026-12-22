@@ -1,7 +1,7 @@
 ---
 name: psycursis
 description: Cross-platform multi-cursor AI swarm MCP server for parallel browser/Electron CDP automation, form filling, QA race/A11y/chaos testing, topological DAG execution, and zero-crate Rust System-0 vision interception.
-version: 6.1.0
+version: 7.0.0
 license: Apache-2.0
 ---
 
@@ -14,9 +14,9 @@ Use Psycursis whenever you need **1–64 labeled virtual cursors (`AI-01`..`AI-6
 Pass `--tool-profile` when launching the MCP server to minimize prompt token cost:
 
 - `core` (14 tools): Pool lifecycle, single/batch cursor ops, leases, window state.
-- `browser` (26 tools): `core` + CDP multi-tab, DOM ref snapshots, navigation, extraction, parallel form fill.
-- `qa` (35 tools): `browser` + race tests, chaos swarm, layout/A11y audits, HTTP fault proxy, state checkpoints, hotfix preview, matrix diffs, traces.
-- `full` (61 tools): Everything including Jev System-1 loops, Cognitive Whiteboard, DAG planner, swarm memory, Rust Boids physics, System-0 vision, and native overlay renderer.
+- `browser` (33 tools): `core` + CDP multi-tab, isolated contexts, session vault, uploads/downloads, wire API capture/mock, 5-anchor self-healing locator.
+- `qa` (44 tools): `browser` + race tests, chaos swarm, layout/A11y audits, HTTP fault proxy, checkpoints, hotfix preview, matrix diffs, traces, playbook compiler, SSIM/dHash diff.
+- `full` (71 tools): Everything including Jev System-1 loops, Cognitive Whiteboard, DAG planner, swarm memory, Rust Boids physics, System-0 vision & ROI watchers, and native overlay renderer.
 
 ## Standard 1-Turn Parallel Workflow
 

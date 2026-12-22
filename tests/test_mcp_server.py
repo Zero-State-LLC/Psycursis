@@ -115,12 +115,22 @@ def test_mcp_server_stdio_end_to_end() -> None:
             "swarm_plan_dag",
             "memory_manage",
             "overlay_render_frame",
+            "cdp_context_manage",
+            "cdp_session_vault",
+            "cdp_upload_files",
+            "cdp_wait_download",
+            "cdp_network_capture",
+            "cdp_network_mock",
+            "cdp_locate_healed",
+            "trace_compile_playbook",
+            "vision_ssim_diff",
+            "vision_watch",
         }
         assert set(tool_names) == expected
 
         # 3b. resources/list & resources/read
         res_list = _rpc(proc, {"jsonrpc": "2.0", "id": 201, "method": "resources/list", "params": {}})
-        assert len(res_list["result"]["resources"]) == 13
+        assert len(res_list["result"]["resources"]) == 14
         res_read = _rpc(
             proc,
             {"jsonrpc": "2.0", "id": 202, "method": "resources/read", "params": {"uri": "psycursis://capabilities"}},

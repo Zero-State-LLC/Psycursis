@@ -2440,5 +2440,23 @@
     launchHyperBurst,
     leadInterceptPulse,
     getFps: () => currentFps,
+    // v7.0 Apex bi-directional Mission Control helpers
+    async controlPost(endpoint, payload = {}, baseUrl = 'http://127.0.0.1:8790') {
+      const resp = await fetch(`${baseUrl}/control/${endpoint}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload || {}),
+      });
+      return resp.json();
+    },
+    approveEsc(cursorId, decision = 'approve', baseUrl = 'http://127.0.0.1:8790') {
+      return this.controlPost('approve-esc', { cursor_id: cursorId, decision }, baseUrl);
+    },
+    setServerPaused(paused, baseUrl = 'http://127.0.0.1:8790') {
+      return this.controlPost(paused ? 'pause' : 'resume', {}, baseUrl);
+    },
+    sendLiveBubble(x, y, active = true, radius = 90, baseUrl = 'http://127.0.0.1:8790') {
+      return this.controlPost('bubble', { x, y, radius, active }, baseUrl);
+    },
   };
 })();

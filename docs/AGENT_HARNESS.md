@@ -1,4 +1,4 @@
-# Universal Agent Harness Guide (v6.1.0)
+# Universal Agent Harness Guide (v7.0.0)
 
 Psycursis speaks standard **MCP JSON-RPC 2.0** (`2024-11-05`, `2025-03-26`, `2025-06-18`, and `2025-11-25`) over **stdio** and **Streamable HTTP (`Mcp-Session-Id` + `DELETE /mcp`)**, and ships a portable `SKILL.md` plus plugin manifests so it plugs cleanly into any agent harness.
 
@@ -37,9 +37,9 @@ psycursis --backend mock --doctor --tool-profile browser
 | Profile | Tools | Recommended For |
 |---|---:|---|
 | `core` | **14** | Desktop cursor pool, leases, single/batch cursor control, `cursor_parallel_drag`. |
-| `browser` | **26** | `core` + CDP multi-tab, DOM ref snapshots, navigation, extraction, `fill_form_parallel`. |
-| `qa` | **35** | `browser` + race testing, chaos swarm, layout & WCAG A11y audits, HTTP fault proxy, checkpoints, hotfix preview, matrix diffs, traces. |
-| `full` | **61** | Everything (default): Jev System-1 loops, Cognitive Whiteboard, DAG planner, swarm memory, Rust Boids physics, System-0 vision, overlay renderer. |
+| `browser` | **33** | `core` + CDP multi-tab, isolated contexts, session vault, uploads/downloads, wire API capture/mock, 5-anchor self-healing locator. |
+| `qa` | **44** | `browser` + race tests, chaos swarm, layout & WCAG A11y audits, HTTP fault proxy, checkpoints, hotfix preview, matrix diffs, traces, playbook compiler, SSIM/dHash diff. |
+| `full` | **71** | Everything (default): Jev System-1 loops, Cognitive Whiteboard, DAG planner, swarm memory, Rust Boids physics, System-0 vision & ROI watchers, overlay renderer. |
 
 ---
 
@@ -68,10 +68,12 @@ Start the HTTP server:
 ```bash
 psycursis --transport http --host 127.0.0.1 --port 8790 --tool-profile full
 ```
-- `GET /health` returns version, active `tool_profile`, filtered `tools` count, active `sessions`, and `sse_subscribers`.
+- `GET /health` returns version, active `tool_profile`, filtered `tools` count, active `sessions`, `sse_subscribers`, `paused`, and `pending_escalations`.
 - `POST /mcp` (`initialize`) mints and returns an `Mcp-Session-Id` response header (exposed via CORS `Access-Control-Expose-Headers`).
 - `DELETE /mcp` closes the session named by `Mcp-Session-Id` and returns `{"closed": true, "session_id": ...}`.
 - `GET /events` streams live Mission Control SSE events into the web decks.
+- `POST /control/approve-esc`, `/control/pause`, `/control/resume`, `/control/bubble`, `/control/command` provide bi-directional human takeover.
+- `GET /stream/<cursor_id>` returns a live JPEG screenshot from the cursor's attached CDP tab.
 
 ---
 

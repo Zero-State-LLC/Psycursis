@@ -23,9 +23,9 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 
 def test_tool_profiles_counts_and_validation() -> None:
     all_names = {t["name"] for t in TOOL_DEFINITIONS}
-    assert len(TOOL_DEFINITIONS) == 61
+    assert len(TOOL_DEFINITIONS) == 71
 
-    expected_counts = {"core": 14, "browser": 26, "qa": 35, "full": 61}
+    expected_counts = {"core": 14, "browser": 33, "qa": 44, "full": 71}
     for profile, expected in expected_counts.items():
         filtered = filter_tools(TOOL_DEFINITIONS, profile)
         assert len(filtered) == expected, f"profile {profile!r} expected {expected}, got {len(filtered)}"
@@ -53,7 +53,7 @@ def test_mcp_protocol_prompts_profiles_and_notifications() -> None:
                 {"jsonrpc": "2.0", "id": 11, "method": "tools/list", "params": {}}
             )
             assert all_tools_resp is not None
-            assert len(all_tools_resp["result"]["tools"]) == 61
+            assert len(all_tools_resp["result"]["tools"]) == 71
 
             # Protocol negotiation for 2025-06-18 and 2025-11-25
             for proto in ("2025-06-18", "2025-11-25"):
@@ -122,7 +122,7 @@ def test_http_session_lifecycle_and_health_profile() -> None:
             health = json.loads(raw)
             assert st == 200
             assert health["version"] == __version__
-            assert health["tools"] == 35
+            assert health["tools"] == 44
             assert health["tool_profile"] == "qa"
             assert health["sessions"] == 0
 
@@ -218,7 +218,7 @@ def test_cli_print_config_and_doctor_subprocess() -> None:
     assert report["ok"] is True
     assert report["version"] == __version__
     assert report["tool_profile"] == "browser"
-    assert report["self_test"]["tools"] == 26
+    assert report["self_test"]["tools"] == 33
     assert report["self_test"]["prompts"] == 5
     assert report["self_test"]["protocol_version"] == "2025-11-25"
 

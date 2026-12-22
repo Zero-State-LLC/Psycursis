@@ -4,17 +4,37 @@ All notable changes to **Psycursis** are documented in this file.
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [7.0.0] - 2026-12-22
 
 ### Added
+- **Isolated Multi-User Contexts, Auth Session Vault, Uploads, Downloads & Wire-Level API Capture/Mock (`src/psycursis/backends/cdp_extensions.py`):**
+  - `cdp_context_manage` (`Target.createBrowserContext` / `disposeBrowserContext`, 1 persona cookie jar per cursor).
+  - `cdp_session_vault` (atomic JSON cookie/storage vault via `storage.py` with secret redaction).
+  - `cdp_upload_files` (`DOM.setFileInputFiles` with local path validation) and `cdp_wait_download` (`Browser.setDownloadBehavior` + completion polling).
+  - `cdp_network_capture` (redacted ring buffer for live XHR/fetch/JSON response bodies) and `cdp_network_mock` (deterministic `Fetch.fulfillRequest` stubs).
+- **5-Anchor Self-Healing Locators & Trace-to-Playbook Auto-Compiler (`src/psycursis/healer.py`):**
+  - `cdp_overlay_js.py` `snapshot()` now emits `testid`, `css_path`, and `rel_bbox` alongside `ref`, `role`, and `label` (zero `.innerHTML`).
+  - `cdp_locate_healed` resolves shifted elements via `ref → testid/id → role+name → css_path → SwarmMemory → rel_bbox` and records healed selectors back into `SwarmMemory`.
+  - `trace_compile_playbook` compiles JSONL traces into reusable parameterized `{param}` playbooks skipping blocked `ESC` events.
+- **Bi-Directional Mission Control (`src/psycursis/http_transport.py`, `examples/psycursis_fx.js`):**
+  - Added `POST /control/approve-esc`, `/control/pause`, `/control/resume`, `/control/bubble`, `/control/command`, `GET /stream/<cursor_id>`, and `paused`/`pending_escalations` in `GET /health`.
+  - Added `PsyFx.controlPost`, `approveEsc`, `setServerPaused`, and `sendLiveBubble` helpers.
+- **Rust Native Core `abi=700` (`rust/psycursis-core/`, `rust/psycursis-overlay/`, `src/psycursis/watchers.py`):**
+  - Added zero-crate `psy_ssim_diff` (8×8 windowed luminance SSIM + 64-bit gradient `dHash` + changed bbox, **`208.78µs`**) and `psy_roi_delta` (sub-millisecond ROI watcher delta).
+  - Upgraded `psycursis-overlay` with raw Win32 `extern "system"` `UpdateLayeredWindow` click-through FFI bindings (`rgba_to_premul_bgra`).
+  - Added `vision_ssim_diff`, `vision_watch`, and `psycursis://watchers` resource (`11 + 1` Rust unit tests passing; 64c Boids **`6.68µs`**).
+- **Browser Auto-Discovery & Live Real-Chromium E2E (`src/psycursis/browser_launcher.py`, `tests/test_real_browser_e2e.py`):**
+  - Scans `PLAYWRIGHT_BROWSERS_PATH` and `~/.cache/ms-playwright/chromium-*`, passes `--no-proxy-server` / `--disable-dev-shm-usage` / `--no-sandbox` on headless Linux, and fixed `_OVERLAY_RUNTIME_JS` co-existence with `psycursis_fx.js`.
+  - Full suite now runs **`84 passed, 0 skipped`**.
 - **64 Concurrent Cursors (`coordinator.py`, `capabilities.py`, `mcp_server.py`, `examples/swarm_playground.html`):** raised `max_cursors` and `pool_init.count.maximum` from `16` to **`64`**, and added **`64c`** (`#btn-scale-64`) live scaling in the Playground.
 - **Infinite Procedural AI Blackboard (`examples/swarm_blackboard.js`):** 12 crypto-seeded emergent art generators (`crypto.getRandomValues` + Mulberry32 PRNG), `sessionStorage` no-repeat shuffle bag, harmonic palette generation, and PNG export (`⬇ PNG`).
 - **9-Stage (`3×3`) Obstacle Deck (`examples/obstacle_course.html`):** added **Chaos `503` Proxy & Auto-Heal** (`#stage-chaos`), **3-Wave Kahn Topological DAG** (`#stage-dag`), **Region Lease & Boids Arena** (`#stage-lease`), per-stage MCP capability chips, and a **`🐢 1-Cursor` baseline mode** measuring live parallel speedup (`~5×–6×`).
 - **Rebuilt Trace Cinema Flight Recorder Studio (`examples/trace_cinema.html`):** 3-column studio with 6-pane `<canvas>` Spatial Flight Map (real thermal heatmap + Ghost Diff), filterable Event Timeline, Jev Decision Inspector (`Copy Repro`), JSONL I/O + `:8790/events/recent` pull, and causal **6-Way Speculative Fork Arena** with **`✓ Apply Winner to Timeline`**.
 - **Open-Source Governance & Licensing:** switched to verbatim **Apache License 2.0** (`Copyright © 2026 Zero-State LLC`), added `NOTICE` (Section 6 trademark reservation), `SECURITY.md`, and `CODE_OF_CONDUCT.md`, updated `CONTRIBUTING.md`, and published `Zero-State-LLC/Psycursis` as a public repository.
-- **Architectural Entropy Reduction (`ADR-001`):** broke the `mcp_server <-> harness` circular import, unified stdio MCP config building (`build_stdio_server_entry`), added single-source `_version.py`, canonical PID-scoped atomic JSON `storage.py`, shared `tests/_http_helpers.py`, 9 enforceable checks in `tests/test_architecture_governance.py`, and `docs/architecture/` documentation (`76 passed, 1 skipped`).
+- **Architectural Entropy Reduction (`ADR-001`):** extracted `cdp_overlay_js.py` (`cdp.py` 2,083 → 1,201 LOC), broke the `mcp_server <-> harness` circular import, unified stdio MCP config building (`build_stdio_server_entry`), added single-source `_version.py`, canonical PID-scoped atomic JSON `storage.py`, shared `tests/_http_helpers.py`, 9 enforceable checks in `tests/test_architecture_governance.py`, and `docs/architecture/` documentation.
 
 ### Changed
+- **MCP Surface Totals:** **71 tools** (`core: 14 · browser: 33 · qa: 44 · full: 71`), **14 resources**, **5 prompts**.
 - **Deck Performance & Visual Polish (`psycursis_fx.js`, `psycursis_webgl.js`, all 3 decks):** replaced CPU-stalling `shadowBlur` passes with zero-blur multi-pass neon glow, batched comet trails, dropped per-cursor `backdrop-filter`, scaled WebGL2 to `0.75×`, unified Playground rAF loops, eliminated SVG `.innerHTML` churn, added compact collapsible HUD pill (`body.psy-hud-compact` with inline live Hz), centered `#psy-wave-banner`, aligned Playground single-row Blackboard headers, tightened Trace Cinema `.ev-row` columns, and locked the 9-stage Obstacle Deck cleanly inside `1280×800` with `0` overlap and `100/100` WCAG A11y.
 
 ## [6.1.0] - 2026-12-21

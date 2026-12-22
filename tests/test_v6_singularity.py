@@ -134,7 +134,7 @@ def test_standalone_rust_server_and_overlay_binary(tmp_path: Path) -> None:
 
     # Test psycursis-overlay probe & headless PPM dump
     probe = subprocess.run([ov, "--probe"], capture_output=True, text=True, check=True)
-    assert json.loads(probe.stdout)["version"] == "6.0.0"
+    assert json.loads(probe.stdout)["version"] == "7.0.0"
 
     ppm_path = tmp_path / "ov.ppm"
     hd = subprocess.run([ov, "--headless", "--width", "240", "--height", "140", "--dump-ppm", str(ppm_path)], capture_output=True, text=True, check=True)

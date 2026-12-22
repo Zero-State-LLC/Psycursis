@@ -10,10 +10,10 @@ MCP Client(s) / Parallel Subagents  (stdio JSON-RPC 2.0 / Streamable HTTP)
                           ▼
 ┌──────────────────────────────────────────────────────────┐
 │                        Psycursis                         │
-│  • 61 MCP tools + 13 resources + 5 prompts               │
-│  • Tool profiles: core (14) · browser (26) · qa (35) ·   │
-│    full (61) — works across Hermes/OpenClaw/Codex/Claude │
-│  • Rust native core (abi=600, zero external crates)      │
+│  • 71 MCP tools + 14 resources + 5 prompts               │
+│  • Tool profiles: core (14) · browser (33) · qa (44) ·   │
+│    full (71) — works across Hermes/OpenClaw/Codex/Claude │
+│  • Rust native core (abi=700, zero external crates)      │
 │  • Hyper-Swarm v3–v6: voice, portals, ghost diff, mesh   │
 │  • Coordinator SecurityPolicy (URL, destructive, redact) │
 │  • Redacted JSONL TraceRecorder & replay summary         │
@@ -72,11 +72,18 @@ Subagents sharing a single window can claim exclusive ownership via `cursor_leas
 - **Trace Recording & Escalation Resume (`trace.py`):** `TraceRecorder` captures redacted JSONL execution traces (`trace_control`, `psycursis://trace/latest`), and `swarm_resume` cleanly resolves `ESC`-paused cursors via `approve`, `override`, or `abort`.
 - **Streamable HTTP Transport & Launcher (`http_transport.py`, `browser_launcher.py`):** Zero-dependency HTTP/1.1 + SSE MCP server (`GET /health`, `POST /mcp`, `DELETE /mcp`, `GET /events`), cross-platform browser discovery/launch (`--launch-browser`), and `Dockerfile` with Chromium pre-installed.
 
-## Rust Native Core (`abi=600`, Zero External Crates)
+## Rust Native Core (`abi=700`, Zero External Crates)
 
 - **`rust/psycursis-core/`:** Compiles offline with zero crates into both `libpsycursis_core` (auto-loaded via `ctypes` in `native_bridge.py` with transparent Python fallback) and the standalone `psycursis-core` CLI (`version`, `probe`, `bench`, `sse-tail`, `serve`, `cdp-ping`).
-- **Release benchmarks (`linux x86_64`):** `64c` Boids **`6.95 µs`**, `500`-rect sweep-line **`12.00 µs`**, optical-flow intercept **`49.08 µs`**, `320×180` frame-diff **`89.55 µs`**, template locate **`881.43 µs`**.
-- **`rust/psycursis-overlay/`:** Zero-crate click-through overlay daemon subscribing to `GET /events` (`--probe`, `--headless --dump-ppm`).
+- **Release benchmarks (`linux x86_64`):** `64c` Boids **`6.68 µs`**, `500`-rect sweep-line **`12.28 µs`**, optical-flow intercept **`48.84 µs`**, `320×180` frame-diff **`83.25 µs`**, `8×8` SSIM + `dHash` **`208.78 µs`**, template locate **`874.62 µs`**.
+- **`rust/psycursis-overlay/`:** Zero-crate click-through overlay daemon subscribing to `GET /events` with raw Win32 `UpdateLayeredWindow` FFI bindings, `--probe`, and `--headless --dump-ppm`.
+
+## Apex Modular Extensions (v7.0.0)
+
+- **`backends/cdp_overlay_js.py`:** Extracted CSP-safe DOM overlay JS (zero `.innerHTML`, co-exists with `psycursis_fx.js`, emits 5-anchor snapshot metadata).
+- **`backends/cdp_extensions.py`:** Isolated browser contexts (`Target.createBrowserContext`), redacted `SessionVault`, upload validation, download watcher, wire-level `NetworkCaptureBuffer`, and deterministic `NetworkMockRegistry`.
+- **`healer.py` & `watchers.py`:** 5-anchor `ElementFingerprint` self-healing resolver, `compile_trace_to_playbook()`, and `VisionWatcherManager` (`psycursis://watchers`).
+- **Bi-Directional Mission Control (`http_transport.py`):** `POST /control/approve-esc`, `/control/pause`, `/control/resume`, `/control/bubble`, `/control/command`, and `GET /stream/<cursor_id>`.
 
 ## Singularity & Universal Agent Harness (v6.0–v6.1)
 
