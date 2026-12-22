@@ -19,7 +19,7 @@ from .backends.cdp import CdpMultiPointerBackend
 from .backends.cua_driver import CuaDriverBackend
 from .backends.mock import MockMultiCursorBackend
 from .backends.multitouch import create_os_multitouch_backend
-from .browser_launcher import launch_browser_cdp
+from .browser_launcher import discover_running_cdp, launch_browser_cdp
 from .coordinator import MultiCursorCoordinator
 from .harness import SUPPORTED_CLIENTS, build_stdio_server_entry, render_client_config, run_doctor
 from .http_transport import StreamableHttpMcpServer
@@ -161,6 +161,11 @@ def build_parser() -> argparse.ArgumentParser:
         help="Optional JSONL file path to record redacted swarm execution traces.",
     )
     parser.add_argument(
+        "--auto-connect",
+        action="store_true",
+        help="Auto-discover an existing local Chromium/Chrome/Edge/Brave DevTools endpoint on ports 9222-9229.",
+    )
+    parser.add_argument(
         "--launch-browser",
         action="store_true",
         help="Auto-discover and launch Chromium/Chrome with CDP remote debugging enabled.",
@@ -283,6 +288,15 @@ async def _run_async(args: argparse.Namespace) -> int:
         status = await get_host_bridge_status()
         sys.stdout.write(json.dumps(status, indent=2) + "\n")
         return 0
+
+    if args.auto_connect and not args.cdp_url:
+        found = discover_running_cdp()
+        if found is not None:
+            args.cdp_url = str(found["cdp_url"])
+            browser_name = found.get("browser") or "Chromium"
+            sys.stderr.write(f"[psycursis] Auto-connected to {browser_name} at {args.cdp_url}\n")
+        else:
+            sys.stderr.write("[psycursis] --auto-connect found no running CDP endpoint on ports 9222-9229\n")
 
     launched_proc = None
     if args.launch_browser and not args.cdp_url:

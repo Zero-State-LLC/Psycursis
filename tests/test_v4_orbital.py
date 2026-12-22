@@ -127,7 +127,7 @@ def test_blackboard_sketch_resources_and_mission_control_status() -> None:
         mc = coord.mission_control_status()
         assert mc["sketch_revision"] == 1
         assert mc["active_cursors"] == 2
-        assert len(TOOL_DEFINITIONS) == 72
+        assert len(TOOL_DEFINITIONS) == 73
         await coord.close_pool()
 
     asyncio.run(_run())

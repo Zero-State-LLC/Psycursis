@@ -1292,7 +1292,153 @@ TOOL_DEFINITIONS: list[dict[str, Any]] = [
             },
         },
     },
+    {
+        "name": "cdp_perf_audit",
+        "description": (
+            "Measure parallel multi-tab Core Web Vitals (LCP, CLS, FCP, TTFB, long tasks, "
+            "DOM node count, JS heap, resource timing) across active CDP tabs."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "cursor_id": {"type": "string"},
+                "cursor_ids": {"type": "array", "items": {"type": "string"}},
+                "include_resources": {"type": "boolean", "default": True},
+                "max_resources": {"type": "integer", "minimum": 1, "maximum": 50, "default": 10},
+                "target": _TARGET_SCHEMA,
+            },
+        },
+    },
 ]
+
+_RO_LOCAL: dict[str, bool] = {
+    "readOnlyHint": True,
+    "destructiveHint": False,
+    "idempotentHint": True,
+    "openWorldHint": False,
+}
+_RO_CDP: dict[str, bool] = {
+    "readOnlyHint": True,
+    "destructiveHint": False,
+    "idempotentHint": True,
+    "openWorldHint": True,
+}
+_IDEM_LOCAL: dict[str, bool] = {
+    "readOnlyHint": False,
+    "destructiveHint": False,
+    "idempotentHint": True,
+    "openWorldHint": False,
+}
+_ND_LOCAL: dict[str, bool] = {
+    "readOnlyHint": False,
+    "destructiveHint": False,
+    "idempotentHint": False,
+    "openWorldHint": False,
+}
+_ND_CDP: dict[str, bool] = {
+    "readOnlyHint": False,
+    "destructiveHint": False,
+    "idempotentHint": False,
+    "openWorldHint": True,
+}
+_DESTR_LOCAL: dict[str, bool] = {
+    "readOnlyHint": False,
+    "destructiveHint": True,
+    "idempotentHint": False,
+    "openWorldHint": False,
+}
+_DESTR_CDP: dict[str, bool] = {
+    "readOnlyHint": False,
+    "destructiveHint": True,
+    "idempotentHint": False,
+    "openWorldHint": True,
+}
+
+_TOOL_ANNOTATIONS: dict[str, dict[str, bool]] = {
+    # Read-only local (10)
+    "pool_status": _RO_LOCAL,
+    "pool_capabilities": _RO_LOCAL,
+    "window_state": _RO_LOCAL,
+    "host_bridge_status": _RO_LOCAL,
+    "ghost_compare": _RO_LOCAL,
+    "mission_control_status": _RO_LOCAL,
+    "native_engine_status": _RO_LOCAL,
+    "vision_diff_hotspots": _RO_LOCAL,
+    "vision_ssim_diff": _RO_LOCAL,
+    "overlay_render_frame": _RO_LOCAL,
+    # Read-only browser/CDP (8)
+    "cdp_snapshot": _RO_CDP,
+    "cdp_list_tabs": _RO_CDP,
+    "cdp_wait_for": _RO_CDP,
+    "cdp_extract": _RO_CDP,
+    "cdp_screenshot": _RO_CDP,
+    "cdp_layout_audit": _RO_CDP,
+    "cdp_a11y_audit": _RO_CDP,
+    "cdp_perf_audit": _RO_CDP,
+    # Idempotent config/pool (7)
+    "pool_init": _IDEM_LOCAL,
+    "pool_close": _IDEM_LOCAL,
+    "tuning_set": _IDEM_LOCAL,
+    "policy_set": _IDEM_LOCAL,
+    "coop_set_human_bubble": _IDEM_LOCAL,
+    "cursor_lease": _IDEM_LOCAL,
+    "cursor_release": _IDEM_LOCAL,
+    # Non-destructive local planning/recording (6)
+    "swarm_physics_plan": _ND_LOCAL,
+    "cursor_trajectory_plan": _ND_LOCAL,
+    "blackboard_sketch": _ND_LOCAL,
+    "trace_control": _ND_LOCAL,
+    "trace_compile_playbook": _ND_LOCAL,
+    "vision_watch": _ND_LOCAL,
+    # Non-destructive browser/CDP (17)
+    "cursor_move": _ND_CDP,
+    "cursor_scroll": _ND_CDP,
+    "cdp_attach_tabs": _ND_CDP,
+    "cdp_navigate": _ND_CDP,
+    "cdp_new_tab": _ND_CDP,
+    "cdp_select_option": _ND_CDP,
+    "cdp_upload_files": _ND_CDP,
+    "cdp_wait_download": _ND_CDP,
+    "cdp_network_capture": _ND_CDP,
+    "cdp_network_mock": _ND_CDP,
+    "cdp_network_fault": _ND_CDP,
+    "cdp_hotfix_preview": _ND_CDP,
+    "cdp_locate_healed": _ND_CDP,
+    "vision_locate_template": _ND_CDP,
+    "vision_predict_intercept": _ND_CDP,
+    "course_benchmark": _ND_CDP,
+    "swarm_matrix": _ND_CDP,
+    # Potentially destructive local stores (3)
+    "memory_manage": _DESTR_LOCAL,
+    "reflex_manage": _DESTR_LOCAL,
+    "playbook_manage": _DESTR_LOCAL,
+    # Potentially destructive UI/browser/swarm (22)
+    "cursor_click": _DESTR_CDP,
+    "cursor_drag": _DESTR_CDP,
+    "cursor_type": _DESTR_CDP,
+    "cursor_batch": _DESTR_CDP,
+    "cursor_parallel_drag": _DESTR_CDP,
+    "fill_form_parallel": _DESTR_CDP,
+    "cdp_press_key": _DESTR_CDP,
+    "cdp_close_tab": _DESTR_CDP,
+    "cdp_context_manage": _DESTR_CDP,
+    "cdp_session_vault": _DESTR_CDP,
+    "cdp_state_checkpoint": _DESTR_CDP,
+    "qa_race_test": _DESTR_CDP,
+    "qa_chaos_swarm": _DESTR_CDP,
+    "swarm_step": _DESTR_CDP,
+    "swarm_run": _DESTR_CDP,
+    "swarm_resume": _DESTR_CDP,
+    "swarm_fork": _DESTR_CDP,
+    "swarm_relay": _DESTR_CDP,
+    "swarm_command": _DESTR_CDP,
+    "portal_teleport": _DESTR_CDP,
+    "swarm_plan_dag": _DESTR_CDP,
+    "mesh_dispatch": _DESTR_CDP,
+}
+
+for _tool in TOOL_DEFINITIONS:
+    _tool["annotations"] = dict(_TOOL_ANNOTATIONS[str(_tool["name"])])
 
 _TOOL_SCHEMAS: dict[str, dict[str, Any]] = {
     str(t["name"]): dict(t.get("inputSchema", {})) for t in TOOL_DEFINITIONS
@@ -1348,6 +1494,7 @@ _QA_TOOLS: frozenset[str] = _BROWSER_TOOLS | frozenset(
         "qa_chaos_swarm",
         "cdp_layout_audit",
         "cdp_a11y_audit",
+        "cdp_perf_audit",
         "cdp_network_fault",
         "cdp_state_checkpoint",
         "cdp_hotfix_preview",

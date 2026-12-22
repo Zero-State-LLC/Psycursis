@@ -15,7 +15,7 @@ import pytest
 
 from psycursis.backends.cdp import CdpMultiPointerBackend
 from psycursis.backends.mock import MockMultiCursorBackend
-from psycursis.browser_launcher import discover_browsers, launch_browser_cdp
+from psycursis.browser_launcher import discover_browsers, discover_running_cdp, launch_browser_cdp
 from psycursis.coordinator import MultiCursorCoordinator
 
 EXAMPLES_DIR = Path(__file__).resolve().parent.parent / "examples"
@@ -58,6 +58,16 @@ def test_real_chromium_hybrid_cdp_obstacle_course() -> None:
                 assert "OBSTACLE" in ext["text"].upper()
                 a11y = await coord.cdp_a11y_audit(highlight=False)
                 assert a11y["score"] == 100
+                found = discover_running_cdp(ports=[9333])
+                assert found is not None
+                assert found["port"] == 9333
+                assert found["cdp_url"] == "http://127.0.0.1:9333"
+                perf = await coord.cdp_perf_audit()
+                assert perf["ok"] is True
+                assert perf["cdp_attached"] is True
+                assert perf["tab_count"] >= 1
+                assert perf["tabs"][0]["dom_node_count"] > 0
+                assert perf["summary"]["grade"] in {"A", "B", "C", "D"}
                 tel = cdp.get_telemetry()
                 assert tel["console_errors"] == []
             finally:
