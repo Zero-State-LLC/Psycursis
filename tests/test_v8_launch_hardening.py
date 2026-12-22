@@ -314,3 +314,24 @@ def test_mcp_protocol_version_negotiation_and_rejection() -> None:
             await coord.close_pool()
 
     asyncio.run(_run())
+
+
+def test_decks_favicon_204_and_overlay_guards() -> None:
+    from psycursis.backends.cdp_overlay_js import _OVERLAY_RUNTIME_JS
+    from psycursis.cli import start_decks_http_server
+
+    httpd, _thread, url = start_decks_http_server(port=0)
+    base = url.rsplit("/", 1)[0]
+    try:
+        st, _hdrs, raw = _req(f"{base}/favicon.ico")
+        assert st == 204 and raw == ""
+    finally:
+        httpd.shutdown()
+        httpd.server_close()
+
+    assert ".innerHTML" not in _OVERLAY_RUNTIME_JS
+    assert "DOMContentLoaded" in _OVERLAY_RUNTIME_JS
+    assert "mountOverlay" in _OVERLAY_RUNTIME_JS
+    assert "shockwave(" in _OVERLAY_RUNTIME_JS
+    assert "burst(" in _OVERLAY_RUNTIME_JS
+    assert "setTrailLen(" in _OVERLAY_RUNTIME_JS

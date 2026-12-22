@@ -1,0 +1,365 @@
+{
+  "version": "8.0.0",
+  "abi_version": 750,
+  "tools_exposed": 73,
+  "auto_connected": true,
+  "protocol_checks": {
+    "root_ok": true,
+    "health_ok": true,
+    "metrics_ok": true,
+    "stream_ok": true,
+    "spoofed_origin_status": 403,
+    "spoofed_origin_health_status": 403,
+    "spoofed_origin_acao_absent": true,
+    "protocol_version_mirrored": "2025-11-25",
+    "session_id_issued": true
+  },
+  "tools_exercised": [
+    {
+      "tool": "pool_init",
+      "isError": false
+    },
+    {
+      "tool": "cdp_new_tab",
+      "isError": false
+    },
+    {
+      "tool": "cdp_new_tab",
+      "isError": false
+    },
+    {
+      "tool": "cdp_new_tab",
+      "isError": false
+    },
+    {
+      "tool": "cdp_attach_tabs",
+      "isError": false
+    },
+    {
+      "tool": "cdp_snapshot",
+      "isError": false
+    },
+    {
+      "tool": "cdp_a11y_audit",
+      "isError": false
+    },
+    {
+      "tool": "cdp_layout_audit",
+      "isError": false
+    },
+    {
+      "tool": "cdp_layout_audit",
+      "isError": false
+    },
+    {
+      "tool": "cdp_snapshot",
+      "isError": false
+    },
+    {
+      "tool": "cdp_a11y_audit",
+      "isError": false
+    },
+    {
+      "tool": "cdp_layout_audit",
+      "isError": false
+    },
+    {
+      "tool": "cdp_layout_audit",
+      "isError": false
+    },
+    {
+      "tool": "cdp_snapshot",
+      "isError": false
+    },
+    {
+      "tool": "cdp_a11y_audit",
+      "isError": false
+    },
+    {
+      "tool": "cdp_layout_audit",
+      "isError": false
+    },
+    {
+      "tool": "cdp_layout_audit",
+      "isError": false
+    },
+    {
+      "tool": "cdp_perf_audit",
+      "isError": false
+    },
+    {
+      "tool": "cdp_screenshot",
+      "isError": false
+    },
+    {
+      "tool": "cursor_batch",
+      "isError": false
+    },
+    {
+      "tool": "fill_form_parallel",
+      "isError": false
+    },
+    {
+      "tool": "cursor_parallel_drag",
+      "isError": false
+    },
+    {
+      "tool": "cursor_trajectory_plan",
+      "isError": false
+    },
+    {
+      "tool": "qa_race_test",
+      "isError": false
+    },
+    {
+      "tool": "cdp_screenshot",
+      "isError": false
+    },
+    {
+      "tool": "vision_ssim_diff",
+      "isError": false
+    },
+    {
+      "tool": "pool_close",
+      "isError": false
+    }
+  ],
+  "decks": {
+    "swarm_playground.html": {
+      "cursor_id": "c1",
+      "url": "http://127.0.0.1:18789/swarm_playground.html",
+      "viewport": {
+        "width": 780,
+        "height": 437
+      },
+      "snapshot_elements": 118,
+      "a11y_score": 100,
+      "a11y_issues": 0,
+      "a11y_cdp_attached": true,
+      "layout_overlaps": 0,
+      "layout_overlap_details": [],
+      "layout_overlaps_1280x800": 0,
+      "layout_cdp_attached": true,
+      "console_errors": 0,
+      "perf": {
+        "cursor_id": "c1",
+        "url": "http://127.0.0.1:18789/swarm_playground.html",
+        "title": "Psycursis v8.0 \u2014 Apex Lab & Cognitive Whiteboard",
+        "lcp_ms": 0.0,
+        "lcp_rating": "good",
+        "cls": 0.0,
+        "cls_rating": "good",
+        "fcp_ms": 1712.0,
+        "ttfb_ms": 4.2,
+        "dom_content_loaded_ms": 100.4,
+        "load_event_ms": 100.9,
+        "long_task_count": 0,
+        "long_task_total_ms": 0.0,
+        "dom_node_count": 426,
+        "js_heap_used_mb": 1.97,
+        "js_heap_total_mb": 4.73,
+        "js_heap_limit_mb": 4192.0,
+        "resource_count": 5,
+        "total_transfer_kb": 156.27,
+        "slowest_resources": [
+          {
+            "name": "http://127.0.0.1:18789/swarm_blackboard.js",
+            "initiator_type": "script",
+            "duration_ms": 9.9,
+            "transfer_kb": 56.3
+          },
+          {
+            "name": "http://127.0.0.1:18789/psycursis_fx.js",
+            "initiator_type": "script",
+            "duration_ms": 9.1,
+            "transfer_kb": 92.32
+          },
+          {
+            "name": "http://127.0.0.1:18789/psycursis_webgl.js",
+            "initiator_type": "script",
+            "duration_ms": 7.9,
+            "transfer_kb": 5.92
+          },
+          {
+            "name": "http://127.0.0.1:18789/psycursis_chrome.css",
+            "initiator_type": "link",
+            "duration_ms": 7.3,
+            "transfer_kb": 1.43
+          },
+          {
+            "name": "http://127.0.0.1:18789/favicon.ico",
+            "initiator_type": "other",
+            "duration_ms": 1.8,
+            "transfer_kb": 0.29
+          }
+        ]
+      },
+      "console_error_details": []
+    },
+    "obstacle_course.html": {
+      "cursor_id": "c2",
+      "url": "http://127.0.0.1:18789/obstacle_course.html",
+      "viewport": {
+        "width": 780,
+        "height": 437
+      },
+      "snapshot_elements": 37,
+      "a11y_score": 100,
+      "a11y_issues": 0,
+      "a11y_cdp_attached": true,
+      "layout_overlaps": 0,
+      "layout_overlap_details": [],
+      "layout_overlaps_1280x800": 0,
+      "layout_cdp_attached": true,
+      "console_errors": 0,
+      "perf": {
+        "cursor_id": "c2",
+        "url": "http://127.0.0.1:18789/obstacle_course.html",
+        "title": "Psycursis v8.0 \u2014 Apex Hyper-Swarm Obstacle Deck",
+        "lcp_ms": 0.0,
+        "lcp_rating": "good",
+        "cls": 0.0,
+        "cls_rating": "good",
+        "fcp_ms": 2056.0,
+        "ttfb_ms": 7.4,
+        "dom_content_loaded_ms": 88.8,
+        "load_event_ms": 112.3,
+        "long_task_count": 0,
+        "long_task_total_ms": 0.0,
+        "dom_node_count": 262,
+        "js_heap_used_mb": 2.22,
+        "js_heap_total_mb": 3.43,
+        "js_heap_limit_mb": 4192.0,
+        "resource_count": 4,
+        "total_transfer_kb": 0.29,
+        "slowest_resources": [
+          {
+            "name": "http://127.0.0.1:18789/favicon.ico",
+            "initiator_type": "other",
+            "duration_ms": 6.5,
+            "transfer_kb": 0.29
+          },
+          {
+            "name": "http://127.0.0.1:18789/psycursis_fx.js",
+            "initiator_type": "script",
+            "duration_ms": 1.7,
+            "transfer_kb": 0
+          },
+          {
+            "name": "http://127.0.0.1:18789/psycursis_chrome.css",
+            "initiator_type": "link",
+            "duration_ms": 1.6,
+            "transfer_kb": 0
+          },
+          {
+            "name": "http://127.0.0.1:18789/psycursis_webgl.js",
+            "initiator_type": "script",
+            "duration_ms": 1.5,
+            "transfer_kb": 0
+          }
+        ]
+      },
+      "console_error_details": []
+    },
+    "trace_cinema.html": {
+      "cursor_id": "c3",
+      "url": "http://127.0.0.1:18789/trace_cinema.html",
+      "viewport": {
+        "width": 780,
+        "height": 437
+      },
+      "snapshot_elements": 39,
+      "a11y_score": 100,
+      "a11y_issues": 0,
+      "a11y_cdp_attached": true,
+      "layout_overlaps": 0,
+      "layout_overlap_details": [],
+      "layout_overlaps_1280x800": 0,
+      "layout_cdp_attached": true,
+      "console_errors": 0,
+      "perf": {
+        "cursor_id": "c3",
+        "url": "http://127.0.0.1:18789/trace_cinema.html",
+        "title": "Psycursis v8.0 \u2014 Trace Cinema & Speculative Fork Studio",
+        "lcp_ms": 0.0,
+        "lcp_rating": "good",
+        "cls": 0.0,
+        "cls_rating": "good",
+        "fcp_ms": 80.0,
+        "ttfb_ms": 3.8,
+        "dom_content_loaded_ms": 87.2,
+        "load_event_ms": 89.3,
+        "long_task_count": 0,
+        "long_task_total_ms": 0.0,
+        "dom_node_count": 303,
+        "js_heap_used_mb": 1.98,
+        "js_heap_total_mb": 4.41,
+        "js_heap_limit_mb": 4192.0,
+        "resource_count": 3,
+        "total_transfer_kb": 0.29,
+        "slowest_resources": [
+          {
+            "name": "http://127.0.0.1:18789/favicon.ico",
+            "initiator_type": "other",
+            "duration_ms": 11.7,
+            "transfer_kb": 0.29
+          },
+          {
+            "name": "http://127.0.0.1:18789/psycursis_fx.js",
+            "initiator_type": "script",
+            "duration_ms": 1.6,
+            "transfer_kb": 0
+          },
+          {
+            "name": "http://127.0.0.1:18789/psycursis_chrome.css",
+            "initiator_type": "link",
+            "duration_ms": 1.5,
+            "transfer_kb": 0
+          }
+        ]
+      },
+      "console_error_details": []
+    }
+  },
+  "perf_audit_summary": {
+    "tab_count": 3,
+    "summary": {
+      "max_lcp_ms": 0.0,
+      "max_cls": 0.0,
+      "total_long_tasks": 0,
+      "max_dom_nodes": 426,
+      "total_js_heap_mb": 6.17,
+      "grade": "A"
+    }
+  },
+  "obstacle_course_actions": {
+    "cursor_batch_ok": true,
+    "fill_form_parallel_fields": 4,
+    "fill_form_parallel_refs": [
+      "e11",
+      "e12",
+      "e13",
+      "e15"
+    ],
+    "cursor_parallel_drag_count": 4,
+    "cursor_trajectory_plan_applied": true,
+    "qa_race_test_scenario": "simultaneous_click",
+    "qa_race_test_ok": true
+  },
+  "vision_ssim_diff": {
+    "width": 780,
+    "height": 437,
+    "ssim": 0.957458,
+    "dhash_dist": 5,
+    "changed_bbox": {
+      "x": 0,
+      "y": 32,
+      "w": 760,
+      "h": 405
+    },
+    "engine": "rust_cdylib"
+  },
+  "overall_ok": true,
+  "decks_port_used": 18789,
+  "decks_port_note": "Port 8789 returned EADDRINUSE inside sandbox; bound --decks-port 18789."
+}

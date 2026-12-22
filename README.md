@@ -19,7 +19,7 @@
 
 **One MCP interface. 1–64 labeled virtual cursors (`AI-01`..`AI-64`). Zero required runtime Python dependencies.**
 
-Psycursis wraps [`cua-driver`](https://cua.ai) with a 4-tier execution engine and a zero-crate **Rust native core (`abi=750`, `6.93µs` 64-cursor Boids, minimum-jerk kinematics, `201.62µs` SSIM/dHash)** — combining embedded `cua-driver` SDK control, Linux X11 MPX, OS multi-touch, and a zero-dependency Chromium/Electron CDP multi-tab & isolated-context swarm — while reporting honest OS capabilities instead of pretending every native window supports 64 simultaneous mouse drags.
+Psycursis wraps [`cua-driver`](https://cua.ai) with a 4-tier execution engine and a zero-crate **Rust native core (`abi=750`, `7.02µs` 64-cursor Boids, minimum-jerk kinematics, `196.55µs` SSIM/dHash)** — combining embedded `cua-driver` SDK control, Linux X11 MPX, OS multi-touch, and a zero-dependency Chromium/Electron CDP multi-tab & isolated-context swarm — while reporting honest OS capabilities instead of pretending every native window supports 64 simultaneous mouse drags.
 
 **Official MCP Registry:** `io.github.Zero-State-LLC/psycursis` (`server.json`)
 
@@ -63,20 +63,22 @@ Reproduce locally with `python examples/benchmark_suite.py` (stdlib + `psycursis
 
 | Benchmark | Workload | Measured | Notes |
 |---|---|---:|---|
-| Boids separation | `64c` step (500 iters) | **6.93 µs** | `psy_plan_swarm_step` |
-| Sweep-line overlap | `500` rects | **11.98 µs** | `O(n log n)` layout radar |
-| Optical-flow intercept | `320×180` patch lead | **49.74 µs** | Predictive `(vx, vy)` lead |
-| Frame-diff hotspots | `320×180` RGB (60 frames) | **84.35 µs** | BFS connected components |
-| Perceptual SSIM + dHash | `320×180` RGB (60 frames) | **201.62 µs** | 8×8 luminance + 64-bit dHash |
-| Template locate | `320×180` ← `16×16` SAD | **904.14 µs** | Coarse-to-fine search |
-| Min-jerk kinematics (`rust_cdylib`) | 32 steps (median of 50) | **27.1 µs** | vs 30.37 µs Python fallback (**1.12×**) |
+| Boids separation | `64c` step (500 iters) | **7.02 µs** | `psy_plan_swarm_step` |
+| Sweep-line overlap | `500` rects | **12.76 µs** | `O(n log n)` layout radar |
+| Optical-flow intercept | `320×180` patch lead | **54.11 µs** | Predictive `(vx, vy)` lead |
+| Frame-diff hotspots | `320×180` RGB (60 frames) | **83.81 µs** | BFS connected components |
+| Perceptual SSIM + dHash | `320×180` RGB (60 frames) | **196.55 µs** | 8×8 luminance + 64-bit dHash |
+| Template locate | `320×180` ← `16×16` SAD | **869.49 µs** | Coarse-to-fine search |
+| Min-jerk kinematics (`rust_cdylib`) | 32 steps (median of 50) | **26.63 µs** | vs 28.67 µs Python fallback (**1.08×**) |
 
 ### Headless Chromium Parallel Speedup (`chrome`, `1280×800`, `cdp_pointer`, median of 3 runs)
 
 | Workflow (`examples/obstacle_course.html`) | 1-Cursor Sequential | Psycursis Parallel | Speedup |
 |---|---:|---:|---:|
-| 8-input form fill (`fill_form_parallel`) | 68.78 ms | **12.9 ms** (8c) | **5.33×** |
-| 4-puck drag (`parallel_drag`) | 818.29 ms | **217.33 ms** (4c) | **3.77×** |
+| 8-input form fill (`fill_form_parallel`) | 46.75 ms | **9.05 ms** (8c) | **5.17×** |
+| 4-puck drag (`parallel_drag`) | 806.53 ms | **214.94 ms** (4c) | **3.75×** |
+
+*Saved artifacts: [`docs/benchmarks/v8_0_benchmark_results.json`](./docs/benchmarks/v8_0_benchmark_results.json) · [`docs/benchmarks/v8_0_dogfood_report.json`](./docs/benchmarks/v8_0_dogfood_report.json) (`overall_ok: true`, all 3 decks `100/100` A11y, `0` layout overlaps at `780×437` & `1280×800`, `0` console errors, `cdp_perf_audit` grade `A`).*
 
 ---
 
@@ -108,7 +110,7 @@ An honest look at how Psycursis fits alongside other browser and computer-use to
 | Parallel subagents hijack each other's cursors and drags | **Colored labeled sessions** (`AI-01`..`AI-64`) + **region/pane leases with TTL expiry** (`cursor_lease` / `enforce_leases`) |
 | Single-tab automation bottlenecks research & QA | **Multi-tab CDP pool** (`1 cursor = 1 tab`) + **isolated persona contexts** + **OOPIF flattened sessions** + **CSP-safe overlay** |
 | Single-cursor E2E tests miss concurrency bugs | **Barrier-synchronized race harness** (`qa_race_test`) capturing **HTTP 4xx/5xx & console errors** + **`cdp_perf_audit`** Core Web Vitals |
-| All 64 cursors wait 5–15s per turn for a System-2 LLM | **Parallel Jev System-1 reflex loops** (`swarm_step`, `swarm_run`, `swarm_resume`) + **Rust `abi=750` (`6.93µs` Boids)** + **redacted JSONL trace replay** (`trace_control`) |
+| All 64 cursors wait 5–15s per turn for a System-2 LLM | **Parallel Jev System-1 reflex loops** (`swarm_step`, `swarm_run`, `swarm_resume`) + **Rust `abi=750` (`7.02µs` Boids)** + **redacted JSONL trace replay** (`trace_control`) |
 | Agents run with unsafe defaults or brittle stdio-only transport | **Coordinator `SecurityPolicy`** (`policy_set`, secret redaction, invisible-char stripping) + **Origin/Bearer/`Mcp-Protocol-Version` hardened Streamable HTTP** + **MCP tool annotations** |
 | Native OSes restrict parallel mouse pointers in one window | **4-tier escalation + honest `pool_capabilities`** (`cdp_pointer` / `cdp_touch` → `x11_mpx` → `os_multitouch` → `serialized_fallback`) |
 
@@ -117,7 +119,7 @@ An honest look at how Psycursis fits alongside other browser and computer-use to
 ## Use Cases
 
 ### 1. 1-Turn Parallel Form Filling & CRM / ERP Data Entry
-Collapse 8–20 sequential `screenshot → think → click → type` turns into a single parallel batch across labeled cursors (`AI-01`..`AI-64`) using compact `data-cua-ref` handles and `MutationObserver` delta checks (`5.33×` faster on 8 inputs in headless Chromium).
+Collapse 8–20 sequential `screenshot → think → click → type` turns into a single parallel batch across labeled cursors (`AI-01`..`AI-64`) using compact `data-cua-ref` handles and `MutationObserver` delta checks (`5.17×` faster on 8 inputs in headless Chromium).
 - **Tools:** `cdp_snapshot`, `fill_form_parallel`, `cursor_batch` (`observe: true`)
 
 ### 2. Multi-Tab Research, Extraction & Cross-Viewport Matrix QA
@@ -137,7 +139,7 @@ Schedule dependent multi-step objectives into parallel Kahn-algorithm waves visu
 - **Tools:** `swarm_plan_dag`, `swarm_fork`, `memory_manage`, `reflex_manage`, `playbook_manage`
 
 ### 6. Microsecond System-0 Vision & Moving-Target Interception
-Offload spatial reasoning from slow VLMs to the zero-crate Rust native core (`abi=750`): detect frame-diff motion hotspots, locate templates via coarse-to-fine SAD search, predict future `(pred_x, pred_y)` coordinates on moving targets via optical flow, diff screenshots with 8×8 SSIM + 64-bit `dHash`, and separate up to 64 cursors with Boids physics in `6.93µs`.
+Offload spatial reasoning from slow VLMs to the zero-crate Rust native core (`abi=750`): detect frame-diff motion hotspots, locate templates via coarse-to-fine SAD search, predict future `(pred_x, pred_y)` coordinates on moving targets via optical flow, diff screenshots with 8×8 SSIM + 64-bit `dHash`, and separate up to 64 cursors with Boids physics in `7.02µs`.
 - **Tools:** `vision_diff_hotspots`, `vision_locate_template`, `vision_predict_intercept`, `vision_ssim_diff`, `swarm_physics_plan`, `native_engine_status`
 
 ### 7. Time-Travel Debugging, Safety Guardrails & Compliance Audit Trails
@@ -245,10 +247,10 @@ Run the reproducible benchmark suite or scored obstacle course from the CLI:
 ## Tests
 
 ```bash
-# Python unit, governance & live Chromium E2E suite
+# Python unit, governance & live Chromium E2E suite (115 passed, 0 skipped)
 .venv/bin/python -m pytest -v
 
-# Zero-crate Rust native core (abi=750) & overlay compositor tests
+# Zero-crate Rust native core (abi=750) & overlay compositor tests (12 + 1 passed)
 cargo test --manifest-path rust/psycursis-core/Cargo.toml
 cargo test --manifest-path rust/psycursis-overlay/Cargo.toml
 

@@ -5,9 +5,10 @@ from __future__ import annotations
 _OVERLAY_RUNTIME_JS = r"""
 (() => {
   if (window.__psycursis && typeof window.__psycursis.snapshot === 'function') return { ok: true, reused: true };
-  if (document.getElementById('__psycursis_overlay') && window.__psycursis) {
+  const prevFx = window.__psycursis_fx_prev || (window.__psycursis && typeof window.__psycursis.snapshot !== 'function' ? window.__psycursis : null);
+  if (document.getElementById('__psycursis_overlay') && prevFx) {
     // Co-exist cleanly when a demo page already loaded PsyFx (psycursis_fx.js).
-    window.__psycursis_fx_prev = window.__psycursis;
+    window.__psycursis_fx_prev = prevFx;
   }
 
   const container = document.createElement('div');
@@ -18,19 +19,14 @@ _OVERLAY_RUNTIME_JS = r"""
   trailSvg.style.cssText = 'position:fixed;inset:0;width:100%;height:100%;pointer-events:none;';
   container.appendChild(trailSvg);
 
-  (document.documentElement || document.body).appendChild(container);
-
-  const cursors = new Map();
-  const captures = new Map();
-  const MAX_TRAIL = 14;
-  const MAX_MUTATIONS = 30;
-  let observer = null;
-  let obsState = null;
-
-  if (!document.getElementById('__psycursis_styles')) {
-    const style = document.createElement('style');
-    style.id = '__psycursis_styles';
-    style.textContent = `
+  function mountOverlay() {
+    const root = document.documentElement || document.body;
+    if (!root) return false;
+    if (!container.isConnected) root.appendChild(container);
+    if (!document.getElementById('__psycursis_overlay_styles')) {
+      const style = document.createElement('style');
+      style.id = '__psycursis_overlay_styles';
+      style.textContent = `
       @keyframes psyRipple { from { transform: translate(-50%,-50%) scale(.2); opacity: .9; } to { transform: translate(-50%,-50%) scale(2.4); opacity: 0; } }
       @keyframes psyPulse { 0%,100% { box-shadow: 0 0 0 0 rgba(245,158,11,.55); } 50% { box-shadow: 0 0 12px 3px rgba(245,158,11,.85); } }
       .psy-esc-badge { animation: psyPulse 1.1s ease-in-out infinite; }
@@ -41,7 +37,21 @@ _OVERLAY_RUNTIME_JS = r"""
       #__psycursis_hud .psy-bar-s2 { background:#f59e0b; transition:width .2s; }
       #__psycursis_hud .psy-ticker { font:10px/1.35 ui-monospace,SFMono-Regular,Menlo,monospace; color:#93c5fd; max-height:66px; overflow:hidden; border-top:1px solid #1e293b; padding-top:4px; margin-top:4px; }
     `;
-    (document.head || document.documentElement).appendChild(style);
+      const styleRoot = document.head || document.documentElement || document.body;
+      if (styleRoot) styleRoot.appendChild(style);
+    }
+    return true;
+  }
+
+  const cursors = new Map();
+  const captures = new Map();
+  const MAX_TRAIL = 14;
+  const MAX_MUTATIONS = 30;
+  let observer = null;
+  let obsState = null;
+
+  if (!mountOverlay()) {
+    document.addEventListener('DOMContentLoaded', mountOverlay, { once: true });
   }
 
   const candLayer = document.createElement('div');
@@ -53,6 +63,7 @@ _OVERLAY_RUNTIME_JS = r"""
   let hudEl = null;
 
   function spawnRipple(x, y, color) {
+    if (!container.isConnected) mountOverlay();
     const ring = document.createElement('div');
     ring.style.cssText = `position:fixed;left:${x}px;top:${y}px;width:28px;height:28px;border-radius:50%;border:2px solid ${color};pointer-events:none;animation:psyRipple .48s ease-out forwards;`;
     rippleLayer.appendChild(ring);
@@ -167,6 +178,7 @@ _OVERLAY_RUNTIME_JS = r"""
   }
 
   function ensureCursor(id, color, label) {
+    if (!container.isConnected) mountOverlay();
     let entry = cursors.get(id);
     if (entry) return entry;
     const el = document.createElement('div');
@@ -237,7 +249,17 @@ _OVERLAY_RUNTIME_JS = r"""
     return document.elementFromPoint(x, y) || document.body || document.documentElement;
   }
 
-  window.__psycursis = {
+  window.__psycursis = Object.assign({}, prevFx || {}, {
+    shockwave(x, y, color, maxR) {
+      if (prevFx && typeof prevFx.shockwave === 'function') return prevFx.shockwave(x, y, color, maxR);
+      spawnRipple(x, y, color || '#22d3ee');
+    },
+    burst(x, y, color, count) {
+      if (prevFx && typeof prevFx.burst === 'function') return prevFx.burst(x, y, color, count);
+    },
+    setTrailLen(n) {
+      if (prevFx && typeof prevFx.setTrailLen === 'function') return prevFx.setTrailLen(n);
+    },
     visualMove(pointerId, x, y, color, label) {
       const c = ensureCursor(pointerId, color, label);
       c.x = x; c.y = y;
@@ -610,19 +632,40 @@ _OVERLAY_RUNTIME_JS = r"""
     },
     layoutAudit(highlight = true) {
       const sel = 'button, a, input, select, textarea, [role="button"]';
-      const nodes = Array.from(document.querySelectorAll(sel)).filter((el) => {
-        if (isOverlayNode(el)) return false;
-        const r = el.getBoundingClientRect();
-        if (r.width < 2 || r.height < 2) return false;
+      const clippedRect = (el) => {
+        let r = el.getBoundingClientRect();
+        let left = r.left, top = r.top, right = r.right, bottom = r.bottom;
+        let cur = el.parentElement;
+        while (cur && cur.nodeType === 1 && cur !== document.body && cur !== document.documentElement) {
+          const cst = window.getComputedStyle(cur);
+          const ovx = cst.overflowX || '';
+          const ovy = cst.overflowY || '';
+          const clipX = ovx === 'auto' || ovx === 'scroll' || ovx === 'hidden' || ovx === 'clip';
+          const clipY = ovy === 'auto' || ovy === 'scroll' || ovy === 'hidden' || ovy === 'clip';
+          if (clipX || clipY) {
+            const cr = cur.getBoundingClientRect();
+            if (clipX) { left = Math.max(left, cr.left); right = Math.min(right, cr.right); }
+            if (clipY) { top = Math.max(top, cr.top); bottom = Math.min(bottom, cr.bottom); }
+            if (right <= left || bottom <= top) return null;
+          }
+          cur = cur.parentElement;
+        }
+        return { left, top, right, bottom, width: right - left, height: bottom - top };
+      };
+      const nodes = [];
+      for (const el of Array.from(document.querySelectorAll(sel))) {
+        if (isOverlayNode(el)) continue;
         const st = window.getComputedStyle(el);
-        return st.display !== 'none' && st.visibility !== 'hidden' && Number(st.opacity) !== 0;
-      });
+        if (st.display === 'none' || st.visibility === 'hidden' || Number(st.opacity) === 0) continue;
+        const cr = clippedRect(el);
+        if (!cr || cr.width < 2 || cr.height < 2) continue;
+        nodes.push({ el, r: cr, st });
+      }
       const overlaps = [];
       const clipped = [];
       const offscreen = [];
       for (let i = 0; i < nodes.length; i++) {
-        const a = nodes[i], ra = a.getBoundingClientRect();
-        const st = window.getComputedStyle(a);
+        const { el: a, r: ra, st } = nodes[i];
         if ((st.overflowX === 'hidden' || st.overflow === 'hidden') && a.scrollWidth > a.clientWidth + 2) {
           clipped.push({ ref: a.getAttribute('data-cua-ref'), label: elementLabel(a), bounds: { x: ra.left, y: ra.top, width: ra.width, height: ra.height } });
         }
@@ -630,9 +673,8 @@ _OVERLAY_RUNTIME_JS = r"""
           offscreen.push({ ref: a.getAttribute('data-cua-ref'), label: elementLabel(a) });
         }
         for (let j = i + 1; j < nodes.length; j++) {
-          const b = nodes[j];
+          const { el: b, r: rb } = nodes[j];
           if (a.contains(b) || b.contains(a)) continue;
-          const rb = b.getBoundingClientRect();
           const ox = Math.min(ra.right, rb.right) - Math.max(ra.left, rb.left);
           const oy = Math.min(ra.bottom, rb.bottom) - Math.max(ra.top, rb.top);
           if (ox > 6 && oy > 6) {
@@ -916,7 +958,7 @@ _OVERLAY_RUNTIME_JS = r"""
       delete window.__psycursis;
       return { ok: true };
     }
-  };
+  });
   return { ok: true, reused: false };
 })()
 """

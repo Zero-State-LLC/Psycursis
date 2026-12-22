@@ -1,0 +1,47 @@
+{
+  "version": "8.0.0",
+  "timestamp_utc": "2026-12-22T10:12:22Z",
+  "rust_native": {
+    "ok": true,
+    "version": "8.0.0",
+    "abi_version": 750,
+    "cursors": 64,
+    "frames": 60,
+    "boids_us_per_step": 7.02,
+    "frame_diff_us": 83.81,
+    "template_locate_us": 869.49,
+    "sweep_500_us": 12.76,
+    "optical_flow_us": 54.11,
+    "ssim_diff_us": 196.55,
+    "sweep_overlaps": 0,
+    "cli_available": true,
+    "native_loaded": true,
+    "backend": "rust_cdylib",
+    "smooth_trajectory": {
+      "steps": 32,
+      "iterations": 50,
+      "rust_cdylib_median_us": 26.63,
+      "python_fallback_median_us": 28.67,
+      "speedup_ratio": 1.08
+    }
+  },
+  "browser": {
+    "ok": true,
+    "skipped": false,
+    "page": "examples/obstacle_course.html",
+    "viewport": "1280x800",
+    "iterations": 3,
+    "parallel_drag_mode": "cdp_pointer",
+    "form_fill_8_inputs": {
+      "sequential_1c_ms": 46.75,
+      "parallel_8c_ms": 9.05,
+      "speedup": 5.17
+    },
+    "drag_4_pucks": {
+      "sequential_1c_ms": 806.53,
+      "parallel_4c_ms": 214.94,
+      "speedup": 3.75
+    },
+    "browser_binary": "chrome"
+  }
+}

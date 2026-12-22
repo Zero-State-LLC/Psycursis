@@ -12,9 +12,16 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - **MCP Tool Annotations & Protocol/HTTP Security Hardening:** Added MCP `annotations` metadata across all **73 tools**, plus Streamable HTTP Origin allowlisting, Bearer token authentication, and `Mcp-Protocol-Version` validation flags.
 - **Official MCP Registry & Release Automation:** Added `server.json` (`io.github.Zero-State-LLC/psycursis`) and `.github/workflows/release.yml` automated release workflow.
 - **Reproducible Benchmarks, Animated Demo GIF & Launch Kit:**
-  - Added stdlib-only `examples/benchmark_suite.py` measuring Rust `abi=750` micro-benchmarks, `smooth_trajectory` (`rust_cdylib` vs `python_fallback`), and live headless Chromium `1c` sequential vs `8c`/`4c` parallel speedup (`5.33×` 8-input form fill, `3.77×` 4-puck drag).
-  - Added looping `800×450` `docs/assets/demo.gif` captured live across all 3 v8.0 web decks.
+  - Added stdlib-only `examples/benchmark_suite.py` measuring Rust `abi=750` micro-benchmarks, `smooth_trajectory` (`rust_cdylib` vs `python_fallback`), and live headless Chromium `1c` sequential vs `8c`/`4c` parallel speedup (`5.17×` 8-input form fill, `3.75×` 4-puck drag; saved in `docs/benchmarks/v8_0_benchmark_results.json`).
+  - Added looping `800×450` `docs/assets/demo.gif` (`1.74 MB`) captured live across all 3 v8.0 web decks.
   - Refreshed `README.md` with Comparison Matrix, 5-second Quickstart, and measured benchmarks; added `docs/LAUNCH_POST.md` (X thread, Show HN, `r/MCPservers`).
+
+### Fixed (Caught via Live v8.0.0 Dogfooding)
+- **`examples/obstacle_course.html` header overlap:** Replaced `flex-wrap: nowrap` with responsive `flex-wrap: wrap` and tighter header button padding (`0` overlaps at `780×437` and `1280×800`).
+- **`cdp_overlay_js.py` reload, style-ID collision & `prevFx` preservation:** Guarded overlay mounting with `DOMContentLoaded` (zero null `appendChild` exceptions on `Page.reload`), renamed overlay stylesheet ID to `__psycursis_overlay_styles` (fixing collision with `psycursis_fx.js`'s `__psycursis_styles`), preserved `window.__psycursis_fx_prev` helpers (`shockwave`, `burst`, `setTrailLen`), and clipped `layoutAudit()` rects to overflow-clipping ancestors so scrolled below-fold elements do not trigger false-positive overlaps.
+- **`cli.py` `/favicon.ico` 404:** `--serve-decks` now serves HTTP `204 No Content` for `/favicon.ico` (`0` console errors across all 3 decks).
+- **`backends/cdp.py` background-tab `Input.dispatchMouseEvent` stall:** Added optional `timeout` to `send()` and clean fallback to visual pointer mode in `hybrid` when a backgrounded tab stalls, preventing `cursor_trajectory_plan` hangs.
+- Live dogfood report saved in `docs/benchmarks/v8_0_dogfood_report.json` (`overall_ok: true`, `100/100` A11y, `0` overlaps, `0` console errors, `cdp_perf_audit` grade `A`, `403` on spoofed external Origin).
 
 ### Changed
 - Bumped package, plugin, skill, Rust crate, and web deck version manifests to **`8.0.0`** while keeping Rust **`PSY_ABI_VERSION = 750`** unchanged.

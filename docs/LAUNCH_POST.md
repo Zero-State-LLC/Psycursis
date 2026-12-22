@@ -1,6 +1,6 @@
 # Psycursis v8.0.0 ("Launch Apex") — Launch Kit
 
-> **Note for coordinator (post-merge):** All benchmark timings below come from `examples/benchmark_suite.py` on Linux `x86_64` with `rust_cdylib` (`abi=750`) and headless Chromium (`chrome`, `1280×800`, `cdp_pointer`, median of 3 runs). Update `[POST-MERGE: CI status / pytest count / live dogfood note]` after running final merged verification.
+> All numbers below are verified from the merged `v8.0.0` release run (`docs/benchmarks/v8_0_benchmark_results.json` and `docs/benchmarks/v8_0_dogfood_report.json`) on Linux `x86_64` with `rust_cdylib` (`abi=750`), headless Chromium (`chrome`, `1280×800`, `cdp_pointer`, median of 3 runs), `115/115` pytest passed (0 skipped), `12 + 1` Rust tests passed, `ruff`/`mypy` 0 errors, and live dogfooding `overall_ok: true` across all 3 decks.
 
 ---
 
@@ -15,16 +15,16 @@ Psycursis v8.0.0 is open source (Apache 2.0): 1–64 labeled virtual cursors (`A
 
 **2/7**
 Measured on headless Chromium (`1280×800`, `cdp_pointer`, median of 3 runs via `examples/benchmark_suite.py`):
-- 8-input form fill (`fill_form_parallel`): 68.78 ms (1c) → **12.9 ms (8c)** — **5.33× faster**
-- 4-puck drag (`parallel_drag`): 818.29 ms (1c) → **217.33 ms (4c)** — **3.77× faster**
+- 8-input form fill (`fill_form_parallel`): 46.75 ms (1c) → **9.05 ms (8c)** — **5.17× faster**
+- 4-puck drag (`parallel_drag`): 806.53 ms (1c) → **214.94 ms (4c)** — **3.75× faster**
 
 **3/7**
 We offloaded spatial math from VLMs to a zero-external-crate Rust native core (`abi=750`):
-- 64-cursor Boids separation: **6.93 µs**
-- 500-rect sweep-line overlap: **11.98 µs**
-- Optical-flow intercept: **49.74 µs**
-- 320×180 frame-diff hotspots: **84.35 µs**
-- 8×8 SSIM + 64-bit dHash: **201.62 µs**
+- 64-cursor Boids separation: **7.02 µs**
+- 500-rect sweep-line overlap: **12.76 µs**
+- Optical-flow intercept: **54.11 µs**
+- 320×180 frame-diff hotspots: **83.81 µs**
+- 8×8 SSIM + 64-bit dHash: **196.55 µs**
 
 **4/7**
 Beyond form filling: QA bugs single-cursor suites never trigger.
@@ -70,21 +70,21 @@ Psycursis exposes 1–64 labeled virtual cursors (`AI-01`..`AI-64`) behind one M
 
 What's measurable today (reproducible via `python examples/benchmark_suite.py`):
 - Headless Chromium (`1280×800`, `cdp_pointer`, median of 3 runs):
-  - 8-input form fill (`fill_form_parallel`): 68.78 ms (1c sequential) vs 12.9 ms (8c parallel) — 5.33× speedup
-  - 4-puck drag (`parallel_drag`): 818.29 ms (1c sequential) vs 217.33 ms (4c parallel) — 3.77× speedup
+  - 8-input form fill (`fill_form_parallel`): 46.75 ms (1c sequential) vs 9.05 ms (8c parallel) — 5.17× speedup
+  - 4-puck drag (`parallel_drag`): 806.53 ms (1c sequential) vs 214.94 ms (4c parallel) — 3.75× speedup
 - Rust `abi=750` native core (release build, Linux `x86_64`):
-  - 64c Boids separation: 6.93 µs
-  - 500-rect sweep-line overlap: 11.98 µs
-  - Optical-flow lead intercept: 49.74 µs
-  - 320×180 RGB frame-diff hotspots: 84.35 µs
-  - 8×8 luminance SSIM + 64-bit dHash: 201.62 µs
-  - 32-step minimum-jerk trajectory: 27.1 µs (`rust_cdylib`) vs 30.37 µs pure Python fallback (1.12×)
+  - 64c Boids separation: 7.02 µs
+  - 500-rect sweep-line overlap: 12.76 µs
+  - Optical-flow lead intercept: 54.11 µs
+  - 320×180 RGB frame-diff hotspots: 83.81 µs
+  - 8×8 luminance SSIM + 64-bit dHash: 196.55 µs
+  - 32-step minimum-jerk trajectory: 26.63 µs (`rust_cdylib`) vs 28.67 µs pure Python fallback (1.08×)
 
 It is also honest about OS limits: real macOS/Win32/Wayland desktop apps enforce a single pointer/capture queue per window, so Psycursis escalates across CDP (`pointerId: 101+` / touch) → Linux X11 MPX → Windows `PT_TOUCH` / Linux `uinput` MT Protocol B → explicit `serialized_fallback` with warnings instead of faking simultaneous drags.
 
 v8.0.0 adds `cdp_perf_audit` (Core Web Vitals, tool #73), MCP `annotations` on all 73 tools, `--auto-connect`, Origin/Bearer/`Mcp-Protocol-Version` hardening for Streamable HTTP, and `server.json` for the Official MCP Registry (`io.github.Zero-State-LLC/psycursis`).
 
-`[POST-MERGE: Insert merged pytest pass count & CI badge status before posting]`
+Verified end-to-end: `115 passed` in `pytest` (0 failed, 0 skipped, including governance & live Chromium E2E), `12 + 1` Rust unit tests, `ruff`/`mypy` 0 errors, and live dogfooding (`docs/benchmarks/v8_0_dogfood_report.json`) hitting `100/100` WCAG A11y, `0` overlaps (`780×437` & `1280×800`), `0` console errors across all 3 interactive decks, `cdp_perf_audit` grade `A`, and HTTP `403` on spoofed external `Origin`.
 
 Repo: https://github.com/Zero-State-LLC/Psycursis
 Quickstart: `uvx --from git+https://github.com/Zero-State-LLC/Psycursis.git psycursis --auto-connect --tool-profile browser`
@@ -112,9 +112,9 @@ Just shipped **Psycursis v8.0.0** (`io.github.Zero-State-LLC/psycursis`), an Apa
   - Reproducible `examples/benchmark_suite.py` (stdlib + `psycursis` only)
 
 ### Measured Speedups (`examples/benchmark_suite.py`)
-- **8-input form fill (Chromium, `1280×800`, median of 3):** 68.78 ms sequential → **12.9 ms parallel (5.33×)**
-- **4-puck drag (Chromium, `1280×800`, median of 3):** 818.29 ms sequential → **217.33 ms parallel (3.77×)**
-- **Rust `abi=750` core (zero external crates):** 64c Boids **6.93 µs**, 500-rect sweep **11.98 µs**, optical flow **49.74 µs**, frame-diff **84.35 µs**, SSIM + dHash **201.62 µs**
+- **8-input form fill (Chromium, `1280×800`, median of 3):** 46.75 ms sequential → **9.05 ms parallel (5.17×)**
+- **4-puck drag (Chromium, `1280×800`, median of 3):** 806.53 ms sequential → **214.94 ms parallel (3.75×)**
+- **Rust `abi=750` core (zero external crates):** 64c Boids **7.02 µs**, 500-rect sweep **12.76 µs**, optical flow **54.11 µs**, frame-diff **83.81 µs**, SSIM + dHash **196.55 µs**
 
 ### 5-Second Setup
 ```bash
@@ -125,6 +125,6 @@ psycursis --print-config claude
 psycursis --print-config cursor
 ```
 
-`[POST-MERGE: Insert final pytest/CI verification line and live dogfood link if applicable]`
+**Verified:** `115/115` pytest passed (0 skipped, live Chromium E2E included), `12 + 1` Rust tests, `ruff`/`mypy` 0 errors, and live dogfooding (`docs/benchmarks/v8_0_dogfood_report.json`) passed with `overall_ok: true` (`100/100` A11y, `0` overlaps, `0` console errors across all 3 decks, `cdp_perf_audit` grade `A`, `403` on spoofed external Origin).
 
 GitHub: https://github.com/Zero-State-LLC/Psycursis

@@ -282,6 +282,8 @@ class CdpMultiPointerBackend:
         self.mock_registry = NetworkMockRegistry()
         self.capture_buffer = NetworkCaptureBuffer(max_entries=200)
         self.context_registry = CdpContextRegistry()
+        # Cooldown timestamp when background tab Input.dispatchMouseEvent times out
+        self._bg_input_fallback_until: float = 0.0
 
     def is_available(self) -> bool:
         return self._ws is not None and self._ws.is_connected
@@ -669,6 +671,7 @@ class CdpMultiPointerBackend:
         method: str,
         params: dict[str, Any] | None = None,
         session_id: str | None = None,
+        timeout: float | None = None,
     ) -> dict[str, Any]:
         if self._ws is None or (self.auto_reconnect and not self._ws.is_connected):
             self._ws = None
@@ -683,6 +686,12 @@ class CdpMultiPointerBackend:
         if session_id:
             payload["sessionId"] = session_id
         await self._ws.send_text(json.dumps(payload))
+        if timeout is not None:
+            try:
+                return await asyncio.wait_for(fut, timeout=timeout)
+            except asyncio.TimeoutError:
+                self._pending.pop(req_id, None)
+                raise
         return await fut
 
     async def send_session(
@@ -813,10 +822,17 @@ class CdpMultiPointerBackend:
                 f"window.__psycursis.visualMove({pid}, {x}, {y}, "
                 f"{json.dumps(slot.color)}, {json.dumps(slot.label)})"
             )
-            return await self.send(
-                "Input.dispatchMouseEvent",
-                {"type": "mouseMoved", "x": x, "y": y},
-            )
+            if time.monotonic() < self._bg_input_fallback_until:
+                return {"ok": True, "mode": "hybrid_bg_pointer", "cursor_id": slot.cursor_id, "x": x, "y": y}
+            try:
+                return await self.send(
+                    "Input.dispatchMouseEvent",
+                    {"type": "mouseMoved", "x": x, "y": y},
+                    timeout=0.6,
+                )
+            except asyncio.TimeoutError:
+                self._bg_input_fallback_until = time.monotonic() + 2.0
+                return {"ok": True, "mode": "hybrid_bg_pointer", "cursor_id": slot.cursor_id, "x": x, "y": y}
         if self.mode == "pointer":
             expr = (
                 f"window.__psycursis.move({pid}, {x}, {y}, "
@@ -839,16 +855,25 @@ class CdpMultiPointerBackend:
                 f"window.__psycursis.visualClick({pid}, {x}, {y}, "
                 f"{json.dumps(slot.color)}, {json.dumps(slot.label)})"
             )
-            await self.send("Input.dispatchMouseEvent", {"type": "mouseMoved", "x": x, "y": y})
-            await self.send(
-                "Input.dispatchMouseEvent",
-                {"type": "mousePressed", "x": x, "y": y, "button": button, "clickCount": clicks},
-            )
-            await self.send(
-                "Input.dispatchMouseEvent",
-                {"type": "mouseReleased", "x": x, "y": y, "button": button, "clickCount": clicks},
-            )
-            return {"ok": True, "mode": "hybrid", "cursor_id": slot.cursor_id, "x": x, "y": y}
+            try:
+                await self.send("Input.dispatchMouseEvent", {"type": "mouseMoved", "x": x, "y": y}, timeout=1.5)
+                await self.send(
+                    "Input.dispatchMouseEvent",
+                    {"type": "mousePressed", "x": x, "y": y, "button": button, "clickCount": clicks},
+                    timeout=1.5,
+                )
+                await self.send(
+                    "Input.dispatchMouseEvent",
+                    {"type": "mouseReleased", "x": x, "y": y, "button": button, "clickCount": clicks},
+                    timeout=1.5,
+                )
+                return {"ok": True, "mode": "hybrid", "cursor_id": slot.cursor_id, "x": x, "y": y}
+            except asyncio.TimeoutError:
+                self._bg_input_fallback_until = time.monotonic() + 2.0
+                return await self._eval_runtime(
+                    f"window.__psycursis.click({pid}, {x}, {y}, "
+                    f"{json.dumps(slot.color)}, {json.dumps(slot.label)})"
+                )
         if self.mode == "pointer":
             expr = (
                 f"window.__psycursis.click({pid}, {x}, {y}, "

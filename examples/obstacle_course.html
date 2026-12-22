@@ -17,12 +17,15 @@
   }
   .score-strip, .tuning-bar { position: relative; z-index: 4; }
   header {
-    flex-wrap: nowrap;
-    padding: 5px 14px;
+    flex-wrap: wrap;
+    gap: 6px;
+    padding: 5px 12px;
     min-height: 44px;
     background: rgba(6,13,26,0.88);
     box-shadow: 0 4px 24px rgba(0,0,0,0.45);
   }
+  .psy-hdr-group { flex-wrap: wrap; gap: 5px; }
+  header .btn, header .psy-icon-btn { padding: 4px 8px; white-space: nowrap; }
   .score-strip {
     display: flex;
     align-items: center;
