@@ -60,7 +60,7 @@ Updated by the entropy-reduction refactor on branch `refactor/entropy-reduction`
 
 ## Native Crates & Web Decks
 
-- `rust/psycursis-core/` (`lib.rs`, `main.rs`, `net_engine.rs`) — zero external crates, `abi=750`.
+- `rust/psycursis-core/` (`lib.rs`, `main.rs`, `json.rs`, `net_engine.rs`) — zero external crates, `abi=750`, RFC 8259 JSON parser, bounded HTTP/WS/SSE server.
 - `rust/psycursis-overlay/` (`main.rs`) — zero external crates click-through overlay daemon.
 - `server.json` — Official MCP Registry descriptor (`io.github.Zero-State-LLC/psycursis`).
 - `.github/workflows/release.yml` — automated v8.0.0 release workflow.

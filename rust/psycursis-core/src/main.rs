@@ -125,7 +125,8 @@ fn cmd_bench(args: &[String]) {
     // 5. Dimension-12 Optical Flow benchmark
     let t4 = Instant::now();
     for _ in 0..30 {
-        let _ = optical_flow_predict_rgb(&frame_a, &frame_b, w, h, 100, 60, 16, 16, 12, 100.0, 100.0);
+        let _ =
+            optical_flow_predict_rgb(&frame_a, &frame_b, w, h, 100, 60, 16, 16, 12, 100.0, 100.0);
     }
     let flow_us = t4.elapsed().as_secs_f64() * 1_000_000.0 / 30.0;
 
@@ -177,7 +178,9 @@ fn main() {
     let args: Vec<String> = env::args().collect();
     let sub = args.get(1).map(|s| s.as_str()).unwrap_or("probe");
     match sub {
-        "version" | "--version" | "-V" => println!("psycursis-core 8.0.0 (abi={})", PSY_ABI_VERSION),
+        "version" | "--version" | "-V" => {
+            println!("psycursis-core 8.0.0 (abi={})", PSY_ABI_VERSION)
+        }
         "probe" => cmd_probe(),
         "bench" => cmd_bench(&args[2..]),
         "serve" => {

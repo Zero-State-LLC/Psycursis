@@ -80,6 +80,12 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - name: Lint psycursis-core & psycursis-overlay
+        run: |
+          cargo fmt --manifest-path rust/psycursis-core/Cargo.toml --check
+          cargo fmt --manifest-path rust/psycursis-overlay/Cargo.toml --check
+          cargo clippy --manifest-path rust/psycursis-core/Cargo.toml --all-targets -- -D warnings
+          cargo clippy --manifest-path rust/psycursis-overlay/Cargo.toml --all-targets -- -D warnings
       - name: Test & build psycursis-core
         run: |
           cargo test --manifest-path rust/psycursis-core/Cargo.toml
