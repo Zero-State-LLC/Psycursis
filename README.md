@@ -4,9 +4,9 @@
 
 ### Cross-platform multi-cursor AI swarm MCP server
 
-[![Version](https://img.shields.io/badge/version-7.4.0-ec4899?style=for-the-badge)](./VERSION)
+[![Version](https://img.shields.io/badge/version-7.5.0-ec4899?style=for-the-badge)](./VERSION)
 [![CI](https://img.shields.io/github/actions/workflow/status/Zero-State-LLC/Psycursis/ci.yml?branch=main&label=CI&style=for-the-badge)](./.github/workflows/ci.yml)
-[![MCP Tools](https://img.shields.io/badge/MCP-71%20tools%20%C2%B7%2014%20resources%20%C2%B7%205%20prompts-0ea5e9?style=for-the-badge)](./docs/MCP_TOOLS.md)
+[![MCP Tools](https://img.shields.io/badge/MCP-72%20tools%20%C2%B7%2014%20resources%20%C2%B7%205%20prompts-0ea5e9?style=for-the-badge)](./docs/MCP_TOOLS.md)
 [![Platforms](https://img.shields.io/badge/platforms-Linux%20%7C%20macOS%20%7C%20Windows-14b8a6?style=for-the-badge)](./docs/ARCHITECTURE.md)
 [![License](https://img.shields.io/badge/license-Apache%202.0-22c55e?style=for-the-badge)](./LICENSE)
 
@@ -14,7 +14,7 @@
 
 **One MCP interface. 1–64 labeled virtual cursors (`AI-01`..`AI-64`). Zero required runtime dependencies.**
 
-Psycursis wraps [`cua-driver`](https://cua.ai) with a 4-tier execution engine and a zero-crate **Rust native core (`abi=700`, `6.68µs` 64-cursor Boids, `208.78µs` SSIM/dHash)** — combining embedded `cua-driver` SDK control, Linux X11 MPX, OS multi-touch, and a zero-dependency Chromium/Electron CDP multi-tab & isolated-context swarm — while reporting honest OS capabilities instead of pretending every native window supports 64 simultaneous mouse drags.
+Psycursis wraps [`cua-driver`](https://cua.ai) with a 4-tier execution engine and a zero-crate **Rust native core (`abi=750`, `6.68µs` 64-cursor Boids, minimum-jerk kinematics, `208.78µs` SSIM/dHash)** — combining embedded `cua-driver` SDK control, Linux X11 MPX, OS multi-touch, and a zero-dependency Chromium/Electron CDP multi-tab & isolated-context swarm — while reporting honest OS capabilities instead of pretending every native window supports 64 simultaneous mouse drags.
 
 [Install](#install) · [Use Cases](#use-cases) · [Agent Harness](./docs/AGENT_HARNESS.md) · [Architecture](./docs/ARCHITECTURE.md) · [MCP Tools](./docs/MCP_TOOLS.md) · [WSL2 Bridge](./docs/WSL2_BRIDGE.md) · [Live Decks](#live-decks-obstacle-course-playground--trace-cinema) · [Changelog](./CHANGELOG.md)
 
@@ -182,7 +182,7 @@ google-chrome --remote-debugging-port=9222 examples/swarm_playground.html
 # Python unit, governance & live Chromium E2E suite (84 passed, 0 skipped)
 .venv/bin/python -m pytest -v
 
-# Zero-crate Rust native core (abi=700) & overlay compositor tests (11 + 1 passed)
+# Zero-crate Rust native core (abi=750) & overlay compositor tests (12 + 1 passed)
 cargo test --manifest-path rust/psycursis-core/Cargo.toml
 cargo test --manifest-path rust/psycursis-overlay/Cargo.toml
 

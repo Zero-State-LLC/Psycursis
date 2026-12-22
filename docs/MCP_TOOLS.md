@@ -1,6 +1,6 @@
-# MCP Tools, Resources & Prompts Reference (v7.4.0)
+# MCP Tools, Resources & Prompts Reference (v7.5.0)
 
-Psycursis exposes **71 tools**, **14 live MCP resources**, and **5 workflow prompts** over both newline-delimited JSON-RPC 2.0 (`stdio`) and Streamable HTTP/SSE (`--transport http`). All tool arguments are validated against `TOOL_DEFINITIONS` schemas before execution. Use `--tool-profile core|browser|qa|full` (**14 / 33 / 44 / 71** tools) to trim prompt tokens.
+Psycursis exposes **72 tools**, **14 live MCP resources**, and **5 workflow prompts** over both newline-delimited JSON-RPC 2.0 (`stdio`) and Streamable HTTP/SSE (`--transport http`). All tool arguments are validated against `TOOL_DEFINITIONS` schemas before execution. Use `--tool-profile core|browser|qa|full` (**15 / 34 / 45 / 72** tools) to trim prompt tokens.
 
 ## Tool Summary
 
@@ -196,15 +196,19 @@ Psycursis exposes **71 tools**, **14 live MCP resources**, and **5 workflow prom
 | | `cdp_network_mock` | Deterministic URL-pattern stubs fulfilled via CDP `Fetch.fulfillRequest` |
 | **Self-Healing** | `cdp_locate_healed` | 5-anchor self-healing DOM locator (`ref`, `testid`, `role+name`, `css_path`, `rel_bbox`) + `SwarmMemory` |
 | **Compiler** | `trace_compile_playbook` | Auto-compile recorded JSONL trace events into parameterized `{param}` playbooks |
-| **SSIM / dHash** | `vision_ssim_diff` | Perceptual 8×8 luminance SSIM, 64-bit `dHash` distance, and changed bbox (`abi=700`) |
+| **SSIM / dHash** | `vision_ssim_diff` | Perceptual 8×8 luminance SSIM, 64-bit `dHash` distance, and changed bbox (`abi=750`) |
+| **Kinematics** | `cursor_trajectory_plan` | Flash & Hogan 5th-order minimum-jerk curved cursor path with Co-Op Human Bubble deflection (`abi=750`, optional `apply: true`) |
 | **Watchers** | `vision_watch` | Named ROI visual watchers emitting `EventBus` alerts on thresholded frame deltas |
 | **Resource** | `psycursis://watchers` | Active visual watchers and recent trigger alerts |
 
-## v7.1–v7.3 Additions (Live Autonomy, Isolated Personas & MJPEG Streaming)
+## v7.1–v7.5 Additions (Live Autonomy, Isolated Personas, MJPEG, Kinematics & Telemetry)
 
 - **Isolated Persona Tabs (`cdp_attach_tabs`, `cdp_new_tab`):** `isolate_contexts: true` + `url` creates one dedicated `Target.createBrowserContext` cookie/`localStorage` jar per cursor and auto-disposes on `pool_close`; `isolated: true` + `context_id` opens a single isolated tab.
-- **Autonomous Watchers & SSIM Matrix (`vision_watch`, `swarm_matrix`):** `vision_watch` supports `auto_poll: true` + `interval_ms` background CDP frame polling; `swarm_matrix` supports `capture_ssim: true` (Rust `abi=700` SSIM + 64-bit `dHash` regression diffing).
-- **Live Streaming & Playbook HTTP Endpoints (`--transport http`):**
+- **Autonomous Watchers & SSIM Matrix (`vision_watch`, `swarm_matrix`):** `vision_watch` supports `auto_poll: true` + `interval_ms` background CDP frame polling; `swarm_matrix` supports `capture_ssim: true` (Rust `abi=750` SSIM + 64-bit `dHash` regression diffing).
+- **Minimum-Jerk Curved Kinematics (`cursor_trajectory_plan`):** Rust `abi=750` `psy_smooth_trajectory` plans Flash & Hogan 5th-order minimum-jerk arcs with automatic Co-Op Human Bubble deflection (`core` profile).
+- **Live Streaming, Playbooks & SRE Observability (`--transport http`):**
+  - `GET /` — JSON service discovery index (`version`, `abi_version`, tool/resource/prompt counts, endpoints).
+  - `GET /metrics` — Prometheus exposition (`text/plain; version=0.0.4; charset=utf-8`, `Cache-Control: no-store`).
   - `GET /stream` — JSON cursor stream index (including `context_id` and `stream_url`).
   - `GET /stream/<cursor_id>?format=jpeg|png` — single-frame snapshot (`Cache-Control: no-store`).
   - `GET /stream/<cursor_id>/mjpeg?fps=5` — continuous `multipart/x-mixed-replace; boundary=psyframe` live MJPEG stream.

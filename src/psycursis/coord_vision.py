@@ -16,6 +16,7 @@ from .native_bridge import (
 from .native_bridge import optical_flow_predict as native_optical_flow
 from .native_bridge import plan_swarm_step as native_plan_step
 from .native_bridge import render_overlay_rgba as native_render_overlay
+from .native_bridge import smooth_trajectory as native_smooth_trajectory
 from .native_bridge import ssim_diff as native_ssim_diff
 
 # High-contrast accessible palette for up to 16 simultaneous cursors (cycles for up to 64).
@@ -434,3 +435,72 @@ class CoordinatorVisionMixin:
                 self.event_bus.publish("vision_watch_triggered", res["alert"])
             return {"ok": True, **res}
         return {"ok": True, "polling_tasks": len(self._watcher_tasks), **self.watchers.snapshot()}
+
+    async def cursor_trajectory_plan(
+        self,
+        cursor_id: str,
+        x: float,
+        y: float,
+        steps: int = 16,
+        curvature: float = 0.14,
+        duration_ms: int = 180,
+        avoid_human_bubble: bool = True,
+        apply: bool = False,
+        target: TargetWindow | None = None,
+    ) -> dict[str, Any]:
+        """Plan (and optionally execute) a minimum-jerk curved trajectory with Co-Op Shield avoidance."""
+        slot = self._resolve_slot(cursor_id)
+        start_x, start_y = float(slot.x), float(slot.y)
+        use_bubble = bool(avoid_human_bubble and self.human_bubble.active)
+        ax = float(self.human_bubble.x) if use_bubble else 0.0
+        ay = float(self.human_bubble.y) if use_bubble else 0.0
+        ar = float(self.human_bubble.radius) if use_bubble else 0.0
+
+        plan = native_smooth_trajectory(
+            start_x,
+            start_y,
+            float(x),
+            float(y),
+            steps=steps,
+            curvature=curvature,
+            avoid_x=ax,
+            avoid_y=ay,
+            avoid_radius=ar,
+        )
+        waypoints = plan["waypoints"]
+        applied = False
+        if apply and waypoints:
+            resolved = self._resolve_target(target)
+            delay_s = (max(0, int(duration_ms)) / 1000.0) / max(1, len(waypoints) - 1)
+            for idx, wp in enumerate(waypoints[1:], start=1):
+                await self.move(cursor_id, float(wp["x"]), float(wp["y"]), target=resolved)
+                if delay_s > 0.0 and idx < len(waypoints) - 1:
+                    await asyncio.sleep(min(delay_s, 0.05))
+            applied = True
+
+        result = {
+            "ok": True,
+            "cursor_id": cursor_id,
+            "start": {"x": round(start_x, 3), "y": round(start_y, 3)},
+            "target": {"x": round(float(x), 3), "y": round(float(y), 3)},
+            "backend": plan["backend"],
+            "abi_version": plan["abi_version"],
+            "steps": plan["steps"],
+            "path_length_px": plan["path_length_px"],
+            "avoided_bubble": plan["avoided_bubble"],
+            "elapsed_ms": plan["elapsed_ms"],
+            "applied": applied,
+            "waypoints": waypoints,
+        }
+        self.event_bus.publish(
+            "cursor_trajectory_plan",
+            {
+                "cursor_id": cursor_id,
+                "steps": plan["steps"],
+                "path_length_px": plan["path_length_px"],
+                "avoided_bubble": plan["avoided_bubble"],
+                "applied": applied,
+                "backend": plan["backend"],
+            },
+        )
+        return result

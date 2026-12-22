@@ -1,7 +1,8 @@
-//! Psycursis v7.0.0 ("Apex") zero-dependency Rust native engine.
+//! Psycursis v7.5.0 ("Minimum-Jerk Kinematics, Prometheus Telemetry & Rust ABI 750") zero-dependency Rust native engine.
 //!
-//! Exports a stable C ABI (`psy_abi_version() == 700`) loaded by Python `ctypes`:
+//! Exports a stable C ABI (`psy_abi_version() == 750`) loaded by Python `ctypes`:
 //! - `psy_plan_swarm_step`: Boids inter-cursor separation + Co-Op Shield deflection + lease clamping
+//! - `psy_smooth_trajectory`: Flash & Hogan 5th-order minimum-jerk curved trajectory + Human Bubble avoidance
 //! - `psy_frame_diff_hotspots`: System-0 RGB frame-diff motion hotspot detector (BFS connected components)
 //! - `psy_template_locate`: System-0 coarse-to-fine normalized SAD template grounder
 //! - `psy_layout_overlaps_sweep`: O(n log n) sweep-line spatial rectangle overlap detector
@@ -14,7 +15,7 @@ pub mod net_engine;
 
 use std::collections::VecDeque;
 
-pub const PSY_ABI_VERSION: u32 = 700;
+pub const PSY_ABI_VERSION: u32 = 750;
 
 /// C-ABI output struct for `psy_ssim_diff`.
 #[repr(C)]
@@ -785,7 +786,30 @@ mod tests {
 
     #[test]
     fn test_abi_version() {
-        assert_eq!(psy_abi_version(), 700);
+        assert_eq!(psy_abi_version(), 750);
+    }
+
+    #[test]
+    fn test_smooth_trajectory_endpoints_and_bubble_avoidance() {
+        let pts = smooth_trajectory_vec(100.0, 200.0, 500.0, 200.0, 21, 0.15, 300.0, 200.0, 60.0);
+        assert_eq!(pts.len(), 21);
+        assert!((pts[0].0 - 100.0).abs() < 1e-9 && (pts[0].1 - 200.0).abs() < 1e-9 && (pts[0].2 - 0.0).abs() < 1e-9);
+        assert!((pts[20].0 - 500.0).abs() < 1e-9 && (pts[20].1 - 200.0).abs() < 1e-9 && (pts[20].2 - 1.0).abs() < 1e-9);
+
+        // Midpoint curves away from chord when curvature != 0 and stays outside avoid_radius
+        let mid = pts[10];
+        assert!((mid.1 - 200.0).abs() > 40.0, "expected curved lateral deviation, got {}", mid.1);
+        for &(px, py, _t) in &pts[1..20] {
+            let d = ((px - 300.0).powi(2) + (py - 200.0).powi(2)).sqrt();
+            assert!(d >= 60.0, "interior waypoint ({px},{py}) entered bubble (d={d})");
+        }
+
+        // Straight minimum-jerk profile: speed near endpoints is smaller than at midpoint
+        let straight = smooth_trajectory_vec(0.0, 0.0, 400.0, 0.0, 21, 0.0, 0.0, 0.0, 0.0);
+        let d_start = straight[1].0 - straight[0].0;
+        let d_mid = straight[11].0 - straight[10].0;
+        let d_end = straight[20].0 - straight[19].0;
+        assert!(d_start < d_mid && d_end < d_mid, "expected bell-shaped velocity: {d_start}, {d_mid}, {d_end}");
     }
 
     #[test]
@@ -1159,4 +1183,85 @@ pub unsafe extern "C" fn psy_roi_delta(
         *out_ptr = roi_delta_rgb(a, b, w as usize, h as usize, rx as usize, ry as usize, rw as usize, rh as usize);
     }
     0
+}
+
+/// Flash & Hogan 5th-order minimum-jerk curved trajectory with optional Co-Op Human Bubble deflection.
+pub fn smooth_trajectory_vec(
+    x0: f64,
+    y0: f64,
+    x1: f64,
+    y1: f64,
+    steps: usize,
+    curvature: f64,
+    avoid_x: f64,
+    avoid_y: f64,
+    avoid_radius: f64,
+) -> Vec<(f64, f64, f64)> {
+    let n = steps.clamp(2, 512);
+    let dx = x1 - x0;
+    let dy = y1 - y0;
+    let dist = (dx * dx + dy * dy).sqrt();
+    let (perp_x, perp_y) = if dist > 1e-9 {
+        (-dy / dist, dx / dist)
+    } else {
+        (0.0, -1.0)
+    };
+    let mut out = Vec::with_capacity(n);
+    for i in 0..n {
+        let t = (i as f64) / ((n - 1) as f64);
+        let s = t * t * t * (10.0 - 15.0 * t + 6.0 * t * t);
+        let mut px = x0 + dx * s;
+        let mut py = y0 + dy * s;
+        if dist > 1e-9 && curvature.abs() > 1e-12 {
+            let bow = 4.0 * s * (1.0 - s) * curvature * dist;
+            px += perp_x * bow;
+            py += perp_y * bow;
+        }
+        if avoid_radius > 0.0 && i > 0 && i + 1 < n {
+            let vx = px - avoid_x;
+            let vy = py - avoid_y;
+            let d = (vx * vx + vy * vy).sqrt();
+            if d < avoid_radius {
+                let (nx, ny) = if d > 1e-6 {
+                    (vx / d, vy / d)
+                } else {
+                    (perp_x, perp_y)
+                };
+                let push = avoid_radius + 1.5;
+                px = avoid_x + nx * push;
+                py = avoid_y + ny * push;
+            }
+        }
+        out.push((px, py, t));
+    }
+    out
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn psy_smooth_trajectory(
+    x0: f64,
+    y0: f64,
+    x1: f64,
+    y1: f64,
+    steps: usize,
+    curvature: f64,
+    avoid_x: f64,
+    avoid_y: f64,
+    avoid_radius: f64,
+    out_xyt: *mut f64,
+    out_cap: usize,
+) -> usize {
+    if out_xyt.is_null() || out_cap == 0 {
+        return 0;
+    }
+    let pts = smooth_trajectory_vec(x0, y0, x1, y1, steps, curvature, avoid_x, avoid_y, avoid_radius);
+    let count = pts.len().min(out_cap);
+    let dst = unsafe { std::slice::from_raw_parts_mut(out_xyt, count * 3) };
+    for (i, &(x, y, t)) in pts.iter().take(count).enumerate() {
+        let base = i * 3;
+        dst[base] = x;
+        dst[base + 1] = y;
+        dst[base + 2] = t;
+    }
+    count
 }

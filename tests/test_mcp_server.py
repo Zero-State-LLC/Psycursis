@@ -125,6 +125,7 @@ def test_mcp_server_stdio_end_to_end() -> None:
             "trace_compile_playbook",
             "vision_ssim_diff",
             "vision_watch",
+            "cursor_trajectory_plan",
         }
         assert set(tool_names) == expected
 

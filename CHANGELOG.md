@@ -4,6 +4,20 @@ All notable changes to **Psycursis** are documented in this file.
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [7.5.0] - 2026-12-22
+
+### Added
+- **Rust Native Core `abi=750` Minimum-Jerk Human Kinematics (`rust/psycursis-core/src/lib.rs`, `src/psycursis/native_bridge.py`):**
+  - Bumped `PSY_ABI_VERSION` / `EXPECTED_ABI_VERSION` to `750` with zero external crates.
+  - Added `smooth_trajectory_vec` and C-ABI symbol `psy_smooth_trajectory` implementing Flash & Hogan 5th-order minimum-jerk profiles (`s(t) = 10t³ - 15t⁴ + 6t⁵`), perpendicular quadratic arc bow (`curvature`), and automatic Co-Op Human Bubble deflection around `(avoid_x, avoid_y, avoid_radius)`.
+  - Added `ctypes` bindings + exact pure-Python fallback (`_py_smooth_trajectory` / `smooth_trajectory`) in `native_bridge.py`.
+- **`cursor_trajectory_plan` MCP Tool #72 (`src/psycursis/coord_vision.py`, `mcp_schemas.py`, `mcp_server.py`):**
+  - Exposed in `_CORE_TOOLS` so tool profile counts are now **`core: 15 · browser: 34 · qa: 45 · full: 72`**.
+  - Plans (and optionally executes with `apply: true`) curved human-like cursor trajectories respecting the active Co-Op Human Bubble.
+- **Enterprise SRE Observability (`src/psycursis/http_transport.py`):**
+  - Added `GET /metrics` returning standard Prometheus exposition (`text/plain; version=0.0.4; charset=utf-8`, `Cache-Control: no-store`) for `psycursis_info`, `psycursis_active_cursors`, `psycursis_paused`, `psycursis_pending_escalations`, `psycursis_sse_subscribers`, `psycursis_playbooks_total`, `psycursis_watchers_active`, `psycursis_contexts_total`, `psycursis_heatmap_points`, and `psycursis_http_requests_total`.
+  - Added `GET /` JSON service discovery index listing live version, ABI version, counts, and HTTP endpoints.
+
 ## [7.4.0] - 2026-12-22
 
 ### Fixed

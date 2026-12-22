@@ -43,12 +43,12 @@ def _paint_rect(buf: bytes, w: int, h: int, x0: int, y0: int, x1: int, y1: int, 
     return bytes(arr)
 
 
-def test_version_and_abi_700() -> None:
+def test_version_and_abi_750() -> None:
     from pathlib import Path
 
     assert __version__ == (Path(__file__).resolve().parent.parent / "VERSION").read_text(encoding="utf-8").strip()
-    assert EXPECTED_ABI_VERSION == 700
-    assert len(TOOL_DEFINITIONS) == 71
+    assert EXPECTED_ABI_VERSION == 750
+    assert len(TOOL_DEFINITIONS) == 72
 
 
 def test_browser_discovery_finds_playwright_or_native() -> None:
@@ -199,7 +199,7 @@ def test_bidirectional_mission_control_http_endpoints() -> None:
             from psycursis import __version__
 
             assert health["version"] == __version__
-            assert health["tools"] == 71
+            assert health["tools"] == 72
             assert health["paused"] is False
 
             p = await asyncio.to_thread(http_json, f"{base}/control/pause", "POST", {})

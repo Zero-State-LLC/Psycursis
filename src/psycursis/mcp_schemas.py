@@ -1244,7 +1244,7 @@ TOOL_DEFINITIONS: list[dict[str, Any]] = [
     },
     {
         "name": "vision_ssim_diff",
-        "description": "Compute perceptual 8x8 luminance SSIM, 64-bit dHash Hamming distance, and changed bbox (Rust abi=700).",
+        "description": "Compute perceptual 8x8 luminance SSIM, 64-bit dHash Hamming distance, and changed bbox (Rust abi=750).",
         "inputSchema": {
             "type": "object",
             "properties": {
@@ -1274,6 +1274,24 @@ TOOL_DEFINITIONS: list[dict[str, Any]] = [
             },
         },
     },
+    {
+        "name": "cursor_trajectory_plan",
+        "description": "Plan (and optionally execute) a Flash & Hogan 5th-order minimum-jerk curved cursor path with Co-Op Human Bubble deflection (Rust abi=750).",
+        "inputSchema": {
+            "type": "object",
+            "required": ["cursor_id", "x", "y"],
+            "properties": {
+                "cursor_id": {"type": "string"},
+                "x": {"type": "number"},
+                "y": {"type": "number"},
+                "steps": {"type": "integer", "default": 16},
+                "curvature": {"type": "number", "default": 0.14},
+                "duration_ms": {"type": "integer", "default": 180},
+                "avoid_human_bubble": {"type": "boolean", "default": True},
+                "apply": {"type": "boolean", "default": False},
+            },
+        },
+    },
 ]
 
 _TOOL_SCHEMAS: dict[str, dict[str, Any]] = {
@@ -1296,6 +1314,7 @@ _CORE_TOOLS: frozenset[str] = frozenset(
         "window_state",
         "cursor_lease",
         "cursor_release",
+        "cursor_trajectory_plan",
     }
 )
 

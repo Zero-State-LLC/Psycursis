@@ -10,10 +10,10 @@ MCP Client(s) / Parallel Subagents  (stdio JSON-RPC 2.0 / Streamable HTTP)
                           ▼
 ┌──────────────────────────────────────────────────────────┐
 │                        Psycursis                         │
-│  • 71 MCP tools + 14 resources + 5 prompts               │
-│  • Tool profiles: core (14) · browser (33) · qa (44) ·   │
-│    full (71) — works across Hermes/OpenClaw/Codex/Claude │
-│  • Rust native core (abi=700, zero external crates)      │
+│  • 72 MCP tools + 14 resources + 5 prompts               │
+│  • Tool profiles: core (15) · browser (34) · qa (45) ·   │
+│    full (72) — works across Hermes/OpenClaw/Codex/Claude │
+│  • Rust native core (abi=750, zero external crates)      │
 │  • Acyclic mixins: coord_cdp · coord_swarm · coord_vision│
 │  • Live pause gate · auto-poll watchers · SSIM matrix    │
 │  • Hyper-Swarm v3–v6: voice, portals, ghost diff, mesh   │
@@ -74,7 +74,7 @@ Subagents sharing a single window can claim exclusive ownership via `cursor_leas
 - **Trace Recording & Escalation Resume (`trace.py`):** `TraceRecorder` captures redacted JSONL execution traces (`trace_control`, `psycursis://trace/latest`), and `swarm_resume` cleanly resolves `ESC`-paused cursors via `approve`, `override`, or `abort`.
 - **Streamable HTTP Transport & Launcher (`http_transport.py`, `browser_launcher.py`):** Zero-dependency HTTP/1.1 + SSE MCP server (`GET /health`, `POST /mcp`, `DELETE /mcp`, `GET /events`), cross-platform browser discovery/launch (`--launch-browser`), and `Dockerfile` with Chromium pre-installed.
 
-## Rust Native Core (`abi=700`, Zero External Crates)
+## Rust Native Core (`abi=750`, Zero External Crates)
 
 - **`rust/psycursis-core/`:** Compiles offline with zero crates into both `libpsycursis_core` (auto-loaded via `ctypes` in `native_bridge.py` with transparent Python fallback) and the standalone `psycursis-core` CLI (`version`, `probe`, `bench`, `sse-tail`, `serve`, `cdp-ping`).
 - **Release benchmarks (`linux x86_64`):** `64c` Boids **`6.68 µs`**, `500`-rect sweep-line **`12.28 µs`**, optical-flow intercept **`48.84 µs`**, `320×180` frame-diff **`83.25 µs`**, `8×8` SSIM + `dHash` **`208.78 µs`**, template locate **`874.62 µs`**.

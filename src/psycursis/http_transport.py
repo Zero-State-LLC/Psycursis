@@ -8,7 +8,13 @@ import uuid
 from typing import Any
 
 from . import __version__
+from .mcp_schemas import _PROMPT_DEFINITIONS, _RESOURCE_DEFINITIONS
 from .mcp_server import MultiCursorMcpServer
+from .native_bridge import native_status
+
+
+def _prom_escape(val: Any) -> str:
+    return str(val).replace("\\", "\\\\").replace('"', '\\"').replace("\n", "\\n")
 
 
 class StreamableHttpMcpServer:
@@ -28,6 +34,7 @@ class StreamableHttpMcpServer:
         self._sse_stop = asyncio.Event()
         self._sse_writers: set[asyncio.StreamWriter] = set()
         self._sessions: set[str] = set()
+        self._http_requests_total: int = 0
 
     async def start(self) -> tuple[str, int]:
         self._sse_stop.clear()
@@ -207,6 +214,7 @@ class StreamableHttpMcpServer:
                 await self._write_response(writer, 400, "Bad Request", "text/plain", b"Bad Request")
                 return
             method, raw_path = req_parts[0].upper(), req_parts[1]
+            self._http_requests_total += 1
             path = raw_path.split("?", 1)[0]
             headers: dict[str, str] = {}
             for line in lines[1:]:
@@ -219,6 +227,112 @@ class StreamableHttpMcpServer:
 
             if method == "OPTIONS":
                 await self._write_response(writer, 204, "No Content", "text/plain", b"")
+                return
+
+            if method == "GET" and path == "/":
+                nst = native_status()
+                payload = json.dumps(
+                    {
+                        "ok": True,
+                        "name": "psycursis",
+                        "version": __version__,
+                        "abi_version": nst.get("abi_version"),
+                        "transport": "streamable-http",
+                        "tool_profile": self.mcp_server.tool_profile,
+                        "tools": len(self.mcp_server._tools),
+                        "resources": len(_RESOURCE_DEFINITIONS),
+                        "prompts": len(_PROMPT_DEFINITIONS),
+                        "endpoints": [
+                            "GET /",
+                            "GET /health",
+                            "GET /metrics",
+                            "GET /events",
+                            "GET /stream",
+                            "GET /stream/<cursor_id>",
+                            "GET /stream/<cursor_id>/mjpeg",
+                            "GET /control/playbooks",
+                            "POST /control/pause",
+                            "POST /control/resume",
+                            "POST /control/escalations",
+                            "POST /control/playbook",
+                            "POST /mcp",
+                        ],
+                    }
+                ).encode("utf-8")
+                await self._write_response(writer, 200, "OK", "application/json", payload)
+                return
+
+            if method == "GET" and path == "/metrics":
+                coord = self.mcp_server.coordinator
+                nst = native_status()
+                ver_s = _prom_escape(__version__)
+                abi_s = _prom_escape(nst.get("abi_version") or "none")
+                prof_s = _prom_escape(self.mcp_server.tool_profile)
+                try:
+                    playbooks_total = len(coord.playbooks.list_playbooks())
+                except Exception:
+                    playbooks_total = 0
+                try:
+                    watchers_snap = coord.watchers.snapshot()
+                    watchers_active = sum(
+                        1
+                        for w in watchers_snap.get("watchers", [])
+                        if isinstance(w, dict) and w.get("active", True)
+                    )
+                except Exception:
+                    watchers_active = 0
+                try:
+                    contexts_total = len(coord.context_registry.list().get("contexts", []))
+                except Exception:
+                    contexts_total = 0
+                try:
+                    heatmap_snap = coord.heatmap.snapshot()
+                    heatmap_points = int(
+                        heatmap_snap.get("total_points", len(heatmap_snap.get("cells", [])))
+                    )
+                except Exception:
+                    heatmap_points = 0
+                lines_out = [
+                    "# HELP psycursis_info Build and ABI metadata for this Psycursis server.",
+                    "# TYPE psycursis_info gauge",
+                    f'psycursis_info{{version="{ver_s}",abi="{abi_s}",profile="{prof_s}"}} 1',
+                    "# HELP psycursis_active_cursors Number of active cursor slots in the pool.",
+                    "# TYPE psycursis_active_cursors gauge",
+                    f"psycursis_active_cursors {len(coord.slots)}",
+                    "# HELP psycursis_paused Whether Mission Control pause gate is engaged (1=paused).",
+                    "# TYPE psycursis_paused gauge",
+                    f"psycursis_paused {1 if getattr(coord, 'paused', False) else 0}",
+                    "# HELP psycursis_pending_escalations Number of pending human escalation requests.",
+                    "# TYPE psycursis_pending_escalations gauge",
+                    f"psycursis_pending_escalations {len(getattr(coord, '_escalations', {}))}",
+                    "# HELP psycursis_sse_subscribers Active SSE /stream subscribers.",
+                    "# TYPE psycursis_sse_subscribers gauge",
+                    f"psycursis_sse_subscribers {coord.event_bus.subscriber_count}",
+                    "# HELP psycursis_playbooks_total Saved swarm playbooks available.",
+                    "# TYPE psycursis_playbooks_total gauge",
+                    f"psycursis_playbooks_total {playbooks_total}",
+                    "# HELP psycursis_watchers_active Active System-0 ROI visual watchers.",
+                    "# TYPE psycursis_watchers_active gauge",
+                    f"psycursis_watchers_active {watchers_active}",
+                    "# HELP psycursis_contexts_total Registered isolated CDP browser contexts.",
+                    "# TYPE psycursis_contexts_total gauge",
+                    f"psycursis_contexts_total {contexts_total}",
+                    "# HELP psycursis_heatmap_points Recorded cursor friction heatmap points.",
+                    "# TYPE psycursis_heatmap_points gauge",
+                    f"psycursis_heatmap_points {heatmap_points}",
+                    "# HELP psycursis_http_requests_total Total HTTP requests handled since startup.",
+                    "# TYPE psycursis_http_requests_total counter",
+                    f"psycursis_http_requests_total {self._http_requests_total}",
+                    "",
+                ]
+                await self._write_response(
+                    writer,
+                    200,
+                    "OK",
+                    "text/plain; version=0.0.4; charset=utf-8",
+                    "\n".join(lines_out).encode("utf-8"),
+                    extra_headers={"Cache-Control": "no-store"},
+                )
                 return
 
             if method == "GET" and path == "/health":

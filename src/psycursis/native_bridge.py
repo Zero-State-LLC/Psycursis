@@ -1,4 +1,4 @@
-"""Automatic ctypes bridge to `libpsycursis_core` (Rust v5.0.0) with pure-Python fallback."""
+"""Automatic ctypes bridge to `libpsycursis_core` (Rust abi=750) with pure-Python fallback."""
 
 from __future__ import annotations
 
@@ -11,7 +11,7 @@ from collections import deque
 from pathlib import Path
 from typing import Any
 
-EXPECTED_ABI_VERSION = 700
+EXPECTED_ABI_VERSION = 750
 
 
 class _PsySsimResult(ctypes.Structure):
@@ -237,6 +237,21 @@ def _load_native_lib() -> tuple[ctypes.CDLL | None, str | None, str | None]:
                 ctypes.POINTER(_PsyRoiDeltaResult),
             ]
             lib.psy_roi_delta.restype = ctypes.c_int32
+
+            lib.psy_smooth_trajectory.argtypes = [
+                ctypes.c_double,
+                ctypes.c_double,
+                ctypes.c_double,
+                ctypes.c_double,
+                ctypes.c_size_t,
+                ctypes.c_double,
+                ctypes.c_double,
+                ctypes.c_double,
+                ctypes.c_double,
+                ctypes.POINTER(ctypes.c_double),
+                ctypes.c_size_t,
+            ]
+            lib.psy_smooth_trajectory.restype = ctypes.c_size_t
             return lib, str(path), None
         except Exception as exc:
             return None, None, f"Failed to load {path}: {exc}"
@@ -960,4 +975,107 @@ def roi_delta(
         "mad": round(s / max(1, total), 6),
         "changed_ratio": round(changed / max(1, total), 6),
         "elapsed_ms": round((time.perf_counter() - t0) * 1000.0, 3),
+    }
+
+
+def _py_smooth_trajectory(
+    x0: float,
+    y0: float,
+    x1: float,
+    y1: float,
+    steps: int = 16,
+    curvature: float = 0.14,
+    avoid_x: float = 0.0,
+    avoid_y: float = 0.0,
+    avoid_radius: float = 0.0,
+) -> list[tuple[float, float, float]]:
+    n = max(2, min(512, int(steps)))
+    dx = x1 - x0
+    dy = y1 - y0
+    dist = math.hypot(dx, dy)
+    perp_x, perp_y = (-dy / dist, dx / dist) if dist > 1e-9 else (0.0, -1.0)
+    out: list[tuple[float, float, float]] = []
+    for i in range(n):
+        t = i / (n - 1)
+        s = t * t * t * (10.0 - 15.0 * t + 6.0 * t * t)
+        px = x0 + dx * s
+        py = y0 + dy * s
+        if dist > 1e-9 and abs(curvature) > 1e-12:
+            bow = 4.0 * s * (1.0 - s) * curvature * dist
+            px += perp_x * bow
+            py += perp_y * bow
+        if avoid_radius > 0.0 and 0 < i < n - 1:
+            vx = px - avoid_x
+            vy = py - avoid_y
+            d = math.hypot(vx, vy)
+            if d < avoid_radius:
+                nx, ny = (vx / d, vy / d) if d > 1e-6 else (perp_x, perp_y)
+                push = avoid_radius + 1.5
+                px = avoid_x + nx * push
+                py = avoid_y + ny * push
+        out.append((px, py, t))
+    return out
+
+
+def smooth_trajectory(
+    x0: float,
+    y0: float,
+    x1: float,
+    y1: float,
+    steps: int = 16,
+    curvature: float = 0.14,
+    avoid_x: float = 0.0,
+    avoid_y: float = 0.0,
+    avoid_radius: float = 0.0,
+    force_python: bool = False,
+) -> dict[str, Any]:
+    """Generate a Flash & Hogan 5th-order minimum-jerk curved trajectory with Co-Op bubble avoidance."""
+    n = max(2, min(512, int(steps)))
+    fx0, fy0, fx1, fy1 = float(x0), float(y0), float(x1), float(y1)
+    fcurv = float(curvature)
+    fax, fay, far = float(avoid_x), float(avoid_y), max(0.0, float(avoid_radius))
+
+    # Track whether the undeflected curve would enter the human bubble
+    avoided_bubble = False
+    if far > 0.0:
+        raw_pts = _py_smooth_trajectory(fx0, fy0, fx1, fy1, n, fcurv, 0.0, 0.0, 0.0)
+        for i in range(1, n - 1):
+            rx, ry, _ = raw_pts[i]
+            if math.hypot(rx - fax, ry - fay) < far:
+                avoided_bubble = True
+                break
+
+    t0 = time.perf_counter()
+    pts: list[tuple[float, float, float]]
+    backend = "python_fallback"
+    abi: int | None = None
+    if _NATIVE_LIB is not None and not force_python:
+        buf = (ctypes.c_double * (n * 3))()
+        written = int(
+            _NATIVE_LIB.psy_smooth_trajectory(
+                fx0, fy0, fx1, fy1, n, fcurv, fax, fay, far, buf, n
+            )
+        )
+        if written > 0:
+            pts = [(float(buf[i * 3]), float(buf[i * 3 + 1]), float(buf[i * 3 + 2])) for i in range(written)]
+            backend = "rust_cdylib"
+            abi = EXPECTED_ABI_VERSION
+        else:
+            pts = _py_smooth_trajectory(fx0, fy0, fx1, fy1, n, fcurv, fax, fay, far)
+    else:
+        pts = _py_smooth_trajectory(fx0, fy0, fx1, fy1, n, fcurv, fax, fay, far)
+
+    path_len = 0.0
+    for i in range(1, len(pts)):
+        path_len += math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1])
+
+    return {
+        "ok": True,
+        "backend": backend,
+        "abi_version": abi,
+        "steps": len(pts),
+        "path_length_px": round(path_len, 3),
+        "avoided_bubble": avoided_bubble,
+        "elapsed_ms": round((time.perf_counter() - t0) * 1000.0, 3),
+        "waypoints": [{"x": round(x, 3), "y": round(y, 3), "t": round(t, 5)} for x, y, t in pts],
     }

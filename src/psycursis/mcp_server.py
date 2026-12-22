@@ -600,6 +600,17 @@ class MultiCursorMcpServer:
                 auto_poll=bool(args.get("auto_poll", False)),
                 interval_ms=int(args.get("interval_ms", 500)),
             )
+        if name == "cursor_trajectory_plan":
+            return await self.coordinator.cursor_trajectory_plan(
+                cursor_id=str(args["cursor_id"]),
+                x=float(args["x"]),
+                y=float(args["y"]),
+                steps=int(args.get("steps", 16)),
+                curvature=float(args.get("curvature", 0.14)),
+                duration_ms=int(args.get("duration_ms", 180)),
+                avoid_human_bubble=bool(args.get("avoid_human_bubble", True)),
+                apply=bool(args.get("apply", False)),
+            )
         raise KeyError(f"Unknown tool: {name!r}")
 
     def _read_resource(self, uri: str) -> dict[str, Any]:

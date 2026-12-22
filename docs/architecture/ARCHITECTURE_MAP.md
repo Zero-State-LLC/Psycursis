@@ -10,7 +10,7 @@ Updated by the entropy-reduction refactor on branch `refactor/entropy-reduction`
 | **Foundation** | `src/psycursis/models.py` | 251 | Shared dataclasses & enums (`BackendTier`, `Capabilities`, `ConflictPolicy`, `CursorSlot`, `CursorLease`, `DragSpec`, `RegionBounds`, `SwarmTuning`, `TargetWindow`). |
 | **Foundation** | `src/psycursis/storage.py` | 35 | Canonical PID-scoped atomic JSON persistence (`atomic_write_json`, `read_json_safe`). |
 | **Foundation** | `src/psycursis/vision.py` | 134 | Zero-dep stdlib PNG codec (`encode_rgb_png`, `encode_rgba_png`, `decode_png_to_rgb`). |
-| **Native Bridge** | `src/psycursis/native_bridge.py` | 815 | `ctypes` auto-loader for `libpsycursis_core` (`abi=700`, SSIM/dHash/ROI delta) with exact Python fallbacks. |
+| **Native Bridge** | `src/psycursis/native_bridge.py` | 963+ | `ctypes` auto-loader for `libpsycursis_core` (`abi=750`, minimum-jerk kinematics, SSIM/dHash/ROI delta) with exact Python fallbacks. |
 | **Foundation** | `src/psycursis/conductor.py` | 201 | Natural-language swarm intent parser & ghost trace comparator. |
 | **Foundation** | `src/psycursis/browser_launcher.py` | 138 | Local Chromium/Chrome CDP launcher discovery. |
 | **Foundation** | `src/psycursis/wsl_bridge.py` | 205 | WSL2 networking & Windows host CDP bridge detection. |
