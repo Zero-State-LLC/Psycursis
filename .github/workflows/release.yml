@@ -1,0 +1,132 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-python:
+    name: Build Python sdist & wheel
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Build distributions
+        run: |
+          python -m pip install --upgrade pip build
+          python -m build
+
+      - name: Upload Python artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: python-dist
+          path: dist/*
+          if-no-files-found: error
+
+  build-rust:
+    name: Build Rust (${{ matrix.label }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            label: linux-x86_64
+            platform: linux-x86_64
+            lib_src: libpsycursis_core.so
+            lib_stem: libpsycursis_core
+            lib_ext: .so
+            core_bin: psycursis-core
+            overlay_bin: psycursis-overlay
+            bin_ext: ""
+          - os: macos-latest
+            label: macos-arm64
+            platform: macos-arm64
+            lib_src: libpsycursis_core.dylib
+            lib_stem: libpsycursis_core
+            lib_ext: .dylib
+            core_bin: psycursis-core
+            overlay_bin: psycursis-overlay
+            bin_ext: ""
+          - os: windows-latest
+            label: windows-x86_64
+            platform: windows-x86_64
+            lib_src: psycursis_core.dll
+            lib_stem: psycursis_core
+            lib_ext: .dll
+            core_bin: psycursis-core.exe
+            overlay_bin: psycursis-overlay.exe
+            bin_ext: .exe
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build psycursis-core and psycursis-overlay (release)
+        shell: bash
+        run: |
+          cargo build --release --manifest-path rust/psycursis-core/Cargo.toml
+          cargo build --release --manifest-path rust/psycursis-overlay/Cargo.toml
+
+      - name: Stage release binaries
+        shell: bash
+        run: |
+          PLATFORM="${{ matrix.platform }}"
+          if [ "${{ runner.os }}" = "macOS" ]; then
+            ARCH="$(uname -m)"
+            PLATFORM="macos-${ARCH}"
+          fi
+          mkdir -p release-assets
+          cp "rust/psycursis-core/target/release/${{ matrix.lib_src }}" \
+            "release-assets/${{ matrix.lib_stem }}-${PLATFORM}${{ matrix.lib_ext }}"
+          cp "rust/psycursis-core/target/release/${{ matrix.core_bin }}" \
+            "release-assets/psycursis-core-${PLATFORM}${{ matrix.bin_ext }}"
+          cp "rust/psycursis-overlay/target/release/${{ matrix.overlay_bin }}" \
+            "release-assets/psycursis-overlay-${PLATFORM}${{ matrix.bin_ext }}"
+          ls -lh release-assets
+
+      - name: Upload Rust artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: rust-${{ matrix.platform }}
+          path: release-assets/*
+          if-no-files-found: error
+
+  publish-release:
+    name: Publish GitHub Release
+    needs: [build-python, build-rust]
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download all release artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: release-assets
+          merge-multiple: true
+
+      - name: Generate SHA256SUMS.txt
+        shell: bash
+        run: |
+          cd release-assets
+          sha256sum * > ../SHA256SUMS.txt
+          mv ../SHA256SUMS.txt SHA256SUMS.txt
+          cat SHA256SUMS.txt
+
+      - name: Publish or update GitHub Release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh release view "${GITHUB_REF_NAME}" >/dev/null 2>&1; then
+            gh release upload "${GITHUB_REF_NAME}" release-assets/* --clobber
+          else
+            gh release create "${GITHUB_REF_NAME}" release-assets/* --title "Psycursis ${GITHUB_REF_NAME}" --generate-notes
+          fi

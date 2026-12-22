@@ -1,0 +1,129 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.Zero-State-LLC/psycursis",
+  "description": "Cross-platform multi-cursor AI swarm MCP server (1-64 labeled virtual cursors) with tiered CDP, X11 MPX, OS multi-touch, Core Web Vitals QA, and zero-crate Rust System-0 vision.",
+  "repository": {
+    "url": "https://github.com/Zero-State-LLC/Psycursis",
+    "source": "github"
+  },
+  "version": "8.0.0",
+  "packages": [
+    {
+      "registryType": "pypi",
+      "identifier": "psycursis",
+      "version": "8.0.0",
+      "runtimeHint": "uvx",
+      "transport": {
+        "type": "stdio"
+      },
+      "packageArguments": [
+        {
+          "type": "named",
+          "name": "--backend",
+          "description": "Primary desktop automation backend.",
+          "default": "auto",
+          "choices": [
+            "auto",
+            "cua-driver",
+            "mock"
+          ],
+          "isRequired": false
+        },
+        {
+          "type": "named",
+          "name": "--tool-profile",
+          "description": "Restrict exposed MCP tools to reduce prompt tokens.",
+          "default": "full",
+          "choices": [
+            "full",
+            "core",
+            "browser",
+            "qa"
+          ],
+          "isRequired": false
+        },
+        {
+          "type": "named",
+          "name": "--auto-connect",
+          "description": "Automatically discover and connect to an existing browser CDP session on startup.",
+          "format": "boolean",
+          "isRequired": false
+        }
+      ],
+      "environmentVariables": [
+        {
+          "name": "PSYCURSIS_NATIVE_LIB",
+          "description": "Optional path override to the compiled psycursis_core shared library.",
+          "isRequired": false,
+          "isSecret": false
+        },
+        {
+          "name": "PSYCURSIS_DOWNLOAD_DIR",
+          "description": "Optional directory override for browser downloads.",
+          "isRequired": false,
+          "isSecret": false
+        },
+        {
+          "name": "TYPESAFE_API_KEY",
+          "description": "Optional API key enabling the TypeSafe Jev System-1 decision provider.",
+          "isRequired": false,
+          "isSecret": true
+        }
+      ]
+    },
+    {
+      "registryType": "pypi",
+      "identifier": "psycursis",
+      "version": "8.0.0",
+      "runtimeHint": "uvx",
+      "transport": {
+        "type": "streamable-http",
+        "url": "http://127.0.0.1:8790/mcp"
+      },
+      "packageArguments": [
+        {
+          "type": "named",
+          "name": "--transport",
+          "description": "MCP transport mode.",
+          "value": "http",
+          "isRequired": true
+        },
+        {
+          "type": "named",
+          "name": "--host",
+          "description": "Bind host for --transport http.",
+          "value": "127.0.0.1",
+          "isRequired": true
+        },
+        {
+          "type": "named",
+          "name": "--port",
+          "description": "Bind port for --transport http.",
+          "value": "8790",
+          "format": "number",
+          "isRequired": true
+        }
+      ],
+      "environmentVariables": [
+        {
+          "name": "PSYCURSIS_NATIVE_LIB",
+          "description": "Optional path override to the compiled psycursis_core shared library.",
+          "isRequired": false,
+          "isSecret": false
+        },
+        {
+          "name": "PSYCURSIS_DOWNLOAD_DIR",
+          "description": "Optional directory override for browser downloads.",
+          "isRequired": false,
+          "isSecret": false
+        },
+        {
+          "name": "TYPESAFE_API_KEY",
+          "description": "Optional API key enabling the TypeSafe Jev System-1 decision provider.",
+          "isRequired": false,
+          "isSecret": true
+        }
+      ]
+    }
+  ]
+}
