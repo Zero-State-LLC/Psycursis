@@ -287,7 +287,7 @@
     left: 50%;
     bottom: 58px;
     transform: translate(-50%, 16px);
-    z-index: 40;
+    z-index: 2147483647;
     min-width: min(680px, 90vw);
     max-width: 92vw;
     padding: 10px 18px 12px;
@@ -524,6 +524,7 @@
   <div id="log">Ready. Click ▶ Start Swarm or 🎬 Promo to launch the 8-cursor lab.</div>
   <div class="stats">
     <span class="pill" id="rust-pill">Rust abi=600 · 6.95µs</span>
+    <span class="pill" id="fps-pill">60 fps</span>
     <span class="pill" id="ops-rate">0 ops/s</span>
     <span class="pill" id="active-pointers">Active: 0</span>
     <span class="pill" id="event-count">Events: 0</span>
@@ -542,50 +543,65 @@
   const activePointers = new Set();
   let totalEvents = 0;
   let lastSecEvents = 0;
+  let statsDirty = false;
+  let visualTransitOps = 0;
   const activeEl = document.getElementById('active-pointers');
   const countEl = document.getElementById('event-count');
   const opsEl = document.getElementById('ops-rate');
+  const fpsEl = document.getElementById('fps-pill');
   const logEl = document.getElementById('log');
   const log = (msg) => { logEl.textContent = msg; };
-  const updateStats = () => {
+  const updateStats = () => { statsDirty = true; };
+  setInterval(() => {
+    if (!statsDirty) return;
+    statsDirty = false;
     activeEl.textContent = `Active: ${activePointers.size}`;
     countEl.textContent = `Events: ${totalEvents}`;
-  };
+  }, 150);
   setInterval(() => {
-    const rate = Math.max(0, totalEvents - lastSecEvents);
-    lastSecEvents = totalEvents;
+    const combined = totalEvents + visualTransitOps;
+    const rate = Math.max(0, combined - lastSecEvents);
+    lastSecEvents = combined;
     if (opsEl) opsEl.textContent = `${rate} ops/s`;
+    if (fpsEl && window.PsyFx && window.PsyFx.getFps) {
+      fpsEl.textContent = `${window.PsyFx.getFps()} fps`;
+    }
   }, 1000);
 
-  // Live moving orbital target inside #svg-graph1 for causal +120ms Optical-Flow interception
+  // Cached SVG rect + unified rAF orbital target state (zero getBoundingClientRect per frame!)
+  let cachedSvg1Rect = { left: 0, top: 0, width: 500, height: 240 };
+  const refreshSvgRects = () => {
+    const s1 = document.getElementById('svg-graph1');
+    if (s1) {
+      const r = s1.getBoundingClientRect();
+      cachedSvg1Rect = { left: r.left, top: r.top, width: Math.max(1, r.width), height: Math.max(1, r.height) };
+    }
+  };
+  refreshSvgRects();
+  window.addEventListener('resize', refreshSvgRects);
+  const orbRingEl = document.getElementById('g1-orb-ring');
+  const orbCoreEl = document.getElementById('g1-orb-core');
   let orbState = { sx: 250, sy: 110, vx: 0, vy: 0 };
-  const updateOrbitalTarget = () => {
-    const t = performance.now() * 0.0011;
+  const stepOrbitalTarget = (now) => {
+    const t = now * 0.0011;
     const nx = 250 + Math.sin(t) * 185;
     const ny = 112 + Math.sin(t * 2.0) * 68;
     const dvx = Math.cos(t) * 185 * 1.1;
     const dvy = Math.cos(t * 2.0) * 68 * 2.2;
-    const ring = document.getElementById('g1-orb-ring');
-    const core = document.getElementById('g1-orb-core');
-    if (ring && core) {
-      ring.setAttribute('cx', nx.toFixed(1));
-      ring.setAttribute('cy', ny.toFixed(1));
-      core.setAttribute('cx', nx.toFixed(1));
-      core.setAttribute('cy', ny.toFixed(1));
+    if (orbRingEl && orbCoreEl) {
+      orbRingEl.setAttribute('cx', nx.toFixed(1));
+      orbRingEl.setAttribute('cy', ny.toFixed(1));
+      orbCoreEl.setAttribute('cx', nx.toFixed(1));
+      orbCoreEl.setAttribute('cy', ny.toFixed(1));
     }
-    const svg = document.getElementById('svg-graph1');
-    if (svg) {
-      const r = svg.getBoundingClientRect();
-      orbState = {
-        sx: r.left + (nx / 500) * r.width,
-        sy: r.top + (ny / 240) * r.height,
-        vx: (dvx / 500) * r.width,
-        vy: (dvy / 240) * r.height,
-      };
-    }
-    requestAnimationFrame(updateOrbitalTarget);
+    const r = cachedSvg1Rect;
+    orbState = {
+      sx: r.left + (nx / 500) * r.width,
+      sy: r.top + (ny / 240) * r.height,
+      vx: (dvx / 500) * r.width,
+      vy: (dvy / 240) * r.height,
+    };
   };
-  requestAnimationFrame(updateOrbitalTarget);
   const getLiveOrbitalTarget = () => ({ ...orbState });
   document.addEventListener('pointerdown', (e) => { activePointers.add(e.pointerId); totalEvents++; updateStats(); }, true);
   document.addEventListener('pointermove', () => { totalEvents++; updateStats(); }, true);
@@ -602,30 +618,80 @@
   const activeTemps = new Set(['400', '500', '600', '700']);
   let threshY = 95;
 
+  // Pre-created SVG elements for Graph2 bars (zero innerHTML churn per frame!)
+  const g2BarsEl = document.getElementById('g2-bars');
+  const g2ThreshLine = document.getElementById('g2-thresh-line');
+  const g2ThreshKnob = document.getElementById('g2-thresh-knob');
+  const g2ThreshTxt = document.getElementById('g2-thresh-txt');
+  const g2ReadoutEl = document.getElementById('g2-readout');
+  const SVG_NS = 'http://www.w3.org/2000/svg';
+  const g2BarNodes = fwhmData.map((d) => {
+    const grp = document.createElementNS(SVG_NS, 'g');
+    const body = document.createElementNS(SVG_NS, 'rect');
+    body.setAttribute('rx', '4');
+    body.setAttribute('opacity', '0.88');
+    const cap = document.createElementNS(SVG_NS, 'rect');
+    cap.setAttribute('height', '3');
+    cap.setAttribute('rx', '1.5');
+    cap.setAttribute('fill', '#fff');
+    cap.setAttribute('opacity', '0.65');
+    const valTxt = document.createElementNS(SVG_NS, 'text');
+    valTxt.setAttribute('text-anchor', 'middle');
+    valTxt.setAttribute('font-size', '10.5');
+    valTxt.setAttribute('font-weight', '700');
+    valTxt.setAttribute('font-family', 'ui-monospace,monospace');
+    const lblTxt = document.createElementNS(SVG_NS, 'text');
+    lblTxt.setAttribute('y', '201');
+    lblTxt.setAttribute('text-anchor', 'middle');
+    lblTxt.setAttribute('fill', '#8aa4c2');
+    lblTxt.setAttribute('font-size', '10');
+    lblTxt.setAttribute('font-family', 'ui-monospace,monospace');
+    lblTxt.textContent = `${d.temp} °C`;
+    grp.append(body, cap, valTxt, lblTxt);
+    g2BarsEl.appendChild(grp);
+    return { grp, body, cap, valTxt, lblTxt };
+  });
+
   function drawGraph2() {
-    const g = document.getElementById('g2-bars');
     const threshVal = (185 - threshY) / 165 * 2.2;
-    const visible = fwhmData.filter((d) => activeTemps.has(d.temp));
-    const slotW = 420 / Math.max(visible.length, 1);
-    let html = '';
-    visible.forEach((d, i) => {
+    let visCount = 0;
+    for (let i = 0; i < fwhmData.length; i++) if (activeTemps.has(fwhmData[i].temp)) visCount++;
+    const slotW = 420 / Math.max(visCount, 1);
+    let visIdx = 0;
+    for (let i = 0; i < fwhmData.length; i++) {
+      const d = fwhmData[i];
+      const n = g2BarNodes[i];
+      if (!activeTemps.has(d.temp)) {
+        n.grp.style.display = 'none';
+        continue;
+      }
+      n.grp.style.display = '';
       const h = Math.max(6, (d.val / 2.2) * 165);
-      const x = 45 + i * slotW + slotW * 0.2;
+      const x = 45 + visIdx * slotW + slotW * 0.2;
       const w = slotW * 0.6;
       const y = 185 - h;
       const over = d.val >= threshVal;
-      const fill = over ? '#f59e0b' : (i % 2 === 0 ? '#22d3ee' : '#10b981');
-      html += `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="4" fill="${fill}" opacity="0.88"/>`;
-      html += `<rect x="${x}" y="${y}" width="${w}" height="3" rx="1.5" fill="#fff" opacity="0.65"/>`;
-      html += `<text x="${x + w / 2}" y="${y - 6}" text-anchor="middle" fill="${over ? '#fde68a' : '#e0f2fe'}" font-size="10.5" font-weight="700" font-family="ui-monospace,monospace">${d.val.toFixed(2)}°</text>`;
-      html += `<text x="${x + w / 2}" y="201" text-anchor="middle" fill="#8aa4c2" font-size="10" font-family="ui-monospace,monospace">${d.temp} °C</text>`;
-    });
-    g.innerHTML = html;
-    document.getElementById('g2-thresh-line').setAttribute('y1', threshY);
-    document.getElementById('g2-thresh-line').setAttribute('y2', threshY);
-    document.getElementById('g2-thresh-knob').setAttribute('y', threshY - 8);
-    document.getElementById('g2-thresh-txt').setAttribute('y', threshY + 3);
-    document.getElementById('g2-readout').textContent = `Threshold: ${threshVal.toFixed(2)}°`;
+      const fill = over ? '#f59e0b' : (visIdx % 2 === 0 ? '#22d3ee' : '#10b981');
+      n.body.setAttribute('x', x);
+      n.body.setAttribute('y', y);
+      n.body.setAttribute('width', w);
+      n.body.setAttribute('height', h);
+      n.body.setAttribute('fill', fill);
+      n.cap.setAttribute('x', x);
+      n.cap.setAttribute('y', y);
+      n.cap.setAttribute('width', w);
+      n.valTxt.setAttribute('x', x + w / 2);
+      n.valTxt.setAttribute('y', y - 6);
+      n.valTxt.setAttribute('fill', over ? '#fde68a' : '#e0f2fe');
+      n.valTxt.textContent = `${d.val.toFixed(2)}°`;
+      n.lblTxt.setAttribute('x', x + w / 2);
+      visIdx++;
+    }
+    g2ThreshLine.setAttribute('y1', threshY);
+    g2ThreshLine.setAttribute('y2', threshY);
+    g2ThreshKnob.setAttribute('y', threshY - 8);
+    g2ThreshTxt.setAttribute('y', threshY + 3);
+    g2ReadoutEl.textContent = `Threshold: ${threshVal.toFixed(2)}°`;
   }
 
   // Spreadsheets Book1 & Book2 with live shimmer & FWHM coupling
@@ -740,8 +806,18 @@
   let peakIndexA = 32, peakIndexB = 67;
   let curAX = 170, curBX = 330;
 
+  // Pre-created SVG polylines for Graph1 curves (zero innerHTML churn per frame!)
+  const g1Polylines = curveColors.map((col) => {
+    const pl = document.createElementNS(SVG_NS, 'polyline');
+    pl.setAttribute('fill', 'none');
+    pl.setAttribute('stroke', col);
+    pl.setAttribute('stroke-width', '2.1');
+    g1Curves.appendChild(pl);
+    return pl;
+  });
+
   const getLivePeakX = () => {
-    const r = document.getElementById('svg-graph1').getBoundingClientRect();
+    const r = cachedSvg1Rect;
     const xA = 15 + peakIndexA * 4.7;
     const xB = 15 + peakIndexB * 4.7;
     return {
@@ -755,20 +831,19 @@
     const t = now * 0.0012;
     peakIndexA = 32 + Math.sin(t) * 11;
     peakIndexB = 67 + Math.cos(t * 0.85) * 10;
-    let html = '';
     for (let k = 0; k < 4; k++) {
-      const pts = [];
-      for (let i = 0; i <= 100; i++) {
-        const x = 15 + i * 4.7;
-        const p1 = Math.exp(-Math.pow((i - peakIndexA - k * 1.1) / 5.2, 2)) * (42 * normGain + Math.sin(t * 1.7 + k) * 4);
-        const p2 = Math.exp(-Math.pow((i - peakIndexB + k * 0.8) / 4.6, 2)) * (30 * normGain + Math.cos(t * 1.4 + k) * 3.5);
-        const ripple = Math.sin(i * 0.35 + t * 2.4 + k) * 1.4;
+      let pts = '';
+      for (let i = 0; i <= 80; i++) {
+        const idx = i * 1.25;
+        const x = 15 + idx * 4.7;
+        const p1 = Math.exp(-Math.pow((idx - peakIndexA - k * 1.1) / 5.2, 2)) * (42 * normGain + Math.sin(t * 1.7 + k) * 4);
+        const p2 = Math.exp(-Math.pow((idx - peakIndexB + k * 0.8) / 4.6, 2)) * (30 * normGain + Math.cos(t * 1.4 + k) * 3.5);
+        const ripple = Math.sin(idx * 0.35 + t * 2.4 + k) * 1.4;
         const y = 200 - k * 34 * offsetScale - (p1 + p2 + ripple);
-        pts.push(`${x.toFixed(1)},${y.toFixed(1)}`);
+        pts += `${x.toFixed(1)},${y.toFixed(1)} `;
       }
-      html += `<polyline fill="none" stroke="${curveColors[k]}" stroke-width="2.1" points="${pts.join(' ')}"/>`;
+      g1Polylines[k].setAttribute('points', pts);
     }
-    g1Curves.innerHTML = html;
   }
 
   function updateG1Cursors() {
@@ -823,14 +898,19 @@
   });
   document.addEventListener('pointerup', (e) => dragGraph2.delete(e.pointerId));
 
-  // Continuous animation loop for live Graph1 waveforms & smooth Graph2 bars
+  // Single unified rAF loop: smooth orbital target + 30fps throttled SVG waveform updates
+  let lastChartTs = 0;
   const animateCharts = (now) => {
-    drawGraph1(now);
-    recomputeFwhmFromSelections();
-    for (let i = 0; i < 4; i++) {
-      fwhmData[i].val += (fwhmData[i].target - fwhmData[i].val) * 0.14;
+    stepOrbitalTarget(now);
+    if (now - lastChartTs >= 33) {
+      lastChartTs = now;
+      drawGraph1(now);
+      recomputeFwhmFromSelections();
+      for (let i = 0; i < 4; i++) {
+        fwhmData[i].val += (fwhmData[i].target - fwhmData[i].val) * 0.16;
+      }
+      drawGraph2();
     }
-    drawGraph2();
     requestAnimationFrame(animateCharts);
   };
   requestAnimationFrame(animateCharts);
@@ -1167,7 +1247,12 @@
       if (window.PsyFx && window.PsyFx.isBoidsEnabled && window.PsyFx.isBoidsEnabled()) {
         [x, y] = window.PsyFx.boidsRepel(pid, x, y);
       }
-      window.__psycursis.move(pid, x, y, c, label);
+      if (holdDown) {
+        window.__psycursis.move(pid, x, y, c, label);
+      } else {
+        window.__psycursis.visualMove(pid, x, y, c, label);
+        visualTransitOps++;
+      }
       cursorPos.set(pid, { x, y });
       await sleep(stepMs);
     }

@@ -12,6 +12,8 @@
   let program = null;
   let rafId = 0;
   let wells = new Float32Array(16); // 8 x (nx, ny)
+  let targetWells = new Float32Array(16);
+  let lastExternalWells = 0;
   let uTime = null, uRes = null, uWells = null;
 
   const VERT = `#version 300 es
@@ -93,9 +95,10 @@
     }
     const resize = () => {
       if (!canvas || !gl) return;
-      const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
-      canvas.width = Math.max(1, Math.floor(window.innerWidth * dpr));
-      canvas.height = Math.max(1, Math.floor(window.innerHeight * dpr));
+      // 0.75x render scale = ~4x fewer fragment pixels for smooth 60fps cosmic warp grid
+      const scale = 0.75;
+      canvas.width = Math.max(1, Math.floor(window.innerWidth * scale));
+      canvas.height = Math.max(1, Math.floor(window.innerHeight * scale));
       gl.viewport(0, 0, canvas.width, canvas.height);
     };
     resize();
@@ -105,11 +108,15 @@
 
   const draw = (now) => {
     if (!enabled || !gl || !program) return;
-    // Animate gentle gravity-well drift around screen center
-    for (let i = 0; i < 8; i++) {
-      const a = now * 0.00045 + i * 0.785;
-      wells[i * 2] = 0.5 + Math.cos(a) * (0.24 + (i % 3) * 0.09);
-      wells[i * 2 + 1] = 0.5 + Math.sin(a * 1.3 + i) * (0.22 + (i % 2) * 0.11);
+    if (now - lastExternalWells < 2000) {
+      // Smoothly lerp toward live cursor gravity wells
+      for (let i = 0; i < 16; i++) wells[i] += (targetWells[i] - wells[i]) * 0.14;
+    } else {
+      for (let i = 0; i < 8; i++) {
+        const a = now * 0.00045 + i * 0.785;
+        wells[i * 2] = 0.5 + Math.cos(a) * (0.24 + (i % 3) * 0.09);
+        wells[i * 2 + 1] = 0.5 + Math.sin(a * 1.3 + i) * (0.22 + (i % 2) * 0.11);
+      }
     }
     gl.useProgram(program);
     gl.uniform1f(uTime, now * 0.001);
@@ -125,6 +132,7 @@
       if (!ok) return false;
       enabled = true;
       canvas.style.display = 'block';
+      document.body.classList.add('psy-webgl-on');
       cancelAnimationFrame(rafId);
       rafId = requestAnimationFrame(draw);
       return true;
@@ -133,6 +141,7 @@
       enabled = false;
       cancelAnimationFrame(rafId);
       if (canvas) canvas.style.display = 'none';
+      document.body.classList.remove('psy-webgl-on');
       return false;
     },
     toggle() {
@@ -140,10 +149,12 @@
     },
     isEnabled: () => enabled,
     setWells(pts) {
-      if (!Array.isArray(pts)) return;
-      for (let i = 0; i < Math.min(8, pts.length); i++) {
-        wells[i * 2] = Math.max(0, Math.min(1, Number(pts[i].x) || 0.5));
-        wells[i * 2 + 1] = Math.max(0, Math.min(1, 1 - (Number(pts[i].y) || 0.5)));
+      if (!Array.isArray(pts) || !pts.length) return;
+      lastExternalWells = performance.now();
+      for (let i = 0; i < 8; i++) {
+        const p = pts[i % pts.length];
+        targetWells[i * 2] = Math.max(0, Math.min(1, Number(p.x) || 0.5));
+        targetWells[i * 2 + 1] = Math.max(0, Math.min(1, 1 - (Number(p.y) || 0.5)));
       }
     },
   };

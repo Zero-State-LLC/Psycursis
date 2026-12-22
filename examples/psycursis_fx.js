@@ -77,6 +77,11 @@
         border: 1px solid rgba(56,189,248,0.22);
         box-shadow: 0 8px 32px rgba(0,0,0,0.45), inset 0 1px 0 rgba(125,211,252,0.10);
       }
+      body.psy-webgl-on .psy-glass, body.psy-promo .psy-glass {
+        backdrop-filter: none;
+        -webkit-backdrop-filter: none;
+        background: linear-gradient(155deg, rgba(8,15,28,0.86), rgba(5,10,20,0.92));
+      }
       .psy-glass::before,
       .psy-glass::after {
         content: '';
@@ -657,17 +662,30 @@
 
   const bgCtx = bgCanvas.getContext('2d');
   const fxCtx = fxCanvas.getContext('2d');
-  let W = window.innerWidth, H = window.innerHeight, DPR = Math.min(window.devicePixelRatio || 1, 2);
+  let W = window.innerWidth, H = window.innerHeight, DPR = Math.min(window.devicePixelRatio || 1, 1.5);
+  let cachedBgGrad = null;
+  let hudAnchorDirty = true;
+  let cachedHudAnchor = { x: W * 0.5, y: 48 };
+  let mainElCache = null;
+  let fpsCount = 0, fpsLastTs = performance.now(), currentFps = 60;
+  let lastWebglCleared = false;
+  let lastHudPaintTs = 0;
   const resize = () => {
     W = window.innerWidth;
     H = window.innerHeight;
-    DPR = Math.min(window.devicePixelRatio || 1, 2);
+    DPR = Math.min(window.devicePixelRatio || 1, 1.5);
     bgCanvas.width = Math.max(1, Math.floor(W * DPR));
     bgCanvas.height = Math.max(1, Math.floor(H * DPR));
     bgCtx.setTransform(DPR, 0, 0, DPR, 0, 0);
+    cachedBgGrad = bgCtx.createRadialGradient(W * 0.5, H * 0.42, 40, W * 0.5, H * 0.5, Math.max(W, H) * 0.78);
+    cachedBgGrad.addColorStop(0, 'rgba(10,25,48,0.95)');
+    cachedBgGrad.addColorStop(0.55, '#050b18');
+    cachedBgGrad.addColorStop(1, '#02040a');
     fxCanvas.width = Math.max(1, Math.floor(W * DPR));
     fxCanvas.height = Math.max(1, Math.floor(H * DPR));
     fxCtx.setTransform(DPR, 0, 0, DPR, 0, 0);
+    hudAnchorDirty = true;
+    lastWebglCleared = false;
   };
   resize();
   window.addEventListener('resize', resize);
@@ -1278,8 +1296,8 @@
       return ex;
     }
     const el = document.createElement('div');
-    el.style.cssText = 'position:fixed;left:0;top:0;pointer-events:none;transform:translate(-9999px,-9999px);display:flex;align-items:flex-start;gap:3px;will-change:transform;';
-    el.innerHTML = `<svg width="20" height="20" viewBox="0 0 24 24" fill="${color}" stroke="#f8fafc" stroke-width="1.4" style="transform-origin:4px 3px;filter:drop-shadow(0 0 7px ${color}) drop-shadow(0 0 2px #fff);transition:transform 0.07s ease-out;"><path d="M4 3l16 7-7 2.5L10.5 20 4 3z"/></svg><span data-badge="1" style="background:rgba(6,13,26,0.88);border:1px solid ${color};color:#f8fafc;box-shadow:0 0 8px ${color}55;font:700 9px/1.2 ui-monospace,SFMono-Regular,Menlo,monospace;padding:1.5px 5.5px;border-radius:999px;margin-top:11px;white-space:nowrap;backdrop-filter:blur(6px);">${label}</span>`;
+    el.style.cssText = 'position:fixed;left:0;top:0;pointer-events:none;transform:translate(-9999px,-9999px);display:flex;align-items:flex-start;gap:3px;will-change:transform;contain:layout style;';
+    el.innerHTML = `<svg width="20" height="20" viewBox="0 0 24 24" fill="${color}" stroke="#f8fafc" stroke-width="1.4" style="transform-origin:4px 3px;"><path d="M4 3l16 7-7 2.5L10.5 20 4 3z"/></svg><span data-badge="1" style="background:rgba(6,13,26,0.94);border:1px solid ${color};color:#f8fafc;box-shadow:0 0 6px ${color}44;font:700 9px/1.2 ui-monospace,SFMono-Regular,Menlo,monospace;padding:1.5px 5.5px;border-radius:999px;margin-top:11px;white-space:nowrap;">${label}</span>`;
     container.appendChild(el);
 
     const selBox = document.createElement('div');
@@ -1321,7 +1339,7 @@
       if (speed > 1.2) {
         const targetDeg = Math.max(-28, Math.min(28, dx * 0.9 - dy * 0.25));
         c.angle = c.angle * 0.68 + targetDeg * 0.32;
-        if (speed > 18 && sparks.length < 220) {
+        if (speed > 20 && sparks.length < 120) {
           sparks.push({
             x: prev.x + 2,
             y: prev.y + 2,
@@ -1393,11 +1411,18 @@
   };
 
   const getHudAnchor = () => {
+    if (!hudAnchorDirty) return cachedHudAnchor;
     if (hudEl && hudEl.offsetParent !== null) {
       const r = hudEl.getBoundingClientRect();
-      if (r.width > 0 && r.height > 0) return { x: r.left + 2, y: r.top + Math.min(46, r.height * 0.4) };
+      if (r.width > 0 && r.height > 0) {
+        cachedHudAnchor = { x: r.left + 2, y: r.top + Math.min(46, r.height * 0.4) };
+        hudAnchorDirty = false;
+        return cachedHudAnchor;
+      }
     }
-    return { x: W * 0.5, y: 48 };
+    cachedHudAnchor = { x: W * 0.5, y: 48 };
+    hudAnchorDirty = false;
+    return cachedHudAnchor;
   };
 
   const drawSparkline = () => {
@@ -1467,81 +1492,98 @@
     sparkCtx.fill();
   };
 
-  // Main 60fps render loop
+  // Main 60fps render loop (zero-blur multi-pass glow + cached gradients + WebGL2 well sync)
   const render = (now) => {
     const dt = Math.min(50, Math.max(8, now - lastFrameTs));
     lastFrameTs = now;
+    fpsCount++;
+    if (now - fpsLastTs >= 1000) {
+      currentFps = Math.round((fpsCount * 1000) / Math.max(1, now - fpsLastTs));
+      fpsCount = 0;
+      fpsLastTs = now;
+    }
 
     // Smooth Swarm Hz decay
     smoothHz = smoothHz * 0.92 + targetHz * 0.08;
     targetHz *= 0.992;
     const energy = Math.min(1, smoothHz / 28);
+    const webglOn = Boolean(window.PsyWebGL && window.PsyWebGL.isEnabled && window.PsyWebGL.isEnabled());
 
-    // 1. Reactive obsidian cyber-grid backdrop
-    const rad = bgCtx.createRadialGradient(W * 0.5, H * 0.42, 40, W * 0.5, H * 0.5, Math.max(W, H) * 0.78);
-    rad.addColorStop(0, `rgba(10,25,48,${0.95})`);
-    rad.addColorStop(0.55, '#050b18');
-    rad.addColorStop(1, '#02040a');
-    bgCtx.fillStyle = rad;
-    bgCtx.fillRect(0, 0, W, H);
-
-    // Subtle energy bloom reacting to Swarm Hz
-    if (energy > 0.02) {
-      const bloom = bgCtx.createRadialGradient(W * 0.5, H * 0.45, 20, W * 0.5, H * 0.45, Math.max(W, H) * 0.55);
-      bloom.addColorStop(0, `rgba(34,211,238,${0.05 + energy * 0.11})`);
-      bloom.addColorStop(0.5, `rgba(124,58,237,${0.03 + energy * 0.07})`);
-      bloom.addColorStop(1, 'rgba(0,0,0,0)');
-      bgCtx.fillStyle = bloom;
+    // 1. Reactive obsidian cyber-grid backdrop (skipped when WebGL2 warp shader owns the background)
+    if (webglOn) {
+      if (!lastWebglCleared) {
+        bgCtx.fillStyle = '#030712';
+        bgCtx.fillRect(0, 0, W, H);
+        lastWebglCleared = true;
+      }
+      const wellPts = [];
+      for (const c of cursors.values()) {
+        if (wellPts.length >= 8) break;
+        if (c.pid < 201 && c.x > -100 && now - c.lastSeen < 2200) {
+          wellPts.push({ x: c.x / Math.max(1, W), y: c.y / Math.max(1, H) });
+        }
+      }
+      if (wellPts.length && window.PsyWebGL.setWells) window.PsyWebGL.setWells(wellPts);
+    } else {
+      lastWebglCleared = false;
+      bgCtx.fillStyle = cachedBgGrad || '#050b18';
       bgCtx.fillRect(0, 0, W, H);
-    }
 
-    // Scrolling ortho grid + subtle perspective floor lines (prismatic in Overdrive!)
-    const cell = 48;
-    gridOffset = (gridOffset + dt * (0.012 + energy * 0.055 + (overdrive ? 0.08 : 0))) % cell;
-    bgCtx.strokeStyle = overdrive
-      ? `hsla(${(now * 0.08) % 360}, 95%, 62%, ${0.09 + energy * 0.09})`
-      : `rgba(34,211,238,${0.045 + energy * 0.065})`;
-    bgCtx.lineWidth = 1;
-    bgCtx.beginPath();
-    for (let x = 0; x <= W; x += cell) {
-      bgCtx.moveTo(x, 0);
-      bgCtx.lineTo(x, H);
-    }
-    for (let y = gridOffset; y <= H; y += cell) {
-      bgCtx.moveTo(0, y);
-      bgCtx.lineTo(W, y);
-    }
-    bgCtx.stroke();
+      if (energy > 0.04) {
+        bgCtx.fillStyle = `rgba(34,211,238,${(0.02 + energy * 0.055).toFixed(3)})`;
+        bgCtx.fillRect(0, 0, W, H);
+      }
 
-    // Horizon perspective mesh glow at bottom 26%
-    const hy = H * 0.74;
-    bgCtx.strokeStyle = `rgba(56,189,248,${0.05 + energy * 0.08})`;
-    bgCtx.beginPath();
-    for (let i = -8; i <= 8; i++) {
-      bgCtx.moveTo(W * 0.5 + i * 38, hy);
-      bgCtx.lineTo(W * 0.5 + i * 190, H);
-    }
-    bgCtx.stroke();
-
-    // Ambient telemetry particles + constellation links near active cursors
-    for (let i = 0; i < bgParticles.length; i++) {
-      const p = bgParticles[i];
-      p.x += p.vx * (1 + energy * 1.4);
-      p.y += p.vy * (1 + energy * 2.2);
-      if (p.y < -10) { p.y = H + 10; p.x = Math.random() * W; }
-      if (p.x < -10) p.x = W + 10;
-      if (p.x > W + 10) p.x = -10;
-      bgCtx.fillStyle = p.hue;
-      bgCtx.globalAlpha = Math.min(0.85, p.a + energy * 0.25);
+      const cell = 48;
+      gridOffset = (gridOffset + dt * (0.012 + energy * 0.055 + (overdrive ? 0.08 : 0))) % cell;
+      bgCtx.strokeStyle = overdrive
+        ? `hsla(${(now * 0.08) % 360}, 95%, 62%, ${0.09 + energy * 0.09})`
+        : `rgba(34,211,238,${0.045 + energy * 0.065})`;
+      bgCtx.lineWidth = 1;
       bgCtx.beginPath();
-      bgCtx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
-      bgCtx.fill();
-    }
-    bgCtx.globalAlpha = 1;
+      for (let x = 0; x <= W; x += cell) {
+        bgCtx.moveTo(x, 0);
+        bgCtx.lineTo(x, H);
+      }
+      for (let y = gridOffset; y <= H; y += cell) {
+        bgCtx.moveTo(0, y);
+        bgCtx.lineTo(W, y);
+      }
+      bgCtx.stroke();
 
-    // 2. Foreground FX Canvas (Neural Tethers, Plasma Comet Trails, Reticles, Shockwaves, Sparks)
+      const hy = H * 0.74;
+      bgCtx.strokeStyle = `rgba(56,189,248,${0.05 + energy * 0.08})`;
+      bgCtx.beginPath();
+      for (let i = -8; i <= 8; i++) {
+        bgCtx.moveTo(W * 0.5 + i * 38, hy);
+        bgCtx.lineTo(W * 0.5 + i * 190, H);
+      }
+      bgCtx.stroke();
+
+      for (let i = 0; i < bgParticles.length; i++) {
+        const p = bgParticles[i];
+        p.x += p.vx * (1 + energy * 1.4);
+        p.y += p.vy * (1 + energy * 2.2);
+        if (p.y < -10) { p.y = H + 10; p.x = Math.random() * W; }
+        if (p.x < -10) p.x = W + 10;
+        if (p.x > W + 10) p.x = -10;
+        bgCtx.fillStyle = p.hue;
+        bgCtx.globalAlpha = Math.min(0.85, p.a + energy * 0.25);
+        bgCtx.beginPath();
+        bgCtx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+        bgCtx.fill();
+      }
+      bgCtx.globalAlpha = 1;
+    }
+
+    // 2. Foreground FX Canvas (zero shadowBlur!)
     fxCtx.clearRect(0, 0, W, H);
     const anchor = getHudAnchor();
+    let activeTetherCount = 0;
+    cursors.forEach((c) => {
+      if (c.pid < 201 && c.x > -500 && now - c.lastSeen <= 2800) activeTetherCount++;
+    });
+    const denseMode = activeTetherCount > 14;
 
     // Neural tether arcs from Swarm Brain HUD to active cursors (skip Blackboard artists pid >= 201)
     cursors.forEach((c) => {
@@ -1549,31 +1591,26 @@
       const age = now - c.lastSeen;
       if (c.x < -500 || age > 2800) return;
       const isEsc = c.state === 'escalated' || now < c.escUntil;
+      if (denseMode && !isEsc && (c.pid % 2 === 0)) return;
       const isDone = c.state === 'done' && !isEsc;
       let alpha = Math.max(0, 1 - age / 2800);
-      if (isDone) {
-        alpha = Math.max(0, 1 - (now - c.doneAt) / 1100);
-      }
+      if (isDone) alpha = Math.max(0, 1 - (now - c.doneAt) / 1100);
       if (alpha < 0.03) return;
 
       const tColor = isEsc ? '#f59e0b' : isDone ? '#10b981' : c.color;
       const cx = (anchor.x + c.x) * 0.5;
       const cy = Math.min(anchor.y, c.y) - 60 - Math.abs(c.x - anchor.x) * 0.06;
 
-      fxCtx.save();
-      fxCtx.globalAlpha = alpha * (isEsc ? 0.85 : 0.20);
       fxCtx.strokeStyle = tColor;
-      fxCtx.lineWidth = isEsc ? 2.4 : 1.2;
-      fxCtx.shadowColor = tColor;
-      fxCtx.shadowBlur = isEsc ? 14 : 6;
+      fxCtx.globalAlpha = alpha * (isEsc ? 0.85 : 0.22);
+      fxCtx.lineWidth = isEsc ? 2.2 : 1.2;
       if (isEsc) fxCtx.setLineDash([7, 6]);
       fxCtx.beginPath();
       fxCtx.moveTo(anchor.x, anchor.y);
       fxCtx.quadraticCurveTo(cx, cy, c.x + 3, c.y + 3);
       fxCtx.stroke();
-      fxCtx.setLineDash([]);
+      if (isEsc) fxCtx.setLineDash([]);
 
-      // Travelling photon packet along the neural tether
       const pt = ((now * (isEsc ? 0.0014 : 0.00095) + c.phase) % 1);
       const inv = 1 - pt;
       const px = inv * inv * anchor.x + 2 * inv * pt * cx + pt * pt * (c.x + 3);
@@ -1584,51 +1621,53 @@
       fxCtx.arc(px, py, isEsc ? 3.2 : 2.0, 0, Math.PI * 2);
       fxCtx.fill();
 
-      // Hazard diamond near escalated cursor
       if (isEsc) {
         const pulse = 8 + Math.sin(now * 0.015) * 3;
+        fxCtx.save();
         fxCtx.strokeStyle = '#f59e0b';
         fxCtx.lineWidth = 2;
         fxCtx.translate(c.x + 4, c.y + 4);
         fxCtx.rotate(Math.PI / 4);
         fxCtx.strokeRect(-pulse, -pulse, pulse * 2, pulse * 2);
+        fxCtx.restore();
       }
-      fxCtx.restore();
     });
+    fxCtx.globalAlpha = 1;
 
-    // Tapered glowing plasma comet trails
+    // Batched zero-blur glowing plasma comet trails (3 chunks per cursor — 8x fewer draw calls!)
+    fxCtx.lineCap = 'round';
+    fxCtx.lineJoin = 'round';
     cursors.forEach((c) => {
       const pts = c.trailPts;
-      if (pts.length < 2) return;
+      const n = pts.length;
+      if (n < 2) return;
       const ageFade = Math.max(0, 1 - (now - c.lastSeen) / 2600);
-      if (ageFade <= 0.02) return;
-      fxCtx.save();
-      fxCtx.lineCap = 'round';
-      fxCtx.shadowColor = c.color;
-      for (let i = 1; i < pts.length; i++) {
-        const frac = i / (pts.length - 1);
-        const p0 = pts[i - 1], p1 = pts[i];
-        fxCtx.globalAlpha = frac * frac * 0.58 * ageFade;
+      if (ageFade <= 0.03) return;
+      const last = n - 1;
+      const m1 = Math.max(1, Math.min(last, Math.floor(n * 0.45)));
+      const m2 = Math.max(m1, Math.min(last, Math.floor(n * 0.78)));
+      const splits = [
+        [0, m1, 0.24, 2.2],
+        [Math.max(0, m1 - 1), m2, 0.45, 3.6],
+        [Math.max(0, m2 - 1), last, 0.72, 5.2],
+      ];
+      for (let s = 0; s < 3; s++) {
+        const [i0, i1, frac, lw] = splits[s];
+        if (i1 <= i0) continue;
+        fxCtx.beginPath();
+        fxCtx.moveTo(pts[i0].x + 2, pts[i0].y + 2);
+        for (let i = i0 + 1; i <= i1; i++) fxCtx.lineTo(pts[i].x + 2, pts[i].y + 2);
+        fxCtx.globalAlpha = frac * 0.28 * ageFade;
         fxCtx.strokeStyle = c.color;
-        fxCtx.lineWidth = 1.0 + frac * 4.4;
-        fxCtx.shadowBlur = 10 * frac;
-        fxCtx.beginPath();
-        fxCtx.moveTo(p0.x + 2, p0.y + 2);
-        fxCtx.lineTo(p1.x + 2, p1.y + 2);
+        fxCtx.lineWidth = lw * 2.1;
         fxCtx.stroke();
-
-        // Crisp bright inner core
-        fxCtx.globalAlpha = frac * 0.65 * ageFade;
-        fxCtx.strokeStyle = '#f0f9ff';
-        fxCtx.lineWidth = Math.max(0.6, frac * 1.6);
-        fxCtx.shadowBlur = 0;
-        fxCtx.beginPath();
-        fxCtx.moveTo(p0.x + 2, p0.y + 2);
-        fxCtx.lineTo(p1.x + 2, p1.y + 2);
+        fxCtx.globalAlpha = frac * 0.68 * ageFade;
+        fxCtx.strokeStyle = s === 2 ? '#e0f2fe' : c.color;
+        fxCtx.lineWidth = Math.max(1.0, lw * 0.46);
         fxCtx.stroke();
       }
-      fxCtx.restore();
     });
+    fxCtx.globalAlpha = 1;
 
     // Rotating lock-on crosshairs & probability ghost boxes
     for (let i = reticles.length - 1; i >= 0; i--) {
@@ -1642,8 +1681,6 @@
       fxCtx.save();
       fxCtx.globalAlpha = alpha * (rt.chosen ? 0.92 : 0.42);
       fxCtx.strokeStyle = rt.color;
-      fxCtx.shadowColor = rt.color;
-      fxCtx.shadowBlur = rt.chosen ? 12 : 0;
 
       if (rt.chosen) {
         const shrink = 1 + (1 - Math.min(1, u * 3.5)) * 0.45;
@@ -1696,12 +1733,13 @@
       const ease = 1 - Math.pow(1 - u, 3);
       fxCtx.save();
       fxCtx.strokeStyle = s.color;
-      fxCtx.shadowColor = s.color;
-      fxCtx.shadowBlur = 10;
-      fxCtx.globalAlpha = (1 - u) * 0.9;
-      fxCtx.lineWidth = Math.max(0.5, 2.4 * (1 - u * 0.55));
+      fxCtx.globalAlpha = (1 - u) * 0.25;
+      fxCtx.lineWidth = Math.max(1.2, 5.2 * (1 - u * 0.55));
       fxCtx.beginPath();
       fxCtx.arc(s.x, s.y, Math.max(0.5, 6 + ease * s.maxR), 0, Math.PI * 2);
+      fxCtx.stroke();
+      fxCtx.globalAlpha = (1 - u) * 0.9;
+      fxCtx.lineWidth = Math.max(0.5, 2.2 * (1 - u * 0.55));
       fxCtx.stroke();
       if (s.dual && u > 0.14) {
         const u2 = (u - 0.14) / 0.86;
@@ -1714,7 +1752,7 @@
       fxCtx.restore();
     }
 
-    // Plasma sparks
+    // Plasma sparks (zero shadowBlur, no save/restore churn)
     for (let i = sparks.length - 1; i >= 0; i--) {
       const sp = sparks[i];
       sp.life += dt;
@@ -1724,16 +1762,13 @@
       sp.vx *= 0.96;
       sp.vy *= 0.96;
       const a = 1 - sp.life / sp.maxLife;
-      fxCtx.save();
       fxCtx.globalAlpha = a;
       fxCtx.fillStyle = sp.color;
-      fxCtx.shadowColor = sp.color;
-      fxCtx.shadowBlur = 6;
       fxCtx.beginPath();
-      fxCtx.arc(sp.x, sp.y, sp.r * a + 0.3, 0, Math.PI * 2);
+      fxCtx.arc(sp.x, sp.y, sp.r * a + 0.4, 0, Math.PI * 2);
       fxCtx.fill();
-      fxCtx.restore();
     }
+    fxCtx.globalAlpha = 1;
 
     // Data-packet handoff arcs between cursors
     for (let i = packets.length - 1; i >= 0; i--) {
@@ -1756,12 +1791,14 @@
       fxCtx.quadraticCurveTo(cx, cy, pk.x1, pk.y1);
       fxCtx.stroke();
       fxCtx.setLineDash([]);
-      fxCtx.globalAlpha = 1;
-      fxCtx.shadowColor = pk.color;
-      fxCtx.shadowBlur = 14;
+      fxCtx.globalAlpha = 0.32;
       fxCtx.fillStyle = pk.color;
       fxCtx.beginPath();
-      fxCtx.arc(px, py, 5.5, 0, Math.PI * 2);
+      fxCtx.arc(px, py, 9.5, 0, Math.PI * 2);
+      fxCtx.fill();
+      fxCtx.globalAlpha = 1;
+      fxCtx.beginPath();
+      fxCtx.arc(px, py, 5.2, 0, Math.PI * 2);
       fxCtx.fill();
       fxCtx.fillStyle = '#f8fafc';
       fxCtx.font = 'bold 9px ui-monospace, monospace';
@@ -1781,8 +1818,6 @@
       fxCtx.strokeStyle = '#e879f9';
       fxCtx.fillStyle = 'rgba(232,121,249,0.16)';
       fxCtx.lineWidth = 2;
-      fxCtx.shadowColor = '#e879f9';
-      fxCtx.shadowBlur = 12;
       fxCtx.fillRect(rb.x, rb.y, rb.w, rb.h);
       fxCtx.strokeRect(rb.x, rb.y, rb.w, rb.h);
       fxCtx.fillStyle = '#e879f9';
@@ -1851,8 +1886,6 @@
           fxCtx.rotate(ang + Math.PI / 2);
           fxCtx.scale(0.58 - k * 0.12, 0.58 - k * 0.12);
           fxCtx.fillStyle = `hsla(${hue}, 95%, 64%, ${0.65 - k * 0.16})`;
-          fxCtx.shadowColor = `hsl(${hue}, 95%, 64%)`;
-          fxCtx.shadowBlur = 10;
           fxCtx.beginPath();
           fxCtx.moveTo(-6, -8);
           fxCtx.lineTo(10, 0);
@@ -1880,8 +1913,6 @@
         fxCtx.rotate(now * (ring % 2 === 0 ? 0.006 : -0.005) + ring);
         fxCtx.strokeStyle = ring === 1 ? '#22d3ee' : po.color;
         fxCtx.lineWidth = 2.6 - ring * 0.5;
-        fxCtx.shadowColor = po.color;
-        fxCtx.shadowBlur = 16;
         fxCtx.setLineDash([12, 8]);
         fxCtx.beginPath();
         fxCtx.arc(0, 0, Math.max(2, baseR - ring * 10), 0, Math.PI * 2);
@@ -2029,8 +2060,6 @@
       const maxR = Math.hypot(W, H) * 0.55;
       fxCtx.save();
       fxCtx.strokeStyle = '#22d3ee';
-      fxCtx.shadowColor = '#a78bfa';
-      fxCtx.shadowBlur = 18;
       fxCtx.globalAlpha = (1 - u) * 0.85;
       fxCtx.lineWidth = Math.max(1, 5 * (1 - u));
       fxCtx.beginPath();
@@ -2039,8 +2068,9 @@
       fxCtx.restore();
     }
 
-    // Smooth Director Cam pan/zoom on <main>
-    const mainEl = document.querySelector('main');
+    // Smooth Director Cam pan/zoom on cached <main>
+    if (!mainElCache) mainElCache = document.querySelector('main');
+    const mainEl = mainElCache;
     if (mainEl) {
       if (!directorEnabled || now > camState.resetAt) {
         camState.tx = 0; camState.ty = 0; camState.z = 1;
@@ -2173,6 +2203,7 @@
           tog.textContent = hidden ? '▾' : '▸';
         });
         container.appendChild(hudEl);
+        hudAnchorDirty = true;
         sparkCanvas = hudEl.querySelector('[data-hud-spark]');
         sparkCanvas.width = Math.floor(232 * DPR);
         sparkCanvas.height = Math.floor(44 * DPR);
@@ -2196,7 +2227,16 @@
       hudEl.querySelector('.psy-bar-s1').style.width = `${s1Pct}%`;
       hudEl.querySelector('.psy-bar-s2').style.width = `${100 - s1Pct}%`;
       if (Array.isArray(stats.ticker)) {
-        hudEl.querySelector('[data-hud-ticker]').innerHTML = stats.ticker.slice(-4).map((l) => `<div>${l}</div>`).join('');
+        const tickerEl = hudEl.querySelector('[data-hud-ticker]');
+        if (tickerEl) {
+          const lines = stats.ticker.slice(-4);
+          while (tickerEl.children.length < lines.length) {
+            tickerEl.appendChild(document.createElement('div'));
+          }
+          for (let i = 0; i < lines.length; i++) {
+            tickerEl.children[i].textContent = lines[i];
+          }
+        }
       }
       sparkHistory.push({
         hz,
@@ -2204,7 +2244,11 @@
         esc: Boolean(stats.esc_spike),
       });
       if (sparkHistory.length > 60) sparkHistory.shift();
-      drawSparkline();
+      const tNow = performance.now();
+      if (tNow - lastHudPaintTs >= 150) {
+        lastHudPaintTs = tNow;
+        drawSparkline();
+      }
     },
     clearAll() {
       cursors.forEach((c) => {
@@ -2363,5 +2407,6 @@
     runVisionScan,
     launchHyperBurst,
     leadInterceptPulse,
+    getFps: () => currentFps,
   };
 })();

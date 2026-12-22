@@ -1036,18 +1036,21 @@
         ctx.font = 'italic 700 10px ui-monospace, monospace';
         ctx.fillStyle = col;
         ctx.textAlign = 'center';
-        ctx.shadowColor = col;
-        ctx.shadowBlur = 8;
         ctx.fillText(`⚠ ${co.text}`, (co.x || 0.5) * W, (co.y || 0.86) * H);
         ctx.restore();
       }
     }
 
-    const resize = () => {
+    let cachedRect = { left: 0, top: 0, width: 400, height: 400 };
+    const updateRect = () => {
       const r = canvasEl.getBoundingClientRect();
-      W = Math.max(200, Math.floor(r.width));
-      H = Math.max(200, Math.floor(r.height));
-      DPR = Math.min(window.devicePixelRatio || 1, 2);
+      cachedRect = { left: r.left, top: r.top, width: Math.max(1, r.width), height: Math.max(1, r.height) };
+    };
+    const resize = () => {
+      updateRect();
+      W = Math.max(200, Math.floor(cachedRect.width));
+      H = Math.max(200, Math.floor(cachedRect.height));
+      DPR = Math.min(window.devicePixelRatio || 1, 1.5);
       canvasEl.width = Math.floor(W * DPR);
       canvasEl.height = Math.floor(H * DPR);
       ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
@@ -1055,11 +1058,11 @@
     };
     resize();
     window.addEventListener('resize', resize);
+    window.addEventListener('scroll', updateRect, { passive: true });
 
     const toScreen = (nx, ny) => {
-      const r = canvasEl.getBoundingClientRect();
-      let sx = r.left + nx * r.width;
-      let sy = r.top + ny * r.height;
+      let sx = cachedRect.left + nx * cachedRect.width;
+      let sy = cachedRect.top + ny * cachedRect.height;
       if (window.PsyFx && window.PsyFx.isCoopEnabled && window.PsyFx.isCoopEnabled()) {
         [sx, sy] = window.PsyFx.deflectAroundHuman(sx, sy);
       }
@@ -1076,14 +1079,18 @@
       if (stroke.kind === 'dot') {
         if (!(await waitUnpaused(tok))) return;
         const x = stroke.x * W, y = stroke.y * H;
-        ctx.save();
-        ctx.shadowColor = color;
-        ctx.shadowBlur = 10;
+        const rad = Math.max(1, stroke.r || 2);
+        // Zero-blur halo + core dot
+        ctx.globalAlpha = 0.28;
         ctx.fillStyle = color;
         ctx.beginPath();
-        ctx.arc(x, y, Math.max(1, stroke.r || 2), 0, Math.PI * 2);
+        ctx.arc(x, y, rad * 2.1, 0, Math.PI * 2);
         ctx.fill();
-        ctx.restore();
+        ctx.globalAlpha = 0.96;
+        ctx.beginPath();
+        ctx.arc(x, y, rad, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.globalAlpha = 1;
         if (window.__psycursis) {
           const [sx, sy] = toScreen(stroke.x, stroke.y);
           window.__psycursis.visualMove(pid, sx, sy, color, label);
@@ -1095,13 +1102,9 @@
       if (stroke.kind === 'text') {
         if (!(await waitUnpaused(tok))) return;
         const x = stroke.x * W, y = stroke.y * H;
-        ctx.save();
         ctx.font = `700 ${stroke.size || 10}px ui-monospace, SFMono-Regular, Menlo, monospace`;
-        ctx.shadowColor = color;
-        ctx.shadowBlur = 8;
         ctx.fillStyle = color;
         ctx.fillText(String(stroke.str), x, y);
-        ctx.restore();
         if (window.__psycursis) {
           const [sx, sy] = toScreen(stroke.x, stroke.y);
           window.__psycursis.visualMove(pid, sx, sy, color, label);
@@ -1120,28 +1123,28 @@
           const x0 = p0[0] * W, y0 = p0[1] * H;
           const x1 = p1[0] * W, y1 = p1[1] * H;
 
-          ctx.save();
+          const lw = stroke.width || 1.9;
+          const baseAlpha = stroke.alpha != null ? stroke.alpha : 0.9;
+          // 3-layer zero-blur neon chalk stroke (wide halo + crisp neon + chalk core)
           ctx.lineCap = 'round';
           ctx.lineJoin = 'round';
-          ctx.globalAlpha = stroke.alpha != null ? stroke.alpha : 0.9;
-          ctx.strokeStyle = color;
-          ctx.shadowColor = color;
-          ctx.shadowBlur = 9;
-          ctx.lineWidth = stroke.width || 1.9;
           ctx.beginPath();
           ctx.moveTo(x0, y0);
           ctx.lineTo(x1, y1);
+          ctx.globalAlpha = baseAlpha * 0.20;
+          ctx.strokeStyle = color;
+          ctx.lineWidth = lw * 2.6;
+          ctx.stroke();
+
+          ctx.globalAlpha = baseAlpha;
+          ctx.lineWidth = lw;
           ctx.stroke();
 
           ctx.globalAlpha = 0.42;
           ctx.strokeStyle = '#f8fafc';
-          ctx.shadowBlur = 0;
-          ctx.lineWidth = Math.max(0.6, (stroke.width || 1.9) * 0.35);
-          ctx.beginPath();
-          ctx.moveTo(x0, y0);
-          ctx.lineTo(x1, y1);
+          ctx.lineWidth = Math.max(0.6, lw * 0.35);
           ctx.stroke();
-          ctx.restore();
+          ctx.globalAlpha = 1;
 
           if (Math.random() < 0.14) {
             ctx.fillStyle = color;
