@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import base64
 import hashlib
 import time
 from contextlib import asynccontextmanager
@@ -41,9 +42,12 @@ from .native_bridge import (
     frame_diff_hotspots as native_frame_diff,
     locate_template as native_locate_template,
     native_status,
+    optical_flow_predict as native_optical_flow,
     plan_swarm_step as native_plan_step,
+    render_overlay_rgba as native_render_overlay,
     run_native_benchmark,
 )
+from .singularity import SwarmMemory, dag_to_sketch, plan_dag_waves
 from .orbital import (
     CognitiveSketchBoard,
     EventBus,
@@ -125,6 +129,9 @@ class MultiCursorCoordinator:
         self.checkpoints: StateCheckpointStore = StateCheckpointStore()
         self.playbooks: PlaybookStore = PlaybookStore()
         self.heatmap: FrictionHeatmap = FrictionHeatmap()
+        # v6.0.0 Singularity primitives
+        self.memory: SwarmMemory = SwarmMemory()
+        self._last_dag: dict[str, Any] = {}
         self._escalations: dict[str, dict[str, Any]] = {}
         self.tuning: SwarmTuning = TUNING_PRESETS["balanced"]
         self.default_target: TargetWindow = TargetWindow()
@@ -2370,6 +2377,12 @@ class MultiCursorCoordinator:
             result = await self.swarm_physics_plan(targets=list(params.get("targets", [])), apply=False, target=target)
         elif intent == "vision":
             result = self.native_engine_status(run_bench=True)
+        elif intent == "dag":
+            result = dict(self._last_dag) if self._last_dag else {"waves": [], "note": "Pass nodes to swarm_plan_dag"}
+        elif intent == "memory":
+            result = self.memory_manage(action="list")
+        elif intent == "overlay":
+            result = self.overlay_render_frame(width=640, height=360, include_png_b64=False)
         else:
             result = self.status()
         self.tracer.record("swarm_command", {"utterance": utterance, "intent": intent})
@@ -2986,6 +2999,205 @@ class MultiCursorCoordinator:
             {"backend": res.get("backend"), "matched": res["matched"], "score": res.get("score")},
         )
         return res
+
+    # ------------------------------------------------------------------
+    # Singularity v6.0 (Beyond Dimension 11): Optical Flow, DAGs,
+    # Persistent Swarm Memory & Software RGBA Overlay Compositor
+    # ------------------------------------------------------------------
+
+    async def vision_predict_intercept(
+        self,
+        image_a_b64: str | None = None,
+        image_b_b64: str | None = None,
+        image_a_path: str | None = None,
+        image_b_path: str | None = None,
+        roi: dict[str, int] | None = None,
+        search_radius: int = 24,
+        dt_ms: float = 100.0,
+        lead_ms: float = 100.0,
+        cursor_id: str | None = None,
+        click: bool = False,
+        target: TargetWindow | None = None,
+    ) -> dict[str, Any]:
+        """Predict future intercept coordinates of a moving visual patch via Rust optical flow."""
+        from .vision import load_image_rgb
+
+        rgb_a, wa, ha = load_image_rgb(path=image_a_path, b64_png=image_a_b64)
+        rgb_b, wb, hb = load_image_rgb(path=image_b_path, b64_png=image_b_b64)
+        if (wa, ha) != (wb, hb):
+            raise ValueError(f"Frame dimensions must match: {(wa, ha)} != {(wb, hb)}")
+        r = roi or {"x": wa // 4, "y": ha // 4, "w": min(16, wa // 2), "h": min(16, ha // 2)}
+        res = native_optical_flow(
+            rgb_a,
+            rgb_b,
+            wa,
+            ha,
+            int(r.get("x", 0)),
+            int(r.get("y", 0)),
+            int(r.get("w", 12)),
+            int(r.get("h", 12)),
+            search_radius=int(search_radius),
+            dt_ms=float(dt_ms),
+            lead_ms=float(lead_ms),
+        )
+        res["clicked"] = False
+        if click and res.get("found"):
+            cid = cursor_id or next(iter(self.slots.keys()), None)
+            if cid is not None:
+                res["click_result"] = await self.click(
+                    cid, x=float(res["pred_x"]), y=float(res["pred_y"]), target=target
+                )
+                res["clicked"] = True
+        self.event_bus.publish(
+            "vision_intercept",
+            {"backend": res.get("backend"), "pred_x": res.get("pred_x"), "pred_y": res.get("pred_y")},
+        )
+        return res
+
+    async def swarm_plan_dag(
+        self,
+        nodes: list[dict[str, Any]],
+        title: str = "Swarm DAG",
+        execute: bool = True,
+        sketch: bool = True,
+        target: TargetWindow | None = None,
+    ) -> dict[str, Any]:
+        """Layer a task DAG into parallel topological waves, execute across cursors, and sketch it."""
+        waves = plan_dag_waves(nodes)
+        resolved = self._resolve_target(target)
+        cursor_ids = list(self.slots.keys())
+        node_results: dict[str, dict[str, Any]] = {}
+
+        if execute:
+            if not cursor_ids:
+                raise RuntimeError("Cursor pool is empty — call pool_init first")
+            for wi, wave in enumerate(waves):
+                async def _run_node(idx: int, node: dict[str, Any]) -> tuple[str, dict[str, Any]]:
+                    nid = str(node["id"])
+                    cid = str(node.get("cursor_id") or cursor_ids[idx % len(cursor_ids)])
+                    t0 = time.monotonic()
+                    try:
+                        if isinstance(node.get("action"), dict):
+                            act = {**node["action"], "cursor_id": cid}
+                            out = await self._dispatch_action(act, resolved)
+                        else:
+                            step = await self.swarm_step(
+                                goals=[{"cursor_id": cid, "goal": str(node.get("goal") or node.get("label") or nid)}],
+                                target=resolved,
+                                step_index=wi,
+                            )
+                            out = step["results"][0]
+                        dt = round((time.monotonic() - t0) * 1000.0, 2)
+                        self.blackboard.publish(f"dag:{nid}", out.get("status", "ok"), publisher=cid)
+                        self.memory.record("dag", nid, success=True, latency_ms=dt, note=title)
+                        return nid, {"ok": True, "cursor_id": cid, "wave": wi + 1, "elapsed_ms": dt, "output": out}
+                    except Exception as exc:
+                        dt = round((time.monotonic() - t0) * 1000.0, 2)
+                        self.memory.record("dag", nid, success=False, latency_ms=dt, note=str(exc))
+                        return nid, {"ok": False, "cursor_id": cid, "wave": wi + 1, "elapsed_ms": dt, "error": str(exc)}
+
+                wave_out = await asyncio.gather(*(_run_node(i, n) for i, n in enumerate(wave)))
+                for nid, nres in wave_out:
+                    node_results[nid] = nres
+
+        sketch_snap = None
+        if sketch:
+            sk = dag_to_sketch(title, waves, node_results)
+            sketch_snap = self.blackboard_sketch(
+                action="draw",
+                title=sk["title"],
+                nodes=sk["nodes"],
+                edges=sk["edges"],
+                callouts=sk["callouts"],
+            )
+
+        summary = {
+            "title": title,
+            "node_count": sum(len(w) for w in waves),
+            "wave_count": len(waves),
+            "executed": bool(execute),
+            "waves": [[n["id"] for n in w] for w in waves],
+            "results": node_results,
+            "sketch": sketch_snap,
+        }
+        self._last_dag = summary
+        self.event_bus.publish(
+            "swarm_dag",
+            {"title": title, "wave_count": len(waves), "node_count": summary["node_count"]},
+        )
+        return summary
+
+    def memory_manage(
+        self,
+        action: str = "list",
+        domain: str | None = None,
+        key: str | None = None,
+        success: bool = True,
+        latency_ms: float = 0.0,
+        selector: str | None = None,
+        note: str = "",
+    ) -> dict[str, Any]:
+        """Record, query, list, or clear persistent episodic SwarmMemory entries."""
+        if action == "list":
+            return self.memory.snapshot()
+        if action == "query":
+            if not domain:
+                raise ValueError("memory_manage query requires 'domain'")
+            return self.memory.query(domain, key=key)
+        if action == "record":
+            if not domain or not key:
+                raise ValueError("memory_manage record requires 'domain' and 'key'")
+            entry = self.memory.record(
+                domain=domain,
+                key=key,
+                success=success,
+                latency_ms=latency_ms,
+                selector=selector,
+                note=note,
+            )
+            self.event_bus.publish("memory_update", {"domain": domain, "key": key, "success_rate": entry["success_rate"]})
+            return {"recorded": True, "entry": entry}
+        if action == "clear":
+            return self.memory.clear(domain=domain)
+        raise ValueError(f"Unsupported memory_manage action: {action!r} (expected record|query|list|clear)")
+
+    def overlay_render_frame(
+        self,
+        width: int = 640,
+        height: int = 360,
+        include_png_b64: bool = True,
+    ) -> dict[str, Any]:
+        """Composite all active cursors + Co-Op Shield to a transparent PNG via Rust RGBA compositor."""
+        from .vision import encode_rgba_png
+
+        cursors = [
+            {
+                "x": s.x,
+                "y": s.y,
+                "color": s.color,
+                "is_esc": s.cursor_id in self._escalations,
+            }
+            for s in self.slots.values()
+        ]
+        bubble = {
+            "x": self.human_bubble.x,
+            "y": self.human_bubble.y,
+            "radius": self.human_bubble.radius,
+            "active": self.human_bubble.active,
+        }
+        rendered = native_render_overlay(width, height, cursors, bubble=bubble)
+        png = encode_rgba_png(rendered["rgba_bytes"], rendered["width"], rendered["height"])
+        out: dict[str, Any] = {
+            "backend": rendered["backend"],
+            "width": rendered["width"],
+            "height": rendered["height"],
+            "cursor_count": rendered["cursor_count"],
+            "png_bytes": len(png),
+            "elapsed_ms": rendered["elapsed_ms"],
+        }
+        if include_png_b64:
+            out["png_b64"] = base64.b64encode(png).decode("ascii")
+        return out
 
     async def window_state(
         self,

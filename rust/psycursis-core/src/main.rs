@@ -1,9 +1,11 @@
-//! Standalone zero-dependency native CLI for Psycursis v5.0.0 (`psycursis-core`).
+//! Standalone zero-dependency native CLI & MCP server for Psycursis v6.0.0 (`psycursis-core`).
 //!
 //! Subcommands:
 //!   psycursis-core version
 //!   psycursis-core probe
 //!   psycursis-core bench [--cursors 64] [--frames 120]
+//!   psycursis-core serve [--host 127.0.0.1] [--port 8791]
+//!   psycursis-core cdp-ping --host 127.0.0.1 --port PORT [--path /]
 //!   psycursis-core sse-tail [--host 127.0.0.1] [--port 8790]
 
 use std::env;
@@ -12,8 +14,8 @@ use std::net::TcpStream;
 use std::time::Instant;
 
 use psycursis_core::{
-    frame_diff_hotspots_vec, layout_overlaps_sweep_vec, plan_swarm_step_slice, template_locate_rgb,
-    PsyCursorInput, PsyRect, PSY_ABI_VERSION,
+    frame_diff_hotspots_vec, layout_overlaps_sweep_vec, net_engine, optical_flow_predict_rgb,
+    plan_swarm_step_slice, template_locate_rgb, PsyCursorInput, PsyRect, PSY_ABI_VERSION,
 };
 
 fn parse_flag_usize(args: &[String], flag: &str, default: usize) -> usize {
@@ -43,7 +45,7 @@ fn cmd_probe() {
     let wayland = env::var("WAYLAND_DISPLAY").unwrap_or_default();
     let display = env::var("DISPLAY").unwrap_or_default();
     println!(
-        "{{\"ok\":true,\"name\":\"psycursis-core\",\"version\":\"5.0.0\",\"abi_version\":{},\"os\":\"{}\",\"arch\":\"{}\",\"threads\":{},\"wayland\":\"{}\",\"display\":\"{}\"}}",
+        "{{\"ok\":true,\"name\":\"psycursis-core\",\"version\":\"6.0.0\",\"abi_version\":{},\"os\":\"{}\",\"arch\":\"{}\",\"threads\":{},\"wayland\":\"{}\",\"display\":\"{}\"}}",
         PSY_ABI_VERSION,
         env::consts::OS,
         env::consts::ARCH,
@@ -120,9 +122,16 @@ fn cmd_bench(args: &[String]) {
     }
     let sweep_us = t3.elapsed().as_secs_f64() * 1_000_000.0 / 200.0;
 
+    // 5. Dimension-12 Optical Flow benchmark
+    let t4 = Instant::now();
+    for _ in 0..30 {
+        let _ = optical_flow_predict_rgb(&frame_a, &frame_b, w, h, 100, 60, 16, 16, 12, 100.0, 100.0);
+    }
+    let flow_us = t4.elapsed().as_secs_f64() * 1_000_000.0 / 30.0;
+
     println!(
-        "{{\"ok\":true,\"version\":\"5.0.0\",\"abi_version\":{},\"cursors\":{},\"frames\":{},\"boids_us_per_step\":{:.2},\"frame_diff_us\":{:.2},\"template_locate_us\":{:.2},\"sweep_500_us\":{:.2},\"sweep_overlaps\":{}}}",
-        PSY_ABI_VERSION, n_cursors, n_frames, boids_us, diff_us, tpl_us, sweep_us, last_ov
+        "{{\"ok\":true,\"version\":\"6.0.0\",\"abi_version\":{},\"cursors\":{},\"frames\":{},\"boids_us_per_step\":{:.2},\"frame_diff_us\":{:.2},\"template_locate_us\":{:.2},\"sweep_500_us\":{:.2},\"optical_flow_us\":{:.2},\"sweep_overlaps\":{}}}",
+        PSY_ABI_VERSION, n_cursors, n_frames, boids_us, diff_us, tpl_us, sweep_us, flow_us, last_ov
     );
 }
 
@@ -161,12 +170,32 @@ fn main() {
     let args: Vec<String> = env::args().collect();
     let sub = args.get(1).map(|s| s.as_str()).unwrap_or("probe");
     match sub {
-        "version" | "--version" | "-V" => println!("psycursis-core 5.0.0 (abi={})", PSY_ABI_VERSION),
+        "version" | "--version" | "-V" => println!("psycursis-core 6.0.0 (abi={})", PSY_ABI_VERSION),
         "probe" => cmd_probe(),
         "bench" => cmd_bench(&args[2..]),
+        "serve" => {
+            let host = parse_flag_str(&args[2..], "--host", "127.0.0.1");
+            let port = parse_flag_usize(&args[2..], "--port", 8791);
+            if let Err(e) = net_engine::serve_native_mcp(&host, port) {
+                eprintln!("serve error: {}", e);
+                std::process::exit(1);
+            }
+        }
+        "cdp-ping" => {
+            let host = parse_flag_str(&args[2..], "--host", "127.0.0.1");
+            let port = parse_flag_usize(&args[2..], "--port", 9222);
+            let path = parse_flag_str(&args[2..], "--path", "/");
+            match net_engine::cdp_ws_ping(&host, port, &path) {
+                Ok(reply) => println!("{}", reply),
+                Err(e) => {
+                    eprintln!("cdp-ping error: {}", e);
+                    std::process::exit(1);
+                }
+            }
+        }
         "sse-tail" => cmd_sse_tail(&args[2..]),
         _ => {
-            eprintln!("usage: psycursis-core [version|probe|bench [--cursors N] [--frames N]|sse-tail [--host H] [--port P]]");
+            eprintln!("usage: psycursis-core [version|probe|bench|serve [--host H] [--port P]|cdp-ping --host H --port P|sse-tail]");
             std::process::exit(2);
         }
     }

@@ -79,5 +79,9 @@ jobs:
         run: |
           cargo test --manifest-path rust/psycursis-core/Cargo.toml
           cargo build --release --manifest-path rust/psycursis-core/Cargo.toml
+          cargo test --manifest-path rust/psycursis-overlay/Cargo.toml
+          cargo build --release --manifest-path rust/psycursis-overlay/Cargo.toml
           ./rust/psycursis-core/target/release/psycursis-core probe
           ./rust/psycursis-core/target/release/psycursis-core bench --cursors 64 --frames 60
+          ./rust/psycursis-overlay/target/release/psycursis-overlay --probe
+          ./rust/psycursis-overlay/target/release/psycursis-overlay --headless --width 320 --height 180

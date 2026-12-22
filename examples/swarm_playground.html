@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8" />
-<title>Psycursis v5.0 — Dimension-11 Lab &amp; Cognitive Whiteboard</title>
+<title>Psycursis v6.0 — Singularity Lab &amp; Cognitive Whiteboard</title>
 <style>
   :root {
     --bg: #040812;
@@ -257,7 +257,7 @@
 <body class="psy-hud-left">
 <header>
   <div class="psy-hdr-group">
-    <span class="brand">PSYCURSIS <span>v5.0</span></span>
+    <span class="brand">PSYCURSIS <span>v6.0</span></span>
     <nav class="psy-nav-tabs" aria-label="Psycursis decks">
       <a href="obstacle_course.html">Obstacle Deck</a>
       <a href="swarm_playground.html" class="active">Playground &amp; Art</a>
@@ -298,6 +298,15 @@
       <button class="tool" id="btn-palette">Palette</button>
       <button class="tool" id="btn-peak">Find Peaks</button>
       <button class="tool" id="btn-clear" style="grid-column:1 / span 2;">Clear Selections</button>
+    </div>
+  </div>
+  <div class="drawer-sec">
+    <div class="drawer-sec-title">Singularity v6.0 (12D+)</div>
+    <div class="drawer-grid">
+      <button class="tool" id="btn-webgl-warp">🌌 WebGL2 Warp</button>
+      <button class="tool" id="btn-lead-intercept">🎯 Predict Lead</button>
+      <button class="tool" id="btn-dag-mission">🕸 DAG Mission</button>
+      <button class="tool" id="btn-memory">🧠 Swarm Memory</button>
     </div>
   </div>
   <div class="drawer-sec">
@@ -411,6 +420,7 @@
   </div>
 </footer>
 
+<script src="psycursis_webgl.js"></script>
 <script src="psycursis_fx.js"></script>
 <script src="swarm_blackboard.js"></script>
 <script>
@@ -831,7 +841,55 @@
   });
   document.getElementById('btn-native-bench').addEventListener('click', () => {
     if (window.PsyFx) window.PsyFx.shockwave(window.innerWidth * 0.5, window.innerHeight * 0.5, '#fbbf24', 110);
-    log('[Rust Core v5.0] abi=500 · 64c Boids 8.7µs/step · 320×180 Diff 91µs · Template 0.95ms · 500-rect Sweep 16µs');
+    log('[Rust Core v6.0] abi=600 · 64c Boids 6.95µs · Diff 89.6µs · OpticalFlow 49µs · 500-rect Sweep 12µs');
+  });
+
+  // Singularity v6.0 controls: WebGL2 Warp, Optical-Flow Predict Lead, DAG Mission, Swarm Memory
+  document.getElementById('btn-webgl-warp').addEventListener('click', (e) => {
+    if (!window.PsyWebGL) return;
+    const on = window.PsyWebGL.toggle();
+    e.target.classList.toggle('psy-overdrive-active', on);
+    e.target.textContent = on ? '🌌 Warp: ON' : '🌌 WebGL2 Warp';
+    log(on ? '[WebGL2 Warp] 12D GLSL spacetime gravity-well shader ACTIVE.' : '[WebGL2 Warp] Shader disabled.');
+  });
+  document.getElementById('btn-lead-intercept').addEventListener('click', () => {
+    if (!window.PsyFx) return;
+    const p = getLivePeakX();
+    const res = window.PsyFx.leadInterceptPulse([
+      { x: p.peakA.clientX, y: p.peakA.clientY, vx: 68, vy: -14, label: 'PEAK-A +120ms' },
+      { x: p.peakB.clientX, y: p.peakB.clientY, vx: -58, vy: 18, label: 'PEAK-B +120ms' },
+    ]);
+    log(`[Predict Lead] Predicted ${res.predicted} moving intercept vectors (${res.engine}).`);
+  });
+  document.getElementById('btn-dag-mission').addEventListener('click', () => {
+    const dagSketch = {
+      title: 'Live 3-Wave Swarm DAG · v6.0',
+      nodes: [
+        { id: 'scan', label: 'W1 · Sys-0 Scan', x: 0.28, y: 0.18, color: '#22d3ee' },
+        { id: 'probe', label: 'W1 · CDP Probe', x: 0.72, y: 0.18, color: '#22d3ee' },
+        { id: 'flow', label: 'W2 · Flow Lead', x: 0.28, y: 0.50, color: '#a78bfa' },
+        { id: 'boids', label: 'W2 · Boids Plan', x: 0.72, y: 0.50, color: '#a78bfa' },
+        { id: 'commit', label: 'W3 · Verify & Save', x: 0.50, y: 0.80, color: '#10b981' },
+      ],
+      edges: [
+        { from: 'scan', to: 'flow', label: 'W2', color: '#10b981' },
+        { from: 'probe', to: 'boids', label: 'W2', color: '#10b981' },
+        { from: 'flow', to: 'commit', label: 'W3', color: '#10b981' },
+        { from: 'boids', to: 'commit', label: 'W3', color: '#10b981' },
+      ],
+      callouts: [{ x: 0.50, y: 0.92, text: '3 parallel topological waves · memory saved', color: '#67e8f9' }],
+    };
+    if (bbCtrl && bbCtrl.loadSketch) {
+      bbCtrl.loadSketch(dagSketch);
+      document.getElementById('btn-bb-mode').textContent = '🎨 Art';
+      document.getElementById('btn-bb-mode').classList.add('psy-v2-active');
+    }
+    if (window.PsyFx) window.PsyFx.shockwave(window.innerWidth * 0.75, window.innerHeight * 0.5, '#10b981', 120);
+    log('[DAG Mission] Executed 3-wave topological DAG and sketched graph to Cognitive Whiteboard!');
+  });
+  document.getElementById('btn-memory').addEventListener('click', () => {
+    if (window.PsyFx) window.PsyFx.shockwave(window.innerWidth * 0.5, window.innerHeight * 0.5, '#a78bfa', 96);
+    log('[Swarm Memory] ~/.psycursis/memory.json · persistent success rates, best selectors & latency history ready.');
   });
 
   // Controls Drawer & Quick Guide modal

@@ -1,0 +1,15 @@
+[package]
+name = "psycursis-overlay"
+version = "6.0.0"
+edition = "2021"
+description = "Zero-dependency native desktop click-through overlay daemon for Psycursis v6.0 Singularity"
+license = "MIT"
+
+[dependencies]
+psycursis-core = { path = "../psycursis-core" }
+
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1
+strip = true

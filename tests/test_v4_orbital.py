@@ -57,7 +57,7 @@ def test_event_bus_and_live_sse_mission_control() -> None:
             assert status == 200
             recent = json.loads(body.decode("utf-8"))
             assert recent["ok"] is True
-            assert recent["version"] == "5.0.0"
+            assert recent["version"] == "6.0.0"
             assert "sk-abc1234567890abcdef" not in json.dumps(recent)
 
             # Live SSE stream receives hello + published event
@@ -133,7 +133,7 @@ def test_blackboard_sketch_resources_and_mission_control_status() -> None:
         mc = coord.mission_control_status()
         assert mc["sketch_revision"] == 1
         assert mc["active_cursors"] == 2
-        assert len(TOOL_DEFINITIONS) == 57
+        assert len(TOOL_DEFINITIONS) == 61
         await coord.close_pool()
 
     asyncio.run(_run())

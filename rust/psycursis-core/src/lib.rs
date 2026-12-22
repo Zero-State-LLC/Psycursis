@@ -1,14 +1,45 @@
-//! Psycursis v5.0.0 ("Dimension-11") zero-dependency Rust native engine.
+//! Psycursis v6.0.0 ("Singularity") zero-dependency Rust native engine.
 //!
-//! Exports a stable C ABI (`psy_abi_version() == 500`) loaded by Python `ctypes`:
+//! Exports a stable C ABI (`psy_abi_version() == 600`) loaded by Python `ctypes`:
 //! - `psy_plan_swarm_step`: Boids inter-cursor separation + Co-Op Shield deflection + lease clamping
 //! - `psy_frame_diff_hotspots`: System-0 RGB frame-diff motion hotspot detector (BFS connected components)
 //! - `psy_template_locate`: System-0 coarse-to-fine normalized SAD template grounder
 //! - `psy_layout_overlaps_sweep`: O(n log n) sweep-line spatial rectangle overlap detector
+//! - `psy_optical_flow_predict`: Dimension-12 optical-flow velocity & predictive intercept calculator
+//! - `psy_render_overlay_rgba`: Software RGBA desktop overlay compositor (arrows + halos + Co-Op Shield)
+
+pub mod net_engine;
 
 use std::collections::VecDeque;
 
-pub const PSY_ABI_VERSION: u32 = 500;
+pub const PSY_ABI_VERSION: u32 = 600;
+
+/// C-ABI cursor descriptor for `psy_render_overlay_rgba`.
+#[repr(C)]
+#[derive(Clone, Copy, Debug)]
+pub struct PsyOverlayCursor {
+    pub x: f64,
+    pub y: f64,
+    pub r: u8,
+    pub g: u8,
+    pub b: u8,
+    pub is_esc: u8,
+    pub _pad: u32,
+}
+
+/// C-ABI optical-flow prediction output for `psy_optical_flow_predict`.
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Default)]
+pub struct PsyFlowResult {
+    pub cur_x: f64,
+    pub cur_y: f64,
+    pub vx: f64,
+    pub vy: f64,
+    pub pred_x: f64,
+    pub pred_y: f64,
+    pub score: f32,
+    pub _pad: u32,
+}
 
 /// C-ABI cursor descriptor for `psy_plan_swarm_step`.
 #[repr(C)]
@@ -511,13 +542,264 @@ pub unsafe extern "C" fn psy_layout_overlaps_sweep(
     total
 }
 
+/// Dimension-12 optical-flow patch displacement + predictive future intercept point.
+pub fn optical_flow_predict_rgb(
+    frame_a: &[u8],
+    frame_b: &[u8],
+    width: usize,
+    height: usize,
+    rx: usize,
+    ry: usize,
+    rw: usize,
+    rh: usize,
+    search_radius: usize,
+    dt_ms: f64,
+    lead_ms: f64,
+) -> Option<PsyFlowResult> {
+    let needed = width.checked_mul(height)?.checked_mul(3)?;
+    if rw == 0 || rh == 0 || rx + rw > width || ry + rh > height || frame_a.len() < needed || frame_b.len() < needed {
+        return None;
+    }
+    let sr = search_radius.max(1);
+    let sx0 = rx.saturating_sub(sr);
+    let sy0 = ry.saturating_sub(sr);
+    let sx1 = (rx + sr).min(width - rw);
+    let sy1 = (ry + sr).min(height - rh);
+    let mut best_sad = u64::MAX;
+    let (mut best_x, mut best_y) = (rx, ry);
+
+    for cy in sy0..=sy1 {
+        for cx in sx0..=sx1 {
+            let mut sad = 0u64;
+            for py in 0..rh {
+                let row_a = ((ry + py) * width + rx) * 3;
+                let row_b = ((cy + py) * width + cx) * 3;
+                for px in 0..(rw * 3) {
+                    sad += (frame_a[row_a + px] as i32 - frame_b[row_b + px] as i32).unsigned_abs() as u64;
+                }
+                if sad > best_sad {
+                    break;
+                }
+            }
+            if sad < best_sad {
+                best_sad = sad;
+                best_x = cx;
+                best_y = cy;
+            }
+        }
+    }
+
+    let dt_s = (dt_ms.max(1.0)) / 1000.0;
+    let lead_s = lead_ms / 1000.0;
+    let vx = (best_x as f64 - rx as f64) / dt_s;
+    let vy = (best_y as f64 - ry as f64) / dt_s;
+    let cur_x = best_x as f64 + rw as f64 * 0.5;
+    let cur_y = best_y as f64 + rh as f64 * 0.5;
+    let pred_x = (cur_x + vx * lead_s).clamp(0.0, width as f64);
+    let pred_y = (cur_y + vy * lead_s).clamp(0.0, height as f64);
+    let denom = (rw * rh * 3 * 255) as f64;
+    let score = (1.0 - best_sad as f64 / denom).clamp(0.0, 1.0) as f32;
+    Some(PsyFlowResult {
+        cur_x,
+        cur_y,
+        vx,
+        vy,
+        pred_x,
+        pred_y,
+        score,
+        _pad: 0,
+    })
+}
+
+/// FFI wrapper for `optical_flow_predict_rgb`.
+///
+/// # Safety
+/// Caller must ensure frame buffers match `width * height * 3` and `out_ptr` is valid.
+#[no_mangle]
+pub unsafe extern "C" fn psy_optical_flow_predict(
+    frame_a: *const u8,
+    frame_b: *const u8,
+    width: usize,
+    height: usize,
+    rx: usize,
+    ry: usize,
+    rw: usize,
+    rh: usize,
+    search_radius: usize,
+    dt_ms: f64,
+    lead_ms: f64,
+    out_ptr: *mut PsyFlowResult,
+) -> i32 {
+    if frame_a.is_null() || frame_b.is_null() || out_ptr.is_null() {
+        return 0;
+    }
+    let len = match width.checked_mul(height).and_then(|v| v.checked_mul(3)) {
+        Some(v) if v > 0 => v,
+        _ => return 0,
+    };
+    let a = std::slice::from_raw_parts(frame_a, len);
+    let b = std::slice::from_raw_parts(frame_b, len);
+    match optical_flow_predict_rgb(a, b, width, height, rx, ry, rw, rh, search_radius, dt_ms, lead_ms) {
+        Some(res) => {
+            *out_ptr = res;
+            1
+        }
+        None => 0,
+    }
+}
+
+/// Software RGBA desktop overlay compositor (glowing halos, pointer triangles, Co-Op Shield).
+pub fn render_overlay_rgba(
+    width: usize,
+    height: usize,
+    cursors: &[PsyOverlayCursor],
+    hx: f64,
+    hy: f64,
+    hr: f64,
+    bubble_active: bool,
+) -> Vec<u8> {
+    let mut buf = vec![0u8; width.saturating_mul(height).saturating_mul(4)];
+    if width == 0 || height == 0 {
+        return buf;
+    }
+    let blend_px = |buf: &mut [u8], x: i32, y: i32, r: u8, g: u8, b: u8, a: f32| {
+        if x < 0 || y < 0 || x >= width as i32 || y >= height as i32 || a <= 0.005 {
+            return;
+        }
+        let i = ((y as usize) * width + (x as usize)) * 4;
+        let sa = a.clamp(0.0, 1.0);
+        let da = buf[i + 3] as f32 / 255.0;
+        let out_a = sa + da * (1.0 - sa);
+        if out_a <= 1e-4 {
+            return;
+        }
+        buf[i] = (((r as f32 * sa) + (buf[i] as f32 * da * (1.0 - sa))) / out_a) as u8;
+        buf[i + 1] = (((g as f32 * sa) + (buf[i + 1] as f32 * da * (1.0 - sa))) / out_a) as u8;
+        buf[i + 2] = (((b as f32 * sa) + (buf[i + 2] as f32 * da * (1.0 - sa))) / out_a) as u8;
+        buf[i + 3] = (out_a * 255.0).clamp(0.0, 255.0) as u8;
+    };
+
+    // Dashed Co-Op Shield circle
+    if bubble_active && hr > 4.0 {
+        let steps = ((hr * 6.283185) as i32).max(64);
+        for s in 0..steps {
+            if (s / 8) % 2 == 1 {
+                continue;
+            }
+            let ang = (s as f64 / steps as f64) * std::f64::consts::TAU;
+            let px = (hx + ang.cos() * hr).round() as i32;
+            let py = (hy + ang.sin() * hr).round() as i32;
+            for oy in -1..=1 {
+                for ox in -1..=1 {
+                    blend_px(&mut buf, px + ox, py + oy, 34, 211, 238, 0.72);
+                }
+            }
+        }
+    }
+
+    // Glowing halo + crisp pointer marker for every cursor
+    for c in cursors {
+        let (cx, cy) = (c.x.round() as i32, c.y.round() as i32);
+        let (cr, cg, cb) = if c.is_esc != 0 { (245, 158, 11) } else { (c.r, c.g, c.b) };
+        for dy in -18..=18 {
+            for dx in -18..=18 {
+                let d2 = (dx * dx + dy * dy) as f32;
+                if d2 <= 324.0 {
+                    let fall = (1.0 - d2.sqrt() / 18.0).powi(2) * 0.45;
+                    blend_px(&mut buf, cx + dx, cy + dy, cr, cg, cb, fall);
+                }
+            }
+        }
+        // Stylized filled arrow tip pointing up-left at (cx, cy)
+        for dy in 0..16 {
+            let max_dx = (dy * 11) / 16;
+            for dx in 0..=max_dx {
+                let edge = dx == 0 || dx == max_dx || dy == 15;
+                if edge {
+                    blend_px(&mut buf, cx + dx, cy + dy, 248, 250, 252, 0.98);
+                } else {
+                    blend_px(&mut buf, cx + dx, cy + dy, cr, cg, cb, 0.95);
+                }
+            }
+        }
+    }
+    buf
+}
+
+/// FFI wrapper for `render_overlay_rgba`.
+///
+/// # Safety
+/// Caller must ensure `out_rgba` has `width * height * 4` bytes and `cursors_ptr` has `count` items.
+#[no_mangle]
+pub unsafe extern "C" fn psy_render_overlay_rgba(
+    width: usize,
+    height: usize,
+    cursors_ptr: *const PsyOverlayCursor,
+    count: usize,
+    hx: f64,
+    hy: f64,
+    hr: f64,
+    bubble_active: i32,
+    out_rgba: *mut u8,
+) -> usize {
+    if out_rgba.is_null() || width == 0 || height == 0 {
+        return 0;
+    }
+    let slice = if cursors_ptr.is_null() || count == 0 {
+        &[]
+    } else {
+        std::slice::from_raw_parts(cursors_ptr, count)
+    };
+    let rendered = render_overlay_rgba(width, height, slice, hx, hy, hr, bubble_active != 0);
+    let out = std::slice::from_raw_parts_mut(out_rgba, rendered.len());
+    out.copy_from_slice(&rendered);
+    rendered.len()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
 
     #[test]
     fn test_abi_version() {
-        assert_eq!(psy_abi_version(), 500);
+        assert_eq!(psy_abi_version(), 600);
+    }
+
+    #[test]
+    fn test_optical_flow_predict_moving_patch() {
+        let (w, h) = (96usize, 64usize);
+        let mut a = vec![8u8; w * h * 3];
+        let mut b = vec![8u8; w * h * 3];
+        let (rw, rh) = (10usize, 10usize);
+        for y in 0..rh {
+            for x in 0..rw {
+                let ia = ((20 + y) * w + (20 + x)) * 3;
+                let ib = ((24 + y) * w + (32 + x)) * 3;
+                let val = [240u8, (x * 20) as u8, (y * 22) as u8];
+                a[ia..ia + 3].copy_from_slice(&val);
+                b[ib..ib + 3].copy_from_slice(&val);
+            }
+        }
+        // Moved (+12, +4) in 100ms -> vx=120 px/s, vy=40 px/s -> lead 100ms predicts center (+12, +4) ahead!
+        let res = optical_flow_predict_rgb(&a, &b, w, h, 20, 20, rw, rh, 20, 100.0, 100.0).unwrap();
+        assert!((res.vx - 120.0).abs() < 0.5);
+        assert!((res.vy - 40.0).abs() < 0.5);
+        assert!((res.pred_x - 49.0).abs() < 0.5);
+        assert!((res.pred_y - 33.0).abs() < 0.5);
+        assert!(res.score > 0.99);
+    }
+
+    #[test]
+    fn test_render_overlay_rgba_draws_cursor_and_bubble() {
+        let cursors = vec![PsyOverlayCursor {
+            x: 64.0, y: 48.0, r: 34, g: 211, b: 238, is_esc: 0, _pad: 0,
+        }];
+        let buf = render_overlay_rgba(160, 120, &cursors, 100.0, 60.0, 30.0, true);
+        assert_eq!(buf.len(), 160 * 120 * 4);
+        let tip_alpha = buf[(48 * 160 + 64) * 4 + 3];
+        assert!(tip_alpha > 200);
+        let corner_alpha = buf[3];
+        assert_eq!(corner_alpha, 0);
     }
 
     #[test]

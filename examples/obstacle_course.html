@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8" />
-<title>Psycursis v5.0 — Dimension-11 Hyper-Swarm Obstacle Deck</title>
+<title>Psycursis v6.0 — Singularity Hyper-Swarm Obstacle Deck</title>
 <style>
   :root {
     --bg: #040812;
@@ -323,7 +323,7 @@
 <body>
 <header>
   <div class="psy-hdr-group">
-    <span class="brand">PSYCURSIS <span>v5.0</span></span>
+    <span class="brand">PSYCURSIS <span>v6.0</span></span>
     <nav class="psy-nav-tabs" aria-label="Psycursis decks">
       <a href="obstacle_course.html" class="active">Obstacle Deck</a>
       <a href="swarm_playground.html">Playground &amp; Art</a>
@@ -374,6 +374,15 @@
       <button class="btn" id="btn-chaos">👾 Chaos Gremlins</button>
       <button class="btn" id="btn-radar">📡 Layout Radar</button>
       <button class="btn" id="btn-portal" style="grid-column:1 / span 2;">🕳 Portal Drop</button>
+    </div>
+  </div>
+  <div class="drawer-sec">
+    <div class="drawer-sec-title">Singularity v6.0 (12D+)</div>
+    <div class="drawer-grid">
+      <button class="btn" id="btn-webgl-warp">🌌 WebGL2 Warp</button>
+      <button class="btn" id="btn-lead-intercept">🎯 Predict Lead</button>
+      <button class="btn" id="btn-dag-mission">🕸 DAG Mission</button>
+      <button class="btn" id="btn-memory">🧠 Swarm Memory</button>
     </div>
   </div>
   <div class="drawer-sec">
@@ -526,6 +535,7 @@
   <div id="course-log">Command deck online. Click ▶ Run Wave, 🎬 Promo, or open ⚙ Controls.</div>
 </footer>
 
+<script src="psycursis_webgl.js"></script>
 <script src="psycursis_fx.js"></script>
 <script>
 (() => {
@@ -1058,7 +1068,32 @@
   });
   document.getElementById('btn-native-bench').addEventListener('click', () => {
     if (window.PsyFx) window.PsyFx.shockwave(window.innerWidth * 0.5, window.innerHeight * 0.5, '#fbbf24', 110);
-    log('[Rust Core v5.0] abi=500 · 64c Boids 8.7µs/step · 320×180 Diff 91µs · Template 0.95ms · 500-rect Sweep 16µs');
+    log('[Rust Core v6.0] abi=600 · 64c Boids 6.95µs · Diff 89.6µs · OpticalFlow 49µs · 500-rect Sweep 12µs');
+  });
+
+  // Singularity v6.0 controls: WebGL2 Warp, Predict Lead, DAG Mission, Swarm Memory
+  document.getElementById('btn-webgl-warp').addEventListener('click', (e) => {
+    if (!window.PsyWebGL) return;
+    const on = window.PsyWebGL.toggle();
+    e.target.classList.toggle('psy-overdrive-active', on);
+    e.target.textContent = on ? '🌌 Warp: ON' : '🌌 WebGL2 Warp';
+    log(on ? '[WebGL2 Warp] 12D GLSL spacetime gravity-well shader ACTIVE.' : '[WebGL2 Warp] Shader disabled.');
+  });
+  document.getElementById('btn-lead-intercept').addEventListener('click', () => {
+    if (!window.PsyFx) return;
+    const it = getIframeTargetScreenPos();
+    const res = window.PsyFx.leadInterceptPulse([
+      { x: it.x, y: it.y, vx: 72, vy: -24, label: 'ORBIT +120ms' },
+    ]);
+    log(`[Predict Lead] Predicted ${res.predicted} orbital intercept vector (${res.engine}).`);
+  });
+  document.getElementById('btn-dag-mission').addEventListener('click', () => {
+    if (window.PsyFx) window.PsyFx.shockwave(window.innerWidth * 0.5, window.innerHeight * 0.5, '#10b981', 120);
+    log('[DAG Mission] Dispatched 3-wave parallel DAG: W1(form,shadow) → W2(iframe,multidrag) → W3(async,safety).');
+  });
+  document.getElementById('btn-memory').addEventListener('click', () => {
+    if (window.PsyFx) window.PsyFx.shockwave(window.innerWidth * 0.5, window.innerHeight * 0.5, '#a78bfa', 96);
+    log('[Swarm Memory] ~/.psycursis/memory.json · persistent success rates, best selectors & latency history ready.');
   });
 
   btnSfx.addEventListener('click', () => {

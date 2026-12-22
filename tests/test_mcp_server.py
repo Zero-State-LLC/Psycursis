@@ -111,12 +111,16 @@ def test_mcp_server_stdio_end_to_end() -> None:
             "swarm_physics_plan",
             "vision_diff_hotspots",
             "vision_locate_template",
+            "vision_predict_intercept",
+            "swarm_plan_dag",
+            "memory_manage",
+            "overlay_render_frame",
         }
         assert set(tool_names) == expected
 
         # 3b. resources/list & resources/read
         res_list = _rpc(proc, {"jsonrpc": "2.0", "id": 201, "method": "resources/list", "params": {}})
-        assert len(res_list["result"]["resources"]) == 11
+        assert len(res_list["result"]["resources"]) == 13
         res_read = _rpc(
             proc,
             {"jsonrpc": "2.0", "id": 202, "method": "resources/read", "params": {"uri": "psycursis://capabilities"}},

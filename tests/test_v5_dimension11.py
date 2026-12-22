@@ -29,7 +29,7 @@ def test_rust_native_cdylib_loaded_and_cli_binary() -> None:
     st = native_status()
     assert st["native_loaded"] is True
     assert st["backend"] == "rust_cdylib"
-    assert st["abi_version"] == 500
+    assert st["abi_version"] == 600
     assert st["cli_binary_path"] is not None
 
     probe = subprocess.run(
@@ -40,8 +40,8 @@ def test_rust_native_cdylib_loaded_and_cli_binary() -> None:
     )
     pdata = json.loads(probe.stdout)
     assert pdata["ok"] is True
-    assert pdata["version"] == "5.0.0"
-    assert pdata["abi_version"] == 500
+    assert pdata["version"] == "6.0.0"
+    assert pdata["abi_version"] == 600
 
     bench = subprocess.run(
         [st["cli_binary_path"], "bench", "--cursors", "32", "--frames", "20"],

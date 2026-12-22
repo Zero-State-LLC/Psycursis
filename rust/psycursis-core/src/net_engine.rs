@@ -1,0 +1,390 @@
+//! Zero-crate RFC 6455 WebSocket client + standalone HTTP/1.1 MCP & SSE server for Psycursis v6.0.
+
+use std::io::{BufRead, BufReader, Read, Write};
+use std::net::{TcpListener, TcpStream};
+use std::thread;
+use std::time::Instant;
+
+use crate::{
+    frame_diff_hotspots_vec, layout_overlaps_sweep_vec, plan_swarm_step_slice, PsyCursorInput,
+    PsyRect, PSY_ABI_VERSION,
+};
+
+const WS_GUID: &str = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11";
+
+/// Pure-Rust SHA-1 (FIPS 180-4) used exclusively for RFC 6455 WebSocket handshakes.
+pub fn sha1_digest(data: &[u8]) -> [u8; 20] {
+    let mut h0: u32 = 0x6745_2301;
+    let mut h1: u32 = 0xEFCD_AB89;
+    let mut h2: u32 = 0x98BA_DCFE;
+    let mut h3: u32 = 0x1032_5476;
+    let mut h4: u32 = 0xC3D2_E1F0;
+
+    let bit_len = (data.len() as u64).wrapping_mul(8);
+    let mut msg = data.to_vec();
+    msg.push(0x80);
+    while (msg.len() % 64) != 56 {
+        msg.push(0);
+    }
+    msg.extend_from_slice(&bit_len.to_be_bytes());
+
+    for chunk in msg.chunks_exact(64) {
+        let mut w = [0u32; 80];
+        for i in 0..16 {
+            w[i] = u32::from_be_bytes([
+                chunk[i * 4],
+                chunk[i * 4 + 1],
+                chunk[i * 4 + 2],
+                chunk[i * 4 + 3],
+            ]);
+        }
+        for i in 16..80 {
+            w[i] = (w[i - 3] ^ w[i - 8] ^ w[i - 14] ^ w[i - 16]).rotate_left(1);
+        }
+        let (mut a, mut b, mut c, mut d, mut e) = (h0, h1, h2, h3, h4);
+        for (i, &wi) in w.iter().enumerate() {
+            let (f, k) = match i {
+                0..=19 => ((b & c) | ((!b) & d), 0x5A82_7999),
+                20..=39 => (b ^ c ^ d, 0x6ED9_EBA1),
+                40..=59 => ((b & c) | (b & d) | (c & d), 0x8F1B_BCDC),
+                _ => (b ^ c ^ d, 0xCA62_C1D6),
+            };
+            let temp = a
+                .rotate_left(5)
+                .wrapping_add(f)
+                .wrapping_add(e)
+                .wrapping_add(k)
+                .wrapping_add(wi);
+            e = d;
+            d = c;
+            c = b.rotate_left(30);
+            b = a;
+            a = temp;
+        }
+        h0 = h0.wrapping_add(a);
+        h1 = h1.wrapping_add(b);
+        h2 = h2.wrapping_add(c);
+        h3 = h3.wrapping_add(d);
+        h4 = h4.wrapping_add(e);
+    }
+
+    let mut out = [0u8; 20];
+    out[0..4].copy_from_slice(&h0.to_be_bytes());
+    out[4..8].copy_from_slice(&h1.to_be_bytes());
+    out[8..12].copy_from_slice(&h2.to_be_bytes());
+    out[12..16].copy_from_slice(&h3.to_be_bytes());
+    out[16..20].copy_from_slice(&h4.to_be_bytes());
+    out
+}
+
+/// Pure-Rust standard Base64 encoder.
+pub fn base64_encode(input: &[u8]) -> String {
+    const TABLE: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let mut out = String::with_capacity(((input.len() + 2) / 3) * 4);
+    for chunk in input.chunks(3) {
+        let b0 = chunk[0] as usize;
+        let b1 = if chunk.len() > 1 { chunk[1] as usize } else { 0 };
+        let b2 = if chunk.len() > 2 { chunk[2] as usize } else { 0 };
+        out.push(TABLE[b0 >> 2] as char);
+        out.push(TABLE[((b0 & 0x03) << 4) | (b1 >> 4)] as char);
+        if chunk.len() > 1 {
+            out.push(TABLE[((b1 & 0x0F) << 2) | (b2 >> 6)] as char);
+        } else {
+            out.push('=');
+        }
+        if chunk.len() > 2 {
+            out.push(TABLE[b2 & 0x3F] as char);
+        } else {
+            out.push('=');
+        }
+    }
+    out
+}
+
+/// Compute the RFC 6455 `Sec-WebSocket-Accept` digest for a client key.
+pub fn ws_accept_key(client_key: &str) -> String {
+    let mut combined = String::with_capacity(client_key.len() + WS_GUID.len());
+    combined.push_str(client_key.trim());
+    combined.push_str(WS_GUID);
+    base64_encode(&sha1_digest(combined.as_bytes()))
+}
+
+/// Connect to a CDP/WebSocket server, send one masked JSON-RPC ping text frame, and read one reply.
+pub fn cdp_ws_ping(host: &str, port: usize, path: &str) -> Result<String, String> {
+    let addr = format!("{}:{}", host, port);
+    let mut stream = TcpStream::connect(&addr).map_err(|e| format!("connect {addr}: {e}"))?;
+    let ws_key = base64_encode(b"psycursis-600-ok");
+    let req = format!(
+        "GET {} HTTP/1.1\r\nHost: {}\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: {}\r\nSec-WebSocket-Version: 13\r\n\r\n",
+        path, addr, ws_key
+    );
+    stream.write_all(req.as_bytes()).map_err(|e| e.to_string())?;
+    let mut reader = BufReader::new(stream.try_clone().map_err(|e| e.to_string())?);
+    let mut status_line = String::new();
+    reader.read_line(&mut status_line).map_err(|e| e.to_string())?;
+    if !status_line.contains("101") {
+        return Err(format!("expected 101 Switching Protocols, got {status_line:?}"));
+    }
+    loop {
+        let mut line = String::new();
+        let n = reader.read_line(&mut line).map_err(|e| e.to_string())?;
+        if n == 0 || line == "\r\n" || line == "\n" {
+            break;
+        }
+    }
+    let payload = br#"{"id":1,"method":"Browser.getVersion","params":{}}"#;
+    let mask = [0x5Au8, 0xA5, 0x3C, 0xC3];
+    let mut frame = Vec::with_capacity(6 + payload.len());
+    frame.push(0x81);
+    frame.push(0x80 | (payload.len() as u8));
+    frame.extend_from_slice(&mask);
+    for (i, &b) in payload.iter().enumerate() {
+        frame.push(b ^ mask[i % 4]);
+    }
+    stream.write_all(&frame).map_err(|e| e.to_string())?;
+
+    let mut hdr = [0u8; 2];
+    reader.read_exact(&mut hdr).map_err(|e| e.to_string())?;
+    let masked = (hdr[1] & 0x80) != 0;
+    let mut len = (hdr[1] & 0x7F) as usize;
+    if len == 126 {
+        let mut b2 = [0u8; 2];
+        reader.read_exact(&mut b2).map_err(|e| e.to_string())?;
+        len = u16::from_be_bytes(b2) as usize;
+    }
+    let mut srv_mask = [0u8; 4];
+    if masked {
+        reader.read_exact(&mut srv_mask).map_err(|e| e.to_string())?;
+    }
+    let mut body = vec![0u8; len];
+    reader.read_exact(&mut body).map_err(|e| e.to_string())?;
+    if masked {
+        for (i, b) in body.iter_mut().enumerate() {
+            *b ^= srv_mask[i % 4];
+        }
+    }
+    String::from_utf8(body).map_err(|e| e.to_string())
+}
+
+fn write_http(stream: &mut TcpStream, status: &str, ctype: &str, body: &str) {
+    let hdr = format!(
+        "HTTP/1.1 {}\r\nContent-Type: {}\r\nContent-Length: {}\r\nCache-Control: no-cache\r\nAccess-Control-Allow-Origin: *\r\nAccess-Control-Allow-Methods: GET, POST, OPTIONS\r\nAccess-Control-Allow-Headers: Content-Type, Accept\r\nConnection: close\r\n\r\n",
+        status,
+        ctype,
+        body.len()
+    );
+    let _ = stream.write_all(hdr.as_bytes());
+    let _ = stream.write_all(body.as_bytes());
+    let _ = stream.flush();
+}
+
+fn quick_bench_json() -> String {
+    let cursors: Vec<PsyCursorInput> = (0..32)
+        .map(|i| PsyCursorInput {
+            x: (i * 19 % 800) as f64,
+            y: (i * 29 % 600) as f64,
+            tx: 400.0,
+            ty: 300.0,
+            min_x: 0.0,
+            min_y: 0.0,
+            max_x: 800.0,
+            max_y: 600.0,
+            has_lease: 1,
+            _pad: 0,
+        })
+        .collect();
+    let t0 = Instant::now();
+    for _ in 0..100 {
+        let _ = plan_swarm_step_slice(&cursors, 400.0, 300.0, 80.0, true, 48.0, 0.35);
+    }
+    let boids_us = t0.elapsed().as_secs_f64() * 1_000_000.0 / 100.0;
+
+    let a = vec![10u8; 160 * 90 * 3];
+    let mut b = a.clone();
+    b[0] = 250;
+    let t1 = Instant::now();
+    let _ = frame_diff_hotspots_vec(&a, &b, 160, 90, 24, 16, 8);
+    let diff_us = t1.elapsed().as_secs_f64() * 1_000_000.0;
+
+    let rects: Vec<PsyRect> = (0..100)
+        .map(|i| PsyRect { x: (i * 17) as f64, y: (i * 13) as f64, w: 30.0, h: 20.0 })
+        .collect();
+    let (ov, _) = layout_overlaps_sweep_vec(&rects, 4.0, 32);
+    format!(
+        "{{\"backend\":\"rust_standalone\",\"abi_version\":{},\"boids_32_us\":{:.2},\"diff_160x90_us\":{:.2},\"sweep_overlaps\":{}}}",
+        PSY_ABI_VERSION, boids_us, diff_us, ov
+    )
+}
+
+fn extract_json_id(body: &str) -> String {
+    if let Some(pos) = body.find("\"id\"") {
+        let rest = body[pos + 4..].trim_start();
+        if let Some(after_colon) = rest.strip_prefix(':') {
+            let trimmed = after_colon.trim_start();
+            let end = trimmed
+                .find(|c: char| c == ',' || c == '}' || c.is_whitespace())
+                .unwrap_or(trimmed.len());
+            let token = trimmed[..end].trim();
+            if !token.is_empty() {
+                return token.to_string();
+            }
+        }
+    }
+    "null".to_string()
+}
+
+fn handle_client(mut stream: TcpStream) {
+    let mut reader = match stream.try_clone() {
+        Ok(s) => BufReader::new(s),
+        Err(_) => return,
+    };
+    let mut req_line = String::new();
+    if reader.read_line(&mut req_line).unwrap_or(0) == 0 {
+        return;
+    }
+    let parts: Vec<&str> = req_line.split_whitespace().collect();
+    if parts.len() < 2 {
+        write_http(&mut stream, "400 Bad Request", "text/plain", "Bad Request");
+        return;
+    }
+    let method = parts[0].to_uppercase();
+    let path = parts[1].split('?').next().unwrap_or("/");
+    let mut content_len = 0usize;
+    loop {
+        let mut line = String::new();
+        let n = reader.read_line(&mut line).unwrap_or(0);
+        if n == 0 || line == "\r\n" || line == "\n" {
+            break;
+        }
+        if let Some((k, v)) = line.split_once(':') {
+            if k.trim().eq_ignore_ascii_case("content-length") {
+                content_len = v.trim().parse::<usize>().unwrap_or(0);
+            }
+        }
+    }
+    let mut body_buf = vec![0u8; content_len.min(1_048_576)];
+    if !body_buf.is_empty() {
+        let _ = reader.read_exact(&mut body_buf);
+    }
+    let body = String::from_utf8_lossy(&body_buf);
+
+    if method == "OPTIONS" {
+        write_http(&mut stream, "204 No Content", "text/plain", "");
+        return;
+    }
+    if method == "GET" && path == "/health" {
+        let payload = format!(
+            "{{\"ok\":true,\"name\":\"psycursis-core\",\"version\":\"6.0.0\",\"abi_version\":{},\"runtime\":\"rust_standalone\"}}",
+            PSY_ABI_VERSION
+        );
+        write_http(&mut stream, "200 OK", "application/json", &payload);
+        return;
+    }
+    if method == "GET" && path == "/events" {
+        let hdr = "HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nCache-Control: no-cache\r\nAccess-Control-Allow-Origin: *\r\nConnection: close\r\n\r\n";
+        let hello = format!(
+            "event: hello\ndata: {{\"ok\":true,\"runtime\":\"rust_standalone\",\"version\":\"6.0.0\",\"abi_version\":{}}}\n\n",
+            PSY_ABI_VERSION
+        );
+        let _ = stream.write_all(hdr.as_bytes());
+        let _ = stream.write_all(hello.as_bytes());
+        let _ = stream.flush();
+        return;
+    }
+    if method == "POST" && path == "/mcp" {
+        let id = extract_json_id(&body);
+        let resp = if body.contains("\"initialize\"") {
+            format!(
+                "{{\"jsonrpc\":\"2.0\",\"id\":{},\"result\":{{\"protocolVersion\":\"2024-11-05\",\"capabilities\":{{\"tools\":{{}}}},\"serverInfo\":{{\"name\":\"psycursis-core\",\"version\":\"6.0.0\"}}}}}}",
+                id
+            )
+        } else if body.contains("\"ping\"") {
+            format!("{{\"jsonrpc\":\"2.0\",\"id\":{},\"result\":{{}}}}", id)
+        } else if body.contains("\"tools/list\"") {
+            format!(
+                "{{\"jsonrpc\":\"2.0\",\"id\":{},\"result\":{{\"tools\":[{{\"name\":\"native_probe\",\"description\":\"Probe standalone Rust engine\",\"inputSchema\":{{\"type\":\"object\",\"properties\":{{}}}}}},{{\"name\":\"native_bench\",\"description\":\"Run standalone Rust Boids/vision benchmark\",\"inputSchema\":{{\"type\":\"object\",\"properties\":{{}}}}}}]}}}}",
+                id
+            )
+        } else if body.contains("\"tools/call\"") && body.contains("native_bench") {
+            let bj = quick_bench_json().replace('"', "\\\"");
+            format!(
+                "{{\"jsonrpc\":\"2.0\",\"id\":{},\"result\":{{\"content\":[{{\"type\":\"text\",\"text\":\"{}\"}}],\"isError\":false}}}}",
+                id, bj
+            )
+        } else if body.contains("\"tools/call\"") {
+            format!(
+                "{{\"jsonrpc\":\"2.0\",\"id\":{},\"result\":{{\"content\":[{{\"type\":\"text\",\"text\":\"{{\\\"ok\\\":true,\\\"runtime\\\":\\\"rust_standalone\\\",\\\"abi_version\\\":{}}}\"}}],\"isError\":false}}}}",
+                id, PSY_ABI_VERSION
+            )
+        } else {
+            format!(
+                "{{\"jsonrpc\":\"2.0\",\"id\":{},\"error\":{{\"code\":-32601,\"message\":\"Method not found\"}}}}",
+                id
+            )
+        };
+        write_http(&mut stream, "200 OK", "application/json", &resp);
+        return;
+    }
+    write_http(&mut stream, "404 Not Found", "application/json", "{\"error\":\"Not Found\"}");
+}
+
+/// Bind and run the standalone multi-threaded Rust HTTP/MCP/SSE server.
+pub fn serve_native_mcp(host: &str, port: usize) -> Result<(), String> {
+    let addr = format!("{}:{}", host, port);
+    let listener = TcpListener::bind(&addr).map_err(|e| format!("bind {addr}: {e}"))?;
+    let bound = listener.local_addr().map_err(|e| e.to_string())?;
+    println!(
+        "{{\"ok\":true,\"event\":\"listening\",\"name\":\"psycursis-core\",\"version\":\"6.0.0\",\"addr\":\"{}\"}}",
+        bound
+    );
+    let _ = std::io::stdout().flush();
+    for stream in listener.incoming().flatten() {
+        thread::spawn(move || handle_client(stream));
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_rfc6455_accept_vector() {
+        // Official RFC 6455 Section 1.3 test vector
+        assert_eq!(
+            ws_accept_key("dGhlIHNhbXBsZSBub25jZQ=="),
+            "s3pPLMBiTxaQ9kYGzzhZRbK+xOo="
+        );
+    }
+
+    #[test]
+    fn test_native_http_health_and_mcp() {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = listener.local_addr().unwrap().port();
+        thread::spawn(move || {
+            for s in listener.incoming().take(2).flatten() {
+                handle_client(s);
+            }
+        });
+
+        let mut s1 = TcpStream::connect(("127.0.0.1", port)).unwrap();
+        s1.write_all(b"GET /health HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n").unwrap();
+        let mut out1 = String::new();
+        s1.read_to_string(&mut out1).unwrap();
+        assert!(out1.contains("200 OK"));
+        assert!(out1.contains("rust_standalone"));
+
+        let rpc = r#"{"jsonrpc":"2.0","id":7,"method":"initialize","params":{}}"#;
+        let req2 = format!(
+            "POST /mcp HTTP/1.1\r\nHost: 127.0.0.1\r\nContent-Length: {}\r\n\r\n{}",
+            rpc.len(),
+            rpc
+        );
+        let mut s2 = TcpStream::connect(("127.0.0.1", port)).unwrap();
+        s2.write_all(req2.as_bytes()).unwrap();
+        let mut out2 = String::new();
+        s2.read_to_string(&mut out2).unwrap();
+        assert!(out2.contains("psycursis-core"));
+        assert!(out2.contains("6.0.0"));
+    }
+}

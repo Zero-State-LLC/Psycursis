@@ -42,8 +42,8 @@ def test_streamable_http_mcp_health_json_sse_and_resources() -> None:
             assert "application/json" in ct
             health = json.loads(raw)
             assert health["ok"] is True
-            assert health["version"] == "5.0.0"
-            assert health["tools"] == 57
+            assert health["version"] == "6.0.0"
+            assert health["tools"] == 61
 
             # JSON response mode
             st, ct, raw = await asyncio.to_thread(

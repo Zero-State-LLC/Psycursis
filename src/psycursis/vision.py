@@ -42,6 +42,21 @@ def encode_rgb_png(rgb_bytes: bytes, width: int, height: int) -> bytes:
     return _PNG_SIG + _chunk(b"IHDR", ihdr) + _chunk(b"IDAT", idat) + _chunk(b"IEND", b"")
 
 
+def encode_rgba_png(rgba_bytes: bytes, width: int, height: int) -> bytes:
+    """Encode raw 8-bit RGBA bytes into a valid transparent PNG (color type 6)."""
+    w, h = int(width), int(height)
+    if len(rgba_bytes) != w * h * 4:
+        raise ValueError(f"Expected {w * h * 4} RGBA bytes, got {len(rgba_bytes)}")
+    raw = bytearray()
+    row_stride = w * 4
+    for y in range(h):
+        raw.append(0)
+        raw.extend(rgba_bytes[y * row_stride : (y + 1) * row_stride])
+    ihdr = struct.pack(">IIBBBBB", w, h, 8, 6, 0, 0, 0)
+    idat = zlib.compress(bytes(raw), level=6)
+    return _PNG_SIG + _chunk(b"IHDR", ihdr) + _chunk(b"IDAT", idat) + _chunk(b"IEND", b"")
+
+
 def decode_png_to_rgb(png_bytes: bytes) -> tuple[bytes, int, int]:
     """Decode an 8-bit RGB (color_type=2) or RGBA (color_type=6) PNG into raw RGB bytes."""
     if not png_bytes.startswith(_PNG_SIG):

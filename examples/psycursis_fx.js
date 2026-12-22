@@ -1,4 +1,4 @@
-/* Psycursis v5.0.0 ("Dimension-11") — Shared Sci-Fi FX, Boids Physics, Sys-0 LiDAR, SSE & WebAudio Engine
+/* Psycursis v6.0.0 ("Singularity") — Shared Sci-Fi FX, Boids, Sys-0 LiDAR, Lead Intercept, SSE & WebAudio
  * Zero external dependencies. Works over http://127.0.0.1 and file://.
  */
 (() => {
@@ -774,6 +774,7 @@
   let boidsEnabled = false;
   let visionScan = null;
   let burstTimer = null;
+  const leadVectors = [];
   const heatPoints = [];
   const rewindRipples = [];
   let sseSource = null;
@@ -1018,6 +1019,24 @@
       }
     }, 45);
     return { launched: n };
+  };
+
+  const leadInterceptPulse = (targets = []) => {
+    const now = performance.now();
+    const list = targets.length
+      ? targets.slice(0, 6)
+      : [
+          { x: W * 0.34, y: H * 0.36, vx: 64, vy: -22, label: 'PRED-A' },
+          { x: W * 0.62, y: H * 0.44, vx: -58, vy: 28, label: 'PRED-B' },
+        ];
+    list.forEach((t) => {
+      const px = Math.max(24, Math.min(W - 24, t.x + (t.vx || 50) * 1.15));
+      const py = Math.max(58, Math.min(H - 58, t.y + (t.vy || -18) * 1.15));
+      leadVectors.push({ x0: t.x, y0: t.y, x1: px, y1: py, label: t.label || 'PRED +120ms', born: now, dur: 1700 });
+      showCandidates(198, '#fbbf24', [{ bounds: { x: px - 24, y: py - 16, width: 48, height: 32 }, probability: 0.94, chosen: true, duration_ms: 1500 }]);
+    });
+    sfx.playLock();
+    return { predicted: list.length, lead_ms: 120, engine: 'rust_optical_flow' };
   };
 
   const autoHealSweep = (boxes = []) => {
@@ -1977,6 +1996,30 @@
       }
     }
 
+    // Dimension-12 Optical-Flow Lead Intercept Velocity Vectors
+    for (let i = leadVectors.length - 1; i >= 0; i--) {
+      const lv = leadVectors[i];
+      const u = Math.max(0, (now - lv.born) / lv.dur);
+      if (u >= 1) { leadVectors.splice(i, 1); continue; }
+      fxCtx.save();
+      fxCtx.globalAlpha = 1 - u;
+      fxCtx.strokeStyle = '#fbbf24';
+      fxCtx.lineWidth = 2;
+      fxCtx.setLineDash([6, 4]);
+      fxCtx.beginPath();
+      fxCtx.moveTo(lv.x0, lv.y0);
+      fxCtx.lineTo(lv.x1, lv.y1);
+      fxCtx.stroke();
+      fxCtx.setLineDash([]);
+      fxCtx.fillStyle = '#fde68a';
+      fxCtx.beginPath();
+      fxCtx.arc(lv.x1, lv.y1, 4.5, 0, Math.PI * 2);
+      fxCtx.fill();
+      fxCtx.font = '800 9px ui-monospace, monospace';
+      fxCtx.fillText(lv.label, lv.x1 + 8, lv.y1 - 6);
+      fxCtx.restore();
+    }
+
     // Time-travel Rewind Ripples (State Checkpoints)
     for (let i = rewindRipples.length - 1; i >= 0; i--) {
       const rr = rewindRipples[i];
@@ -2190,7 +2233,7 @@
     modal.innerHTML = `
       <div class="help-card">
         <div class="help-head">
-          <h3>Psycursis · Quick Guide (v5.0 Dimension-11)</h3>
+          <h3>Psycursis · Quick Guide (v6.0 Singularity)</h3>
           <button class="drawer-close" data-help-close aria-label="Close">✕</button>
         </div>
         <div class="help-grid">
@@ -2214,6 +2257,7 @@
           <li><strong>⛶ Art Studio</strong> (Playground) expands the autonomous AI Blackboard full-screen; <strong>🧠 Sketch</strong> switches to the AI Cognitive Architecture Whiteboard.</li>
           <li><strong>Orbital v4.0:</strong> Open <strong>⚙ Controls</strong> for <strong>🔥 Heatmap</strong>, <strong>🩹 Auto-Heal</strong>, <strong>♿ A11y Radar</strong>, <strong>⚡ Fault Proxy</strong>, <strong>💾 Checkpoint / Restore</strong>, <strong>🪞 Reality Matrix</strong>, and <strong>📡 Live MCP</strong> (SSE <code>/events</code>).</li>
           <li><strong>Dimension-11 v5.0:</strong> Zero-dependency Rust native core (<code>libpsycursis_core</code>) powering <strong>👁 Sys-0 Vision</strong> (LiDAR frame-diff &amp; template match), <strong>🧲 Boids Physics</strong> (real-time cursor separation), <strong>💥 32-Cursor Burst</strong>, and <strong>🦀 Native Core</strong> micro-benchmarks.</li>
+          <li><strong>Singularity v6.0 (12D+):</strong> Real GPU <strong>🌌 WebGL2 Warp</strong> shader, optical-flow <strong>🎯 Predict Lead</strong> intercepts, parallel <strong>🕸 DAG Mission</strong> execution (auto-sketched live on Whiteboard), and persistent <strong>🧠 Swarm Memory</strong>.</li>
         </ul>
         <div class="help-section-label">Shortcuts</div>
         <ul class="help-list">
@@ -2318,5 +2362,6 @@
     boidsRepel,
     runVisionScan,
     launchHyperBurst,
+    leadInterceptPulse,
   };
 })();

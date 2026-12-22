@@ -957,6 +957,73 @@ TOOL_DEFINITIONS: list[dict[str, Any]] = [
             },
         },
     },
+    # ------------------------------------------------------------------
+    # Singularity v6.0 (Beyond Dimension 11): Optical Flow, DAGs,
+    # Persistent Swarm Memory & Software RGBA Overlay Compositor
+    # ------------------------------------------------------------------
+    {
+        "name": "vision_predict_intercept",
+        "description": "Predict future `(pred_x, pred_y)` intercept point of a moving RGB patch across two PNG frames via Rust optical flow and optionally click ahead of the target.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "image_a_b64": {"type": "string"},
+                "image_b_b64": {"type": "string"},
+                "image_a_path": {"type": "string"},
+                "image_b_path": {"type": "string"},
+                "roi": {"type": "object"},
+                "search_radius": {"type": "integer", "default": 24},
+                "dt_ms": {"type": "number", "default": 100.0},
+                "lead_ms": {"type": "number", "default": 100.0},
+                "cursor_id": {"type": "string"},
+                "click": {"type": "boolean", "default": False},
+                "target": {"type": "object"},
+            },
+        },
+    },
+    {
+        "name": "swarm_plan_dag",
+        "description": "Topologically sort a task DAG into parallel waves, execute concurrently across cursors, record SwarmMemory metrics, and auto-sketch the graph to the Cognitive Whiteboard.",
+        "inputSchema": {
+            "type": "object",
+            "required": ["nodes"],
+            "properties": {
+                "nodes": {"type": "array", "items": {"type": "object"}},
+                "title": {"type": "string", "default": "Swarm DAG"},
+                "execute": {"type": "boolean", "default": True},
+                "sketch": {"type": "boolean", "default": True},
+                "target": {"type": "object"},
+            },
+        },
+    },
+    {
+        "name": "memory_manage",
+        "description": "Record, query, list, or clear persistent atomic JSON episodic SwarmMemory entries keyed by (domain, key).",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "action": {"type": "string", "enum": ["record", "query", "list", "clear"], "default": "list"},
+                "domain": {"type": "string"},
+                "key": {"type": "string"},
+                "success": {"type": "boolean", "default": True},
+                "latency_ms": {"type": "number", "default": 0.0},
+                "selector": {"type": "string"},
+                "note": {"type": "string"},
+            },
+        },
+    },
+    {
+        "name": "overlay_render_frame",
+        "description": "Composite active swarm cursors + Co-Op Shield into a transparent RGBA PNG frame via the Rust native overlay compositor.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "width": {"type": "integer", "default": 640},
+                "height": {"type": "integer", "default": 360},
+                "include_png_b64": {"type": "boolean", "default": True},
+            },
+        },
+    },
 ]
 
 _TOOL_SCHEMAS: dict[str, dict[str, Any]] = {
@@ -975,6 +1042,8 @@ _RESOURCE_DEFINITIONS: list[dict[str, str]] = [
     {"uri": "psycursis://playbooks", "name": "Persistent Swarm Playbooks", "mimeType": "application/json"},
     {"uri": "psycursis://heatmap", "name": "Cursor Friction Heatmap", "mimeType": "application/json"},
     {"uri": "psycursis://native", "name": "Rust Native Core Status", "mimeType": "application/json"},
+    {"uri": "psycursis://memory", "name": "Persistent Swarm Memory", "mimeType": "application/json"},
+    {"uri": "psycursis://dag", "name": "Latest Swarm DAG Execution", "mimeType": "application/json"},
 ]
 
 
@@ -1452,6 +1521,44 @@ class MultiCursorMcpServer:
                 click=bool(args.get("click", False)),
                 target=target,
             )
+        if name == "vision_predict_intercept":
+            return await self.coordinator.vision_predict_intercept(
+                image_a_b64=args.get("image_a_b64"),
+                image_b_b64=args.get("image_b_b64"),
+                image_a_path=args.get("image_a_path"),
+                image_b_path=args.get("image_b_path"),
+                roi=args.get("roi"),
+                search_radius=int(args.get("search_radius", 24)),
+                dt_ms=float(args.get("dt_ms", 100.0)),
+                lead_ms=float(args.get("lead_ms", 100.0)),
+                cursor_id=args.get("cursor_id"),
+                click=bool(args.get("click", False)),
+                target=target,
+            )
+        if name == "swarm_plan_dag":
+            return await self.coordinator.swarm_plan_dag(
+                nodes=list(args.get("nodes", [])),
+                title=str(args.get("title", "Swarm DAG")),
+                execute=bool(args.get("execute", True)),
+                sketch=bool(args.get("sketch", True)),
+                target=target,
+            )
+        if name == "memory_manage":
+            return self.coordinator.memory_manage(
+                action=str(args.get("action", "list")),
+                domain=args.get("domain"),
+                key=args.get("key"),
+                success=bool(args.get("success", True)),
+                latency_ms=float(args.get("latency_ms", 0.0)),
+                selector=args.get("selector"),
+                note=str(args.get("note", "")),
+            )
+        if name == "overlay_render_frame":
+            return self.coordinator.overlay_render_frame(
+                width=int(args.get("width", 640)),
+                height=int(args.get("height", 360)),
+                include_png_b64=bool(args.get("include_png_b64", True)),
+            )
         raise KeyError(f"Unknown tool: {name!r}")
 
     def _read_resource(self, uri: str) -> dict[str, Any]:
@@ -1477,6 +1584,10 @@ class MultiCursorMcpServer:
             return self.coordinator.heatmap.snapshot()
         if uri == "psycursis://native":
             return self.coordinator.native_engine_status(run_bench=False)
+        if uri == "psycursis://memory":
+            return self.coordinator.memory.snapshot()
+        if uri == "psycursis://dag":
+            return dict(self.coordinator._last_dag)
         raise KeyError(f"Unknown resource URI: {uri!r}")
 
     def notify_progress(
@@ -1510,7 +1621,7 @@ class MultiCursorMcpServer:
                     "capabilities": {"tools": {}, "resources": {}},
                     "serverInfo": {
                         "name": "psycursis",
-                        "version": "5.0.0",
+                        "version": "6.0.0",
                     },
                 },
             )

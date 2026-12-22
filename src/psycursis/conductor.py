@@ -108,6 +108,15 @@ def parse_swarm_command(
     if re.search(r"\b(vision|lidar|sys.?0|template|hotspot)\b", text):
         return {"intent": "vision", "raw": utterance, "params": {}}
 
+    if re.search(r"\b(dag|pipeline graph|topolog)\b", text):
+        return {"intent": "dag", "raw": utterance, "params": {}}
+
+    if re.search(r"\b(memory|remember|episodic)\b", text):
+        return {"intent": "memory", "raw": utterance, "params": {}}
+
+    if re.search(r"\b(overlay|compositor|singularity|webgl|warp)\b", text):
+        return {"intent": "overlay", "raw": utterance, "params": {}}
+
     return {"intent": "status", "raw": utterance, "params": {}}
 
 

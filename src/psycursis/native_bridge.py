@@ -11,7 +11,32 @@ from collections import deque
 from pathlib import Path
 from typing import Any
 
-EXPECTED_ABI_VERSION = 500
+EXPECTED_ABI_VERSION = 600
+
+
+class _PsyFlowResult(ctypes.Structure):
+    _fields_ = [
+        ("cur_x", ctypes.c_double),
+        ("cur_y", ctypes.c_double),
+        ("vx", ctypes.c_double),
+        ("vy", ctypes.c_double),
+        ("pred_x", ctypes.c_double),
+        ("pred_y", ctypes.c_double),
+        ("score", ctypes.c_float),
+        ("_pad", ctypes.c_uint32),
+    ]
+
+
+class _PsyOverlayCursor(ctypes.Structure):
+    _fields_ = [
+        ("x", ctypes.c_double),
+        ("y", ctypes.c_double),
+        ("r", ctypes.c_uint8),
+        ("g", ctypes.c_uint8),
+        ("b", ctypes.c_uint8),
+        ("is_esc", ctypes.c_uint8),
+        ("_pad", ctypes.c_uint32),
+    ]
 
 
 class _PsyCursorInput(ctypes.Structure):
@@ -142,6 +167,35 @@ def _load_native_lib() -> tuple[ctypes.CDLL | None, str | None, str | None]:
                 ctypes.c_size_t,
             ]
             lib.psy_layout_overlaps_sweep.restype = ctypes.c_size_t
+
+            lib.psy_optical_flow_predict.argtypes = [
+                ctypes.c_char_p,
+                ctypes.c_char_p,
+                ctypes.c_size_t,
+                ctypes.c_size_t,
+                ctypes.c_size_t,
+                ctypes.c_size_t,
+                ctypes.c_size_t,
+                ctypes.c_size_t,
+                ctypes.c_size_t,
+                ctypes.c_double,
+                ctypes.c_double,
+                ctypes.POINTER(_PsyFlowResult),
+            ]
+            lib.psy_optical_flow_predict.restype = ctypes.c_int32
+
+            lib.psy_render_overlay_rgba.argtypes = [
+                ctypes.c_size_t,
+                ctypes.c_size_t,
+                ctypes.POINTER(_PsyOverlayCursor),
+                ctypes.c_size_t,
+                ctypes.c_double,
+                ctypes.c_double,
+                ctypes.c_double,
+                ctypes.c_int32,
+                ctypes.c_char_p,
+            ]
+            lib.psy_render_overlay_rgba.restype = ctypes.c_size_t
             return lib, str(path), None
         except Exception as exc:
             return None, None, f"Failed to load {path}: {exc}"
@@ -163,12 +217,25 @@ def _cli_binary_path() -> str | None:
     return None
 
 
+def _overlay_binary_path() -> str | None:
+    repo_root = Path(__file__).resolve().parent.parent.parent
+    exe = "psycursis-overlay.exe" if sys.platform.startswith("win") else "psycursis-overlay"
+    for cand in (
+        repo_root / "rust" / "psycursis-overlay" / "target" / "release" / exe,
+        repo_root / "rust" / "psycursis-overlay" / "target" / "debug" / exe,
+    ):
+        if cand.is_file():
+            return str(cand)
+    return None
+
+
 def native_status() -> dict[str, Any]:
     return {
         "backend": "rust_cdylib" if _NATIVE_LIB is not None else "python_fallback",
         "native_loaded": _NATIVE_LIB is not None,
         "library_path": _NATIVE_PATH,
         "cli_binary_path": _cli_binary_path(),
+        "overlay_binary_path": _overlay_binary_path(),
         "abi_version": EXPECTED_ABI_VERSION if _NATIVE_LIB is not None else None,
         "load_error": _NATIVE_ERROR,
     }
@@ -547,4 +614,163 @@ def run_native_benchmark(cursors: int = 64, frames: int = 40) -> dict[str, Any]:
         "frame_diff_us": round(diff_us, 2),
         "sample_hotspots": res_d["hotspot_count"],
         "sample_positions": len(res_b["positions"]),
+    }
+
+
+def optical_flow_predict(
+    rgb_a: bytes,
+    rgb_b: bytes,
+    width: int,
+    height: int,
+    rx: int,
+    ry: int,
+    rw: int,
+    rh: int,
+    search_radius: int = 24,
+    dt_ms: float = 100.0,
+    lead_ms: float = 100.0,
+    force_python: bool = False,
+) -> dict[str, Any]:
+    """Predict future `(pred_x, pred_y)` intercept point of a moving RGB patch."""
+    w, h = int(width), int(height)
+    t0 = time.perf_counter()
+    if _NATIVE_LIB is not None and not force_python:
+        out = _PsyFlowResult()
+        ok = int(
+            _NATIVE_LIB.psy_optical_flow_predict(
+                rgb_a,
+                rgb_b,
+                w,
+                h,
+                int(rx),
+                int(ry),
+                int(rw),
+                int(rh),
+                max(1, int(search_radius)),
+                float(dt_ms),
+                float(lead_ms),
+                ctypes.byref(out),
+            )
+        )
+        if not ok:
+            return {"found": False, "backend": "rust_cdylib"}
+        return {
+            "found": True,
+            "backend": "rust_cdylib",
+            "cur_x": round(out.cur_x, 2),
+            "cur_y": round(out.cur_y, 2),
+            "vx": round(out.vx, 2),
+            "vy": round(out.vy, 2),
+            "pred_x": round(out.pred_x, 2),
+            "pred_y": round(out.pred_y, 2),
+            "score": round(float(out.score), 5),
+            "elapsed_ms": round((time.perf_counter() - t0) * 1000.0, 3),
+        }
+
+    # Pure-Python fallback
+    sr = max(1, int(search_radius))
+    sx0, sy0 = max(0, int(rx) - sr), max(0, int(ry) - sr)
+    sx1, sy1 = min(w - int(rw), int(rx) + sr), min(h - int(rh), int(ry) + sr)
+    best_sad = 1 << 62
+    bx, by = int(rx), int(ry)
+    for cy in range(sy0, sy1 + 1):
+        for cx in range(sx0, sx1 + 1):
+            sad = 0
+            for py in range(int(rh)):
+                ra = ((int(ry) + py) * w + int(rx)) * 3
+                rb = ((cy + py) * w + cx) * 3
+                for px in range(int(rw) * 3):
+                    sad += abs(rgb_a[ra + px] - rgb_b[rb + px])
+                if sad > best_sad:
+                    break
+            if sad < best_sad:
+                best_sad = sad
+                bx, by = cx, cy
+    dt_s = max(1.0, float(dt_ms)) / 1000.0
+    lead_s = float(lead_ms) / 1000.0
+    vx = (bx - int(rx)) / dt_s
+    vy = (by - int(ry)) / dt_s
+    cur_x = bx + int(rw) * 0.5
+    cur_y = by + int(rh) * 0.5
+    pred_x = max(0.0, min(float(w), cur_x + vx * lead_s))
+    pred_y = max(0.0, min(float(h), cur_y + vy * lead_s))
+    score = max(0.0, min(1.0, 1.0 - best_sad / max(1.0, int(rw) * int(rh) * 3 * 255.0)))
+    return {
+        "found": True,
+        "backend": "python_fallback",
+        "cur_x": round(cur_x, 2),
+        "cur_y": round(cur_y, 2),
+        "vx": round(vx, 2),
+        "vy": round(vy, 2),
+        "pred_x": round(pred_x, 2),
+        "pred_y": round(pred_y, 2),
+        "score": round(score, 5),
+        "elapsed_ms": round((time.perf_counter() - t0) * 1000.0, 3),
+    }
+
+
+def _hex_to_rgb(color: str) -> tuple[int, int, int]:
+    h = str(color or "#22d3ee").lstrip("#")
+    if len(h) == 6:
+        try:
+            return int(h[0:2], 16), int(h[2:4], 16), int(h[4:6], 16)
+        except ValueError:
+            pass
+    return (34, 211, 238)
+
+
+def render_overlay_rgba(
+    width: int,
+    height: int,
+    cursors: list[dict[str, Any]],
+    bubble: dict[str, Any] | None = None,
+    force_python: bool = False,
+) -> dict[str, Any]:
+    """Composite cursors + Co-Op Shield into a transparent RGBA byte buffer."""
+    w, h = max(1, int(width)), max(1, int(height))
+    b = bubble or {}
+    hx, hy, hr = float(b.get("x", 0.0)), float(b.get("y", 0.0)), float(b.get("radius", 0.0))
+    b_active = bool(b.get("active", False))
+    n = len(cursors)
+    t0 = time.perf_counter()
+    if _NATIVE_LIB is not None and not force_python:
+        arr = (_PsyOverlayCursor * max(1, n))()
+        for i, c in enumerate(cursors):
+            r, g, bl = _hex_to_rgb(str(c.get("color", "#22d3ee")))
+            arr[i].x = float(c.get("x", 0.0))
+            arr[i].y = float(c.get("y", 0.0))
+            arr[i].r = r
+            arr[i].g = g
+            arr[i].b = bl
+            arr[i].is_esc = 1 if c.get("is_esc") else 0
+        out_buf = ctypes.create_string_buffer(w * h * 4)
+        _NATIVE_LIB.psy_render_overlay_rgba(
+            w, h, arr if n > 0 else None, n, hx, hy, hr, 1 if b_active else 0, out_buf
+        )
+        return {
+            "backend": "rust_cdylib",
+            "width": w,
+            "height": h,
+            "cursor_count": n,
+            "rgba_bytes": out_buf.raw,
+            "elapsed_ms": round((time.perf_counter() - t0) * 1000.0, 3),
+        }
+
+    buf = bytearray(w * h * 4)
+    for c in cursors:
+        cx, cy = int(round(float(c.get("x", 0.0)))), int(round(float(c.get("y", 0.0))))
+        r, g, bl = _hex_to_rgb(str(c.get("color", "#22d3ee")))
+        for dy in range(12):
+            for dx in range(max(1, dy)):
+                px, py = cx + dx, cy + dy
+                if 0 <= px < w and 0 <= py < h:
+                    i = (py * w + px) * 4
+                    buf[i], buf[i + 1], buf[i + 2], buf[i + 3] = r, g, bl, 240
+    return {
+        "backend": "python_fallback",
+        "width": w,
+        "height": h,
+        "cursor_count": n,
+        "rgba_bytes": bytes(buf),
+        "elapsed_ms": round((time.perf_counter() - t0) * 1000.0, 3),
     }

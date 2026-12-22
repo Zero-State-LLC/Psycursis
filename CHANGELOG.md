@@ -4,6 +4,20 @@ All notable changes to **Psycursis** are documented in this file.
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [6.0.0] - 2026-12-21
+
+### Added
+- **Rust Core v6.0 (`abi=600`, zero external crates):**
+  - **Dimension-12 Optical-Flow Predictive Interception (`psy_optical_flow_predict`):** tracks moving RGB patches via SAD search and predicts future `(pred_x, pred_y)` intercept coordinates (**`49.08 µs`** release benchmark).
+  - **Software RGBA Desktop Overlay Compositor (`psy_render_overlay_rgba`):** anti-aliased glowing cursor arrows, halos, and dashed Co-Op Shield circle rendered directly into transparent RGBA buffers.
+  - **Zero-Crate RFC 6455 WebSocket + Standalone Native HTTP/MCP/SSE Server (`src/net_engine.rs`):** pure-Rust FIPS 180-4 SHA-1 + Base64, `psycursis-core serve` (zero Python needed for `/health`, `/events`, and `/mcp`), and `psycursis-core cdp-ping`.
+  - Release benchmarks (`linux x86_64`): `64c` Boids **`6.95 µs`**, `320×180` frame-diff **`89.55 µs`**, template locate **`881.43 µs`**, `500`-rect sweep **`12.00 µs`**, optical flow **`49.08 µs`**.
+- **Native Desktop Click-Through Overlay Crate (`rust/psycursis-overlay/`):** zero-crate daemon subscribing to `GET /events`, with Win32 layered click-through constants, Linux Wayland/X11 detection, `--probe`, and `--headless --dump-ppm`.
+- **Singularity Python Primitives (`src/psycursis/singularity.py`):** persistent atomic JSON `SwarmMemory`, Kahn's topological `plan_dag_waves` (with cycle detection), and `dag_to_sketch`.
+- **Transparent RGBA PNG Encoder (`encode_rgba_png` in `vision.py`).**
+- **Frozen v6.0.0 MCP Contract:** **61 tools + 13 live resources** adding `vision_predict_intercept`, `swarm_plan_dag`, `memory_manage`, `overlay_render_frame`, `psycursis://memory`, and `psycursis://dag`.
+- **WebGL2 12D Spacetime Warp Shader (`examples/psycursis_webgl.js`):** real GPU GLSL fragment shader warping cosmic grid lines around live cursor gravity wells, plus `🎯 Predict Lead`, `🕸 DAG Mission` (auto-sketched on Whiteboard), and `🧠 Swarm Memory` controls inside `#psy-drawer` preserving **100/100 A11y**.
+
 ## [5.0.0] - 2026-12-21
 
 ### Added

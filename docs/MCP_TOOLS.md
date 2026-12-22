@@ -1,6 +1,6 @@
-# MCP Tools & Resources Reference (v5.0.0)
+# MCP Tools & Resources Reference (v6.0.0)
 
-Psycursis exposes **57 tools** and **11 live MCP resources** over both newline-delimited JSON-RPC 2.0 (`stdio`) and Streamable HTTP/SSE (`--transport http`). All tool arguments are validated against `TOOL_DEFINITIONS` schemas before execution.
+Psycursis exposes **61 tools** and **13 live MCP resources** over both newline-delimited JSON-RPC 2.0 (`stdio`) and Streamable HTTP/SSE (`--transport http`). All tool arguments are validated against `TOOL_DEFINITIONS` schemas before execution.
 
 ## Tool Summary
 
@@ -162,3 +162,14 @@ Psycursis exposes **57 tools** and **11 live MCP resources** over both newline-d
 | **Sys-0 Vision** | `vision_diff_hotspots` | RGB frame-diff motion hotspot detector via Rust BFS connected components |
 | | `vision_locate_template` | Coarse-to-fine normalized SAD template matching inside screen PNGs + optional auto-click |
 | **Resource** | `psycursis://native` | Rust native core library & CLI binary status |
+
+## Singularity v6.0 Tools & Resources (Beyond Dimension 11)
+
+| Group | Tool / Resource | Purpose |
+|---|---|---|
+| **Optical Flow** | `vision_predict_intercept` | Predict future `(pred_x, pred_y)` intercept point of a moving RGB patch via Rust optical flow + optional click |
+| **DAG Planner** | `swarm_plan_dag` | Topological parallel wave scheduler (Kahn's algorithm) with Blackboard handoffs, SwarmMemory tracking & live Whiteboard sketch |
+| **Memory** | `memory_manage` | Persistent atomic JSON episodic memory (`record \| query \| list \| clear`) keyed by `(domain, key)` |
+| **Overlay** | `overlay_render_frame` | Composite active cursors + Co-Op Shield into a transparent RGBA PNG via Rust native compositor |
+| **Resources** | `psycursis://memory` | Persistent SwarmMemory snapshot |
+| | `psycursis://dag` | Latest topological DAG execution & sketch snapshot |
