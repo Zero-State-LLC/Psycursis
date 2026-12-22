@@ -404,3 +404,53 @@ def test_parity_sweep_layout_overlaps() -> None:
             assert py["backend"] == "python_fallback"
             assert rs["overlap_count"] == py["overlap_count"]
             assert sorted(rs["pairs"]) == sorted(py["pairs"])
+
+
+def test_png_rejects_interlaced_bad_crc_and_corrupt_zlib() -> None:
+    # Interlaced PNG (interlace=1) rejected cleanly
+    ihdr_interlaced = struct.pack(">IIBBBBB", 2, 2, 8, 2, 0, 0, 1)
+    idat = zlib.compress(b"\x00" * (2 * 7))
+    interlaced_png = _PNG_SIG + _chunk(b"IHDR", ihdr_interlaced) + _chunk(b"IDAT", idat) + _chunk(b"IEND", b"")
+    with pytest.raises(ValueError, match="interlaced PNG"):
+        decode_png_to_rgb(interlaced_png)
+
+    # Bad chunk CRC rejected cleanly
+    valid = encode_rgb_png(_make_pattern_rgb(4, 4), 4, 4)
+    corrupted_crc = valid[:-1] + bytes([valid[-1] ^ 0xFF])
+    with pytest.raises(ValueError, match="CRC mismatch"):
+        decode_png_to_rgb(corrupted_crc)
+
+    # Corrupt zlib payload raises ValueError (not raw zlib.error)
+    corrupt_zlib = _craft_png(2, 2, 2, b"not-valid-zlib")
+    with pytest.raises(ValueError, match="Corrupt PNG zlib stream"):
+        decode_png_to_rgb(corrupt_zlib)
+
+
+def test_overlay_dimension_cap_and_non_finite_bubble_radius() -> None:
+    with pytest.raises(ValueError, match="exceed maximum allowed"):
+        render_overlay_rgba(20_000, 16, [])
+
+    for force_python in (False, True):
+        for radius in (float("inf"), float("nan"), 1e9):
+            res = render_overlay_rgba(
+                32,
+                24,
+                [],
+                bubble={"x": 16.0, "y": 12.0, "radius": radius, "active": True},
+                force_python=force_python,
+            )
+            assert len(res["rgba_bytes"]) == 32 * 24 * 4
+
+
+def test_legacy_abi_fallback_when_checked_symbols_absent(monkeypatch: pytest.MonkeyPatch) -> None:
+    assert native_status()["native_loaded"] is True
+    monkeypatch.setattr(nb, "_CHECKED_FFI_SYMBOLS", set())
+
+    a = _make_pattern_rgb(16, 16, seed=1)
+    b = _make_pattern_rgb(16, 16, seed=2)
+    assert frame_diff_hotspots(a, b, 16, 16)["backend"] == "rust_cdylib"
+    assert locate_template(a, 16, 16, a[: 4 * 4 * 3], 4, 4)["backend"] == "rust_cdylib"
+    assert optical_flow_predict(a, b, 16, 16, 2, 2, 4, 4)["backend"] == "rust_cdylib"
+    assert ssim_diff(a, b, 16, 16)["engine"] == "rust_cdylib"
+    assert roi_delta(a, b, 16, 16, 0, 0, 4, 4)["engine"] == "rust_cdylib"
+    assert render_overlay_rgba(16, 16, [])["backend"] == "rust_cdylib"

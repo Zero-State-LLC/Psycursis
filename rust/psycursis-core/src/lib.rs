@@ -260,8 +260,12 @@ pub fn frame_diff_hotspots_vec(
     let cs = cell_size.max(4);
     let cols = width.div_ceil(cs);
     let rows = height.div_ceil(cs);
-    let mut cell_sum = vec![0u64; cols * rows];
-    let mut cell_hit = vec![0u32; cols * rows];
+    let grid_len = match cols.checked_mul(rows) {
+        Some(v) => v,
+        None => return Vec::new(),
+    };
+    let mut cell_sum = vec![0u64; grid_len];
+    let mut cell_hit = vec![0u32; grid_len];
     let thr = threshold as i32;
 
     for y in 0..height {
@@ -371,14 +375,14 @@ pub unsafe extern "C" fn psy_frame_diff_hotspots_checked(
         return 0;
     }
     let needed = match width.checked_mul(height).and_then(|v| v.checked_mul(3)) {
-        Some(v) if v > 0 => v,
+        Some(v) if v > 0 && v <= isize::MAX as usize => v,
         _ => return 0,
     };
     if frame_a_len < needed || frame_b_len < needed {
         return 0;
     }
-    let a = std::slice::from_raw_parts(frame_a, frame_a_len);
-    let b = std::slice::from_raw_parts(frame_b, frame_b_len);
+    let a = std::slice::from_raw_parts(frame_a, needed);
+    let b = std::slice::from_raw_parts(frame_b, needed);
     let found = frame_diff_hotspots_vec(a, b, width, height, threshold, cell_size, max_boxes);
     let out = std::slice::from_raw_parts_mut(out_boxes, max_boxes);
     for (i, item) in found.iter().enumerate() {
@@ -527,18 +531,18 @@ pub unsafe extern "C" fn psy_template_locate_checked(
         return 0;
     }
     let s_len = match sw.checked_mul(sh).and_then(|v| v.checked_mul(3)) {
-        Some(v) if v > 0 => v,
+        Some(v) if v > 0 && v <= isize::MAX as usize => v,
         _ => return 0,
     };
     let t_len = match tw.checked_mul(th).and_then(|v| v.checked_mul(3)) {
-        Some(v) if v > 0 => v,
+        Some(v) if v > 0 && v <= isize::MAX as usize => v,
         _ => return 0,
     };
     if screen_len < s_len || template_len < t_len {
         return 0;
     }
-    let s_slice = std::slice::from_raw_parts(screen, screen_len);
-    let t_slice = std::slice::from_raw_parts(template, template_len);
+    let s_slice = std::slice::from_raw_parts(screen, s_len);
+    let t_slice = std::slice::from_raw_parts(template, t_len);
     match template_locate_rgb(s_slice, sw, sh, t_slice, tw, th, stride) {
         Some((x, y, score)) => {
             *out_x = x;
@@ -759,14 +763,14 @@ pub unsafe extern "C" fn psy_optical_flow_predict_checked(
         return 0;
     }
     let len = match width.checked_mul(height).and_then(|v| v.checked_mul(3)) {
-        Some(v) if v > 0 => v,
+        Some(v) if v > 0 && v <= isize::MAX as usize => v,
         _ => return 0,
     };
     if frame_a_len < len || frame_b_len < len {
         return 0;
     }
-    let a = std::slice::from_raw_parts(frame_a, frame_a_len);
-    let b = std::slice::from_raw_parts(frame_b, frame_b_len);
+    let a = std::slice::from_raw_parts(frame_a, len);
+    let b = std::slice::from_raw_parts(frame_b, len);
     match optical_flow_predict_rgb(
         a,
         b,
@@ -872,8 +876,8 @@ pub fn render_overlay_rgba_into(
     };
 
     // Dashed Co-Op Shield circle
-    if bubble_active && hr > 4.0 {
-        let steps = ((hr * std::f64::consts::TAU) as i32).max(64);
+    if bubble_active && hr.is_finite() && hr > 4.0 {
+        let steps = ((hr.min(4096.0) * std::f64::consts::TAU) as i32).clamp(64, 4096);
         for s in 0..steps {
             if (s / 8) % 2 == 1 {
                 continue;
@@ -963,7 +967,7 @@ pub unsafe extern "C" fn psy_render_overlay_rgba_checked(
         return 0;
     }
     let needed = match width.checked_mul(height).and_then(|v| v.checked_mul(4)) {
-        Some(v) if v > 0 => v,
+        Some(v) if v > 0 && v <= isize::MAX as usize => v,
         _ => return 0,
     };
     if out_rgba_len < needed {
@@ -1020,7 +1024,11 @@ fn rgb_luma(rgb: &[u8], idx: usize) -> f64 {
 
 /// 64-bit gradient difference hash (dHash) over 9×8 bilinearly sampled luminance grid.
 fn dhash64_rgb(rgb: &[u8], w: usize, h: usize) -> u64 {
-    if w == 0 || h == 0 || rgb.len() < w * h * 3 {
+    let needed = match w.checked_mul(h).and_then(|v| v.checked_mul(3)) {
+        Some(v) if v > 0 => v,
+        _ => return 0,
+    };
+    if rgb.len() < needed {
         return 0;
     }
     let mut grid = [0f64; 9 * 8];
@@ -1212,14 +1220,14 @@ pub unsafe extern "C" fn psy_ssim_diff_checked(
         .checked_mul(h as usize)
         .and_then(|v| v.checked_mul(3))
     {
-        Some(v) if v > 0 => v,
+        Some(v) if v > 0 && v <= isize::MAX as usize => v,
         _ => return -1,
     };
     if a_len < needed || b_len < needed {
         return -1;
     }
-    let a = std::slice::from_raw_parts(a_ptr, a_len);
-    let b = std::slice::from_raw_parts(b_ptr, b_len);
+    let a = std::slice::from_raw_parts(a_ptr, needed);
+    let b = std::slice::from_raw_parts(b_ptr, needed);
     *out_ptr = ssim_diff_rgb(a, b, w as usize, h as usize);
     0
 }
@@ -1273,14 +1281,14 @@ pub unsafe extern "C" fn psy_roi_delta_checked(
         .checked_mul(h as usize)
         .and_then(|v| v.checked_mul(3))
     {
-        Some(v) if v > 0 => v,
+        Some(v) if v > 0 && v <= isize::MAX as usize => v,
         _ => return -1,
     };
     if a_len < needed || b_len < needed {
         return -1;
     }
-    let a = std::slice::from_raw_parts(a_ptr, a_len);
-    let b = std::slice::from_raw_parts(b_ptr, b_len);
+    let a = std::slice::from_raw_parts(a_ptr, needed);
+    let b = std::slice::from_raw_parts(b_ptr, needed);
     *out_ptr = roi_delta_rgb(
         a,
         b,
@@ -1800,6 +1808,15 @@ mod tests {
                 ),
                 -1
             );
+        }
+    }
+
+    #[test]
+    fn test_render_overlay_clamps_non_finite_and_huge_radius() {
+        let mut buf = vec![0u8; 64 * 48 * 4];
+        for hr in [f64::INFINITY, f64::NAN, 1e9] {
+            let written = render_overlay_rgba_into(64, 48, &[], 32.0, 24.0, hr, true, &mut buf);
+            assert_eq!(written, buf.len());
         }
     }
 }

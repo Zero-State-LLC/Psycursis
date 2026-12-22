@@ -2,6 +2,7 @@
 name = "psycursis-core"
 version = "8.0.0"
 edition = "2021"
+rust-version = "1.88"
 description = "Zero-dependency Rust native engine for Psycursis v8.0.0 Launch Apex (Boids, Minimum-Jerk Kinematics, Sys-0 Vision, Optical Flow, SSIM/dHash, RGBA Overlay Compositor & Native HTTP/WS MCP Server)"
 license = "Apache-2.0"
 authors = ["Zero-State LLC"]

@@ -296,9 +296,22 @@ impl<'a> Parser<'a> {
         if self.pos + 4 > self.bytes.len() {
             return Err("truncated \\uXXXX escape".to_string());
         }
-        let hex = &self.input[self.pos..self.pos + 4];
+        let raw = &self.bytes[self.pos..self.pos + 4];
         self.pos += 4;
-        u16::from_str_radix(hex, 16).map_err(|_| format!("invalid hex escape {hex:?}"))
+        if !raw.iter().all(u8::is_ascii_hexdigit) {
+            return Err(format!("invalid hex escape bytes {:02x?}", raw));
+        }
+        let mut val: u16 = 0;
+        for &b in raw {
+            let nibble = match b {
+                b'0'..=b'9' => (b - b'0') as u16,
+                b'a'..=b'f' => (b - b'a' + 10) as u16,
+                b'A'..=b'F' => (b - b'A' + 10) as u16,
+                _ => return Err("invalid hex digit".to_string()),
+            };
+            val = (val << 4) | nibble;
+        }
+        Ok(val)
     }
 
     fn parse_number(&mut self) -> Result<JsonValue, String> {
@@ -384,5 +397,11 @@ mod tests {
         assert!(JsonValue::parse(r#"{"a": 1} trailing"#).is_err());
         let deep = "[".repeat(80) + &"]".repeat(80);
         assert!(JsonValue::parse(&deep).is_err());
+    }
+
+    #[test]
+    fn test_rejects_multibyte_utf8_in_hex_escape_without_panic() {
+        assert!(JsonValue::parse(r#""\u000é""#).is_err());
+        assert!(JsonValue::parse(r#""\uéé""#).is_err());
     }
 }

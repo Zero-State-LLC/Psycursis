@@ -19,7 +19,55 @@ pub const DEFAULT_WRITE_TIMEOUT_SECS: u64 = 10;
 pub const DEFAULT_MAX_CONCURRENT_CONNS: usize = 64;
 const MAX_HTTP_BODY_BYTES: usize = 1_048_576;
 const MAX_HEADER_LINES: usize = 128;
+const MAX_HEADER_LINE_BYTES: usize = 8192;
 const MAX_WS_FRAME_BYTES: usize = 16 * 1024 * 1024;
+const SUPPORTED_PROTOCOLS: &[&str] = &["2024-11-05", "2025-03-26", "2025-06-18", "2025-11-25"];
+const PKG_VERSION: &str = env!("CARGO_PKG_VERSION");
+
+/// Read a single HTTP/WS line bounded to `max_bytes` bytes (excluding trailing check byte).
+fn read_line_bounded<R: BufRead>(reader: &mut R, max_bytes: usize) -> Result<Option<String>, &'static str> {
+    let mut line = String::new();
+    let n = reader
+        .by_ref()
+        .take(max_bytes as u64 + 1)
+        .read_line(&mut line)
+        .map_err(|_| "read_error")?;
+    if n == 0 {
+        return Ok(None);
+    }
+    if n > max_bytes || (line.len() == max_bytes && !line.ends_with('\n')) {
+        return Err("line_too_long");
+    }
+    Ok(Some(line))
+}
+
+/// Allow missing/empty/`null` Origin and `http(s)` loopback origins only.
+fn is_origin_allowed(origin: Option<&str>) -> bool {
+    let Some(raw) = origin else {
+        return true;
+    };
+    let trimmed = raw.trim();
+    if trimmed.is_empty() || trimmed.eq_ignore_ascii_case("null") {
+        return true;
+    }
+    let rest = if let Some(s) = trimmed.strip_prefix("http://") {
+        s
+    } else if let Some(s) = trimmed.strip_prefix("https://") {
+        s
+    } else {
+        return false;
+    };
+    let authority = rest.split(['/', '?', '#']).next().unwrap_or("");
+    let host = if let Some(after_open) = authority.strip_prefix('[') {
+        after_open.split(']').next().unwrap_or("")
+    } else {
+        authority.split(':').next().unwrap_or("")
+    };
+    matches!(
+        host.to_ascii_lowercase().as_str(),
+        "127.0.0.1" | "localhost" | "::1"
+    )
+}
 
 /// Pure-Rust SHA-1 (FIPS 180-4) used exclusively for RFC 6455 WebSocket handshakes.
 pub fn sha1_digest(data: &[u8]) -> [u8; 20] {
@@ -193,10 +241,11 @@ pub fn cdp_ws_ping(host: &str, port: usize, path: &str) -> Result<String, String
         ));
     }
     for _ in 0..MAX_HEADER_LINES {
-        let mut line = String::new();
-        let n = reader.read_line(&mut line).map_err(|e| e.to_string())?;
-        if n == 0 || line == "\r\n" || line == "\n" {
-            break;
+        match read_line_bounded(&mut reader, MAX_HEADER_LINE_BYTES) {
+            Ok(None) => break,
+            Ok(Some(line)) if line == "\r\n" || line == "\n" => break,
+            Ok(Some(_)) => {}
+            Err(e) => return Err(e.to_string()),
         }
     }
     let payload = br#"{"id":1,"method":"Browser.getVersion","params":{}}"#;
@@ -215,11 +264,26 @@ pub fn cdp_ws_ping(host: &str, port: usize, path: &str) -> Result<String, String
 }
 
 fn write_http(stream: &mut TcpStream, status: &str, ctype: &str, body: &str) {
+    write_http_cors(stream, status, ctype, body, Some("*"));
+}
+
+fn write_http_cors(
+    stream: &mut TcpStream,
+    status: &str,
+    ctype: &str,
+    body: &str,
+    cors_origin: Option<&str>,
+) {
+    let acao = match cors_origin {
+        Some(origin) => format!("Access-Control-Allow-Origin: {}\r\n", origin),
+        None => String::new(),
+    };
     let hdr = format!(
-        "HTTP/1.1 {}\r\nContent-Type: {}\r\nContent-Length: {}\r\nCache-Control: no-cache\r\nAccess-Control-Allow-Origin: *\r\nAccess-Control-Allow-Methods: GET, POST, OPTIONS\r\nAccess-Control-Allow-Headers: Content-Type, Accept\r\nConnection: close\r\n\r\n",
+        "HTTP/1.1 {}\r\nContent-Type: {}\r\nContent-Length: {}\r\nCache-Control: no-cache\r\n{}Access-Control-Allow-Methods: GET, POST, OPTIONS\r\nAccess-Control-Allow-Headers: Content-Type, Accept, Authorization, Mcp-Session-Id, Mcp-Protocol-Version\r\nConnection: close\r\n\r\n",
         status,
         ctype,
-        body.len()
+        body.len(),
+        acao
     );
     let _ = stream.write_all(hdr.as_bytes());
     let _ = stream.write_all(body.as_bytes());
@@ -269,27 +333,46 @@ fn quick_bench_json() -> String {
     )
 }
 
-/// Route a JSON-RPC 2.0 MCP request body using the real JSON parser.
-pub fn route_mcp_rpc(body: &str) -> String {
+/// Route a JSON-RPC 2.0 MCP request body, returning `None` for notifications.
+pub fn route_mcp_rpc_opt(body: &str) -> Option<String> {
     let parsed = match JsonValue::parse(body) {
         Ok(v) => v,
         Err(_) => {
-            return r#"{"jsonrpc":"2.0","id":null,"error":{"code":-32700,"message":"Parse error"}}"#
-                .to_string();
+            return Some(
+                r#"{"jsonrpc":"2.0","id":null,"error":{"code":-32700,"message":"Parse error"}}"#
+                    .to_string(),
+            );
         }
     };
-    let id = match parsed.get("id") {
+    let method = parsed.get("method").and_then(JsonValue::as_str);
+    let id_opt = parsed.get("id");
+    if id_opt.is_none()
+        || method
+            .map(|m| m.starts_with("notifications/"))
+            .unwrap_or(false)
+    {
+        return None;
+    }
+    let id = match id_opt {
         Some(v @ (JsonValue::Null | JsonValue::Number(_, _) | JsonValue::String(_))) => {
             v.to_json_string()
         }
         _ => "null".to_string(),
     };
-    let method = parsed.get("method").and_then(JsonValue::as_str);
-    match method {
-        Some("initialize") => format!(
-            "{{\"jsonrpc\":\"2.0\",\"id\":{},\"result\":{{\"protocolVersion\":\"2024-11-05\",\"capabilities\":{{\"tools\":{{}}}},\"serverInfo\":{{\"name\":\"psycursis-core\",\"version\":\"6.0.0\"}}}}}}",
-            id
-        ),
+    let resp = match method {
+        Some("initialize") => {
+            let req_proto = parsed
+                .get("params")
+                .and_then(|p| p.get("protocolVersion"))
+                .and_then(JsonValue::as_str);
+            let proto = req_proto
+                .filter(|p| SUPPORTED_PROTOCOLS.contains(p))
+                .unwrap_or("2025-11-25");
+            format!(
+                "{{\"jsonrpc\":\"2.0\",\"id\":{},\"result\":{{\"protocolVersion\":\"{}\",\"capabilities\":{{\"tools\":{{}}}},\"serverInfo\":{{\"name\":\"psycursis-core\",\"version\":\"{}\"}}}}}}",
+                id, proto, PKG_VERSION
+            )
+        }
         Some("ping") => format!("{{\"jsonrpc\":\"2.0\",\"id\":{},\"result\":{{}}}}", id),
         Some("tools/list") => format!(
             "{{\"jsonrpc\":\"2.0\",\"id\":{},\"result\":{{\"tools\":[{{\"name\":\"native_probe\",\"description\":\"Probe standalone Rust engine\",\"inputSchema\":{{\"type\":\"object\",\"properties\":{{}}}}}},{{\"name\":\"native_bench\",\"description\":\"Run standalone Rust Boids/vision benchmark\",\"inputSchema\":{{\"type\":\"object\",\"properties\":{{}}}}}}]}}}}",
@@ -317,7 +400,13 @@ pub fn route_mcp_rpc(body: &str) -> String {
             "{{\"jsonrpc\":\"2.0\",\"id\":{},\"error\":{{\"code\":-32601,\"message\":\"Method not found\"}}}}",
             id
         ),
-    }
+    };
+    Some(resp)
+}
+
+/// Route a JSON-RPC 2.0 MCP request body using the real JSON parser.
+pub fn route_mcp_rpc(body: &str) -> String {
+    route_mcp_rpc_opt(body).unwrap_or_default()
 }
 
 /// Bounded concurrency guard for incoming HTTP/SSE connections.
@@ -374,10 +463,20 @@ fn handle_client(mut stream: TcpStream) {
         Ok(s) => BufReader::new(s),
         Err(_) => return,
     };
-    let mut req_line = String::new();
-    if reader.read_line(&mut req_line).unwrap_or(0) == 0 {
-        return;
-    }
+    let req_line = match read_line_bounded(&mut reader, MAX_HEADER_LINE_BYTES) {
+        Ok(Some(line)) => line,
+        Ok(None) => return,
+        Err("line_too_long") => {
+            write_http(
+                &mut stream,
+                "431 Request Header Fields Too Large",
+                "application/json",
+                "{\"error\":\"Request line too long\"}",
+            );
+            return;
+        }
+        Err(_) => return,
+    };
     let parts: Vec<&str> = req_line.split_whitespace().collect();
     if parts.len() < 2 {
         write_http(&mut stream, "400 Bad Request", "text/plain", "Bad Request");
@@ -385,12 +484,25 @@ fn handle_client(mut stream: TcpStream) {
     }
     let method = parts[0].to_uppercase();
     let path = parts[1].split('?').next().unwrap_or("/");
-    let mut content_len = 0usize;
+    let mut content_len: Option<usize> = None;
+    let mut origin: Option<String> = None;
     let mut header_count = 0usize;
     loop {
-        let mut line = String::new();
-        let n = reader.read_line(&mut line).unwrap_or(0);
-        if n == 0 || line == "\r\n" || line == "\n" {
+        let line = match read_line_bounded(&mut reader, MAX_HEADER_LINE_BYTES) {
+            Ok(Some(l)) => l,
+            Ok(None) => break,
+            Err("line_too_long") => {
+                write_http(
+                    &mut stream,
+                    "431 Request Header Fields Too Large",
+                    "application/json",
+                    "{\"error\":\"Header line too long\"}",
+                );
+                return;
+            }
+            Err(_) => return,
+        };
+        if line == "\r\n" || line == "\n" {
             break;
         }
         header_count += 1;
@@ -404,8 +516,10 @@ fn handle_client(mut stream: TcpStream) {
             return;
         }
         if let Some((k, v)) = line.split_once(':') {
-            if k.trim().eq_ignore_ascii_case("content-length") {
-                content_len = match v.trim().parse::<usize>() {
+            let key = k.trim();
+            let val_s = v.trim();
+            if key.eq_ignore_ascii_case("content-length") {
+                let parsed_len = match val_s.parse::<usize>() {
                     Ok(val) => val,
                     Err(_) => {
                         write_http(
@@ -417,10 +531,45 @@ fn handle_client(mut stream: TcpStream) {
                         return;
                     }
                 };
+                if let Some(prev) = content_len {
+                    if prev != parsed_len {
+                        write_http(
+                            &mut stream,
+                            "400 Bad Request",
+                            "application/json",
+                            "{\"error\":\"Conflicting Content-Length headers\"}",
+                        );
+                        return;
+                    }
+                }
+                content_len = Some(parsed_len);
+            } else if key.eq_ignore_ascii_case("transfer-encoding")
+                && val_s.to_ascii_lowercase().contains("chunked")
+            {
+                write_http(
+                    &mut stream,
+                    "501 Not Implemented",
+                    "application/json",
+                    "{\"error\":\"Chunked Transfer-Encoding not supported\"}",
+                );
+                return;
+            } else if key.eq_ignore_ascii_case("origin") {
+                origin = Some(val_s.to_string());
             }
         }
     }
-    if content_len > MAX_HTTP_BODY_BYTES {
+    if !is_origin_allowed(origin.as_deref()) {
+        write_http_cors(
+            &mut stream,
+            "403 Forbidden",
+            "application/json",
+            "{\"error\":\"Forbidden origin\"}",
+            None,
+        );
+        return;
+    }
+    let body_len = content_len.unwrap_or(0);
+    if body_len > MAX_HTTP_BODY_BYTES {
         write_http(
             &mut stream,
             "413 Payload Too Large",
@@ -429,7 +578,7 @@ fn handle_client(mut stream: TcpStream) {
         );
         return;
     }
-    let mut body_buf = vec![0u8; content_len];
+    let mut body_buf = vec![0u8; body_len];
     if !body_buf.is_empty() && reader.read_exact(&mut body_buf).is_err() {
         write_http(
             &mut stream,
@@ -439,16 +588,33 @@ fn handle_client(mut stream: TcpStream) {
         );
         return;
     }
-    let body = String::from_utf8_lossy(&body_buf);
+    let body = match std::str::from_utf8(&body_buf) {
+        Ok(s) => s,
+        Err(_) => {
+            write_http(
+                &mut stream,
+                "400 Bad Request",
+                "application/json",
+                "{\"error\":\"Invalid UTF-8 body\"}",
+            );
+            return;
+        }
+    };
 
     if method == "OPTIONS" {
-        write_http(&mut stream, "204 No Content", "text/plain", "");
+        write_http_cors(
+            &mut stream,
+            "204 No Content",
+            "text/plain",
+            "",
+            origin.as_deref().or(Some("*")),
+        );
         return;
     }
     if method == "GET" && path == "/health" {
         let payload = format!(
-            "{{\"ok\":true,\"name\":\"psycursis-core\",\"version\":\"6.0.0\",\"abi_version\":{},\"runtime\":\"rust_standalone\"}}",
-            PSY_ABI_VERSION
+            "{{\"ok\":true,\"name\":\"psycursis-core\",\"version\":\"{}\",\"abi_version\":{},\"runtime\":\"rust_standalone\"}}",
+            PKG_VERSION, PSY_ABI_VERSION
         );
         write_http(&mut stream, "200 OK", "application/json", &payload);
         return;
@@ -456,8 +622,8 @@ fn handle_client(mut stream: TcpStream) {
     if method == "GET" && path == "/events" {
         let hdr = "HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nCache-Control: no-cache\r\nAccess-Control-Allow-Origin: *\r\nConnection: close\r\n\r\n";
         let hello = format!(
-            "event: hello\ndata: {{\"ok\":true,\"runtime\":\"rust_standalone\",\"version\":\"6.0.0\",\"abi_version\":{}}}\n\n",
-            PSY_ABI_VERSION
+            "event: hello\ndata: {{\"ok\":true,\"runtime\":\"rust_standalone\",\"version\":\"{}\",\"abi_version\":{}}}\n\n",
+            PKG_VERSION, PSY_ABI_VERSION
         );
         let _ = stream.write_all(hdr.as_bytes());
         let _ = stream.write_all(hello.as_bytes());
@@ -465,8 +631,10 @@ fn handle_client(mut stream: TcpStream) {
         return;
     }
     if method == "POST" && path == "/mcp" {
-        let resp = route_mcp_rpc(&body);
-        write_http(&mut stream, "200 OK", "application/json", &resp);
+        match route_mcp_rpc_opt(body) {
+            Some(resp) => write_http(&mut stream, "200 OK", "application/json", &resp),
+            None => write_http(&mut stream, "202 Accepted", "application/json", ""),
+        }
         return;
     }
     write_http(
@@ -484,18 +652,22 @@ pub fn serve_native_mcp(host: &str, port: usize) -> Result<(), String> {
     let bound = listener.local_addr().map_err(|e| e.to_string())?;
     let limiter = ConnectionLimiter::new(DEFAULT_MAX_CONCURRENT_CONNS);
     println!(
-        "{{\"ok\":true,\"event\":\"listening\",\"name\":\"psycursis-core\",\"version\":\"6.0.0\",\"addr\":\"{}\",\"max_connections\":{}}}",
-        bound, DEFAULT_MAX_CONCURRENT_CONNS
+        "{{\"ok\":true,\"event\":\"listening\",\"name\":\"psycursis-core\",\"version\":\"{}\",\"addr\":\"{}\",\"max_connections\":{}}}",
+        PKG_VERSION, bound, DEFAULT_MAX_CONCURRENT_CONNS
     );
     let _ = std::io::stdout().flush();
     for mut stream in listener.incoming().flatten() {
         if let Some(permit) = limiter.try_acquire() {
-            thread::spawn(move || {
+            let spawn_res = thread::Builder::new().spawn(move || {
                 let _permit = permit;
                 handle_client(stream);
             });
+            if spawn_res.is_err() {
+                // Re-acquire stream not possible after move; OS exhaustion logged cleanly
+                eprintln!("psycursis-core: failed to spawn worker thread");
+            }
         } else {
-            let _ = stream.set_write_timeout(Some(Duration::from_secs(2)));
+            let _ = stream.set_write_timeout(Some(Duration::from_millis(200)));
             write_http(
                 &mut stream,
                 "503 Service Unavailable",
@@ -549,7 +721,65 @@ mod tests {
         let mut out2 = String::new();
         s2.read_to_string(&mut out2).unwrap();
         assert!(out2.contains("psycursis-core"));
-        assert!(out2.contains("6.0.0"));
+        assert!(out2.contains(PKG_VERSION));
+    }
+
+    #[test]
+    fn test_http_hardening_origin_line_cap_conflict_and_notification() {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = listener.local_addr().unwrap().port();
+        thread::spawn(move || {
+            for s in listener.incoming().take(4).flatten() {
+                handle_client(s);
+            }
+        });
+
+        // 1. Spoofed Origin -> 403 without ACAO
+        let mut s_orig = TcpStream::connect(("127.0.0.1", port)).unwrap();
+        s_orig
+            .write_all(
+                b"GET /health HTTP/1.1\r\nHost: 127.0.0.1\r\nOrigin: https://evil.example.com\r\n\r\n",
+            )
+            .unwrap();
+        let mut out_orig = String::new();
+        s_orig.read_to_string(&mut out_orig).unwrap();
+        assert!(out_orig.starts_with("HTTP/1.1 403"));
+        assert!(!out_orig.to_ascii_lowercase().contains("access-control-allow-origin"));
+
+        // 2. Oversized header line -> 431
+        let long_hdr = format!(
+            "GET /health HTTP/1.1\r\nHost: 127.0.0.1\r\nX-Pad: {}\r\n\r\n",
+            "a".repeat(MAX_HEADER_LINE_BYTES + 64)
+        );
+        let mut s_line = TcpStream::connect(("127.0.0.1", port)).unwrap();
+        s_line.write_all(long_hdr.as_bytes()).unwrap();
+        let mut out_line = String::new();
+        s_line.read_to_string(&mut out_line).unwrap();
+        assert!(out_line.starts_with("HTTP/1.1 431"));
+
+        // 3. Conflicting Content-Length headers -> 400
+        let mut s_cl = TcpStream::connect(("127.0.0.1", port)).unwrap();
+        s_cl.write_all(
+            b"POST /mcp HTTP/1.1\r\nHost: 127.0.0.1\r\nContent-Length: 2\r\nContent-Length: 4\r\n\r\n{}",
+        )
+        .unwrap();
+        let mut out_cl = String::new();
+        s_cl.read_to_string(&mut out_cl).unwrap();
+        assert!(out_cl.starts_with("HTTP/1.1 400"));
+
+        // 4. JSON-RPC notification -> 202 Accepted
+        let notif = r#"{"jsonrpc":"2.0","method":"notifications/initialized","params":{}}"#;
+        let req_n = format!(
+            "POST /mcp HTTP/1.1\r\nHost: 127.0.0.1\r\nContent-Length: {}\r\n\r\n{}",
+            notif.len(),
+            notif
+        );
+        let mut s_n = TcpStream::connect(("127.0.0.1", port)).unwrap();
+        s_n.write_all(req_n.as_bytes()).unwrap();
+        let mut out_n = String::new();
+        s_n.read_to_string(&mut out_n).unwrap();
+        assert!(out_n.starts_with("HTTP/1.1 202"));
+        assert!(route_mcp_rpc_opt(notif).is_none());
     }
 
     #[test]

@@ -83,28 +83,48 @@ def decode_png_to_rgb(
         if data_end + 4 > len(png_bytes):
             raise ValueError(f"Truncated PNG chunk {ctype!r}")
         cdata = png_bytes[pos + 8 : data_end]
+        stored_crc = struct.unpack(">I", png_bytes[data_end : data_end + 4])[0]
+        actual_crc = zlib.crc32(ctype + cdata) & 0xFFFFFFFF
+        if stored_crc != actual_crc:
+            raise ValueError(
+                f"CRC mismatch in PNG chunk {ctype!r}: stored=0x{stored_crc:08x}, actual=0x{actual_crc:08x}"
+            )
         pos = data_end + 4
         if ctype == b"IHDR":
+            if seen_ihdr:
+                raise ValueError("Duplicate IHDR chunk")
+            if pos != 8 + 12 + 13:
+                raise ValueError("IHDR must be the first PNG chunk")
             if len(cdata) != 13:
                 raise ValueError(f"Invalid IHDR chunk length: {len(cdata)}")
-            width, height, bit_depth, color_type, _, _, _ = struct.unpack(">IIBBBBB", cdata)
+            width, height, bit_depth, color_type, compression, filter_method, interlace = (
+                struct.unpack(">IIBBBBB", cdata)
+            )
+            if width <= 0 or height <= 0:
+                raise ValueError(f"Invalid PNG dimensions: {width}x{height}")
+            if width > max_width or height > max_height:
+                raise ValueError(
+                    f"PNG dimensions {width}x{height} exceed maximum allowed {max_width}x{max_height}"
+                )
+            if width * height > max_pixels:
+                raise ValueError(f"PNG pixel count {width * height} exceeds maximum allowed {max_pixels}")
+            if bit_depth != 8 or color_type not in (2, 6):
+                raise ValueError(f"Unsupported PNG format: bit_depth={bit_depth}, color_type={color_type}")
+            if compression != 0 or filter_method != 0:
+                raise ValueError(
+                    f"Unsupported PNG compression/filter method: compression={compression}, filter={filter_method}"
+                )
+            if interlace != 0:
+                raise ValueError(f"Unsupported interlaced PNG (interlace={interlace})")
             seen_ihdr = True
         elif ctype == b"IDAT":
+            if not seen_ihdr:
+                raise ValueError("IDAT encountered before IHDR")
             idat_parts.append(cdata)
         elif ctype == b"IEND":
             break
     if not seen_ihdr:
         raise ValueError("Missing IHDR chunk")
-    if width <= 0 or height <= 0:
-        raise ValueError(f"Invalid PNG dimensions: {width}x{height}")
-    if width > max_width or height > max_height:
-        raise ValueError(
-            f"PNG dimensions {width}x{height} exceed maximum allowed {max_width}x{max_height}"
-        )
-    if width * height > max_pixels:
-        raise ValueError(f"PNG pixel count {width * height} exceeds maximum allowed {max_pixels}")
-    if bit_depth != 8 or color_type not in (2, 6):
-        raise ValueError(f"Unsupported PNG format: bit_depth={bit_depth}, color_type={color_type}")
     if not idat_parts:
         raise ValueError("Missing IDAT chunk")
 
@@ -120,16 +140,19 @@ def decode_png_to_rgb(
     decompressor = zlib.decompressobj()
     raw_parts: list[bytes] = []
     total_out = 0
-    for part in idat_parts:
-        remaining = max_decomp - total_out + 1
-        chunk = decompressor.decompress(part, remaining)
-        total_out += len(chunk)
-        if total_out > max_decomp or decompressor.unconsumed_tail:
-            raise ValueError(
-                f"PNG decompressed data exceeds maximum allowed size ({max_decomp} bytes)"
-            )
-        raw_parts.append(chunk)
-    tail = decompressor.flush()
+    try:
+        for part in idat_parts:
+            remaining = max_decomp - total_out + 1
+            chunk = decompressor.decompress(part, remaining)
+            total_out += len(chunk)
+            if total_out > max_decomp or decompressor.unconsumed_tail:
+                raise ValueError(
+                    f"PNG decompressed data exceeds maximum allowed size ({max_decomp} bytes)"
+                )
+            raw_parts.append(chunk)
+        tail = decompressor.flush()
+    except zlib.error as exc:
+        raise ValueError(f"Corrupt PNG zlib stream: {exc}") from exc
     total_out += len(tail)
     if total_out > max_decomp:
         raise ValueError(

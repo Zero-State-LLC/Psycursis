@@ -7,13 +7,59 @@
 use std::collections::HashMap;
 use std::env;
 use std::fs;
-use std::io::{BufRead, BufReader, Write};
+use std::io::{BufRead, BufReader, Read, Write};
 use std::net::TcpStream;
+use std::time::Duration;
 
 use psycursis_core::json::JsonValue;
 use psycursis_core::{
     render_overlay_rgba, render_overlay_rgba_into, PsyOverlayCursor, PSY_ABI_VERSION,
 };
+
+const MAX_OVERLAY_DIM: usize = 16_384;
+const MAX_OVERLAY_PIXELS: usize = 67_108_864;
+const MAX_SSE_LINE_BYTES: usize = 65_536;
+
+fn validate_overlay_dims(width: usize, height: usize) -> Result<usize, String> {
+    if width == 0 || height == 0 {
+        return Err(format!("invalid overlay dimensions: {width}x{height}"));
+    }
+    if width > MAX_OVERLAY_DIM || height > MAX_OVERLAY_DIM {
+        return Err(format!(
+            "overlay dimensions {width}x{height} exceed max {MAX_OVERLAY_DIM}"
+        ));
+    }
+    let pixels = width
+        .checked_mul(height)
+        .ok_or_else(|| "overlay pixel count overflow".to_string())?;
+    if pixels > MAX_OVERLAY_PIXELS {
+        return Err(format!(
+            "overlay pixel count {pixels} exceeds max {MAX_OVERLAY_PIXELS}"
+        ));
+    }
+    pixels
+        .checked_mul(4)
+        .ok_or_else(|| "overlay byte size overflow".to_string())
+}
+
+fn read_line_bounded<R: BufRead>(
+    reader: &mut R,
+    max_bytes: usize,
+) -> Result<Option<String>, &'static str> {
+    let mut line = String::new();
+    let n = reader
+        .by_ref()
+        .take(max_bytes as u64 + 1)
+        .read_line(&mut line)
+        .map_err(|_| "read_error")?;
+    if n == 0 {
+        return Ok(None);
+    }
+    if n > max_bytes || (line.len() == max_bytes && !line.ends_with('\n')) {
+        return Err("line_too_long");
+    }
+    Ok(Some(line))
+}
 
 #[cfg(target_os = "windows")]
 #[allow(dead_code, non_snake_case, clippy::upper_case_acronyms)]
@@ -132,8 +178,12 @@ fn parse_arg<'a>(args: &'a [String], flag: &str) -> Option<&'a str> {
 }
 
 fn write_ppm(path: &str, width: usize, height: usize, rgba: &[u8]) -> Result<(), String> {
+    let rgb_len = width
+        .checked_mul(height)
+        .and_then(|v| v.checked_mul(3))
+        .ok_or_else(|| "PPM byte size overflow".to_string())?;
     let mut out = format!("P6\n{} {}\n255\n", width, height).into_bytes();
-    out.reserve(width * height * 3);
+    out.reserve(rgb_len);
     for px in rgba.as_chunks::<4>().0 {
         let a = px[3] as f32 / 255.0;
         let r = (px[0] as f32 * a + 4.0 * (1.0 - a)).round() as u8;
@@ -216,6 +266,13 @@ fn run_headless(width: usize, height: usize, dump_ppm: Option<&str>) {
 }
 
 fn run_sse_loop(host: &str, port: usize, width: usize, height: usize, max_events: usize) {
+    let buf_bytes = match validate_overlay_dims(width, height) {
+        Ok(b) => b,
+        Err(e) => {
+            eprintln!("overlay dimension error: {}", e);
+            std::process::exit(1);
+        }
+    };
     let addr = format!("{}:{}", host, port);
     let mut stream = match TcpStream::connect(&addr) {
         Ok(s) => s,
@@ -224,16 +281,48 @@ fn run_sse_loop(host: &str, port: usize, width: usize, height: usize, max_events
             std::process::exit(1);
         }
     };
+    let _ = stream.set_read_timeout(Some(Duration::from_secs(30)));
+    let _ = stream.set_write_timeout(Some(Duration::from_secs(10)));
     let req = format!(
         "GET /events HTTP/1.1\r\nHost: {}\r\nAccept: text/event-stream\r\nConnection: keep-alive\r\n\r\n",
         addr
     );
-    let _ = stream.write_all(req.as_bytes());
-    let reader = BufReader::new(stream);
+    if let Err(e) = stream.write_all(req.as_bytes()) {
+        eprintln!("overlay write failed: {}", e);
+        std::process::exit(1);
+    }
+    let mut reader = BufReader::new(stream);
+    let status_line = match read_line_bounded(&mut reader, MAX_SSE_LINE_BYTES) {
+        Ok(Some(line)) => line,
+        _ => {
+            eprintln!("overlay failed to read HTTP status line");
+            std::process::exit(1);
+        }
+    };
+    if !status_line.contains(" 200") {
+        eprintln!("overlay expected HTTP 200, got {}", status_line.trim());
+        std::process::exit(1);
+    }
+    for _ in 0..128 {
+        match read_line_bounded(&mut reader, MAX_SSE_LINE_BYTES) {
+            Ok(Some(line)) if line == "\r\n" || line == "\n" => break,
+            Ok(Some(_)) => {}
+            _ => {
+                eprintln!("overlay invalid HTTP headers");
+                std::process::exit(1);
+            }
+        }
+    }
     let mut cursors: HashMap<String, PsyOverlayCursor> = HashMap::new();
-    let mut scratch_rgba = vec![0u8; width.saturating_mul(height).saturating_mul(4)];
+    let mut scratch_rgba = vec![0u8; buf_bytes];
     let mut seen = 0usize;
-    for line in reader.lines().map_while(Result::ok) {
+    loop {
+        let line = match read_line_bounded(&mut reader, MAX_SSE_LINE_BYTES) {
+            Ok(Some(l)) => l,
+            Ok(None) => break,
+            Err("line_too_long") => continue,
+            Err(_) => break,
+        };
         if !line.starts_with("data:") {
             continue;
         }
@@ -305,6 +394,10 @@ fn main() {
         return;
     }
     if args.iter().any(|a| a == "--headless") {
+        if let Err(e) = validate_overlay_dims(width, height) {
+            eprintln!("overlay dimension error: {}", e);
+            std::process::exit(1);
+        }
         run_headless(width, height, dump_ppm);
         return;
     }

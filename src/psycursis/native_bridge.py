@@ -12,6 +12,9 @@ from pathlib import Path
 from typing import Any
 
 EXPECTED_ABI_VERSION = 750
+MAX_OVERLAY_DIM = 16384
+MAX_OVERLAY_PIXELS = 67_108_864
+_CHECKED_FFI_SYMBOLS: set[str] = set()
 
 
 class _PsySsimResult(ctypes.Structure):
@@ -164,19 +167,115 @@ def _load_native_lib() -> tuple[ctypes.CDLL | None, str | None, str | None]:
             ]
             lib.psy_frame_diff_hotspots.restype = ctypes.c_size_t
 
-            lib.psy_frame_diff_hotspots_checked.argtypes = [
-                ctypes.c_char_p,
-                ctypes.c_size_t,
-                ctypes.c_char_p,
-                ctypes.c_size_t,
-                ctypes.c_size_t,
-                ctypes.c_size_t,
-                ctypes.c_uint8,
-                ctypes.c_size_t,
-                ctypes.POINTER(_PsyHotspotBox),
-                ctypes.c_size_t,
+            _optional_specs: list[tuple[str, list[Any], Any]] = [
+                (
+                    "psy_frame_diff_hotspots_checked",
+                    [
+                        ctypes.c_char_p,
+                        ctypes.c_size_t,
+                        ctypes.c_char_p,
+                        ctypes.c_size_t,
+                        ctypes.c_size_t,
+                        ctypes.c_size_t,
+                        ctypes.c_uint8,
+                        ctypes.c_size_t,
+                        ctypes.POINTER(_PsyHotspotBox),
+                        ctypes.c_size_t,
+                    ],
+                    ctypes.c_size_t,
+                ),
+                (
+                    "psy_template_locate_checked",
+                    [
+                        ctypes.c_char_p,
+                        ctypes.c_size_t,
+                        ctypes.c_size_t,
+                        ctypes.c_size_t,
+                        ctypes.c_char_p,
+                        ctypes.c_size_t,
+                        ctypes.c_size_t,
+                        ctypes.c_size_t,
+                        ctypes.c_size_t,
+                        ctypes.POINTER(ctypes.c_uint32),
+                        ctypes.POINTER(ctypes.c_uint32),
+                        ctypes.POINTER(ctypes.c_float),
+                    ],
+                    ctypes.c_int32,
+                ),
+                (
+                    "psy_optical_flow_predict_checked",
+                    [
+                        ctypes.c_char_p,
+                        ctypes.c_size_t,
+                        ctypes.c_char_p,
+                        ctypes.c_size_t,
+                        ctypes.c_size_t,
+                        ctypes.c_size_t,
+                        ctypes.c_size_t,
+                        ctypes.c_size_t,
+                        ctypes.c_size_t,
+                        ctypes.c_size_t,
+                        ctypes.c_size_t,
+                        ctypes.c_double,
+                        ctypes.c_double,
+                        ctypes.POINTER(_PsyFlowResult),
+                    ],
+                    ctypes.c_int32,
+                ),
+                (
+                    "psy_render_overlay_rgba_checked",
+                    [
+                        ctypes.c_size_t,
+                        ctypes.c_size_t,
+                        ctypes.POINTER(_PsyOverlayCursor),
+                        ctypes.c_size_t,
+                        ctypes.c_double,
+                        ctypes.c_double,
+                        ctypes.c_double,
+                        ctypes.c_int32,
+                        ctypes.c_char_p,
+                        ctypes.c_size_t,
+                    ],
+                    ctypes.c_size_t,
+                ),
+                (
+                    "psy_ssim_diff_checked",
+                    [
+                        ctypes.c_char_p,
+                        ctypes.c_size_t,
+                        ctypes.c_char_p,
+                        ctypes.c_size_t,
+                        ctypes.c_uint32,
+                        ctypes.c_uint32,
+                        ctypes.POINTER(_PsySsimResult),
+                    ],
+                    ctypes.c_int32,
+                ),
+                (
+                    "psy_roi_delta_checked",
+                    [
+                        ctypes.c_char_p,
+                        ctypes.c_size_t,
+                        ctypes.c_char_p,
+                        ctypes.c_size_t,
+                        ctypes.c_uint32,
+                        ctypes.c_uint32,
+                        ctypes.c_uint32,
+                        ctypes.c_uint32,
+                        ctypes.c_uint32,
+                        ctypes.c_uint32,
+                        ctypes.POINTER(_PsyRoiDeltaResult),
+                    ],
+                    ctypes.c_int32,
+                ),
             ]
-            lib.psy_frame_diff_hotspots_checked.restype = ctypes.c_size_t
+            _CHECKED_FFI_SYMBOLS.clear()
+            for sym, argtypes, restype in _optional_specs:
+                if hasattr(lib, sym):
+                    fn = getattr(lib, sym)
+                    fn.argtypes = argtypes
+                    fn.restype = restype
+                    _CHECKED_FFI_SYMBOLS.add(sym)
 
             lib.psy_template_locate.argtypes = [
                 ctypes.c_char_p,
@@ -191,22 +290,6 @@ def _load_native_lib() -> tuple[ctypes.CDLL | None, str | None, str | None]:
                 ctypes.POINTER(ctypes.c_float),
             ]
             lib.psy_template_locate.restype = ctypes.c_int32
-
-            lib.psy_template_locate_checked.argtypes = [
-                ctypes.c_char_p,
-                ctypes.c_size_t,
-                ctypes.c_size_t,
-                ctypes.c_size_t,
-                ctypes.c_char_p,
-                ctypes.c_size_t,
-                ctypes.c_size_t,
-                ctypes.c_size_t,
-                ctypes.c_size_t,
-                ctypes.POINTER(ctypes.c_uint32),
-                ctypes.POINTER(ctypes.c_uint32),
-                ctypes.POINTER(ctypes.c_float),
-            ]
-            lib.psy_template_locate_checked.restype = ctypes.c_int32
 
             lib.psy_layout_overlaps_sweep.argtypes = [
                 ctypes.POINTER(_PsyRect),
@@ -233,24 +316,6 @@ def _load_native_lib() -> tuple[ctypes.CDLL | None, str | None, str | None]:
             ]
             lib.psy_optical_flow_predict.restype = ctypes.c_int32
 
-            lib.psy_optical_flow_predict_checked.argtypes = [
-                ctypes.c_char_p,
-                ctypes.c_size_t,
-                ctypes.c_char_p,
-                ctypes.c_size_t,
-                ctypes.c_size_t,
-                ctypes.c_size_t,
-                ctypes.c_size_t,
-                ctypes.c_size_t,
-                ctypes.c_size_t,
-                ctypes.c_size_t,
-                ctypes.c_size_t,
-                ctypes.c_double,
-                ctypes.c_double,
-                ctypes.POINTER(_PsyFlowResult),
-            ]
-            lib.psy_optical_flow_predict_checked.restype = ctypes.c_int32
-
             lib.psy_render_overlay_rgba.argtypes = [
                 ctypes.c_size_t,
                 ctypes.c_size_t,
@@ -264,20 +329,6 @@ def _load_native_lib() -> tuple[ctypes.CDLL | None, str | None, str | None]:
             ]
             lib.psy_render_overlay_rgba.restype = ctypes.c_size_t
 
-            lib.psy_render_overlay_rgba_checked.argtypes = [
-                ctypes.c_size_t,
-                ctypes.c_size_t,
-                ctypes.POINTER(_PsyOverlayCursor),
-                ctypes.c_size_t,
-                ctypes.c_double,
-                ctypes.c_double,
-                ctypes.c_double,
-                ctypes.c_int32,
-                ctypes.c_char_p,
-                ctypes.c_size_t,
-            ]
-            lib.psy_render_overlay_rgba_checked.restype = ctypes.c_size_t
-
             lib.psy_ssim_diff.argtypes = [
                 ctypes.c_char_p,
                 ctypes.c_char_p,
@@ -286,17 +337,6 @@ def _load_native_lib() -> tuple[ctypes.CDLL | None, str | None, str | None]:
                 ctypes.POINTER(_PsySsimResult),
             ]
             lib.psy_ssim_diff.restype = ctypes.c_int32
-
-            lib.psy_ssim_diff_checked.argtypes = [
-                ctypes.c_char_p,
-                ctypes.c_size_t,
-                ctypes.c_char_p,
-                ctypes.c_size_t,
-                ctypes.c_uint32,
-                ctypes.c_uint32,
-                ctypes.POINTER(_PsySsimResult),
-            ]
-            lib.psy_ssim_diff_checked.restype = ctypes.c_int32
 
             lib.psy_roi_delta.argtypes = [
                 ctypes.c_char_p,
@@ -310,21 +350,6 @@ def _load_native_lib() -> tuple[ctypes.CDLL | None, str | None, str | None]:
                 ctypes.POINTER(_PsyRoiDeltaResult),
             ]
             lib.psy_roi_delta.restype = ctypes.c_int32
-
-            lib.psy_roi_delta_checked.argtypes = [
-                ctypes.c_char_p,
-                ctypes.c_size_t,
-                ctypes.c_char_p,
-                ctypes.c_size_t,
-                ctypes.c_uint32,
-                ctypes.c_uint32,
-                ctypes.c_uint32,
-                ctypes.c_uint32,
-                ctypes.c_uint32,
-                ctypes.c_uint32,
-                ctypes.POINTER(_PsyRoiDeltaResult),
-            ]
-            lib.psy_roi_delta_checked.restype = ctypes.c_int32
 
             lib.psy_smooth_trajectory.argtypes = [
                 ctypes.c_double,
@@ -521,20 +546,25 @@ def frame_diff_hotspots(
 
     if use_native and _NATIVE_LIB is not None:
         out_boxes = (_PsyHotspotBox * mb)()
-        count = int(
-            _NATIVE_LIB.psy_frame_diff_hotspots_checked(
-                buf_a,
-                len(buf_a),
-                buf_b,
-                len(buf_b),
-                w,
-                h,
-                thr,
-                cs,
-                out_boxes,
-                mb,
+        if "psy_frame_diff_hotspots_checked" in _CHECKED_FFI_SYMBOLS:
+            count = int(
+                _NATIVE_LIB.psy_frame_diff_hotspots_checked(
+                    buf_a,
+                    len(buf_a),
+                    buf_b,
+                    len(buf_b),
+                    w,
+                    h,
+                    thr,
+                    cs,
+                    out_boxes,
+                    mb,
+                )
             )
-        )
+        else:
+            count = int(
+                _NATIVE_LIB.psy_frame_diff_hotspots(buf_a, buf_b, w, h, thr, cs, out_boxes, mb)
+            )
         boxes = [
             {
                 "x": int(out_boxes[i].x),
@@ -651,22 +681,38 @@ def locate_template(
         ox = ctypes.c_uint32(0)
         oy = ctypes.c_uint32(0)
         oscore = ctypes.c_float(0.0)
-        ok = int(
-            _NATIVE_LIB.psy_template_locate_checked(
-                scr_buf,
-                len(scr_buf),
-                sw_i,
-                sh_i,
-                tpl_buf,
-                len(tpl_buf),
-                tw_i,
-                th_i,
-                st,
-                ctypes.byref(ox),
-                ctypes.byref(oy),
-                ctypes.byref(oscore),
+        if "psy_template_locate_checked" in _CHECKED_FFI_SYMBOLS:
+            ok = int(
+                _NATIVE_LIB.psy_template_locate_checked(
+                    scr_buf,
+                    len(scr_buf),
+                    sw_i,
+                    sh_i,
+                    tpl_buf,
+                    len(tpl_buf),
+                    tw_i,
+                    th_i,
+                    st,
+                    ctypes.byref(ox),
+                    ctypes.byref(oy),
+                    ctypes.byref(oscore),
+                )
             )
-        )
+        else:
+            ok = int(
+                _NATIVE_LIB.psy_template_locate(
+                    scr_buf,
+                    sw_i,
+                    sh_i,
+                    tpl_buf,
+                    tw_i,
+                    th_i,
+                    st,
+                    ctypes.byref(ox),
+                    ctypes.byref(oy),
+                    ctypes.byref(oscore),
+                )
+            )
         if not ok:
             return {"found": False, "backend": "rust_cdylib", "score": 0.0}
         return {
@@ -849,24 +895,42 @@ def optical_flow_predict(
 
     if use_native and _NATIVE_LIB is not None:
         out = _PsyFlowResult()
-        ok = int(
-            _NATIVE_LIB.psy_optical_flow_predict_checked(
-                buf_a,
-                len(buf_a),
-                buf_b,
-                len(buf_b),
-                w,
-                h,
-                rx_i,
-                ry_i,
-                rw_i,
-                rh_i,
-                sr,
-                float(dt_ms),
-                float(lead_ms),
-                ctypes.byref(out),
+        if "psy_optical_flow_predict_checked" in _CHECKED_FFI_SYMBOLS:
+            ok = int(
+                _NATIVE_LIB.psy_optical_flow_predict_checked(
+                    buf_a,
+                    len(buf_a),
+                    buf_b,
+                    len(buf_b),
+                    w,
+                    h,
+                    rx_i,
+                    ry_i,
+                    rw_i,
+                    rh_i,
+                    sr,
+                    float(dt_ms),
+                    float(lead_ms),
+                    ctypes.byref(out),
+                )
             )
-        )
+        else:
+            ok = int(
+                _NATIVE_LIB.psy_optical_flow_predict(
+                    buf_a,
+                    buf_b,
+                    w,
+                    h,
+                    rx_i,
+                    ry_i,
+                    rw_i,
+                    rh_i,
+                    sr,
+                    float(dt_ms),
+                    float(lead_ms),
+                    ctypes.byref(out),
+                )
+            )
         if not ok:
             return {"found": False, "backend": "rust_cdylib"}
         return {
@@ -942,6 +1006,10 @@ def render_overlay_rgba(
 ) -> dict[str, Any]:
     """Composite cursors + Co-Op Shield into a transparent RGBA byte buffer."""
     w, h = max(1, int(width)), max(1, int(height))
+    if w > MAX_OVERLAY_DIM or h > MAX_OVERLAY_DIM or w * h > MAX_OVERLAY_PIXELS:
+        raise ValueError(
+            f"Overlay dimensions {w}x{h} exceed maximum allowed ({MAX_OVERLAY_DIM}px / {MAX_OVERLAY_PIXELS}px^2)"
+        )
     b = bubble or {}
     hx, hy, hr = float(b.get("x", 0.0)), float(b.get("y", 0.0)), float(b.get("radius", 0.0))
     b_active = bool(b.get("active", False))
@@ -959,9 +1027,14 @@ def render_overlay_rgba(
             arr[i].is_esc = 1 if c.get("is_esc") else 0
         out_len = w * h * 4
         out_buf = ctypes.create_string_buffer(out_len)
-        _NATIVE_LIB.psy_render_overlay_rgba_checked(
-            w, h, arr if n > 0 else None, n, hx, hy, hr, 1 if b_active else 0, out_buf, out_len
-        )
+        if "psy_render_overlay_rgba_checked" in _CHECKED_FFI_SYMBOLS:
+            _NATIVE_LIB.psy_render_overlay_rgba_checked(
+                w, h, arr if n > 0 else None, n, hx, hy, hr, 1 if b_active else 0, out_buf, out_len
+            )
+        else:
+            _NATIVE_LIB.psy_render_overlay_rgba(
+                w, h, arr if n > 0 else None, n, hx, hy, hr, 1 if b_active else 0, out_buf
+            )
         return {
             "backend": "rust_cdylib",
             "width": w,
@@ -990,8 +1063,8 @@ def render_overlay_rgba(
     def _round_half_away(v: float) -> int:
         return math.floor(v + 0.5) if v >= 0.0 else math.ceil(v - 0.5)
 
-    if b_active and hr > 4.0:
-        steps = max(64, int(hr * math.tau))
+    if b_active and math.isfinite(hr) and hr > 4.0:
+        steps = min(4096, max(64, int(min(hr, 4096.0) * math.tau)))
         for s in range(steps):
             if (s // 8) % 2 == 1:
                 continue
@@ -1080,7 +1153,10 @@ def ssim_diff(
     t0 = time.perf_counter()
     if _NATIVE_LIB is not None and not force_python:
         out = _PsySsimResult()
-        rc = int(_NATIVE_LIB.psy_ssim_diff_checked(buf_a, len(buf_a), buf_b, len(buf_b), w, h, ctypes.byref(out)))
+        if "psy_ssim_diff_checked" in _CHECKED_FFI_SYMBOLS:
+            rc = int(_NATIVE_LIB.psy_ssim_diff_checked(buf_a, len(buf_a), buf_b, len(buf_b), w, h, ctypes.byref(out)))
+        else:
+            rc = int(_NATIVE_LIB.psy_ssim_diff(buf_a, buf_b, w, h, ctypes.byref(out)))
         if rc == 0:
             return {
                 "engine": "rust_cdylib",
@@ -1152,21 +1228,36 @@ def roi_delta(
     t0 = time.perf_counter()
     if _NATIVE_LIB is not None and not force_python:
         out = _PsyRoiDeltaResult()
-        rc = int(
-            _NATIVE_LIB.psy_roi_delta_checked(
-                buf_a,
-                len(buf_a),
-                buf_b,
-                len(buf_b),
-                w,
-                h,
-                max(0, int(rx)),
-                max(0, int(ry)),
-                max(0, int(rw)),
-                max(0, int(rh)),
-                ctypes.byref(out),
+        if "psy_roi_delta_checked" in _CHECKED_FFI_SYMBOLS:
+            rc = int(
+                _NATIVE_LIB.psy_roi_delta_checked(
+                    buf_a,
+                    len(buf_a),
+                    buf_b,
+                    len(buf_b),
+                    w,
+                    h,
+                    max(0, int(rx)),
+                    max(0, int(ry)),
+                    max(0, int(rw)),
+                    max(0, int(rh)),
+                    ctypes.byref(out),
+                )
             )
-        )
+        else:
+            rc = int(
+                _NATIVE_LIB.psy_roi_delta(
+                    buf_a,
+                    buf_b,
+                    w,
+                    h,
+                    max(0, int(rx)),
+                    max(0, int(ry)),
+                    max(0, int(rw)),
+                    max(0, int(rh)),
+                    ctypes.byref(out),
+                )
+            )
         if rc == 0:
             return {
                 "engine": "rust_cdylib",
