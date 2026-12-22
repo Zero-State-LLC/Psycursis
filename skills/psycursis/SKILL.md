@@ -7,7 +7,7 @@ license: Apache-2.0
 
 # Psycursis Multi-Cursor Swarm
 
-Use Psycursis whenever you need **5–10+ labeled virtual cursors (`AI-01`..`AI-10+`)**, 1-turn parallel browser/Electron automation, concurrency/A11y/chaos QA audits, or Rust-accelerated System-0 vision tracking.
+Use Psycursis whenever you need **1–64 labeled virtual cursors (`AI-01`..`AI-64`)**, 1-turn parallel browser/Electron automation, concurrency/A11y/chaos QA audits, or Rust-accelerated System-0 vision tracking.
 
 ## Choose the Right Tool Profile
 
@@ -20,7 +20,7 @@ Pass `--tool-profile` when launching the MCP server to minimize prompt token cos
 
 ## Standard 1-Turn Parallel Workflow
 
-1. **Initialize once:** Call `pool_init` with `count` (e.g., `5`–`8`), optional `cdp_url`, `conflict_policy: "switched"`, and `allowed_hosts` when browsing external URLs.
+1. **Initialize once:** Call `pool_init` with `count` (`1`–`64`, e.g., `5`–`8` or `32`–`64`), optional `cdp_url`, `conflict_policy: "switched"`, and `allowed_hosts` when browsing external URLs.
 2. **Inspect honesty:** Call `pool_capabilities` to confirm whether true parallel drags (`cdp_pointer`/`cdp_touch`, `x11_mpx`, `os_multitouch`) or `serialized_fallback` is active.
 3. **Snapshot compact refs:** Call `cdp_snapshot` once to stamp stable DOM refs (`e1`, `e2`, ...).
 4. **Batch in one turn:** Dispatch concurrent clicks, drags, scrolls, and typing using `cursor_batch` (with `observe: true` for deltas) or `fill_form_parallel`.

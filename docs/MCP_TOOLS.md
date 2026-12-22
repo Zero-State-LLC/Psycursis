@@ -6,7 +6,7 @@ Psycursis exposes **61 tools**, **13 live MCP resources**, and **5 workflow prom
 
 | Group | Tool | Purpose |
 |---|---|---|
-| **Pool** | `pool_init` | Initialize/resize 1–16 cursors (`AI-01`..`AI-10+`), conflict policy, leases, CDP, multi-touch |
+| **Pool** | `pool_init` | Initialize/resize 1–64 cursors (`AI-01`..`AI-64`), conflict policy, leases, CDP, multi-touch |
 | | `pool_status` | Return active cursors, positions, panes, leases, and capabilities |
 | | `pool_capabilities` | Honest OS/display/target capability probe and active `parallel_drag_mode` |
 | | `pool_close` | Release cursors, leases, CDP tabs, MPX masters, and shut down backends |
@@ -16,7 +16,7 @@ Psycursis exposes **61 tools**, **13 live MCP resources**, and **5 workflow prom
 | | `cursor_scroll` | Scroll at `(x, y)` with `(dx, dy)` |
 | | `cursor_type` | Type/set value via DOM `ref`, `(x, y)`, or AX `element_token` |
 | | `cursor_batch` | Fan out heterogeneous actions across cursors concurrently (+ `observe: true`) |
-| | `cursor_parallel_drag` | 4-tier parallel drags across 2–16 cursors (+ `observe: true`) |
+| | `cursor_parallel_drag` | 4-tier parallel drags across 2–64 cursors (+ `observe: true`) |
 | **Observation** | `window_state` | Native AX tree snapshot with optional `since=<snapshot_id>` diff & screenshot |
 | | `cdp_snapshot` | Stamp interactive DOM elements with `data-cua-ref="e1..eN"` and bounding boxes |
 | **Browser / Tabs** | `cdp_list_tabs` | List open Chromium/Electron page targets on a CDP endpoint |
@@ -37,7 +37,7 @@ Psycursis exposes **61 tools**, **13 live MCP resources**, and **5 workflow prom
 | **Jev Swarm** | `swarm_step` | One parallel System-1 Jev decision + execution cycle with heatmaps, lock-on reticles, and HUD update |
 | | `swarm_run` | Autonomous parallel System-1 Jev loops until done, escalated, or `max_steps` |
 | **Tuning & QA** | `tuning_set` | Apply named preset (`turbo`/`balanced`/`careful`/`showcase`) and/or overrides |
-| | `course_benchmark` | Run the 6-stage scored benchmark suite and return tuning recommendations |
+| | `course_benchmark` | Run the 9-stage obstacle deck & scored benchmark suite and return tuning recommendations |
 | **v1.0 Governance & Replay** | `policy_set` | Configure coordinator `SecurityPolicy` (`allowed_hosts`, `block_destructive`, `redact_secrets`, `default_lease_ttl_s`) |
 | | `swarm_resume` | Resolve an `ESC`-paused cursor (`approve`, `override`, or `abort`) |
 | | `trace_control` | Start, stop, inspect, or export redacted JSONL swarm traces (`start`/`stop`/`status`/`export`) |

@@ -1,20 +1,23 @@
 # Architecture
 
-Psycursis coordinates **1–16 virtual cursors** (`AI-01`, `AI-02`, …, `AI-10+`) over stdio or Streamable HTTP/SSE MCP while adapting honestly to what each operating system and target window actually supports.
+Psycursis coordinates **1–64 virtual cursors** (`AI-01`, `AI-02`, …, `AI-64`) over stdio or Streamable HTTP/SSE MCP while adapting honestly to what each operating system and target window actually supports.
 
 ## 4-Tier Execution Model
 
 ```text
-MCP Client(s) / Parallel Subagents  (stdio JSON-RPC 2.0)
+MCP Client(s) / Parallel Subagents  (stdio JSON-RPC 2.0 / Streamable HTTP)
                           │
                           ▼
 ┌──────────────────────────────────────────────────────────┐
 │                        Psycursis                         │
-│  • 45 MCP tools + 7 live resources (stdio & HTTP/SSE)    │
-│  • Hyper-Swarm v3: voice, portals, ghost diff, HTTP mesh │
+│  • 61 MCP tools + 13 resources + 5 prompts               │
+│  • Tool profiles: core (14) · browser (26) · qa (35) ·   │
+│    full (61) — works across Hermes/OpenClaw/Codex/Claude │
+│  • Rust native core (abi=600, zero external crates)      │
+│  • Hyper-Swarm v3–v6: voice, portals, ghost diff, mesh   │
 │  • Coordinator SecurityPolicy (URL, destructive, redact) │
 │  • Redacted JSONL TraceRecorder & replay summary         │
-│  • Colored cursor pool (AI-01..AI-10+, aliases, panes)   │
+│  • Colored cursor pool (AI-01..AI-64, aliases, panes)    │
 │  • Region / pane leases (RegionBounds + TTL expiry)      │
 │  • Accessibility invokes (element_token): lock-free      │
 │  • Pixel click/scroll: Switched atomic per-window mutex  │
@@ -67,4 +70,16 @@ Subagents sharing a single window can claim exclusive ownership via `cursor_leas
 - **CDP WebSocket & OOPIFs (`cdp_ws.py`, `cdp.py`):** RFC 6455 fragmented-frame reassembly, ping/pong keepalive tracking, auto-reconnect, flattened `Target.setAutoAttach` cross-origin iframe (`oopif:<sessionId>:<ref>`) snapshot merging, JS dialog auto-handling (`Page.javascriptDialogOpening`), network 4xx/5xx & console exception capture, hybrid same-tab `_focus_lock` for safe concurrent typing, and CSP/Trusted-Types-safe DOM construction (zero `innerHTML`).
 - **Security Policy & Redaction (`policy.py`):** Coordinator-level `SecurityPolicy` enforcing `allowed_hosts`, `block_destructive`, password field masking, invisible Unicode stripping, and recursive secret/token redaction across `cdp_extract` and traces.
 - **Trace Recording & Escalation Resume (`trace.py`):** `TraceRecorder` captures redacted JSONL execution traces (`trace_control`, `psycursis://trace/latest`), and `swarm_resume` cleanly resolves `ESC`-paused cursors via `approve`, `override`, or `abort`.
-- **Streamable HTTP Transport & Launcher (`http_transport.py`, `browser_launcher.py`):** Zero-dependency HTTP/1.1 + SSE MCP server (`GET /health`, `POST /mcp`), cross-platform browser discovery/launch (`--launch-browser`), and `Dockerfile` with Chromium pre-installed.
+- **Streamable HTTP Transport & Launcher (`http_transport.py`, `browser_launcher.py`):** Zero-dependency HTTP/1.1 + SSE MCP server (`GET /health`, `POST /mcp`, `DELETE /mcp`, `GET /events`), cross-platform browser discovery/launch (`--launch-browser`), and `Dockerfile` with Chromium pre-installed.
+
+## Rust Native Core (`abi=600`, Zero External Crates)
+
+- **`rust/psycursis-core/`:** Compiles offline with zero crates into both `libpsycursis_core` (auto-loaded via `ctypes` in `native_bridge.py` with transparent Python fallback) and the standalone `psycursis-core` CLI (`version`, `probe`, `bench`, `sse-tail`, `serve`, `cdp-ping`).
+- **Release benchmarks (`linux x86_64`):** `64c` Boids **`6.95 µs`**, `500`-rect sweep-line **`12.00 µs`**, optical-flow intercept **`49.08 µs`**, `320×180` frame-diff **`89.55 µs`**, template locate **`881.43 µs`**.
+- **`rust/psycursis-overlay/`:** Zero-crate click-through overlay daemon subscribing to `GET /events` (`--probe`, `--headless --dump-ppm`).
+
+## Singularity & Universal Agent Harness (v6.0–v6.1)
+
+- **Atomic Storage & Singularity Primitives (`storage.py`, `singularity.py`):** PID-scoped atomic JSON persistence (`atomic_write_json` / `read_json_safe`) for `SwarmMemory` and `PlaybookStore`, plus Kahn's topological DAG wave scheduler (`swarm_plan_dag`) with cycle rejection and live Cognitive Whiteboard sketching.
+- **Universal Harness (`harness.py`, `cli.py`):** `--tool-profile core|browser|qa|full` (14 / 26 / 35 / 61 tools), `--print-config <client>`, `--doctor`, single-source version loader (`_version.py`), Streamable HTTP `Mcp-Session-Id` lifecycle + `DELETE /mcp`, and 5 MCP workflow prompts.
+- **Governance & Module Map:** See [ARCHITECTURE_MAP.md](./architecture/ARCHITECTURE_MAP.md) and [ADR-001: Architectural Entropy Reduction](./architecture/ADR-001-entropy-reduction.md) (enforced by `tests/test_architecture_governance.py`).

@@ -4,6 +4,19 @@ All notable changes to **Psycursis** are documented in this file.
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+- **64 Concurrent Cursors (`coordinator.py`, `capabilities.py`, `mcp_server.py`, `examples/swarm_playground.html`):** raised `max_cursors` and `pool_init.count.maximum` from `16` to **`64`**, and added **`64c`** (`#btn-scale-64`) live scaling in the Playground.
+- **Infinite Procedural AI Blackboard (`examples/swarm_blackboard.js`):** 12 crypto-seeded emergent art generators (`crypto.getRandomValues` + Mulberry32 PRNG), `sessionStorage` no-repeat shuffle bag, harmonic palette generation, and PNG export (`⬇ PNG`).
+- **9-Stage (`3×3`) Obstacle Deck (`examples/obstacle_course.html`):** added **Chaos `503` Proxy & Auto-Heal** (`#stage-chaos`), **3-Wave Kahn Topological DAG** (`#stage-dag`), **Region Lease & Boids Arena** (`#stage-lease`), per-stage MCP capability chips, and a **`🐢 1-Cursor` baseline mode** measuring live parallel speedup (`~5×–6×`).
+- **Rebuilt Trace Cinema Flight Recorder Studio (`examples/trace_cinema.html`):** 3-column studio with 6-pane `<canvas>` Spatial Flight Map (real thermal heatmap + Ghost Diff), filterable Event Timeline, Jev Decision Inspector (`Copy Repro`), JSONL I/O + `:8790/events/recent` pull, and causal **6-Way Speculative Fork Arena** with **`✓ Apply Winner to Timeline`**.
+- **Open-Source Governance & Licensing:** switched to verbatim **Apache License 2.0** (`Copyright © 2026 Zero-State LLC`), added `NOTICE` (Section 6 trademark reservation), `SECURITY.md`, and `CODE_OF_CONDUCT.md`, updated `CONTRIBUTING.md`, and published `Zero-State-LLC/Psycursis` as a public repository.
+- **Architectural Entropy Reduction (`ADR-001`):** broke the `mcp_server <-> harness` circular import, unified stdio MCP config building (`build_stdio_server_entry`), added single-source `_version.py`, canonical PID-scoped atomic JSON `storage.py`, shared `tests/_http_helpers.py`, 9 enforceable checks in `tests/test_architecture_governance.py`, and `docs/architecture/` documentation (`76 passed, 1 skipped`).
+
+### Changed
+- **Deck Performance & Visual Polish (`psycursis_fx.js`, `psycursis_webgl.js`, all 3 decks):** replaced CPU-stalling `shadowBlur` passes with zero-blur multi-pass neon glow, batched comet trails, dropped per-cursor `backdrop-filter`, scaled WebGL2 to `0.75×`, unified Playground rAF loops, eliminated SVG `.innerHTML` churn, added compact collapsible HUD pill (`body.psy-hud-compact` with inline live Hz), centered `#psy-wave-banner`, aligned Playground single-row Blackboard headers, tightened Trace Cinema `.ev-row` columns, and locked the 9-stage Obstacle Deck cleanly inside `1280×800` with `0` overlap and `100/100` WCAG A11y.
+
 ## [6.1.0] - 2026-12-21
 
 ### Added
