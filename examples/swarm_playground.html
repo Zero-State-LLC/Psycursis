@@ -252,6 +252,34 @@
   .handle { cursor: ew-resize; }
   .handle-v { cursor: ns-resize; }
   body.psy-promo header .psy-icon-btn:not(#btn-sfx) { opacity: 0.78; }
+  .pane.psy-fault-broken {
+    transform: rotate(-1.8deg) translate(10px, -6px);
+    border-color: #f43f5e !important;
+    box-shadow: 0 0 28px rgba(244, 63, 94, 0.65), inset 0 0 24px rgba(244, 63, 94, 0.22) !important;
+    transition: transform .22s ease, border-color .22s ease, box-shadow .22s ease;
+  }
+  .pane.psy-healed-flash {
+    border-color: #10b981 !important;
+    box-shadow: 0 0 28px rgba(16, 185, 129, 0.58) !important;
+    transition: transform .35s cubic-bezier(.22,1,.36,1), border-color .28s ease, box-shadow .35s ease;
+  }
+  #pane-fault-badge {
+    display: none;
+    position: absolute;
+    top: 38px;
+    right: 12px;
+    z-index: 8;
+    padding: 4px 10px;
+    border-radius: 6px;
+    background: #9f1239;
+    border: 1px solid #fda4af;
+    color: #fff1f2;
+    font: 800 10px/1.2 ui-monospace, SFMono-Regular, Menlo, monospace;
+    letter-spacing: 0.05em;
+    box-shadow: 0 6px 20px rgba(0, 0, 0, 0.55);
+    pointer-events: none;
+  }
+  .pane.psy-fault-broken #pane-fault-badge { display: inline-flex; align-items: center; gap: 5px; }
   body.psy-clean-capture footer { display: none; }
   body.psy-clean-capture main { padding-bottom: 14px; }
   #psy-reel-banner {
@@ -380,9 +408,18 @@
     <div class="drawer-sec-title">Orbital v4.0</div>
     <div class="drawer-grid">
       <button class="tool" id="btn-heatmap">🔥 Heatmap</button>
+      <button class="tool" id="btn-chaos-break">⚡ Chaos 503</button>
       <button class="tool" id="btn-autoheal">🩹 Auto-Heal</button>
       <button class="tool" id="btn-a11y">♿ A11y Radar</button>
-      <button class="tool" id="btn-live-sse">📡 Live MCP</button>
+      <button class="tool" id="btn-live-sse" style="grid-column:1 / span 2;">📡 Live MCP</button>
+    </div>
+  </div>
+  <div class="drawer-sec">
+    <div class="drawer-sec-title">Active Swarm Scale</div>
+    <div class="drawer-grid" style="grid-template-columns:1fr 1fr 1fr;">
+      <button class="tool psy-v2-active" id="btn-scale-8" aria-label="Scale active swarm to 8 cursors">8c</button>
+      <button class="tool" id="btn-scale-16" aria-label="Scale active swarm to 16 cursors">16c</button>
+      <button class="tool" id="btn-scale-32" aria-label="Scale active swarm to 32 cursors">32c</button>
     </div>
   </div>
   <div class="drawer-hint">
@@ -419,6 +456,10 @@
             <rect id="g1-knob-b" x="318" y="8" width="24" height="14" rx="4" fill="#38bdf8"/>
             <text id="g1-txt-b" x="330" y="18" text-anchor="middle" fill="#fff" font-size="9" font-weight="700">B</text>
           </g>
+          <g id="g1-orbital-target" pointer-events="none">
+            <circle id="g1-orb-ring" cx="250" cy="110" r="13" fill="none" stroke="#fbbf24" stroke-width="2" stroke-dasharray="4 3" opacity="0.92"/>
+            <circle id="g1-orb-core" cx="250" cy="110" r="4.5" fill="#f43f5e" stroke="#fff" stroke-width="1.2"/>
+          </g>
         </svg>
         <div class="slider-row">
           <span id="g1-readout">Cursor A: 2θ = 28.4° · Cursor B: 2θ = 52.8°</span>
@@ -433,6 +474,7 @@
   </section>
 
   <section class="pane psy-glass" data-pane="Graph2" id="pane-graph2">
+    <div id="pane-fault-badge" role="status">⚠ HTTP 503 · LAYOUT OVERLAP</div>
     <div class="pane-head"><span>GRAPH2 · REAL-TIME FWHM (°)</span><span class="pane-sub">Amber alerts above threshold</span></div>
     <div class="pane-body">
       <div class="graph-wrap">
@@ -461,6 +503,7 @@
       <span style="display:flex;gap:4px;">
         <button class="tool" id="btn-bb-mode" style="padding:3px 9px;min-height:24px;font-size:10px;">🧠 Sketch</button>
         <button class="tool" id="btn-new-art" style="padding:3px 9px;min-height:24px;font-size:10px;">🎨 Next Vision</button>
+        <button class="tool" id="btn-save-art" aria-label="Save artwork as PNG" style="padding:3px 9px;min-height:24px;font-size:10px;">⬇ PNG</button>
       </span>
     </div>
     <div class="pane-body" style="padding:6px;">
@@ -480,6 +523,8 @@
   <strong style="color:#22d3ee;letter-spacing:0.05em;">TELEMETRY:</strong>
   <div id="log">Ready. Click ▶ Start Swarm or 🎬 Promo to launch the 8-cursor lab.</div>
   <div class="stats">
+    <span class="pill" id="rust-pill">Rust abi=600 · 6.95µs</span>
+    <span class="pill" id="ops-rate">0 ops/s</span>
     <span class="pill" id="active-pointers">Active: 0</span>
     <span class="pill" id="event-count">Events: 0</span>
   </div>
@@ -496,14 +541,52 @@
 
   const activePointers = new Set();
   let totalEvents = 0;
+  let lastSecEvents = 0;
   const activeEl = document.getElementById('active-pointers');
   const countEl = document.getElementById('event-count');
+  const opsEl = document.getElementById('ops-rate');
   const logEl = document.getElementById('log');
   const log = (msg) => { logEl.textContent = msg; };
   const updateStats = () => {
     activeEl.textContent = `Active: ${activePointers.size}`;
     countEl.textContent = `Events: ${totalEvents}`;
   };
+  setInterval(() => {
+    const rate = Math.max(0, totalEvents - lastSecEvents);
+    lastSecEvents = totalEvents;
+    if (opsEl) opsEl.textContent = `${rate} ops/s`;
+  }, 1000);
+
+  // Live moving orbital target inside #svg-graph1 for causal +120ms Optical-Flow interception
+  let orbState = { sx: 250, sy: 110, vx: 0, vy: 0 };
+  const updateOrbitalTarget = () => {
+    const t = performance.now() * 0.0011;
+    const nx = 250 + Math.sin(t) * 185;
+    const ny = 112 + Math.sin(t * 2.0) * 68;
+    const dvx = Math.cos(t) * 185 * 1.1;
+    const dvy = Math.cos(t * 2.0) * 68 * 2.2;
+    const ring = document.getElementById('g1-orb-ring');
+    const core = document.getElementById('g1-orb-core');
+    if (ring && core) {
+      ring.setAttribute('cx', nx.toFixed(1));
+      ring.setAttribute('cy', ny.toFixed(1));
+      core.setAttribute('cx', nx.toFixed(1));
+      core.setAttribute('cy', ny.toFixed(1));
+    }
+    const svg = document.getElementById('svg-graph1');
+    if (svg) {
+      const r = svg.getBoundingClientRect();
+      orbState = {
+        sx: r.left + (nx / 500) * r.width,
+        sy: r.top + (ny / 240) * r.height,
+        vx: (dvx / 500) * r.width,
+        vy: (dvy / 240) * r.height,
+      };
+    }
+    requestAnimationFrame(updateOrbitalTarget);
+  };
+  requestAnimationFrame(updateOrbitalTarget);
+  const getLiveOrbitalTarget = () => ({ ...orbState });
   document.addEventListener('pointerdown', (e) => { activePointers.add(e.pointerId); totalEvents++; updateStats(); }, true);
   document.addEventListener('pointermove', () => { totalEvents++; updateStats(); }, true);
   document.addEventListener('pointerup', (e) => { activePointers.delete(e.pointerId); totalEvents++; updateStats(); }, true);
@@ -817,6 +900,12 @@
     document.getElementById('btn-new-art').addEventListener('click', () => {
       if (bbCtrl) bbCtrl.nextVision();
     });
+    const btnSaveArt = document.getElementById('btn-save-art');
+    if (btnSaveArt) {
+      btnSaveArt.addEventListener('click', () => {
+        if (bbCtrl && bbCtrl.exportPng) bbCtrl.exportPng();
+      });
+    }
     const btnBbMode = document.getElementById('btn-bb-mode');
     btnBbMode.addEventListener('click', () => {
       if (!bbCtrl) return;
@@ -838,19 +927,58 @@
     });
   }
 
-  // Orbital v4.0 controls: Heatmap, Auto-Heal, A11y Radar, Live MCP SSE
+  // Orbital v4.0 controls: Heatmap, Causal Chaos 503 Break, Swarm Auto-Heal Weld, A11y Radar, Live MCP SSE
   let heatOn = false, sseOn = false;
+  const paneGraph2 = document.getElementById('pane-graph2');
+  const triggerChaos = () => {
+    if (paneGraph2) {
+      paneGraph2.classList.remove('psy-healed-flash');
+      paneGraph2.classList.add('psy-fault-broken');
+    }
+    for (let i = 0; i < 4; i++) fwhmData[i].target = Math.min(2.1, fwhmData[i].target + 0.42);
+    if (window.PsyFx) {
+      const w = window.innerWidth, h = window.innerHeight;
+      const r = paneGraph2 ? paneGraph2.getBoundingClientRect() : { left: w * 0.45, top: h * 0.6, width: 200, height: 140 };
+      window.PsyFx.networkPacket(w * 0.14, h * 0.22, r.left + r.width * 0.5, r.top + r.height * 0.45, 503, 'FAULT');
+      window.PsyFx.networkPacket(w * 0.78, h * 0.22, r.left + r.width * 0.65, r.top + r.height * 0.55, 503, 'CHAOS');
+      window.PsyFx.shockwave(r.left + r.width * 0.5, r.top + r.height * 0.5, '#f43f5e', 92);
+    }
+    log('[Chaos Proxy] HTTP 503 injected — GRAPH2 skewed & overlapping! Run 🩹 Auto-Heal to repair.');
+    return { faulted: true, pane: 'pane-graph2' };
+  };
+  const triggerAutoHeal = () => {
+    if (!window.PsyFx) return { healed: 0 };
+    const r = paneGraph2 ? paneGraph2.getBoundingClientRect() : null;
+    const boxes = r && paneGraph2.classList.contains('psy-fault-broken')
+      ? [
+          { x: r.left + 8, y: r.top + 8, w: 24, h: 18 },
+          { x: r.left + r.width - 24, y: r.top + 8, w: 24, h: 18 },
+          { x: r.left + r.width * 0.5, y: r.top + r.height * 0.5, w: 24, h: 18 },
+          { x: r.left + 12, y: r.top + r.height - 20, w: 24, h: 18 },
+          { x: r.left + r.width - 24, y: r.top + r.height - 20, w: 24, h: 18 },
+        ]
+      : [];
+    const res = window.PsyFx.autoHealSweep(boxes);
+    if (paneGraph2 && paneGraph2.classList.contains('psy-fault-broken')) {
+      setTimeout(() => {
+        paneGraph2.classList.remove('psy-fault-broken');
+        paneGraph2.classList.add('psy-healed-flash');
+        setTimeout(() => paneGraph2.classList.remove('psy-healed-flash'), 900);
+        log('[Auto-Heal] Welded GRAPH2 back into 0-overlap alignment! Hotfix verified.');
+      }, 480);
+    } else {
+      log(`[Auto-Heal] Welded ${res.healed} visual hotspots with cyan repair sparks!`);
+    }
+    return { healed: res.healed, repaired_fault: Boolean(boxes.length) };
+  };
   document.getElementById('btn-heatmap').addEventListener('click', (e) => {
     heatOn = !heatOn;
     e.target.classList.toggle('psy-v2-active', heatOn);
     if (window.PsyFx) window.PsyFx.setHeatmapEnabled(heatOn);
     log(heatOn ? '[Heatmap] Thermal cursor friction overlay ON.' : '[Heatmap] Overlay hidden.');
   });
-  document.getElementById('btn-autoheal').addEventListener('click', () => {
-    if (!window.PsyFx) return;
-    const res = window.PsyFx.autoHealSweep();
-    log(`[Auto-Heal] Welded ${res.healed} visual hotspots with cyan repair sparks!`);
-  });
+  document.getElementById('btn-chaos-break').addEventListener('click', () => triggerChaos());
+  document.getElementById('btn-autoheal').addEventListener('click', () => triggerAutoHeal());
   document.getElementById('btn-a11y').addEventListener('click', () => {
     if (!window.PsyFx) return;
     const res = window.PsyFx.runA11yAudit();
@@ -917,40 +1045,38 @@
     e.target.textContent = on ? '🌌 Warp: ON' : '🌌 WebGL2 Warp';
     log(on ? '[WebGL2 Warp] 12D GLSL spacetime gravity-well shader ACTIVE.' : '[WebGL2 Warp] Shader disabled.');
   });
-  document.getElementById('btn-lead-intercept').addEventListener('click', () => {
-    if (!window.PsyFx) return;
+  const triggerIntercept = () => {
+    if (!window.PsyFx) return { predicted: 0 };
+    const orb = getLiveOrbitalTarget();
     const p = getLivePeakX();
     const res = window.PsyFx.leadInterceptPulse([
-      { x: p.peakA.clientX, y: p.peakA.clientY, vx: 68, vy: -14, label: 'PEAK-A +120ms' },
-      { x: p.peakB.clientX, y: p.peakB.clientY, vx: -58, vy: 18, label: 'PEAK-B +120ms' },
+      { x: orb.sx, y: orb.sy, vx: orb.vx * 0.14, vy: orb.vy * 0.14, label: 'ORBIT +120ms' },
+      { x: p.peakA.clientX, y: p.peakA.clientY, vx: 56, vy: -14, label: 'PEAK-A +120ms' },
     ]);
-    log(`[Predict Lead] Predicted ${res.predicted} moving intercept vectors (${res.engine}).`);
-  });
+    // Physically glide AI-INT interceptor cursor onto the predicted intercept point
+    const tx = Math.max(24, Math.min(window.innerWidth - 24, orb.sx + orb.vx * 0.14));
+    const ty = Math.max(58, Math.min(window.innerHeight - 58, orb.sy + orb.vy * 0.14));
+    if (window.__psycursis) {
+      window.__psycursis.visualMove(197, tx, ty, '#fbbf24', 'AI-INT');
+      setTimeout(() => {
+        if (window.PsyFx) {
+          window.PsyFx.burst(tx, ty, '#fbbf24', 18);
+          window.PsyFx.shockwave(tx, ty, '#22d3ee', 66);
+        }
+      }, 220);
+    }
+    log(`[Predict Lead] INTERCEPT LOCK on moving orbital target (+120ms, ${res.engine}).`);
+    return { ...res, tx: Math.round(tx), ty: Math.round(ty) };
+  };
+  document.getElementById('btn-lead-intercept').addEventListener('click', () => triggerIntercept());
   document.getElementById('btn-dag-mission').addEventListener('click', () => {
-    const dagSketch = {
-      title: 'Live 3-Wave Swarm DAG · v6.1',
-      nodes: [
-        { id: 'scan', label: 'W1 · Sys-0 Scan', x: 0.28, y: 0.18, color: '#22d3ee' },
-        { id: 'probe', label: 'W1 · CDP Probe', x: 0.72, y: 0.18, color: '#22d3ee' },
-        { id: 'flow', label: 'W2 · Flow Lead', x: 0.28, y: 0.50, color: '#a78bfa' },
-        { id: 'boids', label: 'W2 · Boids Plan', x: 0.72, y: 0.50, color: '#a78bfa' },
-        { id: 'commit', label: 'W3 · Verify & Save', x: 0.50, y: 0.80, color: '#10b981' },
-      ],
-      edges: [
-        { from: 'scan', to: 'flow', label: 'W2', color: '#10b981' },
-        { from: 'probe', to: 'boids', label: 'W2', color: '#10b981' },
-        { from: 'flow', to: 'commit', label: 'W3', color: '#10b981' },
-        { from: 'boids', to: 'commit', label: 'W3', color: '#10b981' },
-      ],
-      callouts: [{ x: 0.50, y: 0.92, text: '3 parallel topological waves · memory saved', color: '#67e8f9' }],
-    };
-    if (bbCtrl && bbCtrl.loadSketch) {
-      bbCtrl.loadSketch(dagSketch);
+    if (bbCtrl) {
+      bbCtrl.setMode('sketch');
       document.getElementById('btn-bb-mode').textContent = '🎨 Art';
       document.getElementById('btn-bb-mode').classList.add('psy-v2-active');
     }
     if (window.PsyFx) window.PsyFx.shockwave(window.innerWidth * 0.75, window.innerHeight * 0.5, '#10b981', 120);
-    log('[DAG Mission] Executed 3-wave topological DAG and sketched graph to Cognitive Whiteboard!');
+    log('[DAG Mission] Synthesized fresh multi-wave architecture DAG onto Cognitive Whiteboard!');
   });
   document.getElementById('btn-memory').addEventListener('click', () => {
     if (window.PsyFx) window.PsyFx.shockwave(window.innerWidth * 0.5, window.innerHeight * 0.5, '#a78bfa', 96);
@@ -981,12 +1107,38 @@
     if (next && window.PsyFx) window.PsyFx.sfx.playLock();
   });
 
-  // Asynchronous 8-agent swarm demo (independent loops, random task order, organic timing & ESC pauses)
+  // Asynchronous scalable swarm demo (8 / 16 / 32 live working cursors)
   const btnDemo = document.getElementById('btn-demo');
   const btnPromo = document.getElementById('btn-promo');
   let demoRunning = false;
   let demoToken = 0;
   let promoMode = false;
+  let swarmCount = 8;
+  let activeRunAgent = null;
+  const activeAgentPids = new Set();
+
+  const setScaleButtons = (n) => {
+    [8, 16, 32].forEach((sz) => {
+      const b = document.getElementById(`btn-scale-${sz}`);
+      if (b) b.classList.toggle('psy-v2-active', sz === n);
+    });
+  };
+  const setSwarmCount = (n) => {
+    swarmCount = Math.max(4, Math.min(32, Number(n) || 8));
+    setScaleButtons(swarmCount);
+    if (demoRunning && activeRunAgent) {
+      for (let i = 1; i <= swarmCount; i++) {
+        const pid = 100 + i;
+        if (!activeAgentPids.has(pid)) activeRunAgent(pid);
+      }
+    }
+    log(`[Swarm Scale] Active working swarm set to ${swarmCount} cursors.`);
+    return swarmCount;
+  };
+  [8, 16, 32].forEach((sz) => {
+    const b = document.getElementById(`btn-scale-${sz}`);
+    if (b) b.addEventListener('click', () => setSwarmCount(sz));
+  });
 
   const sleep = (ms) => new Promise((res) => setTimeout(res, ms));
   const rand = (min, max) => min + Math.random() * (max - min);
@@ -1131,15 +1283,39 @@
           window.__psycursis.setCursorMeta(pid, { state: 'done', confidence: conf }, c, label);
         }
 
-        await sleep(rand(180, 650));
+        await sleep(swarmCount > 12 ? rand(280, 920) : rand(180, 650));
       }
+      activeAgentPids.delete(pid);
     };
 
-    [101, 102, 103, 104, 105, 106, 107, 108].forEach((pid) => {
+    activeRunAgent = (pid) => {
+      if (activeAgentPids.has(pid)) return;
+      activeAgentPids.add(pid);
       runAgentLoop(pid);
-    });
+    };
+    activeAgentPids.clear();
+    for (let i = 1; i <= swarmCount; i++) {
+      activeRunAgent(100 + i);
+    }
   };
   btnDemo.addEventListener('click', () => toggleDemo(false));
+
+  // Programmatic API for CDP / MCP agents inspecting or driving the lab
+  window.__psyPlayground = {
+    setSwarmCount,
+    triggerChaos,
+    triggerAutoHeal,
+    triggerIntercept,
+    getOrbitalTarget: getLiveOrbitalTarget,
+    getStats: () => ({
+      swarmCount,
+      demoRunning,
+      promoMode,
+      totalEvents,
+      seed: bbCtrl && bbCtrl.getSeed ? bbCtrl.getSeed() : null,
+      artwork: bbCtrl && bbCtrl.getTitle ? bbCtrl.getTitle() : null,
+    }),
+  };
 
   // 6-Act Full-Capacity Promo Director Reel (X launch capture ready via ?promo=1&clean=1)
   const reelBanner = document.getElementById('psy-reel-banner');
@@ -1180,6 +1356,8 @@
     if (psyLabOn) document.getElementById('btn-psy').click();
     if (boidsOn) document.getElementById('btn-boids').click();
     if (heatOn) document.getElementById('btn-heatmap').click();
+    if (paneGraph2) paneGraph2.classList.remove('psy-fault-broken', 'psy-healed-flash');
+    setSwarmCount(8);
     if (window.PsyWebGL && document.getElementById('btn-webgl-warp').classList.contains('psy-overdrive-active')) {
       document.getElementById('btn-webgl-warp').click();
     }
@@ -1187,56 +1365,57 @@
 
   const runPromoReel = async () => {
     const tok = ++promoToken;
-    const ACT_MS = 4500;
+    const ACT_MS = 4800;
     const alive = () => tok === promoToken && promoMode;
     window.__psycursis.setTrailLen(24);
     if (!demoRunning) toggleDemo(true);
 
     const acts = [
       () => {
+        setSwarmCount(12);
         if (!boidsOn) document.getElementById('btn-boids').click();
         if (window.PsyWebGL && !document.getElementById('btn-webgl-warp').classList.contains('psy-overdrive-active')) {
           document.getElementById('btn-webgl-warp').click();
         }
         if (psyLabOn) document.getElementById('btn-psy').click();
         if (heatOn) document.getElementById('btn-heatmap').click();
-        setReelBanner(1, 6, 'HYPER-SWARM + WEBGL2 12D WARP', '8-Cursor Swarm · 61 MCP Tools · 13 Resources · 5 Prompts', ACT_MS);
-        log('[Promo Act 1/6] 8-Cursor Swarm + WebGL2 12D spacetime gravity warp!');
+        if (paneGraph2) paneGraph2.classList.remove('psy-fault-broken', 'psy-healed-flash');
+        setReelBanner(1, 6, 'HYPER-SWARM + WEBGL2 12D WARP', '12 Live Cursors · 61 MCP Tools · 13 Resources · 5 Prompts', ACT_MS);
+        log('[Promo Act 1/6] 12-Cursor Live Swarm + WebGL2 12D spacetime gravity warp!');
       },
       () => {
+        setSwarmCount(32);
         if (!psyLabOn) document.getElementById('btn-psy').click();
         if (window.PsyFx) window.PsyFx.launchHyperBurst(32);
-        setReelBanner(2, 6, '32-CURSOR RUST BOIDS BURST', '6.95 µs / step · libpsycursis_core.so · Zero External Crates', ACT_MS);
-        log('[Promo Act 2/6] 32-Cursor orbital starburst + Rust Boids separation!');
+        setReelBanner(2, 6, '32-CURSOR LIVE RUST BOIDS SWARM', '6.95 µs / step · libpsycursis_core.so · Zero External Crates', ACT_MS);
+        log('[Promo Act 2/6] Scaled to 32 live working cursors + orbital starburst!');
       },
       () => {
+        setSwarmCount(12);
         if (psyLabOn) document.getElementById('btn-psy').click();
         document.getElementById('btn-sys0-vision').click();
-        setTimeout(() => { if (alive()) document.getElementById('btn-lead-intercept').click(); }, 950);
-        setReelBanner(3, 6, 'SYSTEM-0 LIDAR + OPTICAL FLOW', '49.08 µs Predictive Intercept · Frame Diff 89.55 µs', ACT_MS);
-        log('[Promo Act 3/6] System-0 vision LiDAR lock + Optical-Flow intercept!');
+        setTimeout(() => { if (alive()) triggerIntercept(); }, 950);
+        setReelBanner(3, 6, 'SYSTEM-0 LIDAR + OPTICAL FLOW CATCH', '49.08 µs Predictive Lead · Moving Orbital Target Intercepted', ACT_MS);
+        log('[Promo Act 3/6] System-0 vision LiDAR lock + moving target +120ms catch!');
       },
       () => {
         document.getElementById('btn-dag-mission').click();
-        setReelBanner(4, 6, '3-WAVE DAG + COGNITIVE WHITEBOARD', 'Kahn Topological Planner · ART-01..08 Live Architecture Sketch', ACT_MS);
-        log('[Promo Act 4/6] 3-Wave Swarm DAG sketched to Cognitive Whiteboard!');
+        setReelBanner(4, 6, 'PROCEDURAL DAG + COGNITIVE WHITEBOARD', 'Fresh Multi-Wave Architecture Synthesized Live Every Run', ACT_MS);
+        log('[Promo Act 4/6] Fresh procedural architecture DAG sketched live!');
       },
       () => {
-        if (window.PsyFx) {
-          const w = window.innerWidth, h = window.innerHeight;
-          window.PsyFx.networkPacket(w * 0.14, h * 0.24, w * 0.46, h * 0.46, 503, 'FAULT');
-          window.PsyFx.networkPacket(w * 0.84, h * 0.26, w * 0.52, h * 0.56, 503, 'CHAOS');
-        }
+        triggerChaos();
         if (!heatOn) document.getElementById('btn-heatmap').click();
-        setTimeout(() => { if (alive()) document.getElementById('btn-autoheal').click(); }, 800);
+        setTimeout(() => { if (alive()) triggerAutoHeal(); }, 1400);
         setTimeout(() => {
           if (alive() && window.PsyFx) window.PsyFx.rewindRipple(window.innerWidth * 0.5, window.innerHeight * 0.5);
-        }, 2100);
-        setReelBanner(5, 6, 'CHAOS FAULT · AUTO-HEAL · REWIND', 'HTTP 503 Proxy · Reversible CSS Hotfix · Tab State Checkpoint', ACT_MS);
-        log('[Promo Act 5/6] Chaos 503 fault injection → Auto-Heal weld → Time Rewind!');
+        }, 2900);
+        setReelBanner(5, 6, 'CAUSAL CHAOS 503 → AUTO-HEAL → REWIND', 'Live Layout Fault Injected · Swarm-Welded Straight · State Restored', ACT_MS);
+        log('[Promo Act 5/6] Chaos 503 broke GRAPH2 → Auto-Heal welded it straight → Rewind!');
       },
       () => {
         if (heatOn) document.getElementById('btn-heatmap').click();
+        if (paneGraph2) paneGraph2.classList.remove('psy-fault-broken');
         if (bbCtrl) {
           bbCtrl.setMode('art');
           document.getElementById('btn-bb-mode').textContent = '🧠 Sketch';
@@ -1244,8 +1423,8 @@
         }
         if (!coopOn) document.getElementById('btn-coop').click();
         const audit = window.PsyFx ? window.PsyFx.runA11yAudit() : { score: 100 };
-        setReelBanner(6, 6, 'GENERATIVE ART · 100/100 A11Y', `Score ${audit.score}/100 · Hermes · OpenClaw · Codex · Claude · Cursor`, ACT_MS);
-        log(`[Promo Act 6/6] Generative Swarm Art + Co-Op Shield · A11y ${audit.score}/100!`);
+        setReelBanner(6, 6, 'INFINITE PROCEDURAL ART · 100/100 A11Y', `Score ${audit.score}/100 · Apache-2.0 · Hermes · OpenClaw · Codex · Claude`, ACT_MS);
+        log(`[Promo Act 6/6] Fresh crypto-seeded procedural artwork + Co-Op Shield · A11y ${audit.score}/100!`);
       },
     ];
 

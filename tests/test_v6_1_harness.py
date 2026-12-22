@@ -254,3 +254,11 @@ def test_portable_harness_assets_valid() -> None:
 
     guide = (REPO_ROOT / "docs" / "AGENT_HARNESS.md").read_text(encoding="utf-8")
     assert "Hermes Agent" in guide and "OpenClaw" in guide and "Codex CLI" in guide
+
+    bb = (REPO_ROOT / "examples" / "swarm_blackboard.js").read_text(encoding="utf-8")
+    for tok in ("generateHarmonicPalette", "synthesizeProceduralSketch", "exportPng", "psycursis_vision_bag"):
+        assert tok in bb, f"missing {tok} in swarm_blackboard.js"
+
+    lab = (REPO_ROOT / "examples" / "swarm_playground.html").read_text(encoding="utf-8")
+    for tok in ("btn-chaos-break", "btn-save-art", "g1-orbital-target", "ops-rate", "__psyPlayground"):
+        assert tok in lab, f"missing {tok} in swarm_playground.html"
