@@ -6,11 +6,11 @@ import asyncio
 import json
 import subprocess
 import sys
-import urllib.request
 from pathlib import Path
 
 import pytest
 
+from _http_helpers import http_request
 from psycursis import __version__
 from psycursis.backends.mock import MockMultiCursorBackend
 from psycursis.coordinator import MultiCursorCoordinator
@@ -19,21 +19,6 @@ from psycursis.http_transport import StreamableHttpMcpServer
 from psycursis.mcp_server import TOOL_DEFINITIONS, MultiCursorMcpServer
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
-
-
-def _http_req(
-    url: str,
-    method: str = "GET",
-    body: dict | None = None,
-    headers: dict[str, str] | None = None,
-) -> tuple[int, dict[str, str], str]:
-    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
-    data = json.dumps(body).encode("utf-8") if body is not None else None
-    req = urllib.request.Request(url, data=data, method=method, headers=headers or {})
-    if data is not None and "Content-Type" not in (headers or {}):
-        req.add_header("Content-Type", "application/json")
-    with opener.open(req, timeout=5.0) as resp:
-        return resp.status, {k.lower(): v for k, v in resp.headers.items()}, resp.read().decode("utf-8")
 
 
 def test_tool_profiles_counts_and_validation() -> None:
@@ -133,7 +118,7 @@ def test_http_session_lifecycle_and_health_profile() -> None:
         host, port = await srv.start()
         base = f"http://{host}:{port}"
         try:
-            st, _hdrs, raw = await asyncio.to_thread(_http_req, f"{base}/health")
+            st, _hdrs, raw = await asyncio.to_thread(http_request, f"{base}/health")
             health = json.loads(raw)
             assert st == 200
             assert health["version"] == __version__
@@ -142,7 +127,7 @@ def test_http_session_lifecycle_and_health_profile() -> None:
             assert health["sessions"] == 0
 
             st, hdrs, raw = await asyncio.to_thread(
-                _http_req,
+                http_request,
                 f"{base}/mcp",
                 "POST",
                 {
@@ -159,7 +144,7 @@ def test_http_session_lifecycle_and_health_profile() -> None:
 
             # Delete closes the session
             st, _hdrs, raw = await asyncio.to_thread(
-                _http_req,
+                http_request,
                 f"{base}/mcp",
                 "DELETE",
                 None,
@@ -170,7 +155,7 @@ def test_http_session_lifecycle_and_health_profile() -> None:
             assert deleted["closed"] is True
             assert deleted["session_id"] == sid
 
-            st, _hdrs, raw = await asyncio.to_thread(_http_req, f"{base}/health")
+            st, _hdrs, raw = await asyncio.to_thread(http_request, f"{base}/health")
             assert json.loads(raw)["sessions"] == 0
         finally:
             await srv.stop()

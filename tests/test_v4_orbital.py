@@ -7,11 +7,11 @@ import base64
 import hashlib
 import json
 import struct
-import urllib.request
 from pathlib import Path
 
 import pytest
 
+from _http_helpers import http_raw
 from psycursis import __version__
 from psycursis.backends.cdp import CdpMultiPointerBackend, _OVERLAY_RUNTIME_JS
 from psycursis.backends.mock import MockMultiCursorBackend
@@ -24,13 +24,6 @@ from psycursis.orbital import PlaybookStore
 ROOT = Path(__file__).resolve().parent.parent
 
 
-def _http_raw(url: str, method: str = "GET", timeout: float = 4.0) -> tuple[int, dict[str, str], bytes]:
-    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
-    req = urllib.request.Request(url, method=method)
-    with opener.open(req, timeout=timeout) as resp:
-        return resp.status, {k.lower(): v for k, v in resp.headers.items()}, resp.read()
-
-
 def test_event_bus_and_live_sse_mission_control() -> None:
     async def _run() -> None:
         coord = MultiCursorCoordinator(primary_backend=MockMultiCursorBackend())
@@ -40,7 +33,7 @@ def test_event_bus_and_live_sse_mission_control() -> None:
         try:
             # Verify CORS preflight OPTIONS
             status, headers, _ = await asyncio.to_thread(
-                _http_raw, f"http://127.0.0.1:{port}/events", "OPTIONS"
+                http_raw, f"http://127.0.0.1:{port}/events", "OPTIONS"
             )
             assert status == 204
             assert headers.get("access-control-allow-origin") == "*"
@@ -53,7 +46,7 @@ def test_event_bus_and_live_sse_mission_control() -> None:
                 edges=[],
             )
             status, _, body = await asyncio.to_thread(
-                _http_raw, f"http://127.0.0.1:{port}/events/recent", "GET"
+                http_raw, f"http://127.0.0.1:{port}/events/recent", "GET"
             )
             assert status == 200
             recent = json.loads(body.decode("utf-8"))

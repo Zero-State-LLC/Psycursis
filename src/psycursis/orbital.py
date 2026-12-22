@@ -13,13 +13,13 @@ from __future__ import annotations
 
 import asyncio
 import json
-import os
 import re
 import time
 from pathlib import Path
 from typing import Any
 
 from .policy import redact_sensitive_data
+from .storage import atomic_write_json, read_json_safe
 
 _SAFE_NAME_RE = re.compile(r"^[a-zA-Z0-9_-]{1,64}$")
 _PLACEHOLDER_RE = re.compile(r"\{([a-zA-Z0-9_]+)\}")
@@ -274,16 +274,13 @@ class PlaybookStore:
             "updated_at": round(time.time(), 4),
         }
         target = self._path_for(safe_name)
-        tmp = target.with_suffix(".json.tmp")
-        tmp.write_text(json.dumps(payload, indent=2), encoding="utf-8")
-        os.replace(tmp, target)
+        atomic_write_json(target, payload)
         return payload
 
     def load(self, name: str) -> dict[str, Any] | None:
         path = self._path_for(name)
-        if not path.is_file():
-            return None
-        return json.loads(path.read_text(encoding="utf-8"))
+        data = read_json_safe(path, default=None)
+        return data if isinstance(data, dict) else None
 
     def delete(self, name: str) -> bool:
         path = self._path_for(name)
@@ -297,8 +294,8 @@ class PlaybookStore:
             return []
         items: list[dict[str, Any]] = []
         for path in sorted(self.storage_dir.glob("*.json")):
-            try:
-                data = json.loads(path.read_text(encoding="utf-8"))
+            data = read_json_safe(path, default=None)
+            if isinstance(data, dict):
                 items.append(
                     {
                         "name": str(data.get("name") or path.stem),
@@ -308,8 +305,6 @@ class PlaybookStore:
                         "updated_at": data.get("updated_at", 0.0),
                     }
                 )
-            except Exception:
-                continue
         return items
 
     @classmethod

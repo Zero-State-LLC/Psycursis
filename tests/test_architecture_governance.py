@@ -124,3 +124,107 @@ def test_version_detector_catches_reintroduced_hardcode() -> None:
     bad = '__version__ = "9.9.9"\nmeta = {"serverInfo": {"name": "x", "version": "1.2.3"}}\n'
     hits = _find_hardcoded_versions(bad, "bad.py")
     assert len(hits) == 2
+
+
+def _find_direct_os_replace(source: str, filename: str = "<mem>") -> list[str]:
+    tree = ast.parse(source, filename=filename)
+    hits: list[str] = []
+    for node in ast.walk(tree):
+        if (
+            isinstance(node, ast.Call)
+            and isinstance(node.func, ast.Attribute)
+            and node.func.attr == "replace"
+            and isinstance(node.func.value, ast.Name)
+            and node.func.value.id == "os"
+        ):
+            hits.append(f"{filename}:{node.lineno}:os.replace")
+    return hits
+
+
+def test_canonical_atomic_storage_used() -> None:
+    violations: list[str] = []
+    for path in sorted(SRC_ROOT.rglob("*.py")):
+        if path.name == "storage.py":
+            continue
+        violations.extend(_find_direct_os_replace(path.read_text(encoding="utf-8"), str(path.relative_to(REPO_ROOT))))
+    assert violations == [], f"Direct os.replace calls outside storage.py: {violations}"
+
+
+def test_storage_detector_catches_direct_os_replace() -> None:
+    assert _find_direct_os_replace("import os\nos.replace('a', 'b')\n", "x.py") == ["x.py:2:os.replace"]
+
+
+def test_no_duplicate_http_proxy_helpers_in_tests() -> None:
+    this_file = Path(__file__).resolve()
+    violations: list[str] = []
+    for path in sorted((REPO_ROOT / "tests").glob("test_*.py")):
+        if path.resolve() == this_file:
+            continue
+        text = path.read_text(encoding="utf-8")
+        if "ProxyHandler" in text:
+            violations.append(path.name)
+    assert violations == [], f"Duplicate ProxyHandler helpers found in: {violations}"
+
+
+def test_mcp_tools_resources_prompts_parity() -> None:
+    from psycursis.mcp_server import (
+        TOOL_DEFINITIONS,
+        TOOL_PROFILES,
+        _PROMPT_DEFINITIONS,
+        _RESOURCE_DEFINITIONS,
+        _render_prompt,
+    )
+
+    src = (SRC_ROOT / "mcp_server.py").read_text(encoding="utf-8")
+    tree = ast.parse(src)
+
+    tool_names = [str(t["name"]) for t in TOOL_DEFINITIONS]
+    assert len(tool_names) == len(set(tool_names)), "Duplicate tool names in TOOL_DEFINITIONS"
+
+    handled_tools: set[str] = set()
+    handled_resources: set[str] = set()
+    for node in ast.walk(tree):
+        if isinstance(node, ast.AsyncFunctionDef) and node.name == "_call_tool":
+            for sub in ast.walk(node):
+                if (
+                    isinstance(sub, ast.Compare)
+                    and isinstance(sub.left, ast.Name)
+                    and sub.left.id == "name"
+                    and sub.comparators
+                    and isinstance(sub.comparators[0], ast.Constant)
+                    and isinstance(sub.comparators[0].value, str)
+                ):
+                    handled_tools.add(sub.comparators[0].value)
+        elif isinstance(node, ast.FunctionDef) and node.name == "_read_resource":
+            for sub in ast.walk(node):
+                if (
+                    isinstance(sub, ast.Compare)
+                    and isinstance(sub.left, ast.Name)
+                    and sub.left.id == "uri"
+                    and sub.comparators
+                    and isinstance(sub.comparators[0], ast.Constant)
+                    and isinstance(sub.comparators[0].value, str)
+                ):
+                    handled_resources.add(sub.comparators[0].value)
+
+    assert set(tool_names) == handled_tools, (
+        f"tool mismatch: missing={set(tool_names) - handled_tools}, extra={handled_tools - set(tool_names)}"
+    )
+    resource_uris = {str(r["uri"]) for r in _RESOURCE_DEFINITIONS}
+    assert resource_uris == handled_resources, (
+        f"resource mismatch: missing={resource_uris - handled_resources}, extra={handled_resources - resource_uris}"
+    )
+    for prof_name, allow in TOOL_PROFILES.items():
+        if allow is not None:
+            assert allow <= set(tool_names), f"Profile {prof_name!r} references unknown tools: {allow - set(tool_names)}"
+
+    for prompt in _PROMPT_DEFINITIONS:
+        rendered = _render_prompt(str(prompt["name"]), {})
+        assert "messages" in rendered and rendered["messages"]
+
+
+def test_cdp_overlay_has_zero_innerhtml() -> None:
+    from psycursis.backends.cdp import _OVERLAY_RUNTIME_JS
+
+    assert ".innerHTML" not in _OVERLAY_RUNTIME_JS
+
