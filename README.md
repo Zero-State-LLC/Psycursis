@@ -4,7 +4,7 @@
 
 ### Cross-platform multi-cursor AI swarm MCP server
 
-[![Version](https://img.shields.io/badge/version-0.5.0-7c3aed?style=for-the-badge)](./VERSION)
+[![Version](https://img.shields.io/badge/version-0.6.0-7c3aed?style=for-the-badge)](./VERSION)
 [![CI](https://img.shields.io/github/actions/workflow/status/Zero-State-LLC/Psycursis/ci.yml?branch=main&label=CI&style=for-the-badge)](./.github/workflows/ci.yml)
 [![MCP Tools](https://img.shields.io/badge/MCP-32%20tools-0ea5e9?style=for-the-badge)](./docs/MCP_TOOLS.md)
 [![Platforms](https://img.shields.io/badge/platforms-Linux%20%7C%20macOS%20%7C%20Windows-14b8a6?style=for-the-badge)](./docs/ARCHITECTURE.md)
@@ -89,8 +89,8 @@ Paste the generated block into your MCP client (`mcp_config.json`, `~/.cursor/mc
 
 ## Obstacle Course & 2×2 Swarm Playground
 
-- **6-Stage Browser-Use Obstacle Course:** open [`examples/obstacle_course.html`](./examples/obstacle_course.html) to test and tune 8 cursors against a Controlled Form Gauntlet, Open Shadow DOM Vault, Same-Origin `<iframe>`, 4-Pointer Sync Multi-Drag, Async SPA Loader + Below-Fold Scroll, and Race Trap + Destructive Safety Gate — complete with live **Preset / Step Delay / Confidence / Arc Curve / Trail** controls.
-- **2×2 MDI Swarm Playground:** open [`examples/swarm_playground.html`](./examples/swarm_playground.html) and click **Run Built-in 8-Cursor Swarm Demo**.
+- **6-Stage Sci-Fi Obstacle Course (`examples/obstacle_course.html`):** holographic command deck with reactive cyber-grid canvas, neural tether arcs, plasma comet trails, moving orbital `<iframe>` target, forward/reverse multi-drag waves, mid-wave rogue destructive threat pop-ups intercepted by Jev `ESC`, live Swarm Hz sparkline HUD, **🎬 Promo Mode** (auto-looping 16:9 showcase waves), and opt-in pure WebAudio **🔊 SFX**.
+- **2×2 Sci-Fi Telemetry Lab (`examples/swarm_playground.html`):** live streaming glowing XRD waveforms with cursors tracking drifting spectral peaks, shimmering multi-pointer spreadsheet selections coupled to real-time FWHM bars, shared FX/HUD oscilloscope, **🎬 Promo Mode**, and **🔊 SFX**.
 
 Run the scored benchmark from the CLI:
 

@@ -1,4 +1,4 @@
-# MCP Tools Reference (v0.5.0)
+# MCP Tools Reference (v0.6.0)
 
 Psycursis exposes **32 tools** over newline-delimited JSON-RPC 2.0 (`stdio`).
 

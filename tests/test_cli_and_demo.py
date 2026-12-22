@@ -56,3 +56,32 @@ def test_swarm_demo_dry_run() -> None:
     assert summary["moves_dispatched"] == 8
     assert summary["parallel_drag_count"] == 8
     assert summary["clicks_dispatched"] == 3
+
+
+def test_sci_fi_playground_assets() -> None:
+    fx_path = ROOT / "examples" / "psycursis_fx.js"
+    course_path = ROOT / "examples" / "obstacle_course.html"
+    lab_path = ROOT / "examples" / "swarm_playground.html"
+
+    assert fx_path.is_file()
+    assert course_path.is_file()
+    assert lab_path.is_file()
+
+    fx_text = fx_path.read_text(encoding="utf-8")
+    for token in ("PsyFx", "__psy_bg_canvas", "__psy_fx_canvas", "AudioContext"):
+        assert token in fx_text, f"missing {token} in psycursis_fx.js"
+
+    course_text = course_path.read_text(encoding="utf-8")
+    for token in (
+        "psycursis_fx.js",
+        "btn-promo",
+        "btn-sfx",
+        "psy-threat-modal",
+        "psy-wave-banner",
+        "generateWaveConfig",
+    ):
+        assert token in course_text, f"missing {token} in obstacle_course.html"
+
+    lab_text = lab_path.read_text(encoding="utf-8")
+    for token in ("psycursis_fx.js", "btn-promo", "btn-sfx", "getLivePeakX"):
+        assert token in lab_text, f"missing {token} in swarm_playground.html"

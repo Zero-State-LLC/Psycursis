@@ -4,6 +4,13 @@ All notable changes to **Psycursis** are documented in this file.
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.6.0] - 2026-12-21
+
+### Added
+- **Shared Sci-Fi FX & WebAudio Engine (`examples/psycursis_fx.js`):** zero-dependency 60fps reactive cyber-grid & telemetry particle backdrop, foreground canvas with tapered plasma comet trails, luminous neural tether arcs with travelling photon dots (pulsing amber on `ESC`), rotating lock-on reticles + probability ghost boxes, dual-ring shockwaves & particle bursts, directional cursor banking, live **Swarm Hz & confidence sparkline oscilloscope** in the Swarm Brain HUD, and opt-in pure WebAudio sci-fi synth (`PsyFx.sfx`, muted by default).
+- **Dynamic Sci-Fi Obstacle Course (`examples/obstacle_course.html`):** procedural waves (`Wave 1, 2, 3…`) with randomized operator profiles, Shadow DOM vault passphrases, moving orbital figure-8 target inside the same-origin `<iframe>`, alternating forward/reverse 4-pointer multi-drag waves, randomized async fetch latencies with progress bars, mid-wave rogue destructive threat pop-ups neutralized via amber `ESC` (0 breaches), holographic wave sweep banners, **🎬 Promo Mode** (auto-looping 16:9 showcase framing), and **🔊 SFX** toggle.
+- **Alive 2×2 Telemetry Lab (`examples/swarm_playground.html`):** live streaming neon XRD waveforms (`getLivePeakX`) with cursors chasing moving peaks, shimmering multi-pointer range selections coupled to real-time `Graph2` FWHM bars, shared `psycursis_fx.js` runtime, **🎬 Promo Mode**, and **🔊 SFX** toggle.
+
 ## [0.5.0] - 2026-12-21
 
 ### Added

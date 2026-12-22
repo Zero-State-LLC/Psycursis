@@ -1,0 +1,1106 @@
+/* Psycursis v0.6.0 — Shared Sci-Fi FX, Neural Tethers, HUD Oscilloscope & WebAudio Engine
+ * Zero external dependencies. Works over http://127.0.0.1 and file://.
+ */
+(() => {
+  'use strict';
+  if (window.PsyFx) return;
+
+  const STYLE_ID = '__psycursis_styles';
+  if (!document.getElementById(STYLE_ID)) {
+    const style = document.createElement('style');
+    style.id = STYLE_ID;
+    style.textContent = `
+      :root {
+        --psy-bg: #040812;
+        --psy-cyan: #22d3ee;
+        --psy-sky: #38bdf8;
+        --psy-emerald: #10b981;
+        --psy-amber: #f59e0b;
+        --psy-rose: #f43f5e;
+        --psy-violet: #a78bfa;
+      }
+      @keyframes psyEscPulse {
+        0%, 100% { box-shadow: 0 0 0 0 rgba(245,158,11,0.65), 0 0 10px rgba(245,158,11,0.5); }
+        50% { box-shadow: 0 0 0 5px rgba(245,158,11,0), 0 0 22px rgba(245,158,11,0.95); }
+      }
+      @keyframes psyBorderSweep {
+        0% { background-position: 0% 50%; }
+        50% { background-position: 100% 50%; }
+        100% { background-position: 0% 50%; }
+      }
+      @keyframes psyLedPulse {
+        0%, 100% { opacity: 1; transform: scale(1); }
+        50% { opacity: 0.45; transform: scale(0.82); }
+      }
+      @keyframes psyScanMove {
+        from { background-position: 0 0; }
+        to { background-position: 0 120px; }
+      }
+      @keyframes psyBannerIn {
+        0% { opacity: 0; transform: translate(-50%, -50%) scale(0.82); letter-spacing: 0.28em; }
+        18% { opacity: 1; transform: translate(-50%, -50%) scale(1.03); letter-spacing: 0.14em; }
+        82% { opacity: 1; transform: translate(-50%, -50%) scale(1); letter-spacing: 0.14em; }
+        100% { opacity: 0; transform: translate(-50%, -50%) scale(1.08); letter-spacing: 0.18em; }
+      }
+      @keyframes psyThreatIn {
+        0% { opacity: 0; transform: translate(-50%, -50%) scale(0.85) translateY(-10px); }
+        100% { opacity: 1; transform: translate(-50%, -50%) scale(1) translateY(0); }
+      }
+      @keyframes psyThreatPulse {
+        0%, 100% { box-shadow: 0 0 28px rgba(244,63,94,0.45), inset 0 0 24px rgba(244,63,94,0.14); border-color: rgba(244,63,94,0.85); }
+        50% { box-shadow: 0 0 48px rgba(244,63,94,0.8), inset 0 0 36px rgba(244,63,94,0.28); border-color: #fda4af; }
+      }
+      @keyframes psyShimmer {
+        0% { filter: brightness(1.0); }
+        50% { filter: brightness(1.45); }
+        100% { filter: brightness(1.0); }
+      }
+      .psy-scanlines {
+        position: fixed;
+        inset: 0;
+        pointer-events: none;
+        z-index: 2;
+        background: repeating-linear-gradient(
+          to bottom,
+          rgba(255,255,255,0.012) 0px,
+          rgba(255,255,255,0.012) 1px,
+          transparent 1px,
+          transparent 4px
+        );
+        animation: psyScanMove 12s linear infinite;
+      }
+      .psy-glass {
+        position: relative;
+        background: linear-gradient(155deg, rgba(11,19,34,0.78), rgba(7,12,24,0.86));
+        backdrop-filter: blur(12px);
+        -webkit-backdrop-filter: blur(12px);
+        border: 1px solid rgba(56,189,248,0.22);
+        box-shadow: 0 8px 32px rgba(0,0,0,0.45), inset 0 1px 0 rgba(125,211,252,0.10);
+      }
+      .psy-glass::before,
+      .psy-glass::after {
+        content: '';
+        position: absolute;
+        width: 11px;
+        height: 11px;
+        pointer-events: none;
+        z-index: 3;
+        border-color: rgba(34,211,238,0.72);
+        border-style: solid;
+        transition: border-color 0.25s, width 0.25s, height 0.25s;
+      }
+      .psy-glass::before {
+        top: -1px; left: -1px;
+        border-width: 2px 0 0 2px;
+        border-top-left-radius: 9px;
+      }
+      .psy-glass::after {
+        bottom: -1px; right: -1px;
+        border-width: 0 2px 2px 0;
+        border-bottom-right-radius: 9px;
+      }
+      .psy-glass.active {
+        border-color: rgba(34,211,238,0.68);
+        box-shadow: 0 0 24px rgba(34,211,238,0.22), inset 0 0 18px rgba(34,211,238,0.08);
+      }
+      .psy-glass.passed {
+        border-color: rgba(16,185,129,0.85) !important;
+        box-shadow: 0 0 0 1px rgba(16,185,129,0.4), 0 0 30px rgba(16,185,129,0.22), inset 0 0 22px rgba(16,185,129,0.10) !important;
+      }
+      .psy-glass.passed::before,
+      .psy-glass.passed::after {
+        border-color: #34d399;
+      }
+      .psy-esc-badge {
+        animation: psyEscPulse 0.85s ease-in-out infinite !important;
+      }
+      .psy-promo-active {
+        background: linear-gradient(90deg, #0ea5e9, #8b5cf6, #10b981) !important;
+        background-size: 200% 100% !important;
+        animation: psyBorderSweep 3s ease infinite !important;
+        border-color: #7dd3fc !important;
+        color: #fff !important;
+        box-shadow: 0 0 18px rgba(56,189,248,0.45) !important;
+      }
+      .psy-sfx-on {
+        border-color: rgba(16,185,129,0.8) !important;
+        color: #6ee7b7 !important;
+        box-shadow: 0 0 12px rgba(16,185,129,0.25) !important;
+      }
+      body.psy-promo .tuning-bar { display: none !important; }
+      body.psy-promo header {
+        background: rgba(5,10,20,0.72) !important;
+        padding: 6px 14px !important;
+      }
+      body.psy-promo main {
+        gap: 12px !important;
+        padding: 12px 16px !important;
+      }
+      body.psy-promo footer {
+        background: rgba(5,10,20,0.72) !important;
+      }
+      #__psy_bg_canvas {
+        position: fixed;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        pointer-events: none;
+        z-index: 0;
+      }
+      #__psy_fx_canvas {
+        position: fixed;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        pointer-events: none;
+        z-index: 2147483645;
+      }
+      #__psycursis_overlay {
+        position: fixed;
+        inset: 0;
+        pointer-events: none;
+        z-index: 2147483646;
+        overflow: hidden;
+      }
+      #__psycursis_hud {
+        position: fixed;
+        right: 14px;
+        bottom: 52px;
+        width: 288px;
+        background: linear-gradient(160deg, rgba(6,13,26,0.92), rgba(4,8,18,0.95));
+        backdrop-filter: blur(14px);
+        -webkit-backdrop-filter: blur(14px);
+        border: 1px solid rgba(34,211,238,0.45);
+        border-radius: 12px;
+        color: #e2e8f0;
+        font: 11px/1.35 system-ui, -apple-system, sans-serif;
+        padding: 9px 11px;
+        box-shadow: 0 12px 38px rgba(0,0,0,0.65), 0 0 22px rgba(34,211,238,0.16);
+        pointer-events: auto;
+        z-index: 2147483647;
+      }
+      #__psycursis_hud::before,
+      #__psycursis_hud::after {
+        content: '';
+        position: absolute;
+        width: 10px;
+        height: 10px;
+        pointer-events: none;
+        border-color: #22d3ee;
+        border-style: solid;
+      }
+      #__psycursis_hud::before { top: -1px; left: -1px; border-width: 2px 0 0 2px; border-top-left-radius: 12px; }
+      #__psycursis_hud::after { bottom: -1px; right: -1px; border-width: 0 2px 2px 0; border-bottom-right-radius: 12px; }
+      #__psycursis_hud .psy-hud-head {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        font-weight: 700;
+        font-size: 11px;
+        color: #f0f9ff;
+        letter-spacing: 0.04em;
+        margin-bottom: 6px;
+        cursor: pointer;
+      }
+      #__psycursis_hud .psy-led {
+        display: inline-block;
+        width: 7px;
+        height: 7px;
+        border-radius: 50%;
+        background: #22d3ee;
+        box-shadow: 0 0 8px #22d3ee;
+        margin-right: 6px;
+        animation: psyLedPulse 1.6s ease-in-out infinite;
+      }
+      #__psycursis_hud .psy-wave-pill {
+        font-size: 9px;
+        padding: 1px 6px;
+        border-radius: 999px;
+        background: rgba(34,211,238,0.14);
+        border: 1px solid rgba(34,211,238,0.45);
+        color: #67e8f9;
+        margin-right: 6px;
+      }
+      #__psycursis_hud .psy-stats-row {
+        display: flex;
+        justify-content: space-between;
+        font-size: 10px;
+        font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+        color: #cbd5e1;
+      }
+      #__psycursis_hud .psy-bar {
+        height: 5px;
+        border-radius: 999px;
+        background: #0f172a;
+        overflow: hidden;
+        display: flex;
+        margin: 5px 0 6px;
+        border: 1px solid rgba(56,189,248,0.2);
+      }
+      #__psycursis_hud .psy-bar-s1 {
+        background: linear-gradient(90deg, #22d3ee, #10b981);
+        box-shadow: 0 0 8px rgba(34,211,238,0.6);
+        transition: width 0.25s;
+      }
+      #__psycursis_hud .psy-bar-s2 {
+        background: linear-gradient(90deg, #f59e0b, #f43f5e);
+        transition: width 0.25s;
+      }
+      #__psycursis_hud .psy-spark {
+        display: block;
+        width: 100%;
+        height: 44px;
+        background: rgba(2,6,14,0.72);
+        border: 1px solid rgba(34,211,238,0.2);
+        border-radius: 6px;
+        margin-bottom: 6px;
+      }
+      #__psycursis_hud .psy-ticker {
+        font: 9.5px/1.38 ui-monospace, SFMono-Regular, Menlo, monospace;
+        color: #7dd3fc;
+        max-height: 56px;
+        overflow: hidden;
+        border-top: 1px solid rgba(34,211,238,0.18);
+        padding-top: 4px;
+      }
+      #psy-wave-banner {
+        position: fixed;
+        top: 50%;
+        left: 50%;
+        transform: translate(-50%, -50%);
+        z-index: 2147483644;
+        pointer-events: none;
+        display: none;
+        padding: 18px 38px;
+        border-radius: 14px;
+        background: linear-gradient(135deg, rgba(4,16,28,0.92), rgba(6,44,36,0.92));
+        border: 1.5px solid rgba(52,211,153,0.9);
+        box-shadow: 0 0 50px rgba(16,185,129,0.5), inset 0 0 28px rgba(34,211,238,0.15);
+        color: #ecfdf5;
+        text-align: center;
+        text-transform: uppercase;
+        font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      }
+      #psy-wave-banner.show {
+        display: block;
+        animation: psyBannerIn 1.9s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+      }
+      #psy-wave-banner .wb-title {
+        font-size: 24px;
+        font-weight: 800;
+        text-shadow: 0 0 18px rgba(52,211,153,0.85);
+      }
+      #psy-wave-banner .wb-sub {
+        font-size: 11px;
+        color: #6ee7b7;
+        margin-top: 5px;
+        letter-spacing: 0.12em;
+      }
+      #psy-threat-modal {
+        position: fixed;
+        top: 42%;
+        left: 50%;
+        transform: translate(-50%, -50%);
+        z-index: 2147483643;
+        width: 310px;
+        padding: 14px 16px;
+        border-radius: 12px;
+        background: linear-gradient(160deg, rgba(36,6,14,0.94), rgba(16,4,10,0.96));
+        border: 1.5px solid rgba(244,63,94,0.85);
+        color: #ffe4e6;
+        text-align: center;
+        display: none;
+        backdrop-filter: blur(12px);
+        animation: psyThreatIn 0.25s ease-out, psyThreatPulse 1.1s ease-in-out infinite;
+      }
+      #psy-threat-modal.open { display: block; }
+      #psy-threat-modal.neutralized {
+        border-color: #f59e0b !important;
+        box-shadow: 0 0 36px rgba(245,158,11,0.55), inset 0 0 22px rgba(245,158,11,0.18) !important;
+        animation: none !important;
+      }
+      #psy-threat-modal .tm-kicker {
+        font: 800 10px/1 ui-monospace, SFMono-Regular, Menlo, monospace;
+        color: #fda4af;
+        letter-spacing: 0.14em;
+        text-transform: uppercase;
+      }
+      #psy-threat-modal .tm-title {
+        font-size: 15px;
+        font-weight: 800;
+        margin: 6px 0 10px;
+        color: #fff1f2;
+      }
+      #psy-threat-modal .tm-status {
+        font: 600 10px/1.3 ui-monospace, SFMono-Regular, Menlo, monospace;
+        color: #fcd34d;
+        margin-top: 8px;
+      }
+    `;
+    document.head.appendChild(style);
+  }
+
+  // Ensure scanline overlay & canvases exist
+  const bgCanvas = document.createElement('canvas');
+  bgCanvas.id = '__psy_bg_canvas';
+  document.body.prepend(bgCanvas);
+
+  const scanlines = document.createElement('div');
+  scanlines.className = 'psy-scanlines';
+  document.body.prepend(scanlines);
+
+  const fxCanvas = document.createElement('canvas');
+  fxCanvas.id = '__psy_fx_canvas';
+  document.body.appendChild(fxCanvas);
+
+  const container = document.createElement('div');
+  container.id = '__psycursis_overlay';
+  document.body.appendChild(container);
+
+  const bgCtx = bgCanvas.getContext('2d');
+  const fxCtx = fxCanvas.getContext('2d');
+  let W = window.innerWidth, H = window.innerHeight, DPR = Math.min(window.devicePixelRatio || 1, 2);
+  const resize = () => {
+    W = window.innerWidth;
+    H = window.innerHeight;
+    DPR = Math.min(window.devicePixelRatio || 1, 2);
+    bgCanvas.width = Math.max(1, Math.floor(W * DPR));
+    bgCanvas.height = Math.max(1, Math.floor(H * DPR));
+    bgCtx.setTransform(DPR, 0, 0, DPR, 0, 0);
+    fxCanvas.width = Math.max(1, Math.floor(W * DPR));
+    fxCanvas.height = Math.max(1, Math.floor(H * DPR));
+    fxCtx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  };
+  resize();
+  window.addEventListener('resize', resize);
+
+  // Pure WebAudio sci-fi synth (muted by default; user opt-in)
+  let audioCtx = null;
+  let sfxEnabled = false;
+  const ensureAudio = () => {
+    if (!sfxEnabled) return null;
+    try {
+      if (!audioCtx) {
+        const Ctor = window.AudioContext || window.webkitAudioContext;
+        if (Ctor) audioCtx = new Ctor();
+      }
+      if (audioCtx && audioCtx.state === 'suspended') {
+        audioCtx.resume().catch(() => {});
+      }
+      return audioCtx;
+    } catch (_) {
+      return null;
+    }
+  };
+  const playTone = (freq0, freq1, dur, type = 'sine', gain = 0.04, delay = 0) => {
+    const ctx = ensureAudio();
+    if (!ctx) return;
+    try {
+      const t0 = ctx.currentTime + delay;
+      const osc = ctx.createOscillator();
+      const g = ctx.createGain();
+      osc.type = type;
+      osc.frequency.setValueAtTime(freq0, t0);
+      if (freq1 && freq1 !== freq0) {
+        osc.frequency.exponentialRampToValueAtTime(Math.max(40, freq1), t0 + dur);
+      }
+      g.gain.setValueAtTime(0.0001, t0);
+      g.gain.linearRampToValueAtTime(gain, t0 + Math.min(0.02, dur * 0.25));
+      g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+      osc.connect(g);
+      g.connect(ctx.destination);
+      osc.start(t0);
+      osc.stop(t0 + dur + 0.02);
+    } catch (_) {
+      /* ignore audio errors in headless mode */
+    }
+  };
+  const sfx = {
+    playLock: () => playTone(680, 1080, 0.09, 'triangle', 0.032),
+    playClick: () => playTone(920, 440, 0.055, 'sine', 0.03),
+    playStageClear: () => {
+      playTone(523.25, 523.25, 0.14, 'triangle', 0.042, 0);
+      playTone(659.25, 659.25, 0.16, 'triangle', 0.042, 0.06);
+      playTone(783.99, 1046.5, 0.22, 'sine', 0.045, 0.12);
+    },
+    playEsc: () => {
+      playTone(290, 180, 0.14, 'sawtooth', 0.036, 0);
+      playTone(250, 140, 0.18, 'sawtooth', 0.032, 0.11);
+    },
+    playWaveSweep: () => {
+      [523.25, 659.25, 783.99, 1046.5].forEach((f, i) => {
+        playTone(f, f * 1.01, 0.34, 'triangle', 0.048, i * 0.075);
+      });
+    },
+  };
+
+  // Ambient telemetry particles for reactive backdrop
+  const bgParticles = Array.from({ length: 56 }, (_, i) => ({
+    x: (i * 137.5) % Math.max(W, 800),
+    y: (i * 89.3) % Math.max(H, 600),
+    vx: ((i % 7) - 3) * 0.11 + 0.06,
+    vy: -0.14 - (i % 5) * 0.05,
+    r: 1.0 + (i % 3) * 0.65,
+    hue: i % 3 === 0 ? '#22d3ee' : i % 3 === 1 ? '#818cf8' : '#34d399',
+    a: 0.22 + (i % 4) * 0.11,
+  }));
+
+  // FX engine state
+  let maxTrail = 18;
+  let targetHz = 0;
+  let smoothHz = 0;
+  let gridOffset = 0;
+  let lastFrameTs = performance.now();
+  const cursors = new Map();
+  const captures = new Map();
+  const shockwaves = [];
+  const sparks = [];
+  const reticles = [];
+  const sparkHistory = []; // { hz, conf, esc }
+  let hudEl = null;
+  let sparkCanvas = null;
+  let sparkCtx = null;
+
+  const ensureCursor = (pid, color = '#22d3ee', label = 'AI') => {
+    if (cursors.has(pid)) {
+      const ex = cursors.get(pid);
+      if (color) ex.color = color;
+      if (label) ex.label = label;
+      return ex;
+    }
+    const el = document.createElement('div');
+    el.style.cssText = 'position:fixed;left:0;top:0;pointer-events:none;transform:translate(-9999px,-9999px);display:flex;align-items:flex-start;gap:3px;will-change:transform;';
+    el.innerHTML = `<svg width="21" height="21" viewBox="0 0 24 24" fill="${color}" stroke="#f8fafc" stroke-width="1.4" style="transform-origin:4px 3px;filter:drop-shadow(0 0 8px ${color}) drop-shadow(0 0 2px #fff);transition:transform 0.07s ease-out;"><path d="M4 3l16 7-7 2.5L10.5 20 4 3z"/></svg><span data-badge="1" style="background:rgba(6,13,26,0.88);border:1px solid ${color};color:#f8fafc;box-shadow:0 0 10px ${color}66;font:700 9.5px/1.2 ui-monospace,SFMono-Regular,Menlo,monospace;padding:2px 6px;border-radius:999px;margin-top:12px;white-space:nowrap;backdrop-filter:blur(6px);">${label}</span>`;
+    container.appendChild(el);
+
+    const selBox = document.createElement('div');
+    selBox.style.cssText = `position:fixed;display:none;pointer-events:none;border:1.5px solid ${color};background:${color}1f;box-shadow:0 0 14px ${color}44;border-radius:4px;`;
+    container.appendChild(selBox);
+
+    const entry = {
+      pid,
+      color,
+      label,
+      el,
+      svg: el.querySelector('svg'),
+      badge: el.querySelector('[data-badge]'),
+      selBox,
+      x: -9999,
+      y: -9999,
+      angle: 0,
+      scale: 1,
+      trailPts: [],
+      dragStartX: 0,
+      dragStartY: 0,
+      down: false,
+      state: 'running',
+      lastSeen: 0,
+      doneAt: 0,
+      escUntil: 0,
+      phase: (Math.abs(pid) * 0.618) % 1,
+    };
+    cursors.set(pid, entry);
+    return entry;
+  };
+
+  const pushTrail = (c, x, y, now) => {
+    const prev = c.trailPts[c.trailPts.length - 1];
+    if (prev) {
+      const dx = x - prev.x;
+      const dy = y - prev.y;
+      const speed = Math.hypot(dx, dy);
+      if (speed > 1.2) {
+        const targetDeg = Math.max(-28, Math.min(28, dx * 0.9 - dy * 0.25));
+        c.angle = c.angle * 0.68 + targetDeg * 0.32;
+        if (speed > 18 && sparks.length < 220) {
+          sparks.push({
+            x: prev.x + 2,
+            y: prev.y + 2,
+            vx: -dx * 0.08 + (Math.random() - 0.5) * 1.4,
+            vy: -dy * 0.08 + (Math.random() - 0.5) * 1.4,
+            r: 1.5 + Math.random() * 1.4,
+            color: c.color,
+            life: 0,
+            maxLife: 240 + Math.random() * 180,
+          });
+        }
+      }
+    }
+    c.x = x;
+    c.y = y;
+    c.lastSeen = now;
+    c.trailPts.push({ x, y, t: now });
+    while (c.trailPts.length > maxTrail) c.trailPts.shift();
+    c.el.style.transform = `translate(${x}px,${y}px)`;
+    if (c.svg) c.svg.style.transform = `rotate(${c.angle.toFixed(1)}deg) scale(${c.scale})`;
+  };
+
+  const updateSel = (c, x, y) => {
+    if (!c.down) { c.selBox.style.display = 'none'; return; }
+    c.selBox.style.display = 'block';
+    c.selBox.style.left = `${Math.min(c.dragStartX, x)}px`;
+    c.selBox.style.top = `${Math.min(c.dragStartY, y)}px`;
+    c.selBox.style.width = `${Math.abs(x - c.dragStartX)}px`;
+    c.selBox.style.height = `${Math.abs(y - c.dragStartY)}px`;
+  };
+
+  const shockwave = (x, y, color = '#22d3ee', maxR = 46) => {
+    shockwaves.push({ x, y, color, maxR, born: performance.now(), dur: 520, dual: true });
+  };
+
+  const burst = (x, y, color = '#10b981', count = 18) => {
+    const now = performance.now();
+    for (let i = 0; i < count; i++) {
+      const a = (Math.PI * 2 * i) / count + (Math.random() - 0.5) * 0.35;
+      const spd = 1.6 + Math.random() * 3.8;
+      sparks.push({
+        x, y,
+        vx: Math.cos(a) * spd,
+        vy: Math.sin(a) * spd,
+        r: 1.4 + Math.random() * 2.1,
+        color,
+        life: 0,
+        maxLife: 420 + Math.random() * 340,
+      });
+    }
+    shockwaves.push({ x, y, color, maxR: 68, born: now, dur: 620, dual: true });
+  };
+
+  const showCandidates = (pid, color, candidates = []) => {
+    const now = performance.now();
+    candidates.forEach((cand, idx) => {
+      if (!cand || !cand.bounds) return;
+      reticles.push({
+        pid,
+        color: cand.color || color,
+        b: cand.bounds,
+        prob: Math.max(0.05, Math.min(1, Number(cand.probability ?? 0.5))),
+        chosen: Boolean(cand.chosen || idx === 0),
+        born: now,
+        dur: cand.duration_ms || 780,
+      });
+    });
+    if (candidates.length) sfx.playLock();
+  };
+
+  const getHudAnchor = () => {
+    if (hudEl && hudEl.offsetParent !== null) {
+      const r = hudEl.getBoundingClientRect();
+      if (r.width > 0 && r.height > 0) return { x: r.left + 2, y: r.top + Math.min(46, r.height * 0.4) };
+    }
+    return { x: W * 0.5, y: 48 };
+  };
+
+  const drawSparkline = () => {
+    if (!sparkCtx || !sparkCanvas) return;
+    const sw = sparkCanvas.width / DPR;
+    const sh = sparkCanvas.height / DPR;
+    sparkCtx.clearRect(0, 0, sw, sh);
+
+    // Subtle oscilloscope grid
+    sparkCtx.strokeStyle = 'rgba(34,211,238,0.10)';
+    sparkCtx.lineWidth = 1;
+    for (let y = 11; y < sh; y += 11) {
+      sparkCtx.beginPath();
+      sparkCtx.moveTo(0, y);
+      sparkCtx.lineTo(sw, y);
+      sparkCtx.stroke();
+    }
+
+    if (sparkHistory.length < 2) return;
+    const maxPts = 44;
+    const pts = sparkHistory.slice(-maxPts);
+    const maxHz = Math.max(30, ...pts.map((p) => p.hz)) * 1.15;
+    const stepX = sw / Math.max(1, maxPts - 1);
+    const offset = (maxPts - pts.length) * stepX;
+
+    // ESC vertical spikes
+    pts.forEach((p, i) => {
+      if (p.esc) {
+        const x = offset + i * stepX;
+        sparkCtx.strokeStyle = 'rgba(245,158,11,0.85)';
+        sparkCtx.lineWidth = 2;
+        sparkCtx.beginPath();
+        sparkCtx.moveTo(x, sh);
+        sparkCtx.lineTo(x, 3);
+        sparkCtx.stroke();
+      }
+    });
+
+    // Confidence trace (emerald)
+    sparkCtx.strokeStyle = 'rgba(16,185,129,0.72)';
+    sparkCtx.lineWidth = 1.3;
+    sparkCtx.beginPath();
+    pts.forEach((p, i) => {
+      const x = offset + i * stepX;
+      const y = sh - 4 - Math.max(0, Math.min(1, p.conf)) * (sh - 9);
+      if (i === 0) sparkCtx.moveTo(x, y); else sparkCtx.lineTo(x, y);
+    });
+    sparkCtx.stroke();
+
+    // Swarm Hz area + glowing cyan line
+    const grad = sparkCtx.createLinearGradient(0, 0, 0, sh);
+    grad.addColorStop(0, 'rgba(34,211,238,0.40)');
+    grad.addColorStop(1, 'rgba(34,211,238,0.02)');
+    sparkCtx.beginPath();
+    pts.forEach((p, i) => {
+      const x = offset + i * stepX;
+      const y = sh - 3 - Math.min(1, p.hz / maxHz) * (sh - 8);
+      if (i === 0) sparkCtx.moveTo(x, y); else sparkCtx.lineTo(x, y);
+    });
+    sparkCtx.strokeStyle = '#22d3ee';
+    sparkCtx.lineWidth = 1.8;
+    sparkCtx.stroke();
+    sparkCtx.lineTo(offset + (pts.length - 1) * stepX, sh);
+    sparkCtx.lineTo(offset, sh);
+    sparkCtx.closePath();
+    sparkCtx.fillStyle = grad;
+    sparkCtx.fill();
+  };
+
+  // Main 60fps render loop
+  const render = (now) => {
+    const dt = Math.min(50, Math.max(8, now - lastFrameTs));
+    lastFrameTs = now;
+
+    // Smooth Swarm Hz decay
+    smoothHz = smoothHz * 0.92 + targetHz * 0.08;
+    targetHz *= 0.992;
+    const energy = Math.min(1, smoothHz / 28);
+
+    // 1. Reactive obsidian cyber-grid backdrop
+    const rad = bgCtx.createRadialGradient(W * 0.5, H * 0.42, 40, W * 0.5, H * 0.5, Math.max(W, H) * 0.78);
+    rad.addColorStop(0, `rgba(10,25,48,${0.95})`);
+    rad.addColorStop(0.55, '#050b18');
+    rad.addColorStop(1, '#02040a');
+    bgCtx.fillStyle = rad;
+    bgCtx.fillRect(0, 0, W, H);
+
+    // Subtle energy bloom reacting to Swarm Hz
+    if (energy > 0.02) {
+      const bloom = bgCtx.createRadialGradient(W * 0.5, H * 0.45, 20, W * 0.5, H * 0.45, Math.max(W, H) * 0.55);
+      bloom.addColorStop(0, `rgba(34,211,238,${0.05 + energy * 0.11})`);
+      bloom.addColorStop(0.5, `rgba(124,58,237,${0.03 + energy * 0.07})`);
+      bloom.addColorStop(1, 'rgba(0,0,0,0)');
+      bgCtx.fillStyle = bloom;
+      bgCtx.fillRect(0, 0, W, H);
+    }
+
+    // Scrolling ortho grid + subtle perspective floor lines
+    const cell = 48;
+    gridOffset = (gridOffset + dt * (0.012 + energy * 0.055)) % cell;
+    bgCtx.strokeStyle = `rgba(34,211,238,${0.045 + energy * 0.065})`;
+    bgCtx.lineWidth = 1;
+    bgCtx.beginPath();
+    for (let x = 0; x <= W; x += cell) {
+      bgCtx.moveTo(x, 0);
+      bgCtx.lineTo(x, H);
+    }
+    for (let y = gridOffset; y <= H; y += cell) {
+      bgCtx.moveTo(0, y);
+      bgCtx.lineTo(W, y);
+    }
+    bgCtx.stroke();
+
+    // Horizon perspective mesh glow at bottom 26%
+    const hy = H * 0.74;
+    bgCtx.strokeStyle = `rgba(56,189,248,${0.05 + energy * 0.08})`;
+    bgCtx.beginPath();
+    for (let i = -8; i <= 8; i++) {
+      bgCtx.moveTo(W * 0.5 + i * 38, hy);
+      bgCtx.lineTo(W * 0.5 + i * 190, H);
+    }
+    bgCtx.stroke();
+
+    // Ambient telemetry particles + constellation links near active cursors
+    for (let i = 0; i < bgParticles.length; i++) {
+      const p = bgParticles[i];
+      p.x += p.vx * (1 + energy * 1.4);
+      p.y += p.vy * (1 + energy * 2.2);
+      if (p.y < -10) { p.y = H + 10; p.x = Math.random() * W; }
+      if (p.x < -10) p.x = W + 10;
+      if (p.x > W + 10) p.x = -10;
+      bgCtx.fillStyle = p.hue;
+      bgCtx.globalAlpha = Math.min(0.85, p.a + energy * 0.25);
+      bgCtx.beginPath();
+      bgCtx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+      bgCtx.fill();
+    }
+    bgCtx.globalAlpha = 1;
+
+    // 2. Foreground FX Canvas (Neural Tethers, Plasma Comet Trails, Reticles, Shockwaves, Sparks)
+    fxCtx.clearRect(0, 0, W, H);
+    const anchor = getHudAnchor();
+
+    // Neural tether arcs from Swarm Brain HUD to active cursors
+    cursors.forEach((c) => {
+      const age = now - c.lastSeen;
+      if (c.x < -500 || age > 2800) return;
+      const isEsc = c.state === 'escalated' || now < c.escUntil;
+      const isDone = c.state === 'done' && !isEsc;
+      let alpha = Math.max(0, 1 - age / 2800);
+      if (isDone) {
+        alpha = Math.max(0, 1 - (now - c.doneAt) / 1100);
+      }
+      if (alpha < 0.03) return;
+
+      const tColor = isEsc ? '#f59e0b' : isDone ? '#10b981' : c.color;
+      const cx = (anchor.x + c.x) * 0.5;
+      const cy = Math.min(anchor.y, c.y) - 60 - Math.abs(c.x - anchor.x) * 0.06;
+
+      fxCtx.save();
+      fxCtx.globalAlpha = alpha * (isEsc ? 0.85 : 0.42);
+      fxCtx.strokeStyle = tColor;
+      fxCtx.lineWidth = isEsc ? 2.4 : 1.45;
+      fxCtx.shadowColor = tColor;
+      fxCtx.shadowBlur = isEsc ? 14 : 9;
+      if (isEsc) fxCtx.setLineDash([7, 6]);
+      fxCtx.beginPath();
+      fxCtx.moveTo(anchor.x, anchor.y);
+      fxCtx.quadraticCurveTo(cx, cy, c.x + 3, c.y + 3);
+      fxCtx.stroke();
+      fxCtx.setLineDash([]);
+
+      // Travelling photon packet along the neural tether
+      const pt = ((now * (isEsc ? 0.0014 : 0.00095) + c.phase) % 1);
+      const inv = 1 - pt;
+      const px = inv * inv * anchor.x + 2 * inv * pt * cx + pt * pt * (c.x + 3);
+      const py = inv * inv * anchor.y + 2 * inv * pt * cy + pt * pt * (c.y + 3);
+      fxCtx.globalAlpha = alpha * 0.95;
+      fxCtx.fillStyle = isEsc ? '#fef08a' : '#e0f2fe';
+      fxCtx.beginPath();
+      fxCtx.arc(px, py, isEsc ? 3.2 : 2.3, 0, Math.PI * 2);
+      fxCtx.fill();
+
+      // Hazard diamond near escalated cursor
+      if (isEsc) {
+        const pulse = 8 + Math.sin(now * 0.015) * 3;
+        fxCtx.strokeStyle = '#f59e0b';
+        fxCtx.lineWidth = 2;
+        fxCtx.translate(c.x + 4, c.y + 4);
+        fxCtx.rotate(Math.PI / 4);
+        fxCtx.strokeRect(-pulse, -pulse, pulse * 2, pulse * 2);
+      }
+      fxCtx.restore();
+    });
+
+    // Tapered glowing plasma comet trails
+    cursors.forEach((c) => {
+      const pts = c.trailPts;
+      if (pts.length < 2) return;
+      const ageFade = Math.max(0, 1 - (now - c.lastSeen) / 2600);
+      if (ageFade <= 0.02) return;
+      fxCtx.save();
+      fxCtx.lineCap = 'round';
+      fxCtx.shadowColor = c.color;
+      for (let i = 1; i < pts.length; i++) {
+        const frac = i / (pts.length - 1);
+        const p0 = pts[i - 1], p1 = pts[i];
+        fxCtx.globalAlpha = frac * frac * 0.58 * ageFade;
+        fxCtx.strokeStyle = c.color;
+        fxCtx.lineWidth = 1.0 + frac * 4.4;
+        fxCtx.shadowBlur = 10 * frac;
+        fxCtx.beginPath();
+        fxCtx.moveTo(p0.x + 2, p0.y + 2);
+        fxCtx.lineTo(p1.x + 2, p1.y + 2);
+        fxCtx.stroke();
+
+        // Crisp bright inner core
+        fxCtx.globalAlpha = frac * 0.65 * ageFade;
+        fxCtx.strokeStyle = '#f0f9ff';
+        fxCtx.lineWidth = Math.max(0.6, frac * 1.6);
+        fxCtx.shadowBlur = 0;
+        fxCtx.beginPath();
+        fxCtx.moveTo(p0.x + 2, p0.y + 2);
+        fxCtx.lineTo(p1.x + 2, p1.y + 2);
+        fxCtx.stroke();
+      }
+      fxCtx.restore();
+    });
+
+    // Rotating lock-on crosshairs & probability ghost boxes
+    for (let i = reticles.length - 1; i >= 0; i--) {
+      const rt = reticles[i];
+      const u = (now - rt.born) / rt.dur;
+      if (u >= 1) { reticles.splice(i, 1); continue; }
+      const alpha = u < 0.72 ? 1 : (1 - u) / 0.28;
+      const b = rt.b;
+      const cx = b.x + b.width * 0.5;
+      const cy = b.y + b.height * 0.5;
+      fxCtx.save();
+      fxCtx.globalAlpha = alpha * (rt.chosen ? 0.92 : 0.42);
+      fxCtx.strokeStyle = rt.color;
+      fxCtx.shadowColor = rt.color;
+      fxCtx.shadowBlur = rt.chosen ? 12 : 0;
+
+      if (rt.chosen) {
+        const shrink = 1 + (1 - Math.min(1, u * 3.5)) * 0.45;
+        const hw = (b.width * 0.5 + 5) * shrink;
+        const hh = (b.height * 0.5 + 5) * shrink;
+        const cl = Math.min(10, hw * 0.45, hh * 0.45);
+        fxCtx.lineWidth = 2;
+        fxCtx.beginPath();
+        // 4 corner lock brackets
+        fxCtx.moveTo(cx - hw, cy - hh + cl); fxCtx.lineTo(cx - hw, cy - hh); fxCtx.lineTo(cx - hw + cl, cy - hh);
+        fxCtx.moveTo(cx + hw - cl, cy - hh); fxCtx.lineTo(cx + hw, cy - hh); fxCtx.lineTo(cx + hw, cy - hh + cl);
+        fxCtx.moveTo(cx - hw, cy + hh - cl); fxCtx.lineTo(cx - hw, cy + hh); fxCtx.lineTo(cx - hw + cl, cy + hh);
+        fxCtx.moveTo(cx + hw - cl, cy + hh); fxCtx.lineTo(cx + hw, cy + hh); fxCtx.lineTo(cx + hw, cy + hh - cl);
+        fxCtx.stroke();
+
+        // Rotating segmented reticle ring
+        const rr = Math.max(14, Math.min(34, Math.min(hw, hh) + 4));
+        const rot = now * 0.004;
+        fxCtx.lineWidth = 1.4;
+        for (let a = 0; a < 3; a++) {
+          const sa = rot + a * ((Math.PI * 2) / 3);
+          fxCtx.beginPath();
+          fxCtx.arc(cx, cy, rr, sa, sa + 1.05);
+          fxCtx.stroke();
+        }
+        // Confidence tag
+        fxCtx.shadowBlur = 0;
+        fxCtx.fillStyle = rt.color;
+        fxCtx.fillRect(cx + hw - 32, cy - hh - 15, 32, 13);
+        fxCtx.fillStyle = '#040812';
+        fxCtx.font = 'bold 9px ui-monospace, monospace';
+        fxCtx.textAlign = 'center';
+        fxCtx.fillText(`${Math.round(rt.prob * 100)}%`, cx + hw - 16, cy - hh - 5.5);
+      } else {
+        fxCtx.setLineDash([4, 4]);
+        fxCtx.lineWidth = 1.1;
+        fxCtx.fillStyle = `${rt.color}18`;
+        fxCtx.fillRect(b.x, b.y, b.width, b.height);
+        fxCtx.strokeRect(b.x, b.y, b.width, b.height);
+        fxCtx.setLineDash([]);
+      }
+      fxCtx.restore();
+    }
+
+    // Dual-ring concentric shockwave ripples
+    for (let i = shockwaves.length - 1; i >= 0; i--) {
+      const s = shockwaves[i];
+      const u = (now - s.born) / s.dur;
+      if (u >= 1) { shockwaves.splice(i, 1); continue; }
+      const ease = 1 - Math.pow(1 - u, 3);
+      fxCtx.save();
+      fxCtx.strokeStyle = s.color;
+      fxCtx.shadowColor = s.color;
+      fxCtx.shadowBlur = 10;
+      fxCtx.globalAlpha = (1 - u) * 0.9;
+      fxCtx.lineWidth = 2.4 * (1 - u * 0.55);
+      fxCtx.beginPath();
+      fxCtx.arc(s.x, s.y, 6 + ease * s.maxR, 0, Math.PI * 2);
+      fxCtx.stroke();
+      if (s.dual && u > 0.14) {
+        const u2 = (u - 0.14) / 0.86;
+        fxCtx.globalAlpha = (1 - u2) * 0.55;
+        fxCtx.lineWidth = 1.4;
+        fxCtx.beginPath();
+        fxCtx.arc(s.x, s.y, 4 + u2 * s.maxR * 0.68, 0, Math.PI * 2);
+        fxCtx.stroke();
+      }
+      fxCtx.restore();
+    }
+
+    // Plasma sparks
+    for (let i = sparks.length - 1; i >= 0; i--) {
+      const sp = sparks[i];
+      sp.life += dt;
+      if (sp.life >= sp.maxLife) { sparks.splice(i, 1); continue; }
+      sp.x += sp.vx;
+      sp.y += sp.vy;
+      sp.vx *= 0.96;
+      sp.vy *= 0.96;
+      const a = 1 - sp.life / sp.maxLife;
+      fxCtx.save();
+      fxCtx.globalAlpha = a;
+      fxCtx.fillStyle = sp.color;
+      fxCtx.shadowColor = sp.color;
+      fxCtx.shadowBlur = 6;
+      fxCtx.beginPath();
+      fxCtx.arc(sp.x, sp.y, sp.r * a + 0.3, 0, Math.PI * 2);
+      fxCtx.fill();
+      fxCtx.restore();
+    }
+
+    requestAnimationFrame(render);
+  };
+  requestAnimationFrame(render);
+
+  const mk = (type, pointerId, x, y, buttons) => new PointerEvent(type, {
+    bubbles: true, cancelable: true, composed: true, view: window,
+    clientX: x, clientY: y, pointerId, pointerType: 'mouse', isPrimary: pointerId === 101, buttons,
+  });
+  const tgt = (pid, x, y) => captures.get(pid) || document.elementFromPoint(x, y) || document.body;
+
+  const psyApi = {
+    setTrailLen(n) { maxTrail = Math.max(3, Math.min(48, Number(n) || 18)); },
+    setSwarmHz(hz) { targetHz = Math.max(targetHz * 0.85, Number(hz) || 0); },
+    shockwave,
+    burst,
+    showCandidates,
+    visualMove(pid, x, y, color, label) {
+      const c = ensureCursor(pid, color, label);
+      pushTrail(c, x, y, performance.now());
+    },
+    move(pid, x, y, color, label) {
+      const c = ensureCursor(pid, color, label);
+      pushTrail(c, x, y, performance.now());
+      updateSel(c, x, y);
+      tgt(pid, x, y).dispatchEvent(mk('pointermove', pid, x, y, c.down ? 1 : 0));
+    },
+    down(pid, x, y, color, label) {
+      const c = ensureCursor(pid, color, label);
+      c.down = true;
+      c.dragStartX = x;
+      c.dragStartY = y;
+      c.scale = 0.84;
+      pushTrail(c, x, y, performance.now());
+      updateSel(c, x, y);
+      shockwave(x, y, c.color, 36);
+      sfx.playClick();
+      const t = document.elementFromPoint(x, y) || document.body;
+      captures.set(pid, t);
+      t.dispatchEvent(mk('pointerdown', pid, x, y, 1));
+    },
+    up(pid, x, y, color, label) {
+      const c = ensureCursor(pid, color, label);
+      c.down = false;
+      c.scale = 1;
+      pushTrail(c, x, y, performance.now());
+      updateSel(c, x, y);
+      tgt(pid, x, y).dispatchEvent(mk('pointerup', pid, x, y, 0));
+      captures.delete(pid);
+    },
+    click(pid, x, y, color, label) {
+      const c = ensureCursor(pid, color, label);
+      c.scale = 0.78;
+      this.move(pid, x, y, c.color, c.label);
+      shockwave(x, y, c.color, 44);
+      setTimeout(() => { c.scale = 1; if (c.svg) c.svg.style.transform = `rotate(${c.angle.toFixed(1)}deg) scale(1)`; }, 110);
+      this.down(pid, x, y, c.color, c.label);
+      const t = tgt(pid, x, y);
+      this.up(pid, x, y, c.color, c.label);
+      t.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, clientX: x, clientY: y }));
+    },
+    setCursorMeta(pid, meta = {}, color = '#22d3ee', label = 'AI') {
+      const c = ensureCursor(pid, color, label);
+      const state = String(meta.state || 'running');
+      c.state = state;
+      const conf = meta.confidence != null ? `${Math.round(Number(meta.confidence) * 100)}%` : '';
+      const ms = meta.latency_ms != null ? `${Math.round(Number(meta.latency_ms))}ms` : '';
+      c.badge.classList.remove('psy-esc-badge');
+      if (state === 'done') {
+        c.doneAt = performance.now();
+        c.badge.style.background = 'rgba(6,78,59,0.92)';
+        c.badge.style.borderColor = '#34d399';
+        c.badge.style.boxShadow = '0 0 12px rgba(16,185,129,0.6)';
+        c.badge.textContent = `${c.label} · DONE`;
+      } else if (state === 'escalated') {
+        c.escUntil = performance.now() + 1800;
+        c.badge.style.background = 'rgba(120,53,15,0.95)';
+        c.badge.style.borderColor = '#f59e0b';
+        c.badge.classList.add('psy-esc-badge');
+        c.badge.textContent = [c.label, conf, 'ESC'].filter(Boolean).join(' · ');
+        sfx.playEsc();
+      } else {
+        c.badge.style.background = 'rgba(6,13,26,0.90)';
+        c.badge.style.borderColor = c.color;
+        c.badge.style.boxShadow = `0 0 10px ${c.color}66`;
+        c.badge.textContent = [c.label, conf, ms].filter(Boolean).join(' · ');
+      }
+    },
+    updateHud(stats = {}) {
+      if (!hudEl) {
+        hudEl = document.createElement('div');
+        hudEl.id = '__psycursis_hud';
+        const title = stats.title || 'SWARM BRAIN · JEV S1';
+        hudEl.innerHTML = `
+          <div class="psy-hud-head">
+            <span><i class="psy-led"></i><span data-hud-title>${title}</span></span>
+            <span><span class="psy-wave-pill" data-hud-wave style="display:none;">W1</span><span data-hud-toggle>▾</span></span>
+          </div>
+          <div data-hud-body>
+            <div class="psy-stats-row">
+              <span data-hud-hz style="color:#67e8f9;">0.0 Hz</span>
+              <span data-hud-lat>avg — ms</span>
+              <span data-hud-split style="color:#6ee7b7;">100% Jev</span>
+            </div>
+            <div class="psy-bar"><div class="psy-bar-s1" style="width:100%"></div><div class="psy-bar-s2" style="width:0%"></div></div>
+            <canvas class="psy-spark" data-hud-spark width="260" height="44"></canvas>
+            <div class="psy-ticker" data-hud-ticker>Neural link online · awaiting swarm…</div>
+          </div>`;
+        hudEl.querySelector('.psy-hud-head').addEventListener('click', () => {
+          const body = hudEl.querySelector('[data-hud-body]');
+          const tog = hudEl.querySelector('[data-hud-toggle]');
+          const hidden = body.style.display === 'none';
+          body.style.display = hidden ? 'block' : 'none';
+          tog.textContent = hidden ? '▾' : '▸';
+        });
+        container.appendChild(hudEl);
+        sparkCanvas = hudEl.querySelector('[data-hud-spark]');
+        sparkCanvas.width = Math.floor(260 * DPR);
+        sparkCanvas.height = Math.floor(44 * DPR);
+        sparkCtx = sparkCanvas.getContext('2d');
+        sparkCtx.setTransform(DPR, 0, 0, DPR, 0, 0);
+      }
+      if (stats.title) hudEl.querySelector('[data-hud-title]').textContent = stats.title;
+      const wp = hudEl.querySelector('[data-hud-wave]');
+      if (stats.wave != null) {
+        wp.style.display = 'inline-block';
+        wp.textContent = `W${stats.wave}`;
+      }
+      const hz = Number(stats.hz || 0);
+      targetHz = hz;
+      const s1 = Number(stats.system1_actions || 0);
+      const s2 = Number(stats.escalations || 0);
+      const s1Pct = Math.round((s1 / Math.max(s1 + s2, 1)) * 100);
+      hudEl.querySelector('[data-hud-hz]').textContent = `${hz.toFixed(1)} Hz`;
+      hudEl.querySelector('[data-hud-lat]').textContent = `avg ${Math.round(Number(stats.avg_latency_ms || 0))}ms`;
+      hudEl.querySelector('[data-hud-split]').textContent = `${s1Pct}% Jev`;
+      hudEl.querySelector('.psy-bar-s1').style.width = `${s1Pct}%`;
+      hudEl.querySelector('.psy-bar-s2').style.width = `${100 - s1Pct}%`;
+      if (Array.isArray(stats.ticker)) {
+        hudEl.querySelector('[data-hud-ticker]').innerHTML = stats.ticker.slice(-4).map((l) => `<div>${l}</div>`).join('');
+      }
+      sparkHistory.push({
+        hz,
+        conf: stats.confidence != null ? Number(stats.confidence) : 0.88 + Math.random() * 0.1,
+        esc: Boolean(stats.esc_spike),
+      });
+      if (sparkHistory.length > 60) sparkHistory.shift();
+      drawSparkline();
+    },
+    clearAll() {
+      cursors.forEach((c) => {
+        c.trailPts = [];
+        c.selBox.style.display = 'none';
+        c.down = false;
+        c.el.style.transform = 'translate(-9999px,-9999px)';
+        c.x = -9999;
+        c.y = -9999;
+      });
+      reticles.length = 0;
+      shockwaves.length = 0;
+      sparks.length = 0;
+      captures.clear();
+    },
+  };
+
+  window.__psycursis = psyApi;
+  window.PsyFx = {
+    sfx,
+    setSfxEnabled(on) {
+      sfxEnabled = Boolean(on);
+      if (sfxEnabled) ensureAudio();
+      return sfxEnabled;
+    },
+    isSfxEnabled: () => sfxEnabled,
+    setSwarmHz: psyApi.setSwarmHz,
+    shockwave,
+    burst,
+    showCandidates,
+    clearAll: psyApi.clearAll,
+    getHudAnchor,
+  };
+})();
