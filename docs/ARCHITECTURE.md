@@ -10,9 +10,9 @@ MCP Client(s) / Parallel Subagents  (stdio JSON-RPC 2.0 / Streamable HTTP)
                           ▼
 ┌──────────────────────────────────────────────────────────┐
 │                        Psycursis                         │
-│  • 73 MCP tools + 14 resources + 5 prompts (annotated)   │
-│  • Tool profiles: core (15) · browser (34) · qa (46) ·   │
-│    full (73) — works across Hermes/OpenClaw/Codex/Claude │
+│  • 75 MCP tools + 14 resources + 5 prompts (annotated)   │
+│  • Tool profiles: core (15) · browser (35) · qa (47) ·   │
+│    full (75) — works across Hermes/OpenClaw/Codex/Claude │
 │  • Rust native core (abi=750, zero external crates)      │
 │  • Acyclic mixins: coord_cdp · coord_swarm · coord_vision│
 │  • Live pause gate · auto-poll watchers · SSIM matrix    │
@@ -82,11 +82,19 @@ Subagents sharing a single window can claim exclusive ownership via `cursor_leas
 
 ## Launch Apex (v8.0.0)
 
-- **Core Web Vitals (`cdp_perf_audit`, tool #73):** Live CDP performance audit exposed in `qa` and `full` profiles (`core: 15 · browser: 34 · qa: 46 · full: 73`).
-- **MCP Tool Annotations:** All 73 tool schemas expose MCP `annotations` hints so clients can classify read-only, destructive, idempotent, and open-world actions.
+- **Core Web Vitals (`cdp_perf_audit`, tool #73):** Live CDP performance audit exposed in `qa` and `full` profiles.
+- **MCP Tool Annotations:** All tool schemas expose MCP `annotations` hints so clients can classify read-only, destructive, idempotent, and open-world actions.
 - **HTTP Transport Security (`http_transport.py`):** Enforces Origin allowlisting, Bearer token auth, and `Mcp-Protocol-Version` validation on Streamable HTTP endpoints.
 - **Zero-Friction Attach (`--auto-connect`):** Auto-discovers and connects to a running Chrome/Chromium DevTools endpoint on startup.
 - **Registry & Release Distribution:** Official MCP Registry descriptor (`server.json` for `io.github.Zero-State-LLC/psycursis`) and automated release pipeline (`.github/workflows/release.yml`), plus stdlib-only `examples/benchmark_suite.py`.
+
+## Wormhole Fleet & Choreography (v8.1.0)
+
+- **Singularity → Mitosis → Convergence (`cdp_overlay_js.py`, `cdp.py`):** DPR-scaled Canvas2D choreographer with `AI-01` (`PRIME_PID = 101`) breathing singularity, C¹ cubic Bézier + minimum-jerk ribbons, idle convergence, and `0%` idle CPU (zero `.innerHTML`).
+- **Functional Wormhole Nexus (`wormhole.py`):** Typed cross-cursor/cross-window/cross-machine conduits (`session` cookies/storage, `form_map`, work-stealing `push`/`pull`, redacted previews) with auto-materializing spinning Canvas2D vortex when `active_satellites >= 4`.
+- **True Multi-Window Orchestration (`windows.py`, `cdp_windows` tool #74):** Pure-stdlib layout solver (`grid`, `split_h`, `split_v`, `focus_sidebar`, `cascade`), facing border portal geometry, and multi-port `CdpMultiTabPool.attach_windows()`.
+- **Multi-Machine 20–30+ Browser Fleet (`fleet.py`, `mesh.py`, `fleet_manage` tool #75):** `LocalBrowserFleet` (`context`-packed or `process`-isolated), weighted `plan_fleet_allocation()`, authenticated Bearer `FleetMesh` with gcd-normalized capacity round-robin, failover retries, `relay_wormhole()`, and `--worker`/`--browsers`/`--fleet` CLI flags.
+- **NOCA Lite + Hermes Backend (`backends/noca_lite.py`):** Zero-dep CLI bridge with `POST /actions` coalescing (`4.63×`), `final_successor` inline PNG reuse (`0.008–0.011 ms`), and `hermes-noca` turbo preset.
 
 ## Apex Modular Extensions (v7.0.0)
 

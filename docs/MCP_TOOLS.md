@@ -1,6 +1,6 @@
-# MCP Tools, Resources & Prompts Reference (v8.0.0)
+# MCP Tools, Resources & Prompts Reference (v8.1.0)
 
-Psycursis exposes **73 tools**, **14 live MCP resources**, and **5 workflow prompts** over both newline-delimited JSON-RPC 2.0 (`stdio`) and Streamable HTTP/SSE (`--transport http`). All tool arguments are validated against `TOOL_DEFINITIONS` schemas before execution, and every tool carries MCP `annotations` (`readOnlyHint`, `destructiveHint`, `idempotentHint`, `openWorldHint`). Use `--tool-profile core|browser|qa|full` (**15 / 34 / 46 / 73** tools) to trim prompt tokens.
+Psycursis exposes **75 tools**, **14 live MCP resources**, and **5 workflow prompts** over both newline-delimited JSON-RPC 2.0 (`stdio`) and Streamable HTTP/SSE (`--transport http`). All tool arguments are validated against `TOOL_DEFINITIONS` schemas before execution, and every tool carries MCP `annotations` (`readOnlyHint`, `destructiveHint`, `idempotentHint`, `openWorldHint`). Use `--tool-profile core|browser|qa|full` (**15 / 35 / 47 / 75** tools) to trim prompt tokens.
 
 ## Tool Summary
 
@@ -48,9 +48,11 @@ Psycursis exposes **73 tools**, **14 live MCP resources**, and **5 workflow prom
 | | `coop_set_human_bubble` | Set human operator's moving force-field bubble so AI cursors yield around it |
 | | `reflex_manage` | Compile, list, run (zero-token fast path with Jev self-healing), or delete reflexes |
 | **v3.0 Hyper-Swarm** | `swarm_command` | Natural-language Voice/Text Conductor routing intents directly to the swarm |
-| | `portal_teleport` | Open swirling wormholes and teleport redacted values across cursors/tabs |
+| | `portal_teleport` | Open a gravitational wormhole across cursors, OS windows, or fleet nodes (`text`/`json`/`session`/`form_map`/`task`, work-stealing `channel`/`pull_channel`, `dest_node` relay) |
 | | `ghost_compare` | Diff a compiled baseline reflex against live trace events for drift/regressions |
-| | `mesh_dispatch` | Register, health-check, or fan out MCP calls across a distributed HTTP `FleetMesh` |
+| | `mesh_dispatch` | Register, health-check, or fan out authenticated capacity-weighted MCP calls across a distributed HTTP `FleetMesh` (failover, `broadcast`, tag filter) |
+| **v8.1 Multi-Window & Fleet** | `cdp_windows` | List, spawn (`newWindow=True`), tile-arrange (`grid`/`split_h`/`split_v`/`focus_sidebar`/`cascade`), attach across CDP ports, bounds, focus, or close real separate Chromium windows |
+| | `fleet_manage` | Provision, scale, health-check, and fan out across 20–30+ isolated browsers spanning local processes and remote worker machines (`--worker`, `--browsers`, `--fleet`) |
 
 ## MCP Resources (`resources/list` · `resources/read`)
 

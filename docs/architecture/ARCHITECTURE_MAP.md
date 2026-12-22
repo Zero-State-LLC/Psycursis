@@ -21,11 +21,14 @@ Updated by the entropy-reduction refactor on branch `refactor/entropy-reduction`
 | **Domain Primitives** | `src/psycursis/swarm_ops.py` | 194 | `SwarmBlackboard`, `HumanBubble`, `ReflexCompiler`. |
 | **Domain Primitives** | `src/psycursis/orbital.py` | 475 | `EventBus`, `CognitiveSketchBoard`, `StateCheckpointStore`, `PlaybookStore` (uses `storage.py`), `FrictionHeatmap`, `compute_matrix_diff`. |
 | **Domain Primitives** | `src/psycursis/singularity.py` | 199 | `SwarmMemory` (uses `storage.py`), Kahn `plan_dag_waves`, `dag_to_sketch`. |
-| **Domain Primitives** | `src/psycursis/mesh.py` | 99 | Distributed `FleetMesh` HTTP/WS node registry. |
+| **Domain Primitives** | `src/psycursis/mesh.py` | 304 | Authenticated distributed `FleetMesh` with capacity round-robin, failover, tags, `broadcast`, and `relay_wormhole()`. |
+| **Domain Primitives** | `src/psycursis/wormhole.py` | 205 | Typed cross-boundary `WormholeHub` (`session`/`form_map`/work-stealing queues, secret redaction, `cooking_level`). |
+| **Domain Primitives** | `src/psycursis/windows.py` | 185 | Pure-stdlib multi-window tiling solver (`compute_window_layout`) & border-facing portal geometry. |
+| **Domain Primitives** | `src/psycursis/fleet.py` | 250 | `LocalBrowserFleet` (`context`/`process` isolation, 1–32 local browsers) & weighted `plan_fleet_allocation()`. |
 | **Backends** | `src/psycursis/backends/base.py` | 157 | `CursorBackend` abstract base contract. |
 | **Backends** | `src/psycursis/backends/cdp_ws.py` | 194 | Zero-dep RFC 6455 WebSocket client. |
-| **Backends** | `src/psycursis/backends/cdp.py` | 1,308 | Chromium/Electron CDP multi-pointer/touch, browser-level `send_browser_cdp`, OOPIF, Fetch fault proxy, checkpoints, hotfixes, A11y audit. |
-| **Backends** | `src/psycursis/backends/cdp_overlay_js.py` | 882 | Externalized CSP-safe `_OVERLAY_RUNTIME_JS` (zero `.innerHTML`). |
+| **Backends** | `src/psycursis/backends/cdp.py` | 1,819 | Chromium/Electron CDP multi-pointer/touch, multi-window (`create_cdp_window`, `attach_windows`), session export/import, OOPIF, Fetch fault proxy, checkpoints, hotfixes, A11y audit. |
+| **Backends** | `src/psycursis/backends/cdp_overlay_js.py` | 1,566 | Externalized CSP-safe Canvas2D Singularity→Mitosis→Convergence & spinning wormhole nexus runtime (zero `.innerHTML`). |
 | **Backends** | `src/psycursis/backends/cdp_extensions.py` | — | Isolated contexts, `SessionVault`, upload/download helpers, network capture & mock registries. |
 | **Backends** | `src/psycursis/backends/cua_driver.py` | 579 | `cua-driver` SDK / stdio MCP / CLI adapter (uses `.._version`). |
 | **Backends** | `src/psycursis/backends/mock.py` | 245 | Deterministic offline mock backend for tests & `--doctor`. |
@@ -38,8 +41,8 @@ Updated by the entropy-reduction refactor on branch `refactor/entropy-reduction`
 | **Orchestration** | `src/psycursis/coord_swarm.py` | 1,003 | `CoordinatorSwarmMixin`: Jev loops (honoring pause gate), fork/relay, closed-loop self-healing reflexes, DAGs (pause gate), memory, mesh. |
 | **Orchestration** | `src/psycursis/coord_qa.py` | 810 | `CoordinatorQaMixin`: benchmarks, race/chaos QA, SSIM `swarm_matrix`, playbooks, trace compiler, whiteboard, ghost diff. |
 | **Orchestration** | `src/psycursis/coord_vision.py` | 434 | `CoordinatorVisionMixin`: Rust System-0 physics, vision diff/flow/SSIM, auto-polling `vision_watch`, overlay, window state. |
-| **Protocol** | `src/psycursis/mcp_server.py` | 792 | JSON-RPC 2.0 `MultiCursorMcpServer` (`_call_tool`, `_read_resource`, stdio loop) re-exporting schemas. |
-| **Protocol** | `src/psycursis/mcp_schemas.py` | 1,415 | `TOOL_DEFINITIONS` (73, annotated), `TOOL_PROFILES` (`15/34/46/73`), `filter_tools`, `_RESOURCE_DEFINITIONS` (14), `_PROMPT_DEFINITIONS` (5), validation. |
+| **Protocol** | `src/psycursis/mcp_server.py` | 858 | JSON-RPC 2.0 `MultiCursorMcpServer` (`_call_tool`, `_read_resource`, stdio loop) re-exporting schemas. |
+| **Protocol** | `src/psycursis/mcp_schemas.py` | 1,674 | `TOOL_DEFINITIONS` (75, annotated), `TOOL_PROFILES` (`15/35/47/75`), `filter_tools`, `_RESOURCE_DEFINITIONS` (14), `_PROMPT_DEFINITIONS` (5), validation. |
 | **Protocol** | `src/psycursis/http_transport.py` | 271 | `StreamableHttpMcpServer` (`GET /`, `/health`, `/metrics`, `/events`, `/events/recent`, `POST/DELETE /mcp`, `Mcp-Session-Id`, `Mcp-Protocol-Version`, Origin/Bearer hardening). |
 | **Harness & CLI** | `src/psycursis/harness.py` | — | `build_stdio_server_entry`, `render_client_config` (9 clients incl. `hermes-noca`), `detect_installed_harnesses`, `run_doctor` (imports `TOOL_PROFILES`/`filter_tools` one-way from `mcp_server`). |
 | **Harness & CLI** | `src/psycursis/cli.py` | 290 | `psycursis` CLI entrypoint (`--auto-connect`, `--serve-decks`, delegates `build_mcp_config` to `harness.build_stdio_server_entry`). |
@@ -64,11 +67,11 @@ Updated by the entropy-reduction refactor on branch `refactor/entropy-reduction`
 - `rust/psycursis-core/` (`lib.rs`, `main.rs`, `json.rs`, `net_engine.rs`) — zero external crates, `abi=750`, RFC 8259 JSON parser, bounded HTTP/WS/SSE server.
 - `rust/psycursis-overlay/` (`main.rs`) — zero external crates click-through overlay daemon.
 - `server.json` — Official MCP Registry descriptor (`io.github.Zero-State-LLC/psycursis`).
-- `.github/workflows/release.yml` — automated v8.0.0 release workflow.
+- `.github/workflows/release.yml` — automated v8.1.0 release workflow.
 - `examples/benchmark_suite.py` — stdlib-only reproducible Rust `abi=750` + headless Chromium speedup benchmark suite.
 - `examples/psycursis_chrome.css` (shared tokens/header/brand chrome), `examples/psycursis_fx.js`, `examples/psycursis_webgl.js`, `examples/swarm_blackboard.js`, `examples/swarm_playground.html`, `examples/obstacle_course.html`, `examples/trace_cinema.html`.
 - `docs/assets/demo.gif` — looping `800×450` animated showcase captured live from the v8.0 decks.
-- Note: `cdp_perf_audit` (tool #73) provides Core Web Vitals auditing inside the `qa` and `full` profiles.
+- Note: `cdp_perf_audit` (tool #73), `cdp_windows` (tool #74), and `fleet_manage` (tool #75) ship in `v8.1.0` (`core: 15 · browser: 35 · qa: 47 · full: 75`).
 
 ## Machine-Enforced Invariants (`tests/test_architecture_governance.py`)
 

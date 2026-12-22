@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Reproducible benchmark suite for Psycursis v8.0.0 (stdlib + psycursis only).
+"""Reproducible benchmark suite for Psycursis v8.1.0 (stdlib + psycursis only).
 
 Measures:
   1. Rust `abi=750` native engine micro-benchmarks (`psycursis-core bench` or

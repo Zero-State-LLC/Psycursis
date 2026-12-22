@@ -1,3 +1,30 @@
+# Psycursis v8.1.0 ("Wormhole Fleet & Choreography") — Launch Kit
+
+## 0. v8.1.0 Video Walkthrough Post (X / Twitter — 60s Trailer)
+
+> Most browser agents click one thing at a time like a slow human.
+>
+> With **Psycursis v8.1**, only **one cursor (`AI-01`)** appears at first. The moment it takes its first action, the rest of the swarm splits out of it along smooth minimum-jerk ribbons, works in parallel, and collapses right back into a single cursor when finished.
+>
+> What you're watching in the 60s demo (all live):
+>
+> **01 · Building a Hermes Kanban board with NOCA (6 cursors)**
+> Psycursis hooked into **Hermes Agent + NOCA**, autonomously building out a full multi-column Kanban sprint — creating 8 detailed cards with assignees/priorities, posting audit comments, running filter sweeps, batching desktop NOCA `/actions` (`4.63×` faster), and verifying diffs with our Rust vision engine (`4.8 ms` on 1080p).
+>
+> **02 · 16-Cursor Incident War Room (52 live actions in 7.9s)**
+> Ramping up to **16 simultaneous cursors** mitigating a SEV-1 outage at once: dragging 4 failed services into failover docks, filling an 8-input + 4-toggle policy matrix, tuning 8 live auto-scaler sliders, checking 12 compliance gates, and drawing a 16-vector neural blueprint simultaneously — then converging `16 → 1`.
+>
+> **03 · Full Playground Suite Unleashed (32-cursor burst)**
+> All 3 built-in Psycursis decks running full throttle: 32-cursor orbital Boids + WebGL2 warp + Chaos 503 auto-heal, a 9-stage parallel obstacle gauntlet (`9/9` in `2.64s` with `0` safety breaches), and Trace Cinema racing speculative recovery forks live.
+>
+> **Also shipped in v8.1.0:** functional gravitational wormhole nexus (`portal_teleport` for `session`/`form_map`/cross-node relay), true multi-window orchestration (`cdp_windows`), and authenticated 20–30+ browser multi-machine fleets (`fleet_manage`, `--worker`, `--browsers`, `--fleet`).
+>
+> Open source (Apache 2.0) · 75 MCP tools · Zero required Python deps · Zero-crate Rust `abi=750` core.
+>
+> https://github.com/Zero-State-LLC/Psycursis
+
+---
+
 # Psycursis v8.0.0 ("Launch Apex") — Launch Kit
 
 > All numbers below are verified from the merged `v8.0.0` release run (`docs/benchmarks/v8_0_benchmark_results.json` and `docs/benchmarks/v8_0_dogfood_report.json`) on Linux `x86_64` with `rust_cdylib` (`abi=750`), headless Chromium (`chrome`, `1280×800`, `cdp_pointer`, median of 3 runs), `115/115` pytest passed (0 skipped), `12 + 1` Rust tests passed, `ruff`/`mypy` 0 errors, and live dogfooding `overall_ok: true` across all 3 decks.

@@ -1,17 +1,17 @@
 {
   "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
   "name": "io.github.Zero-State-LLC/psycursis",
-  "description": "Cross-platform multi-cursor AI swarm MCP server (1-64 labeled virtual cursors) with tiered CDP, X11 MPX, OS multi-touch, Core Web Vitals QA, and zero-crate Rust System-0 vision.",
+  "description": "Cross-platform multi-cursor AI swarm MCP server (1-64 labeled virtual cursors) with Singularity-Mitosis choreography, functional wormhole nexus, multi-window CDP, 20-30+ browser multi-machine fleets, NOCA Lite + Hermes bridge, Core Web Vitals QA, and zero-crate Rust System-0 vision.",
   "repository": {
     "url": "https://github.com/Zero-State-LLC/Psycursis",
     "source": "github"
   },
-  "version": "8.0.0",
+  "version": "8.1.0",
   "packages": [
     {
       "registryType": "pypi",
       "identifier": "psycursis",
-      "version": "8.0.0",
+      "version": "8.1.0",
       "runtimeHint": "uvx",
       "transport": {
         "type": "stdio"
@@ -25,6 +25,7 @@
           "choices": [
             "auto",
             "cua-driver",
+            "noca-lite",
             "mock"
           ],
           "isRequired": false
@@ -74,7 +75,7 @@
     {
       "registryType": "pypi",
       "identifier": "psycursis",
-      "version": "8.0.0",
+      "version": "8.1.0",
       "runtimeHint": "uvx",
       "transport": {
         "type": "streamable-http",

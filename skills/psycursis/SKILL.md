@@ -1,7 +1,7 @@
 ---
 name: psycursis
 description: Cross-platform multi-cursor AI swarm MCP server for parallel browser/Electron CDP automation, form filling, QA race/A11y/chaos testing, topological DAG execution, and zero-crate Rust System-0 vision interception.
-version: 8.0.0
+version: 8.1.0
 license: Apache-2.0
 ---
 
@@ -14,9 +14,9 @@ Use Psycursis whenever you need **1–64 labeled virtual cursors (`AI-01`..`AI-6
 Pass `--tool-profile` when launching the MCP server to minimize prompt token cost:
 
 - `core` (15 tools): Pool lifecycle, single/batch cursor ops, leases, window state, minimum-jerk kinematics.
-- `browser` (34 tools): `core` + CDP multi-tab, isolated contexts, session vault, uploads/downloads, wire API capture/mock, 5-anchor self-healing locator.
-- `qa` (46 tools): `browser` + race tests, chaos swarm, layout/A11y/`cdp_perf_audit` Core Web Vitals audits, HTTP fault proxy, checkpoints, hotfix preview, matrix diffs, traces, playbook compiler, SSIM/dHash diff.
-- `full` (73 tools): Everything including Jev System-1 loops, Cognitive Whiteboard, DAG planner, swarm memory, Rust Boids physics, System-0 vision & ROI watchers, and native overlay renderer. All 73 tools emit MCP `annotations`.
+- `browser` (35 tools): `core` + CDP multi-tab & multi-window (`cdp_windows`), isolated contexts, session vault, uploads/downloads, wire API capture/mock, 5-anchor self-healing locator.
+- `qa` (47 tools): `browser` + race tests, chaos swarm, layout/A11y/`cdp_perf_audit` Core Web Vitals audits, HTTP fault proxy, checkpoints, hotfix preview, matrix diffs, traces, playbook compiler, SSIM/dHash diff.
+- `full` (75 tools): Everything including functional wormhole nexus (`portal_teleport` with `session`/`form_map`/work-stealing/cross-node relay), multi-machine 20–30+ browser fleets (`fleet_manage`, `--worker`, `--browsers`, `--fleet`), Jev System-1 loops, Cognitive Whiteboard, DAG planner, swarm memory, Rust Boids physics, System-0 vision & ROI watchers, and native overlay renderer. All 75 tools emit MCP `annotations`.
 
 ## Standard 1-Turn Parallel Workflow
 

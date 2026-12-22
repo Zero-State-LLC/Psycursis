@@ -1,6 +1,6 @@
 # Psycursis + NOCA Lite + Hermes Integration Guide
 
-Psycursis v8.0.0 includes a zero-dependency **NOCA Lite backend** (`src/psycursis/backends/noca_lite.py`) that connects **Hermes Agent** to an audited **NOCA Lite** desktop VM — and optionally layers Psycursis's **64-cursor CDP swarm** and **Rust `abi=750` System-0 vision kernels** right on top.
+Psycursis v8.1.0 includes a zero-dependency **NOCA Lite backend** (`src/psycursis/backends/noca_lite.py`) that connects **Hermes Agent** to an audited **NOCA Lite** desktop VM — and optionally layers Psycursis's **64-cursor CDP swarm** and **Rust `abi=750` System-0 vision kernels** right on top.
 
 ---
 

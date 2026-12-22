@@ -4,6 +4,34 @@ All notable changes to **Psycursis** are documented in this file.
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [8.1.0] — 2026-12-22 ("Wormhole Fleet & Choreography")
+
+### Added
+- **Functional Wormhole Nexus (`src/psycursis/wormhole.py`, `backends/cdp_overlay_js.py`, PR #6):**
+  - Added `WormholeHub` managing typed cross-cursor, cross-window, and cross-machine conduits (`auto`, `text`, `json`, `session`, `form_map`, `task`) with work-stealing `push`/`pull` queues, packet/byte counters, `cooking_level()`, and redacted trace/event summaries (raw cookies/tokens never leak).
+  - Upgraded Canvas2D overlay to auto-materialize a spinning gravitational wormhole nexus at the swarm centroid when `active_satellites >= 4` (with counter-spinning plasma arcs, orbiting sparks, and `wormholePulse()` packet arcs), smoothly imploding back into `AI-01` when converged (`0%` idle CPU, zero `.innerHTML`).
+  - Upgraded `portal_teleport` with `payload_type="session"` (cookies + `localStorage` + `sessionStorage` teleport across isolated windows), `form_map` (`fill_form_parallel` on destination), `channel`/`pull_channel`, automatic border-facing coordinates across OS windows, and authenticated cross-node `dest_node` relay.
+- **True Multi-Window Orchestration (`src/psycursis/windows.py`, `cdp_windows` tool #74, PR #6):**
+  - Added `compute_window_layout()` (`grid`, `split_h`, `split_v`, `focus_sidebar`, `cascade`) and `compute_facing_portal_points()`.
+  - Added `cdp_windows` in `browser`, `qa`, and `full` profiles (`list`, `spawn`, `arrange`, `attach` across multiple CDP ports via `discover_all_running_cdp()`, `bounds`, `focus`, `close`).
+- **Multi-Machine 20–30+ Browser Fleet (`src/psycursis/fleet.py`, `mesh.py`, `fleet_manage` tool #75, PR #6):**
+  - Added `LocalBrowserFleet` (`context`-packed isolated `BrowserContext`s or `process`-per-browser) and `plan_fleet_allocation()`.
+  - Upgraded `FleetMesh` with Bearer auth (tokens redacted from `list_nodes()`), `Mcp-Protocol-Version: 2025-11-25`, gcd-normalized interleaved capacity round-robin, `broadcast`/`required_tag`, automatic failover retries, and `relay_wormhole()`.
+  - Added CLI flags `--worker`, `--browsers N`, `--browser-isolation context|process`, `--contexts-per-browser N`, and `--fleet url1,url2,...`. `GET /health` now includes `wormholes` and `local_fleet` summaries.
+  - Tool profile counts are now **`core: 15 · browser: 35 · qa: 47 · full: 75`**.
+- **Singularity → Mitosis → Convergence Choreography (PR #5):**
+  - Replaced static SVG polyline trails with a DPR-scaled Canvas2D + `requestAnimationFrame` choreographer (`PRIME_PID = 101` / `AI-01` breathing singularity, satellites spawn from `AI-01`'s first action with ripples/tethers and C¹ cubic Bézier + minimum-jerk easing, then arc back into `AI-01` on `converge()` or idle).
+- **NOCA Lite + Hermes Integration & Performance (PRs #2, #3, #4):**
+  - Added zero-dep `NocaLiteBackend` (`src/psycursis/backends/noca_lite.py`), `hermes-noca` config preset (defaulting to `--preset turbo`), and Rust `abi=750` PNG vision fallback.
+  - Added dedicated `/mouse/moveTo` and `/mouse/drag` live routes, `coordinator.batch()` → `POST /actions` coalescing (**`4.63×`** speedup on live `my-lite`), `final_successor` inline PNG reuse (**`0.008–0.011 ms`**), and smart `--auto-connect` port ranking preferring loaded `http://`/`https://` pages over idle `about:blank`.
+
+### Fixed
+- **PR #1 Hardening:** FFI/PNG/network/CI edge-case fixes and `rustfmt` compliance.
+- **Cross-OS E2E determinism (PRs #5 & #6):** Ephemeral CDP ports, `wsl_host` exclusion, readiness waits, and navigation completion checks across Linux, macOS, and Windows × Python `3.10`/`3.12`/`3.14`.
+
+### Changed
+- Bumped package, registry, plugin, skill, Docker, Rust crate, and web deck manifests to **`8.1.0`** while keeping Rust **`PSY_ABI_VERSION = 750`** unchanged.
+
 ## [8.0.0] — 2026-12-22 ("Launch Apex")
 
 ### Added
