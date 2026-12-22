@@ -52,9 +52,11 @@ def test_real_chromium_hybrid_cdp_obstacle_course() -> None:
             try:
                 await coord.init_pool(count=4, cdp_url=browser["cdp_url"], cdp_mode="hybrid")
                 snap = await coord.cdp_snapshot()
-                assert snap["count"] >= 5
+                assert len(snap["elements"]) >= 5
                 ext = await coord.cdp_extract(mode="text", max_chars=500)
                 assert "OBSTACLE" in ext["text"].upper()
+                a11y = await coord.cdp_a11y_audit(highlight=False)
+                assert a11y["score"] == 100
                 tel = cdp.get_telemetry()
                 assert tel["console_errors"] == []
             finally:

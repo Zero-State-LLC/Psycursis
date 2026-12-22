@@ -12,6 +12,8 @@ from typing import Any
 
 _LINUX_CANDIDATES = (
     ("google-chrome", "Google Chrome"),
+    ("google-chrome-stable", "Google Chrome"),
+    ("chrome", "Google Chrome"),
     ("chromium", "Chromium"),
     ("chromium-browser", "Chromium"),
     ("microsoft-edge", "Microsoft Edge"),
@@ -50,8 +52,39 @@ def _is_snap_stub(path: str) -> bool:
         return False
 
 
+def _playwright_candidates() -> list[tuple[str, str, str]]:
+    """Scan Playwright browser cache directories for runnable Chromium binaries."""
+    roots: list[Path] = []
+    env_root = os.environ.get("PLAYWRIGHT_BROWSERS_PATH", "").strip()
+    if env_root and env_root != "0":
+        roots.append(Path(env_root))
+    roots.append(Path.home() / ".cache" / "ms-playwright")
+    if sys.platform.startswith("linux"):
+        roots.append(Path("/root/.cache/ms-playwright"))
+
+    globs = (
+        ("chromium-*/chrome-linux*/chrome", "Playwright Chromium", "playwright"),
+        ("chromium-*/chrome-mac*/Chromium.app/Contents/MacOS/Chromium", "Playwright Chromium", "playwright"),
+        ("chromium-*/chrome-win*/chrome.exe", "Playwright Chromium", "playwright"),
+        ("chromium_headless_shell-*/chrome-linux*/headless_shell", "Playwright Headless Shell", "playwright_shell"),
+        ("chromium_headless_shell-*/chrome-*/chrome-headless-shell", "Playwright Headless Shell", "playwright_shell"),
+    )
+    out: list[tuple[str, str, str]] = []
+    seen: set[str] = set()
+    for root in roots:
+        if not root.is_dir():
+            continue
+        for pat, label, tag in globs:
+            for match in sorted(root.glob(pat), reverse=True):
+                s = str(match)
+                if s not in seen and match.is_file():
+                    seen.add(s)
+                    out.append((s, label, tag))
+    return out
+
+
 def discover_browsers() -> list[dict[str, Any]]:
-    """Discover installed Chromium-family browsers across Linux, macOS, Windows, and WSL2."""
+    """Discover installed Chromium-family browsers across Linux, macOS, Windows, Playwright, and WSL2."""
     found: list[dict[str, Any]] = []
     seen_paths: set[str] = set()
 
@@ -81,11 +114,17 @@ def discover_browsers() -> list[dict[str, Any]]:
             resolved = shutil.which(exe)
             if resolved:
                 _add(resolved, name, "linux")
+
+    for path, name, tag in _playwright_candidates():
+        _add(path, name, tag)
+
+    if sys.platform != "darwin" and sys.platform != "win32":
         for path, name in _WSL_CANDIDATES:
             _add(path, name, "wsl_host")
 
-    # Prefer non-stub native binaries first.
-    found.sort(key=lambda b: (bool(b["is_snap_stub"]), b["platform"] == "wsl_host"))
+    # Prefer runnable non-stub native binaries (full Chrome before headless_shell, native before wsl_host).
+    rank = {"linux": 0, "darwin": 0, "win32": 0, "playwright": 1, "playwright_shell": 2, "wsl_host": 3}
+    found.sort(key=lambda b: (bool(b["is_snap_stub"]), rank.get(str(b["platform"]), 2)))
     return found
 
 
@@ -113,12 +152,16 @@ def launch_browser_cdp(
         f"--user-data-dir={profile_dir}",
         "--no-first-run",
         "--no-default-browser-check",
+        "--no-proxy-server",
+        "--disable-dev-shm-usage",
         "--disable-background-timer-throttling",
         "--disable-renderer-backgrounding",
     ]
     if headless:
         cmd.extend(["--headless=new", "--disable-gpu"])
-    if sys.platform.startswith("linux") and hasattr(os, "geteuid") and os.geteuid() == 0:
+    if sys.platform.startswith("linux") and (
+        headless or (hasattr(os, "geteuid") and os.geteuid() == 0)
+    ):
         cmd.append("--no-sandbox")
     cmd.append(url)
 
