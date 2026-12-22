@@ -7,6 +7,7 @@ import asyncio
 import functools
 import http.server
 import json
+import os
 import socketserver
 import sys
 import threading
@@ -149,6 +150,16 @@ def build_parser() -> argparse.ArgumentParser:
         type=int,
         default=8790,
         help="Bind port for --transport http (default: 8790).",
+    )
+    parser.add_argument(
+        "--allowed-origins",
+        default=None,
+        help="Comma-separated trusted Origin URLs for Streamable HTTP CORS / DNS-rebinding allowlist.",
+    )
+    parser.add_argument(
+        "--auth-token",
+        default=None,
+        help="Optional Bearer token for Streamable HTTP; falls back to PSYCURSIS_AUTH_TOKEN env var.",
     )
     parser.add_argument(
         "--block-destructive",
@@ -321,7 +332,26 @@ async def _run_async(args: argparse.Namespace) -> int:
         )
     try:
         if args.transport == "http":
-            http_srv = StreamableHttpMcpServer(server, host=args.host, port=args.port)
+            allowed_origins = (
+                [o.strip() for o in args.allowed_origins.split(",") if o.strip()]
+                if args.allowed_origins
+                else None
+            )
+            auth_token = (
+                args.auth_token or os.environ.get("PSYCURSIS_AUTH_TOKEN") or ""
+            ).strip() or None
+            if args.host not in {"127.0.0.1", "localhost", "::1"} and not auth_token:
+                sys.stderr.write(
+                    f"[psycursis] WARNING: Binding Streamable HTTP MCP to non-loopback host "
+                    f"'{args.host}' without --auth-token or PSYCURSIS_AUTH_TOKEN.\n"
+                )
+            http_srv = StreamableHttpMcpServer(
+                server,
+                host=args.host,
+                port=args.port,
+                allowed_origins=allowed_origins,
+                auth_token=auth_token,
+            )
             host, port = await http_srv.start()
             sys.stderr.write(f"[psycursis] Streamable HTTP MCP listening on http://{host}:{port}/mcp\n")
             await http_srv.serve_forever()
