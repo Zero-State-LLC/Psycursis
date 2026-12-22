@@ -8,7 +8,6 @@ import sys
 from typing import Any
 
 from .coordinator import MultiCursorCoordinator
-from .harness import filter_tools
 from .models import DragSpec, RegionBounds, TargetWindow
 from .wsl_bridge import get_host_bridge_status
 
@@ -1137,6 +1136,77 @@ TOOL_DEFINITIONS: list[dict[str, Any]] = [
 _TOOL_SCHEMAS: dict[str, dict[str, Any]] = {
     str(t["name"]): dict(t.get("inputSchema", {})) for t in TOOL_DEFINITIONS
 }
+
+_CORE_TOOLS: frozenset[str] = frozenset(
+    {
+        "pool_init",
+        "pool_status",
+        "pool_capabilities",
+        "pool_close",
+        "cursor_move",
+        "cursor_click",
+        "cursor_drag",
+        "cursor_scroll",
+        "cursor_type",
+        "cursor_batch",
+        "cursor_parallel_drag",
+        "window_state",
+        "cursor_lease",
+        "cursor_release",
+    }
+)
+
+_BROWSER_TOOLS: frozenset[str] = _CORE_TOOLS | frozenset(
+    {
+        "cdp_snapshot",
+        "cdp_list_tabs",
+        "cdp_attach_tabs",
+        "cdp_navigate",
+        "cdp_new_tab",
+        "cdp_close_tab",
+        "cdp_press_key",
+        "cdp_select_option",
+        "cdp_wait_for",
+        "cdp_extract",
+        "cdp_screenshot",
+        "fill_form_parallel",
+    }
+)
+
+_QA_TOOLS: frozenset[str] = _BROWSER_TOOLS | frozenset(
+    {
+        "qa_race_test",
+        "qa_chaos_swarm",
+        "cdp_layout_audit",
+        "cdp_a11y_audit",
+        "cdp_network_fault",
+        "cdp_state_checkpoint",
+        "cdp_hotfix_preview",
+        "swarm_matrix",
+        "trace_control",
+    }
+)
+
+TOOL_PROFILES: dict[str, frozenset[str] | None] = {
+    "core": _CORE_TOOLS,
+    "browser": _BROWSER_TOOLS,
+    "qa": _QA_TOOLS,
+    "full": None,
+}
+
+
+def filter_tools(
+    tool_definitions: list[dict[str, Any]],
+    profile: str = "full",
+) -> list[dict[str, Any]]:
+    """Return tools permitted by `profile`, preserving declaration order."""
+    if profile not in TOOL_PROFILES:
+        valid = ", ".join(TOOL_PROFILES.keys())
+        raise ValueError(f"Unknown tool_profile {profile!r}; expected one of: {valid}")
+    allow = TOOL_PROFILES[profile]
+    if allow is None:
+        return list(tool_definitions)
+    return [tool for tool in tool_definitions if tool.get("name") in allow]
 
 _RESOURCE_DEFINITIONS: list[dict[str, str]] = [
     {"uri": "psycursis://status", "name": "Pool Status", "mimeType": "application/json"},
