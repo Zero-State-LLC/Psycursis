@@ -34,13 +34,14 @@ class LegalAction:
     """One bounded, pre-validated action that Jev is allowed to choose."""
 
     action_id: str
-    kind: str  # "click" | "type" | "done" | "escalate"
+    kind: str  # "click" | "type" | "scroll" | "done" | "escalate"
     description: str
     ref: str | None = None
     element_token: str | None = None
     x: float | None = None
     y: float | None = None
     text: str | None = None
+    dy: float | None = None
     bounds: dict[str, Any] | None = None
     destructive: bool = False
 
@@ -72,6 +73,28 @@ def is_destructive_label(text: str | None) -> bool:
     return bool(_DESTRUCTIVE_RE.search(text))
 
 
+def is_url_allowed(url: str | None, allowed_hosts: list[str] | None) -> bool:
+    """Return True if `url` matches the configured host allowlist (exact or subdomain)."""
+    if not allowed_hosts:
+        return True
+    if not url or url.startswith(("about:", "data:", "#")):
+        return True
+    host = (urllib.parse.urlparse(url).hostname or "").lower()
+    if not host:
+        return True
+    for entry in allowed_hosts:
+        e = entry.strip().lower().lstrip(".")
+        if e and (host == e or host.endswith("." + e)):
+            return True
+    return False
+
+
+def sanitize_untrusted_text(text: str | None, max_chars: int = 1200) -> str:
+    """Collapse whitespace, truncate, and wrap untrusted page text in delimiters."""
+    cleaned = re.sub(r"\s+", " ", str(text or "")).strip()[:max_chars]
+    return f"<untrusted_page_content>{cleaned}</untrusted_page_content>"
+
+
 def _is_local_url(url: str) -> bool:
     host = (urllib.parse.urlparse(url).hostname or "").lower()
     if host in {"127.0.0.1", "localhost", "::1"}:
@@ -95,6 +118,8 @@ def build_legal_action_table(
     pane: str | None = None,
     bounds: RegionBounds | None = None,
     preset_values: dict[str, str] | None = None,
+    scroll_info: dict[str, Any] | None = None,
+    allowed_hosts: list[str] | None = None,
     max_actions: int = 12,
 ) -> list[LegalAction]:
     """Filter snapshot elements by pane/region lease and build a bounded legal action table."""
@@ -124,7 +149,14 @@ def build_legal_action_table(
         role = str(el.get("role") or tag).lower()
         label = str(el.get("label") or el.get("name") or ref or token or tag)
         el_bounds = el.get("bounds") if isinstance(el.get("bounds"), dict) else None
-        destructive = is_destructive_label(label)
+        href = el.get("href")
+        off_host = bool(href and allowed_hosts and not is_url_allowed(str(href), allowed_hosts))
+        destructive = is_destructive_label(label) or off_host
+        flag_note = (
+            " [OUTSIDE ALLOWED HOSTS]"
+            if off_host
+            else (" [DESTRUCTIVE]" if destructive else "")
+        )
 
         is_input = tag in {"input", "textarea", "select"} or role in {
             "textbox",
@@ -147,8 +179,7 @@ def build_legal_action_table(
                 LegalAction(
                     action_id=aid,
                     kind="type",
-                    description=f"Type {fill_text!r} into {role} {label!r}"
-                    + (" [DESTRUCTIVE]" if destructive else ""),
+                    description=f"Type {fill_text!r} into {role} {label!r}{flag_note}",
                     ref=ref,
                     element_token=token,
                     x=ex,
@@ -163,8 +194,7 @@ def build_legal_action_table(
                 LegalAction(
                     action_id=aid,
                     kind="click",
-                    description=f"Click {role} {label!r}"
-                    + (" [DESTRUCTIVE]" if destructive else ""),
+                    description=f"Click {role} {label!r}{flag_note}",
                     ref=ref,
                     element_token=token,
                     x=ex,
@@ -173,6 +203,16 @@ def build_legal_action_table(
                     destructive=destructive,
                 )
             )
+
+    if scroll_info and scroll_info.get("can_scroll_down"):
+        actions.append(
+            LegalAction(
+                action_id="scroll_down",
+                kind="scroll",
+                description="Scroll down to reveal more content below the fold.",
+                dy=500.0,
+            )
+        )
 
     actions.append(
         LegalAction(
@@ -262,23 +302,28 @@ class JevClient:
         goal: str,
         actions: list[LegalAction],
         step_index: int,
+        action_history: list[str] | None = None,
     ) -> tuple[str, float, dict[str, float], str]:
         goal_tokens = _tokenize(goal)
+        seen = set(action_history or [])
         scores: dict[str, float] = {}
         ui_actions = [a for a in actions if a.kind in {"click", "type"}]
 
         for idx, act in enumerate(actions):
             if act.kind == "done":
-                # Complete cleanly once progress has been made for 2+ steps without further change.
                 scores[act.action_id] = 2.4 if (step_index >= 1 and not ui_actions) else (2.4 if step_index >= 2 else -0.8)
                 continue
             if act.kind == "escalate":
                 scores[act.action_id] = 0.05
                 continue
+            if act.kind == "scroll":
+                scores[act.action_id] = 0.9 if (step_index >= 1 and not any(_tokenize(a.description) & goal_tokens for a in ui_actions)) else -0.1
+                continue
             act_tokens = _tokenize(act.description)
             overlap = len(goal_tokens & act_tokens)
             base = 1.4 * overlap + (0.35 if act.kind == "type" else 0.2)
-            # Mild positional tie-breaker so repeated steps make deterministic progress.
+            if act.action_id in seen:
+                base -= 0.45
             if overlap == 0:
                 base += 0.25 if idx == (step_index % max(len(ui_actions), 1)) else 0.0
             scores[act.action_id] = base
@@ -299,6 +344,8 @@ class JevClient:
         state_summary: str,
         actions: list[LegalAction],
         last_delta: dict[str, Any] | None = None,
+        action_history: list[str] | None = None,
+        page_excerpt: str | None = None,
         confidence_threshold: float = 0.65,
         allow_destructive: bool = False,
         step_index: int = 0,
@@ -322,10 +369,14 @@ class JevClient:
 
         if provider == "typesafe_jev":
             delta_text = json.dumps(last_delta) if last_delta else "none"
+            hist_text = ", ".join(action_history[-8:]) if action_history else "none"
+            excerpt_text = sanitize_untrusted_text(page_excerpt) if page_excerpt else "none"
             state = (
                 f"Goal: {goal}\n"
                 f"Step: {step_index}\n"
                 f"Window/Pane State: {state_summary}\n"
+                f"Action History: {hist_text}\n"
+                f"Visible Page Excerpt: {excerpt_text}\n"
                 f"Last Delta: {delta_text}"
             )
             criteria = {a.action_id: a.description for a in actions}
@@ -362,7 +413,7 @@ class JevClient:
             cycle_status = str(cs.get("choice", "continue"))
         else:
             chosen_id, confidence, probabilities, cycle_status = self._heuristic_decide(
-                goal, actions, step_index
+                goal, actions, step_index, action_history=action_history
             )
 
         latency_ms = round((time.monotonic() - t0) * 1000.0, 2)

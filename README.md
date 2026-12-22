@@ -4,9 +4,9 @@
 
 ### Cross-platform multi-cursor AI swarm MCP server
 
-[![Version](https://img.shields.io/badge/version-0.3.0-7c3aed?style=for-the-badge)](./VERSION)
+[![Version](https://img.shields.io/badge/version-0.4.0-7c3aed?style=for-the-badge)](./VERSION)
 [![CI](https://img.shields.io/github/actions/workflow/status/Zero-State-LLC/Psycursis/ci.yml?branch=main&label=CI&style=for-the-badge)](./.github/workflows/ci.yml)
-[![MCP Tools](https://img.shields.io/badge/MCP-22%20tools-0ea5e9?style=for-the-badge)](./docs/MCP_TOOLS.md)
+[![MCP Tools](https://img.shields.io/badge/MCP-30%20tools-0ea5e9?style=for-the-badge)](./docs/MCP_TOOLS.md)
 [![Platforms](https://img.shields.io/badge/platforms-Linux%20%7C%20macOS%20%7C%20Windows-14b8a6?style=for-the-badge)](./docs/ARCHITECTURE.md)
 [![License](https://img.shields.io/badge/license-MIT-22c55e?style=for-the-badge)](./LICENSE)
 
@@ -116,7 +116,7 @@ google-chrome --remote-debugging-port=9222 examples/swarm_playground.html
 ## Documentation
 
 - [Architecture & 4-Tier Model](./docs/ARCHITECTURE.md)
-- [MCP Tools Reference (22 Tools)](./docs/MCP_TOOLS.md)
+- [MCP Tools Reference (30 Tools)](./docs/MCP_TOOLS.md)
 - [WSL2 → Windows Host Bridge](./docs/WSL2_BRIDGE.md)
 - [Contributing & Versioning Checklist](./CONTRIBUTING.md)
 - [Changelog](./CHANGELOG.md)

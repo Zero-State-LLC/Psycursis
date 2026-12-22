@@ -1,7 +1,14 @@
 """Cross-platform multi-cursor MCP adapter wrapping cua-driver."""
 
 from .coordinator import MultiCursorCoordinator
-from .jev import JevClient, JevDecision, LegalAction, build_legal_action_table
+from .jev import (
+    JevClient,
+    JevDecision,
+    LegalAction,
+    build_legal_action_table,
+    is_url_allowed,
+    sanitize_untrusted_text,
+)
 from .models import (
     BackendTier,
     Capabilities,
@@ -13,7 +20,7 @@ from .models import (
     TargetWindow,
 )
 
-__version__ = "0.3.0"
+__version__ = "0.4.0"
 
 __all__ = [
     "__version__",
@@ -30,4 +37,6 @@ __all__ = [
     "RegionBounds",
     "TargetWindow",
     "build_legal_action_table",
+    "is_url_allowed",
+    "sanitize_untrusted_text",
 ]

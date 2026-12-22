@@ -8,7 +8,13 @@ from contextlib import asynccontextmanager
 from typing import Any, AsyncIterator
 
 from .backends.base import CursorBackend
-from .backends.cdp import CdpMultiPointerBackend, CdpMultiTabPool, list_cdp_targets
+from .backends.cdp import (
+    CdpMultiPointerBackend,
+    CdpMultiTabPool,
+    close_cdp_tab,
+    create_cdp_tab,
+    list_cdp_targets,
+)
 from .backends.mpx_x11 import LinuxMpxBackend
 from .backends.multitouch import (
     LinuxUinputTouchBackend,
@@ -16,7 +22,7 @@ from .backends.multitouch import (
     create_os_multitouch_backend,
 )
 from .capabilities import detect_capabilities
-from .jev import JevClient, build_legal_action_table
+from .jev import JevClient, build_legal_action_table, is_url_allowed
 from .models import (
     BackendTier,
     Capabilities,
@@ -72,6 +78,7 @@ class MultiCursorCoordinator:
         self.slots: dict[str, CursorSlot] = {}
         self.leases: dict[str, CursorLease] = {}
         self.enforce_leases: bool = False
+        self.allowed_hosts: list[str] | None = None
         self.default_target: TargetWindow = TargetWindow()
         self.conflict_policy: ConflictPolicy = ConflictPolicy.SWITCHED
         self._window_locks: dict[str, asyncio.Lock] = {}
@@ -169,6 +176,7 @@ class MultiCursorCoordinator:
         label_prefix: str = "AI-",
         panes: dict[str, str] | None = None,
         enforce_leases: bool = False,
+        allowed_hosts: list[str] | None = None,
     ) -> dict[str, Any]:
         """Initialize or resize the cursor pool (1..max_cursors)."""
         if count < 1 or count > self.max_cursors:
@@ -181,6 +189,7 @@ class MultiCursorCoordinator:
         )
         self.conflict_policy = policy
         self.enforce_leases = bool(enforce_leases)
+        self.allowed_hosts = list(allowed_hosts) if allowed_hosts else None
         if target is not None:
             self.default_target = target
         elif cdp_url:
@@ -421,6 +430,128 @@ class MultiCursorCoordinator:
             if cid in self.slots:
                 self.slots[cid].cdp_target_id = item["target_id"]
         return result
+
+    def _assert_url_allowed(self, url: str, allowed_hosts: list[str] | None = None) -> None:
+        hosts = allowed_hosts if allowed_hosts is not None else self.allowed_hosts
+        if not is_url_allowed(url, hosts):
+            raise PermissionError(
+                f"URL {url!r} is outside allowed_hosts={hosts!r}"
+            )
+
+    def _require_cdp(
+        self, cursor_id: str | None = None
+    ) -> tuple[CursorSlot | None, CdpMultiPointerBackend]:
+        slot: CursorSlot | None = None
+        if cursor_id is not None:
+            slot = self._resolve_slot(cursor_id)
+            cdp = self._cdp_for_cursor(slot, self.default_target)
+        elif self.cdp_backend is not None and self.cdp_backend.is_available():
+            cdp = self.cdp_backend
+        elif self.cdp_pool.all_backends():
+            cdp = self.cdp_pool.all_backends()[0]
+        else:
+            cdp = None
+        if cdp is None:
+            raise RuntimeError(
+                "No active CDP backend. Pass cdp_url to pool_init or call cdp_attach_tabs."
+            )
+        return slot, cdp
+
+    async def cdp_navigate(
+        self,
+        url: str,
+        cursor_id: str | None = None,
+        wait_ms: int = 8000,
+    ) -> dict[str, Any]:
+        self._assert_url_allowed(url)
+        _slot, cdp = self._require_cdp(cursor_id)
+        return await cdp.navigate(url, wait_ms=wait_ms)
+
+    async def cdp_new_tab(
+        self,
+        url: str = "about:blank",
+        cdp_url: str | None = None,
+        cursor_id: str | None = None,
+        mode: str = "hybrid",
+    ) -> dict[str, Any]:
+        self._assert_url_allowed(url)
+        base_url = cdp_url or self.default_target.cdp_url or (
+            self.cdp_backend.cdp_url if self.cdp_backend else None
+        )
+        if not base_url:
+            raise ValueError("cdp_url is required (no active CDP endpoint configured)")
+        meta = await create_cdp_tab(base_url, url=url)
+        if cursor_id is not None:
+            slot = self._resolve_slot(cursor_id)
+            await self.cdp_pool.attach_single_cursor(slot.cursor_id, meta, mode=mode)
+            slot.cdp_target_id = meta["target_id"]
+        return {**meta, "bound_cursor": cursor_id}
+
+    async def cdp_close_tab(
+        self, target_id: str, cdp_url: str | None = None
+    ) -> dict[str, Any]:
+        base_url = cdp_url or self.default_target.cdp_url or (
+            self.cdp_backend.cdp_url if self.cdp_backend else None
+        )
+        if not base_url:
+            raise ValueError("cdp_url is required (no active CDP endpoint configured)")
+        await self.cdp_pool.detach_target(target_id)
+        for slot in self.slots.values():
+            if slot.cdp_target_id == target_id:
+                slot.cdp_target_id = None
+        return await close_cdp_tab(base_url, target_id)
+
+    async def cdp_press_key(
+        self,
+        cursor_id: str,
+        key: str,
+        modifiers: list[str] | None = None,
+    ) -> dict[str, Any]:
+        slot, cdp = self._require_cdp(cursor_id)
+        assert slot is not None
+        return await cdp.press_key(key, modifiers=modifiers)
+
+    async def cdp_select_option(
+        self, cursor_id: str, ref: str, value: str
+    ) -> dict[str, Any]:
+        slot, cdp = self._require_cdp(cursor_id)
+        assert slot is not None
+        return await cdp.select_option(slot, ref, value)
+
+    async def cdp_wait_for(
+        self,
+        cursor_id: str | None = None,
+        selector: str | None = None,
+        text: str | None = None,
+        timeout_ms: int = 5000,
+        poll_ms: int = 120,
+    ) -> dict[str, Any]:
+        _slot, cdp = self._require_cdp(cursor_id)
+        return await cdp.wait_for(
+            selector=selector, text=text, timeout_ms=timeout_ms, poll_ms=poll_ms
+        )
+
+    async def cdp_extract(
+        self,
+        cursor_id: str | None = None,
+        mode: str = "text",
+        max_chars: int = 4000,
+    ) -> dict[str, Any]:
+        _slot, cdp = self._require_cdp(cursor_id)
+        return await cdp.extract(mode=mode, max_chars=max_chars)
+
+    async def cdp_screenshot(
+        self,
+        cursor_id: str | None = None,
+        fmt: str = "png",
+        quality: int = 80,
+        full_page: bool = False,
+        out_path: str | None = None,
+    ) -> dict[str, Any]:
+        _slot, cdp = self._require_cdp(cursor_id)
+        return await cdp.screenshot(
+            fmt=fmt, quality=quality, full_page=full_page, out_path=out_path
+        )
 
     async def cdp_snapshot(
         self,
@@ -1060,6 +1191,7 @@ class MultiCursorCoordinator:
         goals: list[dict[str, Any]],
         confidence_threshold: float = 0.65,
         allow_destructive: bool = False,
+        allowed_hosts: list[str] | None = None,
         target: TargetWindow | None = None,
         step_index: int = 0,
     ) -> dict[str, Any]:
@@ -1067,6 +1199,7 @@ class MultiCursorCoordinator:
         if not self.slots:
             raise RuntimeError("Cursor pool is empty — call pool_init first")
         resolved = self._resolve_target(target)
+        effective_hosts = allowed_hosts if allowed_hosts is not None else self.allowed_hosts
         t0 = time.monotonic()
 
         async def _step_one(idx: int, spec: dict[str, Any]) -> dict[str, Any]:
@@ -1079,11 +1212,25 @@ class MultiCursorCoordinator:
             bounds = RegionBounds.from_dict(spec.get("bounds")) or (lease.bounds if lease else None)
             preset_values = spec.get("preset_values")
             cdp = self._cdp_for_cursor(slot, resolved)
+            scroll_info: dict[str, Any] | None = None
+            page_excerpt: str | None = None
+            page_url = ""
 
             if cdp is not None:
                 snap = await cdp.snapshot_dom(max_elements=int(spec.get("max_elements", 80)))
                 elements = list(snap.get("elements", []))
-                state_summary = f"url={snap.get('url', '')} title={snap.get('title', '')} pane={pane or 'all'}"
+                scroll_info = snap.get("scroll") if isinstance(snap.get("scroll"), dict) else None
+                page_url = str(snap.get("url", ""))
+                state_summary = (
+                    f"url={page_url} title={snap.get('title', '')} "
+                    f"pane={pane or 'all'} scroll={scroll_info or {}}"
+                )
+                try:
+                    ex = await cdp.extract(mode="text", max_chars=600)
+                    if isinstance(ex, dict) and isinstance(ex.get("text"), str):
+                        page_excerpt = ex["text"]
+                except Exception:
+                    page_excerpt = None
             else:
                 snap = await self.window_state(
                     cursor_id=slot.cursor_id, target=resolved, include_screenshot=False
@@ -1097,6 +1244,8 @@ class MultiCursorCoordinator:
                 pane=pane,
                 bounds=bounds,
                 preset_values=preset_values,
+                scroll_info=scroll_info,
+                allowed_hosts=effective_hosts,
                 max_actions=int(spec.get("max_actions", 12)),
             )
             by_id = {a.action_id: a for a in actions}
@@ -1105,13 +1254,14 @@ class MultiCursorCoordinator:
                 state_summary=state_summary,
                 actions=actions,
                 last_delta=spec.get("last_delta"),
+                action_history=spec.get("action_history"),
+                page_excerpt=page_excerpt,
                 confidence_threshold=confidence_threshold,
                 allow_destructive=allow_destructive,
                 step_index=step_index,
             )
             chosen = by_id.get(decision.chosen_id)
 
-            # Visual telemetry over CDP (probability heatmap, lock-on reticle, pill badge)
             if cdp is not None:
                 top_sorted = sorted(
                     [
@@ -1172,11 +1322,22 @@ class MultiCursorCoordinator:
                         target=resolved,
                         owner=slot.owner,
                     )
+                elif chosen.kind == "scroll":
+                    exec_result = await self.scroll(
+                        slot.cursor_id,
+                        x=slot.x or 400.0,
+                        y=slot.y or 300.0,
+                        dx=0.0,
+                        dy=float(chosen.dy or 500.0),
+                        target=resolved,
+                        owner=slot.owner,
+                    )
 
             return {
                 "cursor_id": slot.cursor_id,
                 "label": slot.label,
                 "pane": pane,
+                "url": page_url,
                 "goal": goal,
                 "status": status,
                 "chosen_action": chosen.to_dict() if chosen else None,
@@ -1197,7 +1358,6 @@ class MultiCursorCoordinator:
             for r in results
         ]
 
-        # Push HUD update to any attached CDP backends
         hud_stats = {
             "hz": hz,
             "avg_latency_ms": avg_lat,
@@ -1231,9 +1391,10 @@ class MultiCursorCoordinator:
         max_steps: int = 6,
         confidence_threshold: float = 0.65,
         allow_destructive: bool = False,
+        allowed_hosts: list[str] | None = None,
         target: TargetWindow | None = None,
     ) -> dict[str, Any]:
-        """Run parallel System-1 Jev loops until each cursor completes, escalates, or hits max_steps."""
+        """Run parallel System-1 Jev loops with history memory and stuck-loop escalation."""
         if not goals:
             return {
                 "steps_run": 0,
@@ -1242,6 +1403,7 @@ class MultiCursorCoordinator:
                 "escalations": 0,
                 "completed_cursors": [],
                 "escalated_cursors": [],
+                "remaining_cursors": [],
                 "avg_jev_latency_ms": 0.0,
                 "timeline": [],
             }
@@ -1254,6 +1416,9 @@ class MultiCursorCoordinator:
             }
             for i, g in enumerate(goals)
         ]
+        histories: dict[str, list[str]] = {g["cursor_id"]: [] for g in active}
+        last_signature: dict[str, tuple[str, str]] = {}
+        stuck_counts: dict[str, int] = {}
         completed: list[str] = []
         escalated: list[str] = []
         timeline: list[dict[str, Any]] = []
@@ -1265,10 +1430,15 @@ class MultiCursorCoordinator:
         for step_idx in range(max(1, int(max_steps))):
             if not active:
                 break
+            step_goals = [
+                {**g, "action_history": list(histories.get(g["cursor_id"], []))}
+                for g in active
+            ]
             step_res = await self.swarm_step(
-                goals=active,
+                goals=step_goals,
                 confidence_threshold=confidence_threshold,
                 allow_destructive=allow_destructive,
+                allowed_hosts=allowed_hosts,
                 target=target,
                 step_index=step_idx,
             )
@@ -1280,12 +1450,30 @@ class MultiCursorCoordinator:
 
             next_active: list[dict[str, Any]] = []
             for spec, res in zip(active, step_res["results"]):
+                cid = res["cursor_id"]
+                chosen_id = res["decision"]["chosen_id"]
+                histories.setdefault(cid, []).append(chosen_id)
+                sig = (str(res.get("url", "")), str(chosen_id))
                 if res["status"] == "done":
-                    completed.append(res["cursor_id"])
+                    completed.append(cid)
                 elif res["status"] == "escalated":
-                    escalated.append(res["cursor_id"])
+                    escalated.append(cid)
                 else:
-                    next_active.append(spec)
+                    if last_signature.get(cid) == sig and chosen_id != "scroll_down":
+                        stuck_counts[cid] = stuck_counts.get(cid, 1) + 1
+                    else:
+                        stuck_counts[cid] = 1
+                    last_signature[cid] = sig
+                    if stuck_counts[cid] >= 3:
+                        res["status"] = "escalated"
+                        res["decision"]["escalated"] = True
+                        res["decision"]["escalation_reason"] = (
+                            f"Stuck loop detected (repeated {chosen_id!r} on {sig[0]!r})"
+                        )
+                        esc_total += 1
+                        escalated.append(cid)
+                    else:
+                        next_active.append(spec)
             active = next_active
 
         return {

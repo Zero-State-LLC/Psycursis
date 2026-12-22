@@ -1,4 +1,4 @@
-"""Tier 4 cross-platform Chromium/Electron CDP multi-pointer & multi-touch backend."""
+"""Tier 4 cross-platform Chromium/Electron CDP backend (hybrid, pointer, and touch modes)."""
 
 from __future__ import annotations
 
@@ -8,13 +8,38 @@ import hashlib
 import json
 import os
 import struct
+import time
 import urllib.parse
 import urllib.request
+from pathlib import Path
 from typing import Any
 
 from ..models import BackendTier, CursorSlot, DragSpec, TargetWindow
 
 _WS_GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
+
+# CDP key definitions for common non-printable keys.
+_SPECIAL_KEYS: dict[str, tuple[str, int, str | None]] = {
+    "Enter": ("Enter", 13, "\r"),
+    "Return": ("Enter", 13, "\r"),
+    "Tab": ("Tab", 9, "\t"),
+    "Escape": ("Escape", 27, None),
+    "Esc": ("Escape", 27, None),
+    "Backspace": ("Backspace", 8, None),
+    "Delete": ("Delete", 46, None),
+    "Space": ("Space", 32, " "),
+    " ": ("Space", 32, " "),
+    "ArrowUp": ("ArrowUp", 38, None),
+    "ArrowDown": ("ArrowDown", 40, None),
+    "ArrowLeft": ("ArrowLeft", 37, None),
+    "ArrowRight": ("ArrowRight", 39, None),
+    "Home": ("Home", 36, None),
+    "End": ("End", 35, None),
+    "PageUp": ("PageUp", 33, None),
+    "PageDown": ("PageDown", 34, None),
+}
+
+_MODIFIER_BITS = {"alt": 1, "ctrl": 2, "control": 2, "meta": 4, "cmd": 4, "command": 4, "shift": 8}
 
 _OVERLAY_RUNTIME_JS = r"""
 (() => {
@@ -37,7 +62,6 @@ _OVERLAY_RUNTIME_JS = r"""
   let observer = null;
   let obsState = null;
 
-  // Inject keyframes once for click ripples, heatmap pulses, and amber escalation badges.
   if (!document.getElementById('__psycursis_styles')) {
     const style = document.createElement('style');
     style.id = '__psycursis_styles';
@@ -71,27 +95,64 @@ _OVERLAY_RUNTIME_JS = r"""
   }
 
   function resetObsState() {
-    obsState = {
-      addedNodes: 0,
-      removedNodes: 0,
-      attributeChanges: 0,
-      textChanges: 0,
-      valueChanges: 0,
-      samples: [],
-      truncated: false,
-    };
+    obsState = { addedNodes: 0, removedNodes: 0, attributeChanges: 0, textChanges: 0, valueChanges: 0, samples: [], truncated: false };
   }
-
   function pushSample(entry) {
     if (!obsState) return;
     if (obsState.samples.length < MAX_MUTATIONS) obsState.samples.push(entry);
     else obsState.truncated = true;
   }
-
   function isOverlayNode(node) {
     if (!node) return false;
     if (node === container) return true;
     return container.contains ? container.contains(node) : false;
+  }
+
+  // Recursively collect document, open shadow roots, and same-origin iframe documents.
+  function collectRoots(root, offsetX, offsetY, out) {
+    out.push({ root, offsetX, offsetY });
+    let all = [];
+    try { all = root.querySelectorAll ? root.querySelectorAll('*') : []; } catch (_) { return; }
+    for (const el of all) {
+      if (isOverlayNode(el)) continue;
+      if (el.shadowRoot) collectRoots(el.shadowRoot, offsetX, offsetY, out);
+      if (el.tagName === 'IFRAME') {
+        try {
+          if (el.contentDocument) {
+            const r = el.getBoundingClientRect();
+            collectRoots(el.contentDocument, offsetX + r.left, offsetY + r.top, out);
+          }
+        } catch (_) { /* cross-origin iframe */ }
+      }
+    }
+  }
+
+  function queryRef(ref) {
+    const roots = [];
+    collectRoots(document, 0, 0, roots);
+    const esc = CSS.escape(String(ref));
+    for (const { root, offsetX, offsetY } of roots) {
+      const el = root.querySelector ? root.querySelector(`[data-cua-ref="${esc}"]`) : null;
+      if (el) return { el, offsetX, offsetY };
+    }
+    return null;
+  }
+
+  function scrollInfo() {
+    const doc = document.documentElement || document.body;
+    const vh = window.innerHeight || 0;
+    const maxY = Math.max(0, (doc ? doc.scrollHeight : 0) - vh);
+    const sy = window.scrollY || 0;
+    const pct = maxY > 0 ? Math.round((sy / maxY) * 100) : 100;
+    return {
+      x: Math.round(window.scrollX || 0),
+      y: Math.round(sy),
+      max_y: Math.round(maxY),
+      viewport_height: vh,
+      scroll_pct: pct,
+      can_scroll_up: sy > 4,
+      can_scroll_down: maxY - sy > 4,
+    };
   }
 
   function elementLabel(el) {
@@ -175,41 +236,22 @@ _OVERLAY_RUNTIME_JS = r"""
     if (c.trailPts.length > MAX_TRAIL) c.trailPts.shift();
     c.trail.setAttribute('points', c.trailPts.map(([px, py]) => `${px},${py}`).join(' '));
   }
-
   function updateSelBox(c, x, y) {
-    if (!c.down) {
-      c.selBox.style.display = 'none';
-      return;
-    }
-    const left = Math.min(c.dragStartX, x);
-    const top = Math.min(c.dragStartY, y);
-    const width = Math.abs(x - c.dragStartX);
-    const height = Math.abs(y - c.dragStartY);
+    if (!c.down) { c.selBox.style.display = 'none'; return; }
     c.selBox.style.display = 'block';
-    c.selBox.style.left = `${left}px`;
-    c.selBox.style.top = `${top}px`;
-    c.selBox.style.width = `${width}px`;
-    c.selBox.style.height = `${height}px`;
+    c.selBox.style.left = `${Math.min(c.dragStartX, x)}px`;
+    c.selBox.style.top = `${Math.min(c.dragStartY, y)}px`;
+    c.selBox.style.width = `${Math.abs(x - c.dragStartX)}px`;
+    c.selBox.style.height = `${Math.abs(y - c.dragStartY)}px`;
   }
-
   function makeEvent(type, pointerId, x, y, buttons) {
     return new PointerEvent(type, {
-      bubbles: true,
-      cancelable: true,
-      composed: true,
-      view: window,
-      clientX: x,
-      clientY: y,
-      screenX: x,
-      screenY: y,
-      pointerId,
-      pointerType: 'mouse',
-      isPrimary: pointerId === 101,
-      button: type === 'pointermove' ? -1 : 0,
-      buttons,
+      bubbles: true, cancelable: true, composed: true, view: window,
+      clientX: x, clientY: y, screenX: x, screenY: y, pointerId,
+      pointerType: 'mouse', isPrimary: pointerId === 101,
+      button: type === 'pointermove' ? -1 : 0, buttons,
     });
   }
-
   function targetAt(pointerId, x, y) {
     const captured = captures.get(pointerId);
     if (captured && captured.isConnected) return captured;
@@ -217,12 +259,26 @@ _OVERLAY_RUNTIME_JS = r"""
   }
 
   window.__psycursis = {
-    move(pointerId, x, y, color, label) {
+    visualMove(pointerId, x, y, color, label) {
       const c = ensureCursor(pointerId, color, label);
       c.x = x; c.y = y;
       c.el.style.transform = `translate(${x}px, ${y}px)`;
       pushTrail(c, x, y);
       updateSelBox(c, x, y);
+      return { ok: true, pointerId, x, y };
+    },
+    visualClick(pointerId, x, y, color, label) {
+      const c = ensureCursor(pointerId, color, label);
+      c.x = x; c.y = y;
+      c.el.style.transform = `translate(${x}px, ${y}px)`;
+      pushTrail(c, x, y);
+      if (c.svg) { c.svg.style.transform = 'scale(0.8)'; setTimeout(() => { c.svg.style.transform = 'scale(1)'; }, 110); }
+      spawnRipple(x, y, color);
+      return { ok: true, pointerId, x, y };
+    },
+    move(pointerId, x, y, color, label) {
+      this.visualMove(pointerId, x, y, color, label);
+      const c = ensureCursor(pointerId, color, label);
       const t = targetAt(pointerId, x, y);
       t.dispatchEvent(makeEvent('pointerover', pointerId, x, y, c.down ? 1 : 0));
       t.dispatchEvent(makeEvent('pointerenter', pointerId, x, y, c.down ? 1 : 0));
@@ -231,11 +287,9 @@ _OVERLAY_RUNTIME_JS = r"""
     },
     down(pointerId, x, y, color, label) {
       const c = ensureCursor(pointerId, color, label);
-      c.x = x; c.y = y; c.down = true;
-      c.dragStartX = x; c.dragStartY = y;
+      c.x = x; c.y = y; c.down = true; c.dragStartX = x; c.dragStartY = y;
       c.el.style.transform = `translate(${x}px, ${y}px)`;
-      pushTrail(c, x, y);
-      updateSelBox(c, x, y);
+      pushTrail(c, x, y); updateSelBox(c, x, y);
       const t = document.elementFromPoint(x, y) || document.body || document.documentElement;
       captures.set(pointerId, t);
       t.dispatchEvent(makeEvent('pointerdown', pointerId, x, y, 1));
@@ -245,18 +299,14 @@ _OVERLAY_RUNTIME_JS = r"""
       const c = ensureCursor(pointerId, color, label);
       c.x = x; c.y = y; c.down = false;
       c.el.style.transform = `translate(${x}px, ${y}px)`;
-      pushTrail(c, x, y);
-      updateSelBox(c, x, y);
+      pushTrail(c, x, y); updateSelBox(c, x, y);
       const t = targetAt(pointerId, x, y);
       t.dispatchEvent(makeEvent('pointerup', pointerId, x, y, 0));
       captures.delete(pointerId);
       return { ok: true, pointerId, x, y };
     },
     click(pointerId, x, y, color, label) {
-      this.move(pointerId, x, y, color, label);
-      const c = ensureCursor(pointerId, color, label);
-      if (c.svg) { c.svg.style.transform = 'scale(0.8)'; setTimeout(() => { c.svg.style.transform = 'scale(1)'; }, 110); }
-      spawnRipple(x, y, color);
+      this.visualClick(pointerId, x, y, color, label);
       this.down(pointerId, x, y, color, label);
       const t = targetAt(pointerId, x, y);
       this.up(pointerId, x, y, color, label);
@@ -264,12 +314,9 @@ _OVERLAY_RUNTIME_JS = r"""
       return { ok: true, pointerId, x, y };
     },
     showCandidates(pointerId, color, candidates = []) {
-      const stale = candLayer.querySelectorAll(`[data-cand-pid="${pointerId}"]`);
-      stale.forEach((n) => n.remove());
+      candLayer.querySelectorAll(`[data-cand-pid="${pointerId}"]`).forEach((n) => n.remove());
       for (let i = 0; i < candidates.length; i++) {
-        const cand = candidates[i];
-        const b = cand && cand.bounds;
-        if (!b) continue;
+        const cand = candidates[i]; const b = cand && cand.bounds; if (!b) continue;
         const p = Math.max(0.08, Math.min(1, Number(cand.probability || 0.2)));
         const box = document.createElement('div');
         box.dataset.candPid = String(pointerId);
@@ -292,17 +339,9 @@ _OVERLAY_RUNTIME_JS = r"""
       const conf = meta.confidence != null ? `${Math.round(Number(meta.confidence) * 100)}%` : '';
       const ms = meta.latency_ms != null ? `${Math.round(Number(meta.latency_ms))}ms` : '';
       c.badge.classList.remove('psy-esc-badge');
-      if (state === 'done') {
-        c.badge.style.background = '#10b981';
-        c.badge.textContent = `${label} · DONE`;
-      } else if (state === 'escalated') {
-        c.badge.style.background = '#f59e0b';
-        c.badge.classList.add('psy-esc-badge');
-        c.badge.textContent = [label, conf, 'ESC'].filter(Boolean).join(' · ');
-      } else {
-        c.badge.style.background = color;
-        c.badge.textContent = [label, conf, ms].filter(Boolean).join(' · ');
-      }
+      if (state === 'done') { c.badge.style.background = '#10b981'; c.badge.textContent = `${label} · DONE`; }
+      else if (state === 'escalated') { c.badge.style.background = '#f59e0b'; c.badge.classList.add('psy-esc-badge'); c.badge.textContent = [label, conf, 'ESC'].filter(Boolean).join(' · '); }
+      else { c.badge.style.background = color; c.badge.textContent = [label, conf, ms].filter(Boolean).join(' · '); }
       return { ok: true, pointerId, state };
     },
     updateHud(stats = {}) {
@@ -319,10 +358,8 @@ _OVERLAY_RUNTIME_JS = r"""
         });
         container.appendChild(hudEl);
       }
-      const s1 = Number(stats.system1_actions || 0);
-      const s2 = Number(stats.escalations || 0);
-      const total = Math.max(s1 + s2, 1);
-      const s1Pct = Math.round((s1 / total) * 100);
+      const s1 = Number(stats.system1_actions || 0), s2 = Number(stats.escalations || 0);
+      const s1Pct = Math.round((s1 / Math.max(s1 + s2, 1)) * 100);
       hudEl.querySelector('[data-hud-hz]').textContent = `${Number(stats.hz || 0).toFixed(1)} Hz`;
       hudEl.querySelector('[data-hud-lat]').textContent = `avg ${Math.round(Number(stats.avg_latency_ms || 0))}ms`;
       hudEl.querySelector('[data-hud-split]').textContent = `${s1Pct}% Jev`;
@@ -344,73 +381,127 @@ _OVERLAY_RUNTIME_JS = r"""
       const t = document.elementFromPoint(x, y) || document.activeElement || document.body;
       if (t && t.focus) t.focus();
       const updated = t ? setNativeValue(t, String(text)) : false;
-      if (!updated && document.activeElement && document.activeElement !== t) {
-        setNativeValue(document.activeElement, String(text));
-      }
+      if (!updated && document.activeElement && document.activeElement !== t) setNativeValue(document.activeElement, String(text));
       if (obsState) {
         obsState.valueChanges++;
         pushSample({ kind: 'value', ref: t && t.getAttribute ? t.getAttribute('data-cua-ref') : null, length: String(text).length });
       }
       return { ok: true, pointerId, x, y, length: String(text).length, updated };
     },
+    selectOption(ref, value) {
+      const hit = queryRef(ref);
+      if (!hit || (hit.el.tagName || '').toLowerCase() !== 'select') return { ok: false, ref };
+      const sel = hit.el;
+      const target = String(value);
+      let matched = false;
+      for (const opt of Array.from(sel.options)) {
+        if (opt.value === target || opt.text.trim() === target) {
+          sel.value = opt.value;
+          matched = true;
+          break;
+        }
+      }
+      if (!matched) return { ok: false, ref, reason: 'option not found' };
+      sel.dispatchEvent(new Event('input', { bubbles: true }));
+      sel.dispatchEvent(new Event('change', { bubbles: true }));
+      return { ok: true, ref, value: sel.value };
+    },
     snapshot(maxElements = 120) {
       const selector = 'button, a, input, textarea, select, [role="button"], [role="tab"], [role="checkbox"], [role="slider"], [contenteditable="true"], td.cell, .chip, .handle';
-      const nodes = Array.from(document.querySelectorAll(selector));
-      const elements = [];
-      let idx = 1;
-      for (const el of nodes) {
-        if (isOverlayNode(el)) continue;
-        if (elements.length >= maxElements) break;
-        const rect = el.getBoundingClientRect();
-        if (rect.width < 1 || rect.height < 1) continue;
-        if (rect.bottom < 0 || rect.right < 0 || rect.top > window.innerHeight || rect.left > window.innerWidth) continue;
-        const style = window.getComputedStyle(el);
-        if (style.visibility === 'hidden' || style.display === 'none' || Number(style.opacity) === 0) continue;
-        const ref = `e${idx++}`;
-        el.setAttribute('data-cua-ref', ref);
-        const cx = rect.left + rect.width / 2;
-        const cy = rect.top + rect.height / 2;
-        elements.push({
+      const roots = [];
+      collectRoots(document, 0, 0, roots);
+      const visible = [], offscreen = [];
+      for (const { root, offsetX, offsetY } of roots) {
+        const nodes = root.querySelectorAll ? Array.from(root.querySelectorAll(selector)) : [];
+        for (const el of nodes) {
+          if (isOverlayNode(el)) continue;
+          const rect = el.getBoundingClientRect();
+          if (rect.width < 1 || rect.height < 1) continue;
+          const style = window.getComputedStyle(el);
+          if (style.visibility === 'hidden' || style.display === 'none' || Number(style.opacity) === 0) continue;
+          const left = rect.left + offsetX, top = rect.top + offsetY;
+          const inVp = !(top + rect.height < 0 || left + rect.width < 0 || top > window.innerHeight || left > window.innerWidth);
+          const item = { el, left, top, width: rect.width, height: rect.height, inVp };
+          if (inVp) visible.push(item); else offscreen.push(item);
+        }
+      }
+      const chosen = visible.concat(offscreen).slice(0, maxElements);
+      const elements = chosen.map((it, idx) => {
+        const ref = `e${idx + 1}`;
+        it.el.setAttribute('data-cua-ref', ref);
+        const cx = it.left + it.width / 2, cy = it.top + it.height / 2;
+        return {
           ref,
-          tag: el.tagName.toLowerCase(),
-          role: el.getAttribute('role') || el.type || el.tagName.toLowerCase(),
-          label: elementLabel(el),
-          value: ('value' in el && el.value !== undefined) ? String(el.value).slice(0, 60) : null,
+          tag: it.el.tagName.toLowerCase(),
+          role: it.el.getAttribute('role') || it.el.type || it.el.tagName.toLowerCase(),
+          label: elementLabel(it.el),
+          href: it.el.getAttribute ? it.el.getAttribute('href') : null,
+          value: ('value' in it.el && it.el.value !== undefined) ? String(it.el.value).slice(0, 60) : null,
           x: Math.round(cx * 10) / 10,
           y: Math.round(cy * 10) / 10,
-          bounds: {
-            x: Math.round(rect.left * 10) / 10,
-            y: Math.round(rect.top * 10) / 10,
-            width: Math.round(rect.width * 10) / 10,
-            height: Math.round(rect.height * 10) / 10,
-          },
-          pane: paneFor(el),
-        });
-      }
+          in_viewport: it.inVp,
+          bounds: { x: Math.round(it.left * 10) / 10, y: Math.round(it.top * 10) / 10, width: Math.round(it.width * 10) / 10, height: Math.round(it.height * 10) / 10 },
+          pane: paneFor(it.el),
+        };
+      });
       return {
         url: location.href,
         title: document.title,
         viewport: { width: window.innerWidth, height: window.innerHeight },
+        scroll: scrollInfo(),
         count: elements.length,
         elements,
       };
     },
     resolveRef(ref) {
-      const el = document.querySelector(`[data-cua-ref="${CSS.escape(String(ref))}"]`);
-      if (!el) return { ok: false, ref };
-      const rect = el.getBoundingClientRect();
+      const hit = queryRef(ref);
+      if (!hit) return { ok: false, ref };
+      const el = hit.el;
+      let rect = el.getBoundingClientRect();
+      if (rect.bottom < 0 || rect.top > window.innerHeight || rect.right < 0 || rect.left > window.innerWidth) {
+        if (el.scrollIntoView) el.scrollIntoView({ block: 'center', inline: 'center', behavior: 'instant' });
+        rect = el.getBoundingClientRect();
+      }
+      const left = rect.left + hit.offsetX, top = rect.top + hit.offsetY;
       return {
-        ok: true,
-        ref,
-        x: Math.round((rect.left + rect.width / 2) * 10) / 10,
-        y: Math.round((rect.top + rect.height / 2) * 10) / 10,
-        bounds: {
-          x: Math.round(rect.left * 10) / 10,
-          y: Math.round(rect.top * 10) / 10,
-          width: Math.round(rect.width * 10) / 10,
-          height: Math.round(rect.height * 10) / 10,
-        },
+        ok: true, ref,
+        x: Math.round((left + rect.width / 2) * 10) / 10,
+        y: Math.round((top + rect.height / 2) * 10) / 10,
+        bounds: { x: Math.round(left * 10) / 10, y: Math.round(top * 10) / 10, width: Math.round(rect.width * 10) / 10, height: Math.round(rect.height * 10) / 10 },
       };
+    },
+    extract(mode = 'text', maxChars = 4000) {
+      if (mode === 'links') {
+        const links = Array.from(document.querySelectorAll('a[href]')).slice(0, 60).map((a) => ({
+          text: (a.textContent || '').replace(/\s+/g, ' ').trim().slice(0, 80),
+          href: a.href,
+        }));
+        return { url: location.href, title: document.title, count: links.length, links };
+      }
+      if (mode === 'tables') {
+        const tables = Array.from(document.querySelectorAll('table')).slice(0, 10).map((t) =>
+          Array.from(t.querySelectorAll('tr')).slice(0, 40).map((tr) =>
+            Array.from(tr.querySelectorAll('th,td')).map((td) => (td.textContent || '').replace(/\s+/g, ' ').trim().slice(0, 80))
+          )
+        );
+        return { url: location.href, title: document.title, count: tables.length, tables };
+      }
+      const clone = (document.body || document.documentElement).cloneNode(true);
+      clone.querySelectorAll('script,style,noscript,#__psycursis_overlay').forEach((n) => n.remove());
+      const text = (clone.textContent || '').replace(/\s+/g, ' ').trim().slice(0, maxChars);
+      return { url: location.href, title: document.title, scroll: scrollInfo(), text };
+    },
+    waitForCheck(selector, text) {
+      let ok = true;
+      if (selector) {
+        const roots = []; collectRoots(document, 0, 0, roots);
+        ok = roots.some(({ root }) => root.querySelector && Boolean(root.querySelector(selector)));
+      }
+      if (ok && text) {
+        const bodyText = (document.body ? document.body.textContent : '') || '';
+        ok = bodyText.includes(String(text));
+      }
+      return { matched: ok };
     },
     beginObserve() {
       if (observer) observer.disconnect();
@@ -419,13 +510,10 @@ _OVERLAY_RUNTIME_JS = r"""
         for (const rec of records) {
           if (isOverlayNode(rec.target)) continue;
           if (rec.type === 'childList') {
-            const added = Array.from(rec.addedNodes).filter(n => !isOverlayNode(n));
-            const removed = Array.from(rec.removedNodes).filter(n => !isOverlayNode(n));
-            obsState.addedNodes += added.length;
-            obsState.removedNodes += removed.length;
-            if (added.length || removed.length) {
-              pushSample({ kind: 'childList', added: added.length, removed: removed.length });
-            }
+            const added = Array.from(rec.addedNodes).filter((n) => !isOverlayNode(n));
+            const removed = Array.from(rec.removedNodes).filter((n) => !isOverlayNode(n));
+            obsState.addedNodes += added.length; obsState.removedNodes += removed.length;
+            if (added.length || removed.length) pushSample({ kind: 'childList', added: added.length, removed: removed.length });
           } else if (rec.type === 'attributes') {
             obsState.attributeChanges++;
             pushSample({ kind: 'attr', attr: rec.attributeName, ref: rec.target.getAttribute ? rec.target.getAttribute('data-cua-ref') : null });
@@ -435,31 +523,20 @@ _OVERLAY_RUNTIME_JS = r"""
           }
         }
       });
-      observer.observe(document.documentElement, {
-        subtree: true,
-        childList: true,
-        attributes: true,
-        characterData: true,
-      });
+      observer.observe(document.documentElement, { subtree: true, childList: true, attributes: true, characterData: true });
       return { ok: true, observing: true };
     },
     endObserve() {
       if (observer) {
-        const records = observer.takeRecords();
-        observer.disconnect();
-        observer = null;
+        const records = observer.takeRecords(); observer.disconnect(); observer = null;
         for (const rec of records) {
           if (isOverlayNode(rec.target)) continue;
-          if (rec.type === 'childList') {
-            obsState.addedNodes += rec.addedNodes.length;
-            obsState.removedNodes += rec.removedNodes.length;
-          } else if (rec.type === 'attributes') obsState.attributeChanges++;
+          if (rec.type === 'childList') { obsState.addedNodes += rec.addedNodes.length; obsState.removedNodes += rec.removedNodes.length; }
+          else if (rec.type === 'attributes') obsState.attributeChanges++;
           else if (rec.type === 'characterData') obsState.textChanges++;
         }
       }
-      const summary = obsState || {
-        addedNodes: 0, removedNodes: 0, attributeChanges: 0, textChanges: 0, valueChanges: 0, samples: [], truncated: false,
-      };
+      const summary = obsState || { addedNodes: 0, removedNodes: 0, attributeChanges: 0, textChanges: 0, valueChanges: 0, samples: [], truncated: false };
       obsState = null;
       return summary;
     },
@@ -567,14 +644,14 @@ class AsyncWebSocketClient:
             if masked:
                 payload = bytes(b ^ mask_key[i & 3] for i, b in enumerate(payload))
 
-            if opcode == 0x8:  # close
+            if opcode == 0x8:
                 raise ConnectionError("WebSocket closed by server")
-            if opcode == 0x9:  # ping -> pong
+            if opcode == 0x9:
                 await self._send_frame(0xA, payload)
                 continue
-            if opcode == 0xA:  # pong
+            if opcode == 0xA:
                 continue
-            if opcode == 0x1:  # text
+            if opcode == 0x1:
                 return payload.decode("utf-8")
 
     async def close(self) -> None:
@@ -605,15 +682,19 @@ def _is_local_host(host: str) -> bool:
     return False
 
 
-def _http_get_json(url: str, timeout: float = 5.0) -> Any:
+def _http_request(url: str, method: str = "GET", timeout: float = 5.0) -> bytes:
     parsed = urllib.parse.urlparse(url)
-    host = parsed.hostname or ""
-    if _is_local_host(host):
+    req = urllib.request.Request(url, method=method)
+    if _is_local_host(parsed.hostname or ""):
         opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
-        with opener.open(url, timeout=timeout) as resp:
-            return json.loads(resp.read().decode("utf-8"))
-    with urllib.request.urlopen(url, timeout=timeout) as resp:
-        return json.loads(resp.read().decode("utf-8"))
+        with opener.open(req, timeout=timeout) as resp:
+            return resp.read()
+    with urllib.request.urlopen(req, timeout=timeout) as resp:
+        return resp.read()
+
+
+def _http_get_json(url: str, timeout: float = 5.0) -> Any:
+    return json.loads(_http_request(url, method="GET", timeout=timeout).decode("utf-8"))
 
 
 async def list_cdp_targets(cdp_url: str, timeout: float = 5.0) -> list[dict[str, Any]]:
@@ -646,6 +727,38 @@ async def list_cdp_targets(cdp_url: str, timeout: float = 5.0) -> list[dict[str,
     return targets
 
 
+async def create_cdp_tab(
+    cdp_url: str, url: str = "about:blank", timeout: float = 5.0
+) -> dict[str, Any]:
+    """Open a new Chromium/Electron tab via `/json/new` (PUT preferred, GET fallback)."""
+    base = cdp_url.rstrip("/")
+    encoded = urllib.parse.quote(url, safe="")
+    new_url = f"{base}/json/new?{encoded}"
+
+    def _call() -> dict[str, Any]:
+        try:
+            data = _http_request(new_url, method="PUT", timeout=timeout)
+        except Exception:
+            data = _http_request(new_url, method="GET", timeout=timeout)
+        return json.loads(data.decode("utf-8"))
+
+    item = await asyncio.to_thread(_call)
+    return {
+        "target_id": str(item.get("id") or ""),
+        "type": str(item.get("type") or "page"),
+        "title": str(item.get("title") or ""),
+        "url": str(item.get("url") or url),
+        "ws_url": str(item.get("webSocketDebuggerUrl") or ""),
+    }
+
+
+async def close_cdp_tab(cdp_url: str, target_id: str, timeout: float = 5.0) -> dict[str, Any]:
+    """Close a Chromium/Electron tab via `/json/close/<target_id>`."""
+    close_url = f"{cdp_url.rstrip('/')}/json/close/{urllib.parse.quote(target_id, safe='')}"
+    raw = await asyncio.to_thread(_http_request, close_url, "GET", timeout)
+    return {"closed": True, "target_id": target_id, "response": raw.decode("utf-8", errors="replace").strip()}
+
+
 async def resolve_cdp_ws_url(cdp_url: str) -> str:
     """Resolve an http(s) CDP endpoint via `/json` or pass through a ws(s) URL."""
     if cdp_url.startswith(("ws://", "wss://")):
@@ -661,13 +774,15 @@ async def resolve_cdp_ws_url(cdp_url: str) -> str:
 
 
 class CdpMultiPointerBackend:
-    """Simultaneous multi-pointer / multi-touch backend for Chromium & Electron."""
+    """Simultaneous multi-pointer, multi-touch, and trusted hybrid CDP backend."""
 
     name = BackendTier.CDP_BROWSER.value
 
     def __init__(self, cdp_url: str, mode: str = "pointer") -> None:
-        if mode not in {"pointer", "touch"}:
-            raise ValueError(f"Unsupported CDP mode: {mode!r} (expected 'pointer' or 'touch')")
+        if mode not in {"hybrid", "pointer", "touch"}:
+            raise ValueError(
+                f"Unsupported CDP mode: {mode!r} (expected 'hybrid', 'pointer', or 'touch')"
+            )
         self.cdp_url = cdp_url
         self.mode = mode
         self._ws: AsyncWebSocketClient | None = None
@@ -676,6 +791,7 @@ class CdpMultiPointerBackend:
         self._next_id = 1
         self._runtime_injected = False
         self._ref_cache: dict[str, dict[str, Any]] = {}
+        self._load_event = asyncio.Event()
 
     def is_available(self) -> bool:
         return self._ws is not None
@@ -688,7 +804,16 @@ class CdpMultiPointerBackend:
         await ws.connect()
         self._ws = ws
         self._reader_task = asyncio.create_task(self._read_loop())
-        if self.mode == "pointer":
+        if self.mode in {"pointer", "hybrid"}:
+            # Best-effort navigation persistence (tolerates minimal fake servers).
+            try:
+                await self.send("Page.enable", {})
+                await self.send(
+                    "Page.addScriptToEvaluateOnNewDocument",
+                    {"source": _OVERLAY_RUNTIME_JS},
+                )
+            except Exception:
+                pass
             await self.ensure_pointer_runtime()
 
     async def _read_loop(self) -> None:
@@ -705,6 +830,21 @@ class CdpMultiPointerBackend:
                             fut.set_exception(RuntimeError(f"CDP error: {msg['error']}"))
                         else:
                             fut.set_result(msg.get("result", {}))
+                    continue
+
+                # Server-pushed CDP events (navigation invalidation & load sync).
+                method = msg.get("method")
+                params = msg.get("params") or {}
+                if method == "Page.frameNavigated":
+                    frame = params.get("frame") or {}
+                    if not frame.get("parentId"):
+                        self._ref_cache.clear()
+                        self._runtime_injected = False
+                elif method == "Runtime.executionContextDestroyed":
+                    self._ref_cache.clear()
+                    self._runtime_injected = False
+                elif method == "Page.loadEventFired":
+                    self._load_event.set()
         except Exception as exc:
             for fut in self._pending.values():
                 if not fut.done():
@@ -739,10 +879,19 @@ class CdpMultiPointerBackend:
 
     async def _eval_runtime(self, js_expr: str) -> dict[str, Any]:
         await self.ensure_pointer_runtime()
-        return await self.send(
+        resp = await self.send(
             "Runtime.evaluate",
             {"expression": js_expr, "returnByValue": True},
         )
+        exc = resp.get("exceptionDetails")
+        if isinstance(exc, dict) and "__psycursis" in json.dumps(exc):
+            self._runtime_injected = False
+            await self.ensure_pointer_runtime()
+            resp = await self.send(
+                "Runtime.evaluate",
+                {"expression": js_expr, "returnByValue": True},
+            )
+        return resp
 
     @staticmethod
     def _extract_eval_value(resp: dict[str, Any]) -> Any:
@@ -752,7 +901,6 @@ class CdpMultiPointerBackend:
         return resp
 
     async def snapshot_dom(self, max_elements: int = 120) -> dict[str, Any]:
-        """Scan interactive DOM elements, assign data-cua-ref='e1..eN', and cache bounds."""
         resp = await self._eval_runtime(f"window.__psycursis.snapshot({int(max_elements)})")
         data = self._extract_eval_value(resp)
         if isinstance(data, dict) and isinstance(data.get("elements"), list):
@@ -764,7 +912,6 @@ class CdpMultiPointerBackend:
         return {"elements": [], "raw": data}
 
     async def resolve_ref(self, ref: str) -> tuple[float, float]:
-        """Resolve a DOM ref (e.g. 'e3') to live viewport (x, y) coordinates."""
         resp = await self._eval_runtime(
             f"window.__psycursis.resolveRef({json.dumps(str(ref))})"
         )
@@ -776,79 +923,18 @@ class CdpMultiPointerBackend:
             return float(cached["x"]), float(cached["y"])
         raise KeyError(f"Unknown or detached DOM ref: {ref!r}")
 
-    async def type_text(
-        self,
-        slot: CursorSlot,
-        text: str,
-        x: float | None = None,
-        y: float | None = None,
-        ref: str | None = None,
-    ) -> dict[str, Any]:
-        """Type/set value into an element at (x, y) or ref using the cursor's pointerId."""
-        if ref is not None:
-            tx, ty = await self.resolve_ref(ref)
-        else:
-            tx = float(x if x is not None else slot.x)
-            ty = float(y if y is not None else slot.y)
-        slot.x = tx
-        slot.y = ty
-        pid = self._pointer_id(slot)
-        expr = (
-            f"window.__psycursis.type({pid}, {tx}, {ty}, {json.dumps(text)}, "
-            f"{json.dumps(slot.color)}, {json.dumps(slot.label)})"
-        )
-        resp = await self._eval_runtime(expr)
-        value = self._extract_eval_value(resp)
-        return value if isinstance(value, dict) else {"ok": True, "pointerId": pid, "value": value}
-
-    async def begin_observe(self) -> dict[str, Any]:
-        """Start/reset the DOM MutationObserver for delta observation."""
-        resp = await self._eval_runtime("window.__psycursis.beginObserve()")
-        val = self._extract_eval_value(resp)
-        return val if isinstance(val, dict) else {"ok": True, "observing": True}
-
-    async def end_observe(self) -> dict[str, Any]:
-        """Stop the DOM MutationObserver and return the compact mutation delta."""
-        resp = await self._eval_runtime("window.__psycursis.endObserve()")
-        val = self._extract_eval_value(resp)
-        return val if isinstance(val, dict) else {"raw": val}
-
-    async def show_candidates(
-        self, slot: CursorSlot, candidates: list[dict[str, Any]]
-    ) -> dict[str, Any]:
-        """Render Jev candidate probability heatmap glows and target lock-on reticle."""
-        pid = self._pointer_id(slot)
-        expr = (
-            f"window.__psycursis.showCandidates({pid}, "
-            f"{json.dumps(slot.color)}, {json.dumps(candidates)})"
-        )
-        resp = await self._eval_runtime(expr)
-        val = self._extract_eval_value(resp)
-        return val if isinstance(val, dict) else {"ok": True}
-
-    async def set_cursor_meta(
-        self, slot: CursorSlot, meta: dict[str, Any]
-    ) -> dict[str, Any]:
-        """Update live confidence, latency, and state pill badge for a cursor."""
-        pid = self._pointer_id(slot)
-        expr = (
-            f"window.__psycursis.setCursorMeta({pid}, {json.dumps(meta)}, "
-            f"{json.dumps(slot.color)}, {json.dumps(slot.label)})"
-        )
-        resp = await self._eval_runtime(expr)
-        val = self._extract_eval_value(resp)
-        return val if isinstance(val, dict) else {"ok": True}
-
-    async def update_hud(self, stats: dict[str, Any]) -> dict[str, Any]:
-        """Update the collapsible corner Swarm Brain telemetry HUD."""
-        expr = f"window.__psycursis.updateHud({json.dumps(stats)})"
-        resp = await self._eval_runtime(expr)
-        val = self._extract_eval_value(resp)
-        return val if isinstance(val, dict) else {"ok": True}
-
     async def move_cursor(self, slot: CursorSlot, x: float, y: float) -> dict[str, Any]:
+        pid = self._pointer_id(slot)
+        if self.mode == "hybrid":
+            await self._eval_runtime(
+                f"window.__psycursis.visualMove({pid}, {x}, {y}, "
+                f"{json.dumps(slot.color)}, {json.dumps(slot.label)})"
+            )
+            return await self.send(
+                "Input.dispatchMouseEvent",
+                {"type": "mouseMoved", "x": x, "y": y},
+            )
         if self.mode == "pointer":
-            pid = self._pointer_id(slot)
             expr = (
                 f"window.__psycursis.move({pid}, {x}, {y}, "
                 f"{json.dumps(slot.color)}, {json.dumps(slot.label)})"
@@ -856,9 +942,31 @@ class CdpMultiPointerBackend:
             return await self._eval_runtime(expr)
         return {"ok": True, "mode": "touch", "cursor_id": slot.cursor_id, "x": x, "y": y}
 
-    async def click(self, slot: CursorSlot, x: float, y: float) -> dict[str, Any]:
+    async def click(
+        self,
+        slot: CursorSlot,
+        x: float,
+        y: float,
+        button: str = "left",
+        clicks: int = 1,
+    ) -> dict[str, Any]:
+        pid = self._pointer_id(slot)
+        if self.mode == "hybrid":
+            await self._eval_runtime(
+                f"window.__psycursis.visualClick({pid}, {x}, {y}, "
+                f"{json.dumps(slot.color)}, {json.dumps(slot.label)})"
+            )
+            await self.send("Input.dispatchMouseEvent", {"type": "mouseMoved", "x": x, "y": y})
+            await self.send(
+                "Input.dispatchMouseEvent",
+                {"type": "mousePressed", "x": x, "y": y, "button": button, "clickCount": clicks},
+            )
+            await self.send(
+                "Input.dispatchMouseEvent",
+                {"type": "mouseReleased", "x": x, "y": y, "button": button, "clickCount": clicks},
+            )
+            return {"ok": True, "mode": "hybrid", "cursor_id": slot.cursor_id, "x": x, "y": y}
         if self.mode == "pointer":
-            pid = self._pointer_id(slot)
             expr = (
                 f"window.__psycursis.click({pid}, {x}, {y}, "
                 f"{json.dumps(slot.color)}, {json.dumps(slot.label)})"
@@ -872,8 +980,17 @@ class CdpMultiPointerBackend:
     async def scroll(
         self, slot: CursorSlot, x: float, y: float, dx: float = 0.0, dy: float = 0.0
     ) -> dict[str, Any]:
+        pid = self._pointer_id(slot)
+        if self.mode == "hybrid":
+            await self._eval_runtime(
+                f"window.__psycursis.visualMove({pid}, {x}, {y}, "
+                f"{json.dumps(slot.color)}, {json.dumps(slot.label)})"
+            )
+            return await self.send(
+                "Input.dispatchMouseEvent",
+                {"type": "mouseWheel", "x": x, "y": y, "deltaX": dx, "deltaY": dy},
+            )
         if self.mode == "pointer":
-            pid = self._pointer_id(slot)
             expr = (
                 f"window.__psycursis.scroll({pid}, {x}, {y}, {dx}, {dy}, "
                 f"{json.dumps(slot.color)}, {json.dumps(slot.label)})"
@@ -883,6 +1000,183 @@ class CdpMultiPointerBackend:
             "Input.dispatchMouseEvent",
             {"type": "mouseWheel", "x": x, "y": y, "deltaX": dx, "deltaY": dy},
         )
+
+    async def type_text(
+        self,
+        slot: CursorSlot,
+        text: str,
+        x: float | None = None,
+        y: float | None = None,
+        ref: str | None = None,
+    ) -> dict[str, Any]:
+        if ref is not None:
+            tx, ty = await self.resolve_ref(ref)
+        else:
+            tx = float(x if x is not None else slot.x)
+            ty = float(y if y is not None else slot.y)
+        slot.x = tx
+        slot.y = ty
+        pid = self._pointer_id(slot)
+        if self.mode == "hybrid":
+            await self.click(slot, tx, ty)
+            await self.send("Input.insertText", {"text": str(text)})
+            return {"ok": True, "mode": "hybrid", "pointerId": pid, "x": tx, "y": ty, "length": len(text)}
+        expr = (
+            f"window.__psycursis.type({pid}, {tx}, {ty}, {json.dumps(text)}, "
+            f"{json.dumps(slot.color)}, {json.dumps(slot.label)})"
+        )
+        resp = await self._eval_runtime(expr)
+        value = self._extract_eval_value(resp)
+        return value if isinstance(value, dict) else {"ok": True, "pointerId": pid, "value": value}
+
+    async def navigate(self, url: str, wait_ms: int = 8000) -> dict[str, Any]:
+        self._load_event.clear()
+        self._ref_cache.clear()
+        self._runtime_injected = False
+        resp = await self.send("Page.navigate", {"url": url})
+        timed_out = False
+        if wait_ms > 0:
+            try:
+                await asyncio.wait_for(self._load_event.wait(), timeout=wait_ms / 1000.0)
+            except asyncio.TimeoutError:
+                timed_out = True
+        if self.mode in {"pointer", "hybrid"}:
+            try:
+                await self.ensure_pointer_runtime()
+            except Exception:
+                pass
+        return {
+            "ok": not bool(resp.get("errorText")),
+            "url": url,
+            "frame_id": resp.get("frameId"),
+            "error_text": resp.get("errorText"),
+            "load_timed_out": timed_out,
+        }
+
+    async def press_key(self, key: str, modifiers: list[str] | None = None) -> dict[str, Any]:
+        mod_bits = 0
+        for m in modifiers or []:
+            mod_bits |= _MODIFIER_BITS.get(m.lower(), 0)
+        if key in _SPECIAL_KEYS:
+            key_name, vk, text = _SPECIAL_KEYS[key]
+            code = key_name
+        elif len(key) == 1:
+            key_name = key
+            vk = ord(key.upper())
+            text = key if mod_bits in (0, 8) else None
+            code = f"Key{key.upper()}" if key.isalpha() else ""
+        else:
+            key_name, vk, text, code = key, 0, None, key
+
+        down_params: dict[str, Any] = {
+            "type": "rawKeyDown",
+            "key": key_name,
+            "windowsVirtualKeyCode": vk,
+            "modifiers": mod_bits,
+        }
+        if code:
+            down_params["code"] = code
+        if text is not None:
+            down_params["text"] = text
+        await self.send("Input.dispatchKeyEvent", down_params)
+        await self.send(
+            "Input.dispatchKeyEvent",
+            {"type": "keyUp", "key": key_name, "windowsVirtualKeyCode": vk, "modifiers": mod_bits},
+        )
+        return {"ok": True, "key": key, "modifiers": modifiers or []}
+
+    async def select_option(self, slot: CursorSlot, ref: str, value: str) -> dict[str, Any]:
+        del slot
+        resp = await self._eval_runtime(
+            f"window.__psycursis.selectOption({json.dumps(ref)}, {json.dumps(value)})"
+        )
+        val = self._extract_eval_value(resp)
+        return val if isinstance(val, dict) else {"ok": True, "ref": ref, "value": value}
+
+    async def wait_for(
+        self,
+        selector: str | None = None,
+        text: str | None = None,
+        timeout_ms: int = 5000,
+        poll_ms: int = 120,
+    ) -> dict[str, Any]:
+        deadline = time.monotonic() + max(0, timeout_ms) / 1000.0
+        while True:
+            resp = await self._eval_runtime(
+                f"window.__psycursis.waitForCheck({json.dumps(selector)}, {json.dumps(text)})"
+            )
+            val = self._extract_eval_value(resp)
+            if isinstance(val, dict) and val.get("matched"):
+                return {"matched": True, "selector": selector, "text": text}
+            if time.monotonic() >= deadline:
+                return {"matched": False, "timed_out": True, "selector": selector, "text": text}
+            await asyncio.sleep(max(0.02, poll_ms / 1000.0))
+
+    async def extract(self, mode: str = "text", max_chars: int = 4000) -> dict[str, Any]:
+        resp = await self._eval_runtime(
+            f"window.__psycursis.extract({json.dumps(mode)}, {int(max_chars)})"
+        )
+        val = self._extract_eval_value(resp)
+        return val if isinstance(val, dict) else {"raw": val}
+
+    async def screenshot(
+        self,
+        fmt: str = "png",
+        quality: int = 80,
+        full_page: bool = False,
+        out_path: str | None = None,
+    ) -> dict[str, Any]:
+        params: dict[str, Any] = {"format": fmt, "captureBeyondViewport": bool(full_page)}
+        if fmt == "jpeg":
+            params["quality"] = int(quality)
+        resp = await self.send("Page.captureScreenshot", params)
+        data_b64 = str(resp.get("data", ""))
+        raw = base64.b64decode(data_b64) if data_b64 else b""
+        if out_path:
+            Path(out_path).parent.mkdir(parents=True, exist_ok=True)
+            Path(out_path).write_bytes(raw)
+            return {"format": fmt, "bytes_len": len(raw), "out_path": out_path}
+        return {"format": fmt, "bytes_len": len(raw), "out_path": None, "data_base64": data_b64}
+
+    async def begin_observe(self) -> dict[str, Any]:
+        resp = await self._eval_runtime("window.__psycursis.beginObserve()")
+        val = self._extract_eval_value(resp)
+        return val if isinstance(val, dict) else {"ok": True, "observing": True}
+
+    async def end_observe(self) -> dict[str, Any]:
+        resp = await self._eval_runtime("window.__psycursis.endObserve()")
+        val = self._extract_eval_value(resp)
+        return val if isinstance(val, dict) else {"raw": val}
+
+    async def show_candidates(
+        self, slot: CursorSlot, candidates: list[dict[str, Any]]
+    ) -> dict[str, Any]:
+        pid = self._pointer_id(slot)
+        expr = (
+            f"window.__psycursis.showCandidates({pid}, "
+            f"{json.dumps(slot.color)}, {json.dumps(candidates)})"
+        )
+        resp = await self._eval_runtime(expr)
+        val = self._extract_eval_value(resp)
+        return val if isinstance(val, dict) else {"ok": True}
+
+    async def set_cursor_meta(
+        self, slot: CursorSlot, meta: dict[str, Any]
+    ) -> dict[str, Any]:
+        pid = self._pointer_id(slot)
+        expr = (
+            f"window.__psycursis.setCursorMeta({pid}, {json.dumps(meta)}, "
+            f"{json.dumps(slot.color)}, {json.dumps(slot.label)})"
+        )
+        resp = await self._eval_runtime(expr)
+        val = self._extract_eval_value(resp)
+        return val if isinstance(val, dict) else {"ok": True}
+
+    async def update_hud(self, stats: dict[str, Any]) -> dict[str, Any]:
+        expr = f"window.__psycursis.updateHud({json.dumps(stats)})"
+        resp = await self._eval_runtime(expr)
+        val = self._extract_eval_value(resp)
+        return val if isinstance(val, dict) else {"ok": True}
 
     async def parallel_drag(
         self,
@@ -905,16 +1199,10 @@ class CdpMultiPointerBackend:
                     }
                     for slot, drag in slots_and_drags
                 ]
-                if step == 0:
-                    ev_type = "touchStart"
-                elif step == max_steps:
-                    ev_type = "touchEnd"
-                else:
-                    ev_type = "touchMove"
-                payload_points = [] if ev_type == "touchEnd" else touch_points
+                ev_type = "touchStart" if step == 0 else ("touchEnd" if step == max_steps else "touchMove")
                 await self.send(
                     "Input.dispatchTouchEvent",
-                    {"type": ev_type, "touchPoints": payload_points},
+                    {"type": ev_type, "touchPoints": [] if ev_type == "touchEnd" else touch_points},
                 )
                 if step_sleep > 0 and step < max_steps:
                     await asyncio.sleep(step_sleep)
@@ -925,7 +1213,34 @@ class CdpMultiPointerBackend:
                 "steps": max_steps,
             }
 
-        # mode == "pointer": dispatch genuine DOM PointerEvents with distinct pointerIds
+        # Single drag in hybrid mode uses trusted CDP mouse events.
+        if self.mode == "hybrid" and len(slots_and_drags) == 1:
+            slot, drag = slots_and_drags[0]
+            for step in range(max_steps + 1):
+                t = step / max(max_steps, 1)
+                x = drag.from_x + (drag.to_x - drag.from_x) * t
+                y = drag.from_y + (drag.to_y - drag.from_y) * t
+                await self._eval_runtime(
+                    f"window.__psycursis.visualMove({self._pointer_id(slot)}, {x}, {y}, "
+                    f"{json.dumps(slot.color)}, {json.dumps(slot.label)})"
+                )
+                if step == 0:
+                    await self.send("Input.dispatchMouseEvent", {"type": "mouseMoved", "x": x, "y": y})
+                    await self.send("Input.dispatchMouseEvent", {"type": "mousePressed", "x": x, "y": y, "button": drag.button, "clickCount": 1})
+                elif step == max_steps:
+                    await self.send("Input.dispatchMouseEvent", {"type": "mouseReleased", "x": x, "y": y, "button": drag.button, "clickCount": 1})
+                else:
+                    await self.send("Input.dispatchMouseEvent", {"type": "mouseMoved", "x": x, "y": y, "button": drag.button})
+                if step_sleep > 0 and step < max_steps:
+                    await asyncio.sleep(step_sleep)
+            return {
+                "tier": self.name,
+                "execution_mode": "cdp_hybrid",
+                "contacts": 1,
+                "steps": max_steps,
+            }
+
+        # Multi-drag (pointer mode or hybrid multi-drag fallback) uses distinct pointerIds.
         await self.ensure_pointer_runtime()
         for step in range(max_steps + 1):
             t = step / max(max_steps, 1)
@@ -939,13 +1254,12 @@ class CdpMultiPointerBackend:
                     f"window.__psycursis.{fn}({pid}, {x}, {y}, "
                     f"{json.dumps(slot.color)}, {json.dumps(slot.label)})"
                 )
-            expr = "[" + ",".join(calls) + "]"
-            await self._eval_runtime(expr)
+            await self._eval_runtime("[" + ",".join(calls) + "]")
             if step_sleep > 0 and step < max_steps:
                 await asyncio.sleep(step_sleep)
         return {
             "tier": self.name,
-            "execution_mode": "cdp_pointer",
+            "execution_mode": "cdp_hybrid_multidrag" if self.mode == "hybrid" else "cdp_pointer",
             "contacts": len(slots_and_drags),
             "steps": max_steps,
         }
@@ -988,6 +1302,32 @@ class CdpMultiTabPool:
     def all_backends(self) -> list[CdpMultiPointerBackend]:
         return list(self._backends.values())
 
+    async def attach_single_cursor(
+        self, cursor_id: str, target_meta: dict[str, Any], mode: str = "hybrid"
+    ) -> CdpMultiPointerBackend:
+        tid = str(target_meta["target_id"])
+        existing = self._backends.get(tid)
+        if existing is not None and existing.is_available() and existing.mode == mode:
+            self._cursor_to_target[cursor_id] = tid
+            return existing
+        if existing is not None:
+            await existing.close()
+        backend = CdpMultiPointerBackend(str(target_meta["ws_url"]), mode=mode)
+        await backend.start()
+        self._backends[tid] = backend
+        self._target_meta[tid] = target_meta
+        self._cursor_to_target[cursor_id] = tid
+        return backend
+
+    async def detach_target(self, target_id: str) -> None:
+        backend = self._backends.pop(target_id, None)
+        self._target_meta.pop(target_id, None)
+        for cid, tid in list(self._cursor_to_target.items()):
+            if tid == target_id:
+                self._cursor_to_target.pop(cid, None)
+        if backend is not None:
+            await backend.close()
+
     async def attach_tabs(
         self,
         cdp_url: str,
@@ -995,7 +1335,6 @@ class CdpMultiTabPool:
         mapping: dict[str, str] | None = None,
         mode: str = "pointer",
     ) -> dict[str, Any]:
-        """Discover open tabs at `cdp_url` and attach cursors 1:1 (or round-robin)."""
         targets = await list_cdp_targets(cdp_url)
         page_targets = [t for t in targets if t.get("type") == "page"] or targets
         if not page_targets:
@@ -1020,7 +1359,6 @@ class CdpMultiTabPool:
             if tid not in needed_ids:
                 needed_ids.append(tid)
 
-        # Open unique tab WebSocket connections in parallel.
         async def _ensure_backend(tid: str) -> None:
             existing = self._backends.get(tid)
             if existing is not None and existing.is_available() and existing.mode == mode:

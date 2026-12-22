@@ -72,9 +72,9 @@ def build_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument(
         "--cdp-mode",
-        choices=["pointer", "touch"],
-        default="pointer",
-        help="CDP injection mode for Chromium/Electron targets (default: pointer).",
+        choices=["hybrid", "pointer", "touch"],
+        default="hybrid",
+        help="CDP injection mode for Chromium/Electron targets (default: hybrid).",
     )
     parser.add_argument(
         "--check-capabilities",

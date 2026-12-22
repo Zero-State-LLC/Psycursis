@@ -76,6 +76,14 @@ def test_mcp_server_stdio_end_to_end() -> None:
             "host_bridge_status",
             "swarm_step",
             "swarm_run",
+            "cdp_navigate",
+            "cdp_new_tab",
+            "cdp_close_tab",
+            "cdp_press_key",
+            "cdp_select_option",
+            "cdp_wait_for",
+            "cdp_extract",
+            "cdp_screenshot",
         }
         assert set(tool_names) == expected
 

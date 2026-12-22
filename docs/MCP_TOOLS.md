@@ -1,6 +1,6 @@
-# MCP Tools Reference (v0.3.0)
+# MCP Tools Reference (v0.4.0)
 
-Psycursis exposes **22 tools** over newline-delimited JSON-RPC 2.0 (`stdio`).
+Psycursis exposes **30 tools** over newline-delimited JSON-RPC 2.0 (`stdio`).
 
 ## Tool Summary
 
@@ -20,7 +20,15 @@ Psycursis exposes **22 tools** over newline-delimited JSON-RPC 2.0 (`stdio`).
 | **Observation** | `window_state` | Native AX tree snapshot with optional `since=<snapshot_id>` diff & screenshot |
 | | `cdp_snapshot` | Stamp interactive DOM elements with `data-cua-ref="e1..eN"` and bounding boxes |
 | **Browser / Tabs** | `cdp_list_tabs` | List open Chromium/Electron page targets on a CDP endpoint |
+| | `cdp_new_tab` | Open a new Chromium/Electron tab via `/json/new` and optionally bind a cursor |
+| | `cdp_close_tab` | Close a Chromium/Electron tab and detach any bound cursor |
 | | `cdp_attach_tabs` | Bind pool cursors to individual browser tabs (`1 cursor = 1 tab`) |
+| | `cdp_navigate` | Navigate a CDP tab (enforces `allowed_hosts`), wait for load, auto-reinject overlay |
+| | `cdp_press_key` | Send trusted CDP keyboard events (`Enter`, `Tab`, `Escape`, modifiers, chars) |
+| | `cdp_select_option` | Select an option on a native `<select>` element by ref and value/text |
+| | `cdp_wait_for` | Poll until a CSS selector and/or text appears (Shadow DOM & same-origin iframes) |
+| | `cdp_extract` | Extract compact visible `text`, `links`, or `tables` (excluding overlay/scripts) |
+| | `cdp_screenshot` | Capture a PNG/JPEG screenshot (supports `out_path` to avoid large inline base64) |
 | | `fill_form_parallel` | Fill/toggle multiple form fields concurrently (auto round-robin + `observe: true`) |
 | **Multi-Agent & QA** | `cursor_lease` | Claim exclusive ownership of a cursor, pane, and/or `RegionBounds` |
 | | `cursor_release` | Release a specific cursor lease or all leases held by an `owner` |

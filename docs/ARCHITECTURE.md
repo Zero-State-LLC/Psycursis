@@ -10,8 +10,8 @@ MCP Client(s) / Parallel Subagents  (stdio JSON-RPC 2.0)
                           ▼
 ┌──────────────────────────────────────────────────────────┐
 │                        Psycursis                         │
-│  • 22 MCP tools (pool, cursor, cdp, lease, qa, bridge,   │
-│    swarm_step, swarm_run powered by TypeSafe Jev S1)     │
+│  • 30 MCP tools (pool, cursor, cdp, browser, lease, qa,  │
+│    bridge, swarm_step, swarm_run powered by Jev S1)      │
 │  • Colored cursor pool (AI-01..AI-10+, aliases, panes)   │
 │  • Region / pane leases (RegionBounds + owner checks)    │
 │  • Accessibility invokes (element_token): lock-free      │

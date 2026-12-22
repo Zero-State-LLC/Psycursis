@@ -4,6 +4,15 @@ All notable changes to **Psycursis** are documented in this file.
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.4.0] - 2026-12-21
+
+### Added
+- **Trusted `hybrid` CDP mode (new default):** renders the visual `window.__psycursis` overlay (trails, ripples, heatmaps, badges, HUD) while dispatching real trusted `Input.dispatchMouseEvent`, `Input.dispatchKeyEvent`, and `Input.insertText` events so `<a href>`, `<select>`, `:hover` menus, and `isTrusted` checks work on real websites.
+- **Navigation-safe overlay persistence:** registers the overlay via `Page.enable` + `Page.addScriptToEvaluateOnNewDocument`, tracks `Page.frameNavigated` / `Runtime.executionContextDestroyed` / `Page.loadEventFired` to invalidate stale refs, and auto-reinjects on navigation.
+- **8 new browser-use MCP tools (30 tools total):** `cdp_navigate`, `cdp_new_tab`, `cdp_close_tab`, `cdp_press_key`, `cdp_select_option`, `cdp_wait_for`, `cdp_extract` (`text`/`links`/`tables`), and `cdp_screenshot` (supports `out_path`).
+- **Shadow DOM + same-origin `<iframe>` snapshot & scroll awareness:** recursively walks open shadow roots and same-origin iframes, prioritizes in-viewport elements, auto-`scrollIntoView`s offscreen refs, and adds `scroll_pct` / `can_scroll_down` + legal `scroll_down` actions.
+- **Stateful Jev browser-use loop & safety guardrails:** `allowed_hosts` allowlist (blocking off-host navigation and flagging off-host links), `<untrusted_page_content>` prompt-injection delimiters, per-cursor `action_history` + `page_excerpt` passed into Jev `state`, and automatic stuck-loop escalation.
+
 ## [0.3.0] - 2026-12-21
 
 ### Added

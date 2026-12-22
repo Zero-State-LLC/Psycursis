@@ -68,8 +68,13 @@ TOOL_DEFINITIONS: list[dict[str, Any]] = [
                     "default": "switched",
                 },
                 "enforce_leases": {"type": "boolean", "default": False},
+                "allowed_hosts": {
+                    "type": "array",
+                    "items": {"type": "string"},
+                    "description": "Optional host allowlist for browser navigation and Jev link safety.",
+                },
                 "cdp_url": {"type": "string"},
-                "cdp_mode": {"type": "string", "enum": ["pointer", "touch"], "default": "pointer"},
+                "cdp_mode": {"type": "string", "enum": ["hybrid", "pointer", "touch"], "default": "hybrid"},
                 "enable_multitouch": {"type": "boolean", "default": False},
                 "label_prefix": {"type": "string", "default": "AI-"},
                 "panes": {
@@ -327,7 +332,7 @@ TOOL_DEFINITIONS: list[dict[str, Any]] = [
                     "additionalProperties": {"type": "string"},
                     "description": "Optional map from cursor_id/label to CDP target_id.",
                 },
-                "mode": {"type": "string", "enum": ["pointer", "touch"], "default": "pointer"},
+                "mode": {"type": "string", "enum": ["hybrid", "pointer", "touch"], "default": "hybrid"},
             },
         },
     },
@@ -439,6 +444,7 @@ TOOL_DEFINITIONS: list[dict[str, Any]] = [
                 "goals": {"type": "array", "items": _GOAL_ITEM_SCHEMA},
                 "confidence_threshold": {"type": "number", "minimum": 0, "maximum": 1, "default": 0.65},
                 "allow_destructive": {"type": "boolean", "default": False},
+                "allowed_hosts": {"type": "array", "items": {"type": "string"}},
                 "step_index": {"type": "integer", "minimum": 0, "default": 0},
                 "target": _TARGET_SCHEMA,
             },
@@ -458,7 +464,112 @@ TOOL_DEFINITIONS: list[dict[str, Any]] = [
                 "max_steps": {"type": "integer", "minimum": 1, "maximum": 50, "default": 6},
                 "confidence_threshold": {"type": "number", "minimum": 0, "maximum": 1, "default": 0.65},
                 "allow_destructive": {"type": "boolean", "default": False},
+                "allowed_hosts": {"type": "array", "items": {"type": "string"}},
                 "target": _TARGET_SCHEMA,
+            },
+        },
+    },
+    {
+        "name": "cdp_navigate",
+        "description": "Navigate a CDP tab to a URL (enforces allowed_hosts), waiting for load and auto-reinjecting the overlay.",
+        "inputSchema": {
+            "type": "object",
+            "required": ["url"],
+            "properties": {
+                "url": {"type": "string"},
+                "cursor_id": {"type": "string"},
+                "wait_ms": {"type": "integer", "minimum": 0, "default": 8000},
+            },
+        },
+    },
+    {
+        "name": "cdp_new_tab",
+        "description": "Open a new Chromium/Electron tab via /json/new and optionally bind it to a cursor.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "url": {"type": "string", "default": "about:blank"},
+                "cdp_url": {"type": "string"},
+                "cursor_id": {"type": "string"},
+                "mode": {"type": "string", "enum": ["hybrid", "pointer", "touch"], "default": "hybrid"},
+            },
+        },
+    },
+    {
+        "name": "cdp_close_tab",
+        "description": "Close a Chromium/Electron tab by target_id and detach any bound cursor.",
+        "inputSchema": {
+            "type": "object",
+            "required": ["target_id"],
+            "properties": {
+                "target_id": {"type": "string"},
+                "cdp_url": {"type": "string"},
+            },
+        },
+    },
+    {
+        "name": "cdp_press_key",
+        "description": "Send a trusted CDP keyboard event (Enter, Tab, Escape, arrows, modifiers, or character).",
+        "inputSchema": {
+            "type": "object",
+            "required": ["cursor_id", "key"],
+            "properties": {
+                "cursor_id": {"type": "string"},
+                "key": {"type": "string"},
+                "modifiers": {"type": "array", "items": {"type": "string"}},
+            },
+        },
+    },
+    {
+        "name": "cdp_select_option",
+        "description": "Select an option on a native <select> element by ref and value or visible text.",
+        "inputSchema": {
+            "type": "object",
+            "required": ["cursor_id", "ref", "value"],
+            "properties": {
+                "cursor_id": {"type": "string"},
+                "ref": {"type": "string"},
+                "value": {"type": "string"},
+            },
+        },
+    },
+    {
+        "name": "cdp_wait_for",
+        "description": "Poll until a CSS selector and/or visible text appears in the page (supports Shadow DOM & same-origin iframes).",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "cursor_id": {"type": "string"},
+                "selector": {"type": "string"},
+                "text": {"type": "string"},
+                "timeout_ms": {"type": "integer", "minimum": 0, "default": 5000},
+                "poll_ms": {"type": "integer", "minimum": 20, "default": 120},
+            },
+        },
+    },
+    {
+        "name": "cdp_extract",
+        "description": "Extract compact visible text, links, or tables from a CDP tab (excluding scripts, styles, and Psycursis overlay).",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "cursor_id": {"type": "string"},
+                "mode": {"type": "string", "enum": ["text", "links", "tables"], "default": "text"},
+                "max_chars": {"type": "integer", "minimum": 100, "maximum": 50000, "default": 4000},
+            },
+        },
+    },
+    {
+        "name": "cdp_screenshot",
+        "description": "Capture a screenshot of a CDP tab (optionally saving to out_path to avoid large inline base64).",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "cursor_id": {"type": "string"},
+                "format": {"type": "string", "enum": ["png", "jpeg"], "default": "png"},
+                "quality": {"type": "integer", "minimum": 1, "maximum": 100, "default": 80},
+                "full_page": {"type": "boolean", "default": False},
+                "out_path": {"type": "string"},
             },
         },
     },
@@ -494,6 +605,7 @@ class MultiCursorMcpServer:
                 label_prefix=str(args.get("label_prefix", "AI-")),
                 panes=args.get("panes"),
                 enforce_leases=bool(args.get("enforce_leases", False)),
+                allowed_hosts=args.get("allowed_hosts"),
             )
         if name == "pool_status":
             return self.coordinator.status()
@@ -628,6 +740,7 @@ class MultiCursorMcpServer:
                 goals=list(args.get("goals", [])),
                 confidence_threshold=float(args.get("confidence_threshold", 0.65)),
                 allow_destructive=bool(args.get("allow_destructive", False)),
+                allowed_hosts=args.get("allowed_hosts"),
                 target=target,
                 step_index=int(args.get("step_index", 0)),
             )
@@ -637,7 +750,60 @@ class MultiCursorMcpServer:
                 max_steps=int(args.get("max_steps", 6)),
                 confidence_threshold=float(args.get("confidence_threshold", 0.65)),
                 allow_destructive=bool(args.get("allow_destructive", False)),
+                allowed_hosts=args.get("allowed_hosts"),
                 target=target,
+            )
+        if name == "cdp_navigate":
+            return await self.coordinator.cdp_navigate(
+                url=str(args["url"]),
+                cursor_id=args.get("cursor_id"),
+                wait_ms=int(args.get("wait_ms", 8000)),
+            )
+        if name == "cdp_new_tab":
+            return await self.coordinator.cdp_new_tab(
+                url=str(args.get("url", "about:blank")),
+                cdp_url=args.get("cdp_url"),
+                cursor_id=args.get("cursor_id"),
+                mode=str(args.get("mode", "hybrid")),
+            )
+        if name == "cdp_close_tab":
+            return await self.coordinator.cdp_close_tab(
+                target_id=str(args["target_id"]),
+                cdp_url=args.get("cdp_url"),
+            )
+        if name == "cdp_press_key":
+            return await self.coordinator.cdp_press_key(
+                cursor_id=str(args["cursor_id"]),
+                key=str(args["key"]),
+                modifiers=args.get("modifiers"),
+            )
+        if name == "cdp_select_option":
+            return await self.coordinator.cdp_select_option(
+                cursor_id=str(args["cursor_id"]),
+                ref=str(args["ref"]),
+                value=str(args["value"]),
+            )
+        if name == "cdp_wait_for":
+            return await self.coordinator.cdp_wait_for(
+                cursor_id=args.get("cursor_id"),
+                selector=args.get("selector"),
+                text=args.get("text"),
+                timeout_ms=int(args.get("timeout_ms", 5000)),
+                poll_ms=int(args.get("poll_ms", 120)),
+            )
+        if name == "cdp_extract":
+            return await self.coordinator.cdp_extract(
+                cursor_id=args.get("cursor_id"),
+                mode=str(args.get("mode", "text")),
+                max_chars=int(args.get("max_chars", 4000)),
+            )
+        if name == "cdp_screenshot":
+            return await self.coordinator.cdp_screenshot(
+                cursor_id=args.get("cursor_id"),
+                fmt=str(args.get("format", "png")),
+                quality=int(args.get("quality", 80)),
+                full_page=bool(args.get("full_page", False)),
+                out_path=args.get("out_path"),
             )
         raise KeyError(f"Unknown tool: {name!r}")
 
@@ -661,7 +827,7 @@ class MultiCursorMcpServer:
                     "capabilities": {"tools": {}},
                     "serverInfo": {
                         "name": "psycursis",
-                        "version": "0.3.0",
+                        "version": "0.4.0",
                     },
                 },
             )

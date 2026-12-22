@@ -1,7 +1,14 @@
 """Pluggable cursor backend implementations."""
 
 from .base import CursorBackend
-from .cdp import AsyncWebSocketClient, CdpMultiPointerBackend, CdpMultiTabPool, list_cdp_targets
+from .cdp import (
+    AsyncWebSocketClient,
+    CdpMultiPointerBackend,
+    CdpMultiTabPool,
+    close_cdp_tab,
+    create_cdp_tab,
+    list_cdp_targets,
+)
 from .cua_driver import CuaDriverBackend
 from .mock import MockMultiCursorBackend
 from .mpx_x11 import LinuxMpxBackend
