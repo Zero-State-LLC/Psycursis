@@ -303,6 +303,41 @@ class StreamableHttpMcpServer:
                 )
                 return
 
+            if method == "GET" and path == "/health":
+                is_authed = (self.auth_token is None) or self._is_authorized(headers)
+                if not is_authed:
+                    payload = json.dumps(
+                        {
+                            "ok": True,
+                            "name": "psycursis",
+                            "version": __version__,
+                            "authenticated": False,
+                        }
+                    ).encode("utf-8")
+                else:
+                    coord = self.mcp_server.coordinator
+                    payload = json.dumps(
+                        {
+                            "ok": True,
+                            "name": "psycursis",
+                            "version": __version__,
+                            "authenticated": True,
+                            "transport": "streamable-http",
+                            "tools": len(self.mcp_server._tools),
+                            "tool_profile": self.mcp_server.tool_profile,
+                            "sessions": len(self._sessions),
+                            "sse_subscribers": coord.event_bus.subscriber_count,
+                            "paused": bool(getattr(coord, "paused", False)),
+                            "pending_escalations": len(getattr(coord, "_escalations", {})),
+                            "wormholes": coord.wormholes.stats(active_cursors=len(coord.slots)),
+                            "local_fleet": coord.local_fleet.status(),
+                        }
+                    ).encode("utf-8")
+                await self._write_response(
+                    writer, 200, "OK", "application/json", payload, cors_origin=resp_cors_origin
+                )
+                return
+
             if self.auth_token is not None and not self._is_authorized(headers):
                 await self._write_response(
                     writer,
@@ -421,29 +456,6 @@ class StreamableHttpMcpServer:
                     "\n".join(lines_out).encode("utf-8"),
                     extra_headers={"Cache-Control": "no-store"},
                     cors_origin=resp_cors_origin,
-                )
-                return
-
-            if method == "GET" and path == "/health":
-                coord = self.mcp_server.coordinator
-                payload = json.dumps(
-                    {
-                        "ok": True,
-                        "name": "psycursis",
-                        "version": __version__,
-                        "transport": "streamable-http",
-                        "tools": len(self.mcp_server._tools),
-                        "tool_profile": self.mcp_server.tool_profile,
-                        "sessions": len(self._sessions),
-                        "sse_subscribers": coord.event_bus.subscriber_count,
-                        "paused": bool(getattr(coord, "paused", False)),
-                        "pending_escalations": len(getattr(coord, "_escalations", {})),
-                        "wormholes": coord.wormholes.stats(active_cursors=len(coord.slots)),
-                        "local_fleet": coord.local_fleet.status(),
-                    }
-                ).encode("utf-8")
-                await self._write_response(
-                    writer, 200, "OK", "application/json", payload, cors_origin=resp_cors_origin
                 )
                 return
 

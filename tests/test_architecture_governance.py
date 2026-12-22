@@ -233,10 +233,12 @@ def test_module_loc_budgets() -> None:
     coord_loc = len((SRC_ROOT / "coordinator.py").read_text(encoding="utf-8").splitlines())
     mcp_loc = len((SRC_ROOT / "mcp_server.py").read_text(encoding="utf-8").splitlines())
     swarm_loc = len((SRC_ROOT / "coord_swarm.py").read_text(encoding="utf-8").splitlines())
+    fleet_loc = len((SRC_ROOT / "coord_fleet.py").read_text(encoding="utf-8").splitlines())
     qa_loc = len((SRC_ROOT / "coord_qa.py").read_text(encoding="utf-8").splitlines())
     assert coord_loc < 1200, f"coordinator.py exceeded LOC budget: {coord_loc} >= 1200"
     assert mcp_loc < 1000, f"mcp_server.py exceeded LOC budget: {mcp_loc} >= 1000"
     assert swarm_loc < 1200, f"coord_swarm.py exceeded LOC budget: {swarm_loc} >= 1200"
+    assert fleet_loc < 1200, f"coord_fleet.py exceeded LOC budget: {fleet_loc} >= 1200"
     assert qa_loc < 1200, f"coord_qa.py exceeded LOC budget: {qa_loc} >= 1200"
 
 

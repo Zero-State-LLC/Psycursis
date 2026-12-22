@@ -126,9 +126,19 @@ def test_bearer_auth_and_cli_flags(monkeypatch: Any) -> None:
         host, port = await srv.start()
         base = f"http://{host}:{port}"
         try:
-            # Missing token -> 401 + WWW-Authenticate: Bearer
+            # Unauthenticated GET /health returns minimal 200 liveness probe without leaking telemetry
+            st, _hdrs, raw = await asyncio.to_thread(_req, f"{base}/health", "GET", None)
+            assert st == 200
+            pub_health = json.loads(raw)
+            assert pub_health["ok"] is True
+            assert pub_health["authenticated"] is False
+            assert "sessions" not in pub_health
+            assert "local_fleet" not in pub_health
+            assert "wormholes" not in pub_health
+
+            # Missing token on protected endpoints -> 401 + WWW-Authenticate: Bearer
             for path, method, payload in (
-                ("/health", "GET", None),
+                ("/", "GET", None),
                 ("/metrics", "GET", None),
                 ("/mcp", "POST", {"jsonrpc": "2.0", "id": 1, "method": "ping", "params": {}}),
             ):
@@ -136,18 +146,30 @@ def test_bearer_auth_and_cli_flags(monkeypatch: Any) -> None:
                 assert st == 401, f"expected 401 for {path}, got {st}"
                 assert hdrs.get("www-authenticate") == "Bearer"
 
-            # Wrong token -> 401
+            # Wrong token on protected route -> 401; on /health -> minimal unauthenticated payload
             st, hdrs, _raw = await asyncio.to_thread(
-                _req, f"{base}/health", "GET", None, {"Authorization": "Bearer wrong-token"}
+                _req, f"{base}/metrics", "GET", None, {"Authorization": "Bearer wrong-token"}
             )
             assert st == 401
             assert hdrs.get("www-authenticate") == "Bearer"
 
-            # Valid Bearer token (case-insensitive scheme prefix) -> 200 across endpoints
+            st, _hdrs, raw = await asyncio.to_thread(
+                _req, f"{base}/health", "GET", None, {"Authorization": "Bearer wrong-token"}
+            )
+            assert st == 200
+            assert json.loads(raw)["authenticated"] is False
+            assert "local_fleet" not in json.loads(raw)
+
+            # Valid Bearer token (case-insensitive scheme prefix) -> 200 full telemetry across endpoints
             auth_hdr = {"Authorization": f"bearer {secret}"}
             st, _hdrs, raw = await asyncio.to_thread(_req, f"{base}/health", "GET", None, auth_hdr)
             assert st == 200
-            assert json.loads(raw)["ok"] is True
+            full_health = json.loads(raw)
+            assert full_health["ok"] is True
+            assert full_health["authenticated"] is True
+            assert "sessions" in full_health
+            assert "local_fleet" in full_health
+            assert "wormholes" in full_health
 
             st, _hdrs, raw = await asyncio.to_thread(_req, f"{base}/metrics", "GET", None, auth_hdr)
             assert st == 200
