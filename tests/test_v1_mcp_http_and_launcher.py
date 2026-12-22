@@ -42,7 +42,7 @@ def test_streamable_http_mcp_health_json_sse_and_resources() -> None:
             assert "application/json" in ct
             health = json.loads(raw)
             assert health["ok"] is True
-            assert health["version"] == "4.0.0"
+            assert health["version"] == "4.0.1"
             assert health["tools"] == 53
 
             # JSON response mode

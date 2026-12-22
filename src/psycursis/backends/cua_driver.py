@@ -128,7 +128,7 @@ class CuaDriverBackend(CursorBackend):
             {
                 "protocolVersion": "2024-11-05",
                 "capabilities": {},
-                "clientInfo": {"name": "psycursis", "version": "4.0.0"},
+                "clientInfo": {"name": "psycursis", "version": "4.0.1"},
             },
         )
         await self._notify("notifications/initialized", {})

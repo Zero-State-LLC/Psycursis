@@ -1405,7 +1405,7 @@ class MultiCursorMcpServer:
                     "capabilities": {"tools": {}, "resources": {}},
                     "serverInfo": {
                         "name": "psycursis",
-                        "version": "4.0.0",
+                        "version": "4.0.1",
                     },
                 },
             )

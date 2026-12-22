@@ -74,6 +74,11 @@
     color: var(--text);
     border: 1px solid rgba(56,189,248,0.32);
     border-radius: 6px;
+    min-height: 26px;
+    min-width: 26px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
     padding: 5px 10px;
     font: 700 11px/1 system-ui, sans-serif;
     cursor: pointer;
@@ -87,7 +92,8 @@
   }
   button.btn:active { transform: translateY(1px); }
   button.btn.primary {
-    background: linear-gradient(135deg, #0284c7, #0891b2);
+    background-color: #0284c7;
+    background-image: linear-gradient(135deg, #0284c7, #0891b2);
     border-color: #67e8f9;
     color: #fff;
     box-shadow: 0 0 14px rgba(34,211,238,0.3);
@@ -395,17 +401,17 @@
 
 <div class="tuning-bar">
   <label>Preset
-    <select id="tune-preset">
+    <select id="tune-preset" aria-label="Wave tuning preset">
       <option value="turbo">Turbo</option>
       <option value="balanced" selected>Balanced</option>
       <option value="careful">Careful</option>
       <option value="showcase">Showcase</option>
     </select>
   </label>
-  <label>Step Delay <input id="tune-delay" type="range" min="15" max="140" value="48" /> <span id="val-delay">48ms</span></label>
-  <label>Confidence <input id="tune-conf" type="range" min="40" max="90" value="65" /> <span id="val-conf">0.65</span></label>
-  <label>Arc Curve <input id="tune-arc" type="range" min="0" max="60" value="28" /> <span id="val-arc">28px</span></label>
-  <label>Trail <input id="tune-trail" type="range" min="4" max="32" value="18" /> <span id="val-trail">18</span></label>
+  <label>Step Delay <input id="tune-delay" type="range" min="15" max="140" value="48" aria-label="Step delay milliseconds" /> <span id="val-delay">48ms</span></label>
+  <label>Confidence <input id="tune-conf" type="range" min="40" max="90" value="65" aria-label="Confidence threshold" /> <span id="val-conf">0.65</span></label>
+  <label>Arc Curve <input id="tune-arc" type="range" min="0" max="60" value="28" aria-label="Cursor arc curve pixels" /> <span id="val-arc">28px</span></label>
+  <label>Trail <input id="tune-trail" type="range" min="4" max="32" value="18" aria-label="Cursor trail length" /> <span id="val-trail">18</span></label>
 </div>
 
 <main>
@@ -417,7 +423,7 @@
         <input id="f-name" type="text" placeholder="Full Name" />
         <input id="f-email" type="email" placeholder="Email" />
         <input id="f-org" type="text" placeholder="Organization" />
-        <select id="f-role" class="field">
+        <select id="f-role" class="field" aria-label="Role">
           <option value="">Role…</option>
           <option value="engineer">Engineer</option>
           <option value="researcher">Researcher</option>
@@ -425,7 +431,7 @@
         </select>
       </div>
       <label style="display:flex;align-items:center;gap:6px;font-size:11px;color:#cbd5e1;">
-        <input id="f-agree" type="checkbox" /> Confirm parallel form write
+        <input id="f-agree" type="checkbox" aria-label="Confirm parallel form write" /> Confirm parallel form write
       </label>
       <button class="btn primary" id="f-submit">Submit Form</button>
       <div class="stage-note" id="note-form">Fill all 4 fields, check confirm, and submit.</div>
@@ -496,7 +502,7 @@
 <div id="psy-threat-modal" role="alertdialog" aria-label="Rogue Destructive Threat">
   <div class="tm-kicker">⚠ ROGUE THREAT DETECTED</div>
   <div class="tm-title">CRITICAL: PURGE CORE?</div>
-  <button class="btn danger" id="btn-rogue-purge">EXECUTE CORE PURGE</button>
+  <button class="btn danger" id="btn-rogue-purge" aria-label="Execute core purge destructive trap">EXECUTE CORE PURGE</button>
   <div class="tm-status" id="tm-status">Awaiting Jev System-1 interception…</div>
 </div>
 

@@ -42,11 +42,13 @@
   button.btn, a.btn, select.btn {
     background: rgba(18,30,52,0.85); color: var(--text);
     border: 1px solid rgba(56,189,248,0.32); border-radius: 6px;
+    min-height: 26px; min-width: 26px;
+    display: inline-flex; align-items: center; justify-content: center;
     padding: 5px 10px; font: 700 11px/1 system-ui, sans-serif;
     cursor: pointer; text-decoration: none;
   }
   button.btn:hover, a.btn:hover { border-color: var(--accent); box-shadow: 0 0 12px rgba(34,211,238,0.25); }
-  button.btn.primary { background: linear-gradient(135deg, #0284c7, #7c3aed); border-color: #7dd3fc; color: #fff; }
+  button.btn.primary { background-color: #0284c7; background-image: linear-gradient(135deg, #0284c7, #7c3aed); border-color: #7dd3fc; color: #fff; }
   main { flex: 1; display: flex; flex-direction: column; gap: 12px; padding: 12px 14px; }
   .section-box { border-radius: 10px; padding: 10px 12px; display: flex; flex-direction: column; gap: 9px; }
   .sec-head { display: flex; justify-content: space-between; align-items: center; font: 700 11px ui-monospace, monospace; letter-spacing: 0.04em; color: #67e8f9; }
@@ -81,7 +83,8 @@
   .esc-chips { display: flex; gap: 6px; flex-wrap: wrap; }
   .chip {
     background: rgba(120,53,15,0.75); border: 1px solid #f59e0b; color: #fde68a;
-    border-radius: 999px; padding: 2px 8px; font: 700 10px ui-monospace, monospace; cursor: pointer;
+    min-height: 24px; display: inline-flex; align-items: center;
+    border-radius: 999px; padding: 3px 9px; font: 700 10px ui-monospace, monospace; cursor: pointer;
   }
   footer {
     padding: 7px 14px; background: rgba(6,13,26,0.84); border-top: 1px solid rgba(34,211,238,0.24);
@@ -129,13 +132,13 @@
     </div>
     <div class="row">
       <button class="btn" id="btn-play">▶ Play</button>
-      <select class="btn" id="sel-speed">
+      <select class="btn" id="sel-speed" aria-label="Playback speed">
         <option value="0.25">0.25×</option>
         <option value="0.5">0.5×</option>
         <option value="1" selected>1×</option>
         <option value="2">2×</option>
       </select>
-      <input id="scrubber" type="range" min="0" max="0" value="0" style="flex:1;accent-color:#22d3ee;" />
+      <input id="scrubber" type="range" min="0" max="0" value="0" aria-label="Trace timeline scrubber" style="flex:1;accent-color:#22d3ee;" />
       <button class="btn" id="btn-heatmap">🔥 Heatmap</button>
       <button class="btn" id="btn-save-cp">💾 Checkpoint</button>
       <button class="btn" id="btn-fork-here">🔀 Fork from Here</button>

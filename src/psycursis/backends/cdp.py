@@ -840,11 +840,28 @@ _OVERLAY_RUNTIME_JS = r"""
       const effBg = (el) => {
         let cur = el;
         while (cur && cur.nodeType === 1) {
-          const c = parseRgb(window.getComputedStyle(cur).backgroundColor);
+          const stCur = window.getComputedStyle(cur);
+          const c = parseRgb(stCur.backgroundColor);
           if (c && c.a > 0.2) return c;
+          const img = String(stCur.backgroundImage || '');
+          if (img && img !== 'none') {
+            const g = parseRgb(img);
+            if (g && g.a > 0.2) return g;
+          }
           cur = cur.parentElement;
         }
         return { r: 255, g: 255, b: 255, a: 1 };
+      };
+      const accessibleName = (el) => {
+        const direct = (el.getAttribute('aria-label') || el.getAttribute('title') || el.getAttribute('placeholder') || el.textContent || '').trim();
+        if (direct) return direct;
+        if (el.id) {
+          const forLbl = document.querySelector(`label[for="${String(el.id).replace(/"/g, '')}"]`);
+          if (forLbl && (forLbl.textContent || '').trim()) return forLbl.textContent.trim();
+        }
+        const wrapLbl = el.closest && el.closest('label');
+        if (wrapLbl && (wrapLbl.textContent || '').trim()) return wrapLbl.textContent.trim();
+        return '';
       };
       const sel = 'button, a, input, select, textarea, [role="button"]';
       const nodes = Array.from(document.querySelectorAll(sel)).filter((el) => {
@@ -859,7 +876,7 @@ _OVERLAY_RUNTIME_JS = r"""
       for (const el of nodes) {
         const r = el.getBoundingClientRect();
         const st = window.getComputedStyle(el);
-        const label = (el.getAttribute('aria-label') || el.getAttribute('title') || el.getAttribute('placeholder') || el.textContent || '').trim();
+        const label = accessibleName(el);
         const tag = (el.tagName || '').toLowerCase();
         if (!label && (tag === 'button' || tag === 'a' || el.getAttribute('role') === 'button' || tag === 'input')) {
           missingName++;

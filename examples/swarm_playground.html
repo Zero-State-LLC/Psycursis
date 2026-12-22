@@ -57,12 +57,15 @@
     color: var(--text);
     border: 1px solid rgba(56,189,248,0.3);
     border-radius: 6px;
+    min-height: 26px;
+    min-width: 26px;
     padding: 5px 10px;
     font: 700 11px/1 system-ui, sans-serif;
     cursor: pointer;
     text-decoration: none;
     display: inline-flex;
     align-items: center;
+    justify-content: center;
     transition: background .12s, border-color .12s, transform .08s, box-shadow .12s;
   }
   button.tool:hover, a.tool:hover {
@@ -72,7 +75,8 @@
   }
   button.tool:active, button.tool.flash { background: #0284c7; border-color: #7dd3fc; transform: translateY(1px); }
   button.tool.primary {
-    background: linear-gradient(135deg, #0284c7, #0891b2);
+    background-color: #0284c7;
+    background-image: linear-gradient(135deg, #0284c7, #0891b2);
     border-color: #67e8f9;
     box-shadow: 0 0 14px rgba(34,211,238,0.3);
   }
@@ -379,8 +383,8 @@
     <div class="pane-head">
       <span>AI BLACKBOARD · <span id="bb-title" style="color:#67e8f9;">Initializing…</span></span>
       <span style="display:flex;gap:4px;">
-        <button class="tool" id="btn-bb-mode" style="padding:2px 8px;font-size:10px;">🧠 Sketch</button>
-        <button class="tool" id="btn-new-art" style="padding:2px 8px;font-size:10px;">🎨 Next Vision</button>
+        <button class="tool" id="btn-bb-mode" style="padding:3px 9px;min-height:24px;font-size:10px;">🧠 Sketch</button>
+        <button class="tool" id="btn-new-art" style="padding:3px 9px;min-height:24px;font-size:10px;">🎨 Next Vision</button>
       </span>
     </div>
     <div class="pane-body" style="padding:6px;">

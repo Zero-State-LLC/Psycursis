@@ -206,6 +206,9 @@
         color: #94a3b8;
         text-decoration: none;
         font: 700 10.5px/1 system-ui, -apple-system, sans-serif;
+        min-height: 24px;
+        display: inline-flex;
+        align-items: center;
         padding: 5px 10px;
         border-radius: 999px;
         white-space: nowrap;
@@ -217,7 +220,8 @@
       }
       .psy-nav-tabs a.active {
         color: #040812;
-        background: linear-gradient(135deg, #22d3ee, #38bdf8);
+        background-color: #22d3ee;
+        background-image: linear-gradient(135deg, #22d3ee, #38bdf8);
         box-shadow: 0 0 12px rgba(34,211,238,0.45);
       }
       .psy-icon-btn {
@@ -225,6 +229,9 @@
         color: #e2e8f0;
         border: 1px solid rgba(56,189,248,0.32);
         border-radius: 7px;
+        min-height: 28px;
+        min-width: 28px;
+        justify-content: center;
         padding: 5px 9px;
         font: 700 11px/1 system-ui, sans-serif;
         cursor: pointer;
@@ -578,6 +585,11 @@
         border: 1px solid #c4b5fd;
         color: #fff;
         border-radius: 999px;
+        min-height: 24px;
+        min-width: 24px;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
         padding: 3px 8px;
         font: 700 10px ui-monospace, monospace;
         cursor: pointer;
@@ -846,6 +858,7 @@
     const inp = document.createElement('input');
     inp.type = 'text';
     inp.placeholder = 'Voice/cmd (/) · psy, ghost, portal…';
+    inp.setAttribute('aria-label', 'Voice or text swarm command');
     const runBtn = document.createElement('button');
     runBtn.textContent = 'GO';
     const micBtn = document.createElement('button');
@@ -961,11 +974,28 @@
     const effBg = (el) => {
       let cur = el;
       while (cur && cur.nodeType === 1) {
-        const c = parseRgb(window.getComputedStyle(cur).backgroundColor);
+        const stCur = window.getComputedStyle(cur);
+        const c = parseRgb(stCur.backgroundColor);
         if (c && c.a > 0.25) return c;
+        const img = String(stCur.backgroundImage || '');
+        if (img && img !== 'none') {
+          const g = parseRgb(img);
+          if (g && g.a > 0.25) return g;
+        }
         cur = cur.parentElement;
       }
       return { r: 4, g: 8, b: 18, a: 1 };
+    };
+    const accessibleName = (el) => {
+      const direct = (el.getAttribute('aria-label') || el.getAttribute('title') || el.getAttribute('placeholder') || el.textContent || '').trim();
+      if (direct) return direct;
+      if (el.id) {
+        const forLbl = document.querySelector(`label[for="${String(el.id).replace(/"/g, '')}"]`);
+        if (forLbl && (forLbl.textContent || '').trim()) return forLbl.textContent.trim();
+      }
+      const wrapLbl = el.closest && el.closest('label');
+      if (wrapLbl && (wrapLbl.textContent || '').trim()) return wrapLbl.textContent.trim();
+      return '';
     };
     const sel = 'button, a, input, select, textarea, [role="button"]';
     const nodes = Array.from(document.querySelectorAll(sel)).filter((el) => {
@@ -982,7 +1012,7 @@
       const r = el.getBoundingClientRect();
       const st = window.getComputedStyle(el);
       const tag = (el.tagName || '').toLowerCase();
-      const label = (el.getAttribute('aria-label') || el.getAttribute('title') || el.getAttribute('placeholder') || el.textContent || '').trim();
+      const label = accessibleName(el);
       if (!label && (tag === 'button' || tag === 'a' || el.getAttribute('role') === 'button' || tag === 'input')) {
         missingName++;
         boxes.push({ x: r.left, y: r.top, w: r.width, h: r.height, tag: 'NO-LABEL' });

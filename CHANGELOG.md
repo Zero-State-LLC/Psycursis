@@ -4,6 +4,13 @@ All notable changes to **Psycursis** are documented in this file.
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [4.0.1] - 2026-12-21
+
+### Fixed
+- **A11y 100/100 Dogfood Polish (`cdp.py`, `psycursis_fx.js`, all 3 decks):**
+  - Upgraded `a11yAudit` / `runA11yAudit` to recognize wrapped `<label>` and `<label for>` accessible names and parse first color stops of CSS `linear-gradient` backgrounds before falling back to ancestors (still 100% CSP-safe, zero `.innerHTML`).
+  - Raised all interactive controls, nav pills, chips, and command bar buttons to `>= 24px` touch targets, added explicit high-contrast fallback `background-color` stops behind gradients, and added `aria-label` attributes to form selects, sliders, checkboxes, and the command bar input.
+
 ## [4.0.0] - 2026-12-21
 
 ### Added

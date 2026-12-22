@@ -57,7 +57,7 @@ def test_event_bus_and_live_sse_mission_control() -> None:
             assert status == 200
             recent = json.loads(body.decode("utf-8"))
             assert recent["ok"] is True
-            assert recent["version"] == "4.0.0"
+            assert recent["version"] == "4.0.1"
             assert "sk-abc1234567890abcdef" not in json.dumps(recent)
 
             # Live SSE stream receives hello + published event
