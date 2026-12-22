@@ -6,10 +6,12 @@ import asyncio
 import functools
 import http.server
 import socketserver
+import subprocess
 import tempfile
 import threading
 import time
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -24,6 +26,17 @@ EXAMPLES_DIR = Path(__file__).resolve().parent.parent / "examples"
 def _find_runnable_browser() -> str | None:
     candidates = [b for b in discover_browsers() if not b["is_snap_stub"] and b["platform"] != "wsl_host"]
     return str(candidates[0]["path"]) if candidates else None
+
+
+def _wait_for_cdp(port: int, proc: subprocess.Popen[Any], timeout_s: float = 15.0) -> None:
+    deadline = time.monotonic() + timeout_s
+    while time.monotonic() < deadline:
+        if proc.poll() is not None:
+            raise RuntimeError(f"Chromium exited prematurely with code {proc.returncode} before opening port {port}")
+        if discover_running_cdp(ports=[port], timeout=0.5) is not None:
+            return
+        time.sleep(0.2)
+    raise TimeoutError(f"Timed out waiting {timeout_s}s for Chromium CDP on port {port}")
 
 
 @pytest.mark.skipif(_find_runnable_browser() is None, reason="No runnable native Chromium/Chrome binary installed")
@@ -45,13 +58,22 @@ def test_real_chromium_hybrid_cdp_obstacle_course() -> None:
     )
     proc = browser["process"]
     try:
-        time.sleep(1.2)
+        _wait_for_cdp(9333, proc)
 
         async def _run() -> None:
             cdp = CdpMultiPointerBackend(browser["cdp_url"], mode="hybrid")
             coord = MultiCursorCoordinator(primary_backend=MockMultiCursorBackend(), cdp_backend=cdp)
             try:
                 await coord.init_pool(count=4, cdp_url=browser["cdp_url"], cdp_mode="hybrid")
+                for _ in range(40):
+                    r = await cdp.send(
+                        "Runtime.evaluate",
+                        {"expression": "document.readyState === 'complete' && Boolean(window.PsyFx)", "returnByValue": True},
+                    )
+                    if r.get("result", {}).get("value") is True:
+                        break
+                    await asyncio.sleep(0.1)
+                await asyncio.sleep(0.35)
                 snap = await coord.cdp_snapshot()
                 assert len(snap["elements"]) >= 5
                 ext = await coord.cdp_extract(mode="text", max_chars=500)
@@ -100,7 +122,7 @@ def test_real_chromium_apex_contexts_mock_capture_upload_and_healer() -> None:
     )
     proc = browser["process"]
     try:
-        time.sleep(1.2)
+        _wait_for_cdp(9334, proc)
 
         async def _run() -> None:
             from psycursis.singularity import SwarmMemory
@@ -223,7 +245,7 @@ def test_real_chromium_isolated_persona_tabs_and_live_ssim_matrix() -> None:
     )
     proc = browser["process"]
     try:
-        time.sleep(1.2)
+        _wait_for_cdp(9335, proc)
 
         async def _run() -> None:
             cdp = CdpMultiPointerBackend(browser["cdp_url"], mode="hybrid")
