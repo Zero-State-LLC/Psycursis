@@ -1253,6 +1253,40 @@ class CdpMultiPointerBackend:
             "steps": max_steps,
         }
 
+    async def init_singularity(
+        self,
+        slot: CursorSlot,
+        x: float | None = None,
+        y: float | None = None,
+    ) -> dict[str, Any]:
+        """Materialize only the Prime cursor (`AI-01`) as the mitosis spawn anchor."""
+        xj = "null" if x is None else str(float(x))
+        yj = "null" if y is None else str(float(y))
+        try:
+            resp = await self._eval_runtime(
+                f"window.__psycursis.initSingularity({xj}, {yj}, "
+                f"{json.dumps(slot.color)}, {json.dumps(slot.label)})"
+            )
+            val = self._extract_eval_value(resp)
+            return val if isinstance(val, dict) else {"ok": True}
+        except Exception:
+            return {"ok": False}
+
+    async def converge(self, delay_ms: int = 180) -> dict[str, Any]:
+        """Trigger non-blocking convergence of all satellite cursors back into `AI-01`."""
+        try:
+            resp = await self._eval_runtime(f"window.__psycursis.converge({int(max(0, delay_ms))})")
+            val = self._extract_eval_value(resp)
+            return val if isinstance(val, dict) else {"ok": True}
+        except Exception:
+            return {"ok": False}
+
+    async def choreography_state(self) -> dict[str, Any]:
+        """Inspect Singularity/Mitosis/Convergence cursor state in the overlay runtime."""
+        resp = await self._eval_runtime("window.__psycursis.choreographyState()")
+        val = self._extract_eval_value(resp)
+        return val if isinstance(val, dict) else {}
+
     async def close(self) -> None:
         for task in list(self._dialog_tasks):
             task.cancel()

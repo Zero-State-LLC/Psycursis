@@ -211,7 +211,7 @@ def test_cdp_pointer_mode_injects_overlay_and_distinct_pointer_ids() -> None:
             # First evaluate injects overlay runtime with trail & selection box support
             assert "__psycursis" in evals[0]
             assert "selBox" in evals[0]
-            assert "trailPts" in evals[0]
+            assert "psyTrailCanvas" in evals[0]
             # Subsequent evaluations dispatch pointerIds 101..105 simultaneously
             for pid in range(101, 106):
                 assert f"window.__psycursis.down({pid}," in evals[1]
