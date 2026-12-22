@@ -37,6 +37,13 @@ from .models import (
     SwarmTuning,
     TargetWindow,
 )
+from .native_bridge import (
+    frame_diff_hotspots as native_frame_diff,
+    locate_template as native_locate_template,
+    native_status,
+    plan_swarm_step as native_plan_step,
+    run_native_benchmark,
+)
 from .orbital import (
     CognitiveSketchBoard,
     EventBus,
@@ -2357,6 +2364,12 @@ class MultiCursorCoordinator:
             result = await self.cdp_network_fault(action=str(params.get("action", "list")))
         elif intent == "playbook":
             result = await self.playbook_manage(action=str(params.get("action", "list")), target=target)
+        elif intent == "native":
+            result = self.native_engine_status(run_bench=bool(params.get("run_bench", False)))
+        elif intent == "physics":
+            result = await self.swarm_physics_plan(targets=list(params.get("targets", [])), apply=False, target=target)
+        elif intent == "vision":
+            result = self.native_engine_status(run_bench=True)
         else:
             result = self.status()
         self.tracer.record("swarm_command", {"utterance": utterance, "intent": intent})
@@ -2814,6 +2827,165 @@ class MultiCursorCoordinator:
             "active_cursors": len(self.slots),
             "open_escalations": len(self._escalations),
         }
+
+    # ------------------------------------------------------------------
+    # Dimension-11 v5.0: Rust Native Core, Boids Physics & System-0 Vision
+    # ------------------------------------------------------------------
+
+    def native_engine_status(
+        self, run_bench: bool = False, cursors: int = 64, frames: int = 40
+    ) -> dict[str, Any]:
+        """Return Rust native `libpsycursis_core` status and optional micro-benchmark."""
+        if run_bench:
+            res = run_native_benchmark(cursors=cursors, frames=frames)
+            self.event_bus.publish(
+                "native_bench",
+                {
+                    "backend": res.get("backend"),
+                    "boids_us_per_step": res.get("boids_us_per_step"),
+                    "frame_diff_us": res.get("frame_diff_us"),
+                },
+            )
+            return res
+        return native_status()
+
+    async def swarm_physics_plan(
+        self,
+        targets: list[dict[str, Any]],
+        steps: int = 4,
+        repulsion_radius: float = 44.0,
+        step_fraction: float = 0.4,
+        apply: bool = False,
+        target: TargetWindow | None = None,
+    ) -> dict[str, Any]:
+        """Plan collision-free Boids trajectories with Co-Op Shield & lease clamping (Rust-accelerated)."""
+        if not self.slots:
+            raise RuntimeError("Cursor pool is empty — call pool_init first")
+        resolved = self._resolve_target(target)
+        slots = list(self.slots.values())
+        cur_state: list[dict[str, Any]] = []
+        for s in slots:
+            lease = self.leases.get(s.cursor_id)
+            lb = lease.bounds.to_dict() if (lease is not None and lease.bounds is not None and not lease.is_expired()) else None
+            cur_state.append({"cursor_id": s.cursor_id, "x": s.x, "y": s.y, "lease_bounds": lb})
+
+        bubble = {
+            "x": self.human_bubble.x,
+            "y": self.human_bubble.y,
+            "radius": self.human_bubble.radius,
+            "active": self.human_bubble.active,
+        }
+        total_steps = max(1, min(32, int(steps)))
+        backend = "python_fallback"
+        trajectory: list[list[dict[str, float]]] = []
+        for _ in range(total_steps):
+            step_res = native_plan_step(
+                cur_state,
+                targets=targets,
+                bubble=bubble,
+                repulsion_radius=repulsion_radius,
+                step_fraction=step_fraction,
+            )
+            backend = str(step_res["backend"])
+            pos = step_res["positions"]
+            trajectory.append(pos)
+            for i, p in enumerate(pos):
+                cur_state[i]["x"] = p["x"]
+                cur_state[i]["y"] = p["y"]
+
+        if apply:
+            await asyncio.gather(
+                *(
+                    self.move(cur_state[i]["cursor_id"], cur_state[i]["x"], cur_state[i]["y"], target=resolved)
+                    for i in range(len(cur_state))
+                )
+            )
+        final_positions = [
+            {"cursor_id": cur_state[i]["cursor_id"], "x": cur_state[i]["x"], "y": cur_state[i]["y"]}
+            for i in range(len(cur_state))
+        ]
+        self.event_bus.publish(
+            "physics_plan",
+            {"backend": backend, "cursor_count": len(cur_state), "steps": total_steps, "applied": bool(apply)},
+        )
+        return {
+            "backend": backend,
+            "cursor_count": len(cur_state),
+            "steps": total_steps,
+            "applied": bool(apply),
+            "final_positions": final_positions,
+            "trajectory": trajectory,
+        }
+
+    async def vision_diff_hotspots(
+        self,
+        image_a_path: str | None = None,
+        image_b_path: str | None = None,
+        image_a_b64: str | None = None,
+        image_b_b64: str | None = None,
+        cursor_id: str | None = None,
+        delay_ms: int = 250,
+        threshold: int = 24,
+        cell_size: int = 16,
+    ) -> dict[str, Any]:
+        """Detect System-0 visual motion hotspots between two PNG frames or live CDP screenshots."""
+        from .vision import load_image_rgb
+
+        if image_a_path or image_a_b64:
+            rgb_a, wa, ha = load_image_rgb(path=image_a_path, b64_png=image_a_b64)
+            rgb_b, wb, hb = load_image_rgb(path=image_b_path, b64_png=image_b_b64)
+        else:
+            shot_a = await self.cdp_screenshot(cursor_id=cursor_id, fmt="png")
+            await asyncio.sleep(max(20, int(delay_ms)) / 1000.0)
+            shot_b = await self.cdp_screenshot(cursor_id=cursor_id, fmt="png")
+            rgb_a, wa, ha = load_image_rgb(b64_png=shot_a.get("data"))
+            rgb_b, wb, hb = load_image_rgb(b64_png=shot_b.get("data"))
+
+        if (wa, ha) != (wb, hb):
+            raise ValueError(f"Frame dimensions must match: {(wa, ha)} != {(wb, hb)}")
+        res = native_frame_diff(rgb_a, rgb_b, wa, ha, threshold=threshold, cell_size=cell_size)
+        res["width"] = wa
+        res["height"] = ha
+        self.event_bus.publish(
+            "vision_diff",
+            {"backend": res["backend"], "hotspot_count": res["hotspot_count"], "elapsed_ms": res["elapsed_ms"]},
+        )
+        return res
+
+    async def vision_locate_template(
+        self,
+        template_path: str | None = None,
+        template_b64: str | None = None,
+        screen_path: str | None = None,
+        screen_b64: str | None = None,
+        cursor_id: str | None = None,
+        min_score: float = 0.75,
+        click: bool = False,
+        target: TargetWindow | None = None,
+    ) -> dict[str, Any]:
+        """Locate a visual template patch inside a screen frame (Rust-accelerated) and optionally click it."""
+        from .vision import load_image_rgb
+
+        tpl_rgb, tw, th = load_image_rgb(path=template_path, b64_png=template_b64)
+        if screen_path or screen_b64:
+            scr_rgb, sw, sh = load_image_rgb(path=screen_path, b64_png=screen_b64)
+        else:
+            shot = await self.cdp_screenshot(cursor_id=cursor_id, fmt="png")
+            scr_rgb, sw, sh = load_image_rgb(b64_png=shot.get("data"))
+
+        res = native_locate_template(scr_rgb, sw, sh, tpl_rgb, tw, th)
+        res["matched"] = bool(res.get("found")) and float(res.get("score", 0.0)) >= float(min_score)
+        res["clicked"] = False
+        if click and res["matched"]:
+            cid = cursor_id or (next(iter(self.slots.keys()), None))
+            if cid is not None:
+                res["click_result"] = await self.click(cid, x=float(res["cx"]), y=float(res["cy"]), target=target)
+                res["clicked"] = True
+        self.event_bus.publish(
+            "vision_locate",
+            {"backend": res.get("backend"), "matched": res["matched"], "score": res.get("score")},
+        )
+        return res
 
     async def window_state(
         self,

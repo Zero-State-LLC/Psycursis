@@ -4,6 +4,17 @@ All notable changes to **Psycursis** are documented in this file.
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [5.0.0] - 2026-12-21
+
+### Added
+- **Zero-Dependency Rust Native Core (`rust/psycursis-core/`):** compiles 100% offline with zero external crates into both **`libpsycursis_core.so`** (385 KB C-ABI shared library, `abi=500`) and standalone CLI **`psycursis-core`** (409 KB: `version`, `probe`, `bench`, `sse-tail`).
+  - Measured release benchmarks on Linux x86_64: **64-cursor Boids step `8.67 µs`**, **320×180 RGB frame-diff `91.14 µs`**, **template locate `947 µs`**, **500-rect sweep-line overlaps `15.75 µs`**.
+- **Automatic Python `ctypes` Bridge (`src/psycursis/native_bridge.py`):** auto-discovers and loads `libpsycursis_core` with seamless pure-Python fallback reporting `backend: "rust_cdylib" | "python_fallback"`.
+- **Zero-Dependency PNG Codec (`src/psycursis/vision.py`):** stdlib `zlib`+`struct` 8-bit RGB/RGBA PNG encoder/decoder supporting all 5 scanline filters (None, Sub, Up, Average, Paeth) for System-0 visual grounding.
+- **Dimension-11 MCP Tools & Resource:** **57 tools + 11 live resources** adding `native_engine_status`, `swarm_physics_plan`, `vision_diff_hotspots`, `vision_locate_template`, and `psycursis://native`.
+- **Dimension-11 Web Deck Controls (100/100 A11y preserved):** added `👁 Sys-0 Vision` (LiDAR laser scan), `🧲 Boids Physics` (live inter-cursor repulsion arcs), `💥 32-Cursor Burst` (orbital starburst spiral), and `🦀 Native Core` inside the collapsible Controls drawer on both Playground & Obstacle Deck.
+- **CI Rust Job:** added `rust-core` job to `.github/workflows/ci.yml` running `cargo test` and `cargo build --release`.
+
 ## [4.0.1] - 2026-12-21
 
 ### Fixed

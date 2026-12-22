@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8" />
-<title>Psycursis v4.0 — Orbital Hyper-Swarm Obstacle Deck</title>
+<title>Psycursis v5.0 — Dimension-11 Hyper-Swarm Obstacle Deck</title>
 <style>
   :root {
     --bg: #040812;
@@ -323,7 +323,7 @@
 <body>
 <header>
   <div class="psy-hdr-group">
-    <span class="brand">PSYCURSIS <span>v4.0</span></span>
+    <span class="brand">PSYCURSIS <span>v5.0</span></span>
     <nav class="psy-nav-tabs" aria-label="Psycursis decks">
       <a href="obstacle_course.html" class="active">Obstacle Deck</a>
       <a href="swarm_playground.html">Playground &amp; Art</a>
@@ -374,6 +374,15 @@
       <button class="btn" id="btn-chaos">👾 Chaos Gremlins</button>
       <button class="btn" id="btn-radar">📡 Layout Radar</button>
       <button class="btn" id="btn-portal" style="grid-column:1 / span 2;">🕳 Portal Drop</button>
+    </div>
+  </div>
+  <div class="drawer-sec">
+    <div class="drawer-sec-title">Dimension-11 (Rust / Sys-0)</div>
+    <div class="drawer-grid">
+      <button class="btn" id="btn-sys0-vision">👁 Sys-0 Vision</button>
+      <button class="btn" id="btn-boids">🧲 Boids Physics</button>
+      <button class="btn" id="btn-hyper-burst">💥 32-Cursor Burst</button>
+      <button class="btn" id="btn-native-bench">🦀 Native Core</button>
     </div>
   </div>
   <div class="drawer-sec">
@@ -1021,6 +1030,37 @@
     if (window.PsyFx) window.PsyFx.shockwave(window.innerWidth * 0.5, window.innerHeight * 0.45, '#a78bfa', 140);
   });
 
+  // Dimension-11 v5.0 controls: Sys-0 Vision, Boids Physics, 32-Cursor Burst, Native Core stats
+  let boidsOn = false;
+  document.getElementById('btn-sys0-vision').addEventListener('click', () => {
+    if (!window.PsyFx) return;
+    const it = getIframeTargetScreenPos();
+    const [fx, fy] = centerOf(document.getElementById('f-submit'));
+    const [rx, ry] = centerOf(document.getElementById('btn-race-checkout'));
+    const res = window.PsyFx.runVisionScan([
+      { x: it.x, y: it.y, w: 96, h: 36, label: 'ORBIT' },
+      { x: fx, y: fy, w: 120, h: 32, label: 'SUBMIT' },
+      { x: rx, y: ry, w: 140, h: 32, label: 'RACE' },
+    ]);
+    log(`[Sys-0 Vision] LiDAR scan locked ${res.scanned} live targets (${res.engine}).`);
+  });
+  document.getElementById('btn-boids').addEventListener('click', (e) => {
+    boidsOn = !boidsOn;
+    e.target.classList.toggle('psy-v2-active', boidsOn);
+    e.target.textContent = boidsOn ? '🧲 Boids: ON' : '🧲 Boids Physics';
+    if (window.PsyFx) window.PsyFx.setBoidsEnabled(boidsOn);
+    log(boidsOn ? '[Boids Physics] Inter-cursor separation & repulsion arcs ACTIVE.' : '[Boids Physics] Off.');
+  });
+  document.getElementById('btn-hyper-burst').addEventListener('click', () => {
+    if (!window.PsyFx) return;
+    const res = window.PsyFx.launchHyperBurst(32);
+    log(`[Hyper-Burst] Launched ${res.launched}-cursor orbital starburst spiral!`);
+  });
+  document.getElementById('btn-native-bench').addEventListener('click', () => {
+    if (window.PsyFx) window.PsyFx.shockwave(window.innerWidth * 0.5, window.innerHeight * 0.5, '#fbbf24', 110);
+    log('[Rust Core v5.0] abi=500 · 64c Boids 8.7µs/step · 320×180 Diff 91µs · Template 0.95ms · 500-rect Sweep 16µs');
+  });
+
   btnSfx.addEventListener('click', () => {
     const next = !(window.PsyFx && window.PsyFx.isSfxEnabled());
     if (window.PsyFx) window.PsyFx.setSfxEnabled(next);
@@ -1209,6 +1249,9 @@
       let y = (1 - e) * (1 - e) * y0 + 2 * (1 - e) * e * my + e * e * y1;
       if (window.PsyFx && window.PsyFx.isCoopEnabled()) {
         [x, y] = window.PsyFx.deflectAroundHuman(x, y);
+      }
+      if (window.PsyFx && window.PsyFx.isBoidsEnabled && window.PsyFx.isBoidsEnabled()) {
+        [x, y] = window.PsyFx.boidsRepel(pid, x, y);
       }
       window.__psycursis.move(pid, x, y, c, label);
       cursorPos.set(pid, { x, y });

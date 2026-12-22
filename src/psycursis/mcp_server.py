@@ -892,6 +892,71 @@ TOOL_DEFINITIONS: list[dict[str, Any]] = [
         "description": "Return live Mission Control SSE subscriber count, sketch revision, checkpoints, playbooks, heatmap density, and escalation state.",
         "inputSchema": {"type": "object", "properties": {}},
     },
+    # ------------------------------------------------------------------
+    # Dimension-11 v5.0: Rust Native Core, Boids Physics & System-0 Vision
+    # ------------------------------------------------------------------
+    {
+        "name": "native_engine_status",
+        "description": "Return Rust native `libpsycursis_core` ABI/load status and optionally run a live Boids + System-0 frame-diff micro-benchmark.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "run_bench": {"type": "boolean", "default": False},
+                "cursors": {"type": "integer", "default": 64},
+                "frames": {"type": "integer", "default": 40},
+            },
+        },
+    },
+    {
+        "name": "swarm_physics_plan",
+        "description": "Plan collision-free Boids cursor trajectories with Co-Op Shield deflection and lease clamping (Rust-accelerated).",
+        "inputSchema": {
+            "type": "object",
+            "required": ["targets"],
+            "properties": {
+                "targets": {"type": "array", "items": {"type": "object"}},
+                "steps": {"type": "integer", "default": 4},
+                "repulsion_radius": {"type": "number", "default": 44.0},
+                "step_fraction": {"type": "number", "default": 0.4},
+                "apply": {"type": "boolean", "default": False},
+                "target": {"type": "object"},
+            },
+        },
+    },
+    {
+        "name": "vision_diff_hotspots",
+        "description": "Detect System-0 RGB motion hotspots between two PNG frames or live CDP screenshots using Rust BFS connected components.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "image_a_path": {"type": "string"},
+                "image_b_path": {"type": "string"},
+                "image_a_b64": {"type": "string"},
+                "image_b_b64": {"type": "string"},
+                "cursor_id": {"type": "string"},
+                "delay_ms": {"type": "integer", "default": 250},
+                "threshold": {"type": "integer", "default": 24},
+                "cell_size": {"type": "integer", "default": 16},
+            },
+        },
+    },
+    {
+        "name": "vision_locate_template",
+        "description": "Locate a visual PNG template patch inside a screen PNG or live CDP screenshot (Rust coarse-to-fine SAD) and optionally click its centroid.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "template_path": {"type": "string"},
+                "template_b64": {"type": "string"},
+                "screen_path": {"type": "string"},
+                "screen_b64": {"type": "string"},
+                "cursor_id": {"type": "string"},
+                "min_score": {"type": "number", "default": 0.75},
+                "click": {"type": "boolean", "default": False},
+                "target": {"type": "object"},
+            },
+        },
+    },
 ]
 
 _TOOL_SCHEMAS: dict[str, dict[str, Any]] = {
@@ -909,6 +974,7 @@ _RESOURCE_DEFINITIONS: list[dict[str, str]] = [
     {"uri": "psycursis://sketch", "name": "AI Cognitive Whiteboard", "mimeType": "application/json"},
     {"uri": "psycursis://playbooks", "name": "Persistent Swarm Playbooks", "mimeType": "application/json"},
     {"uri": "psycursis://heatmap", "name": "Cursor Friction Heatmap", "mimeType": "application/json"},
+    {"uri": "psycursis://native", "name": "Rust Native Core Status", "mimeType": "application/json"},
 ]
 
 
@@ -1349,6 +1415,43 @@ class MultiCursorMcpServer:
             )
         if name == "mission_control_status":
             return self.coordinator.mission_control_status()
+        if name == "native_engine_status":
+            return self.coordinator.native_engine_status(
+                run_bench=bool(args.get("run_bench", False)),
+                cursors=int(args.get("cursors", 64)),
+                frames=int(args.get("frames", 40)),
+            )
+        if name == "swarm_physics_plan":
+            return await self.coordinator.swarm_physics_plan(
+                targets=list(args.get("targets", [])),
+                steps=int(args.get("steps", 4)),
+                repulsion_radius=float(args.get("repulsion_radius", 44.0)),
+                step_fraction=float(args.get("step_fraction", 0.4)),
+                apply=bool(args.get("apply", False)),
+                target=target,
+            )
+        if name == "vision_diff_hotspots":
+            return await self.coordinator.vision_diff_hotspots(
+                image_a_path=args.get("image_a_path"),
+                image_b_path=args.get("image_b_path"),
+                image_a_b64=args.get("image_a_b64"),
+                image_b_b64=args.get("image_b_b64"),
+                cursor_id=args.get("cursor_id"),
+                delay_ms=int(args.get("delay_ms", 250)),
+                threshold=int(args.get("threshold", 24)),
+                cell_size=int(args.get("cell_size", 16)),
+            )
+        if name == "vision_locate_template":
+            return await self.coordinator.vision_locate_template(
+                template_path=args.get("template_path"),
+                template_b64=args.get("template_b64"),
+                screen_path=args.get("screen_path"),
+                screen_b64=args.get("screen_b64"),
+                cursor_id=args.get("cursor_id"),
+                min_score=float(args.get("min_score", 0.75)),
+                click=bool(args.get("click", False)),
+                target=target,
+            )
         raise KeyError(f"Unknown tool: {name!r}")
 
     def _read_resource(self, uri: str) -> dict[str, Any]:
@@ -1372,6 +1475,8 @@ class MultiCursorMcpServer:
             return {"playbooks": self.coordinator.playbooks.list_playbooks()}
         if uri == "psycursis://heatmap":
             return self.coordinator.heatmap.snapshot()
+        if uri == "psycursis://native":
+            return self.coordinator.native_engine_status(run_bench=False)
         raise KeyError(f"Unknown resource URI: {uri!r}")
 
     def notify_progress(
@@ -1405,7 +1510,7 @@ class MultiCursorMcpServer:
                     "capabilities": {"tools": {}, "resources": {}},
                     "serverInfo": {
                         "name": "psycursis",
-                        "version": "4.0.1",
+                        "version": "5.0.0",
                     },
                 },
             )

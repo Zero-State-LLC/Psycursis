@@ -1,0 +1,22 @@
+[package]
+name = "psycursis-core"
+version = "5.0.0"
+edition = "2021"
+description = "Zero-dependency Rust native engine for Psycursis v5.0 (Boids Physics, System-0 Vision, Sweep-Line Layout & SSE CLI)"
+license = "MIT"
+
+[lib]
+name = "psycursis_core"
+crate-type = ["cdylib", "rlib"]
+
+[[bin]]
+name = "psycursis-core"
+path = "src/main.rs"
+
+[dependencies]
+
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1
+strip = true

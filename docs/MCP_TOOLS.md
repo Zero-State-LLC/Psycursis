@@ -1,6 +1,6 @@
-# MCP Tools & Resources Reference (v4.0.1)
+# MCP Tools & Resources Reference (v5.0.0)
 
-Psycursis exposes **53 tools** and **10 live MCP resources** over both newline-delimited JSON-RPC 2.0 (`stdio`) and Streamable HTTP/SSE (`--transport http`). All tool arguments are validated against `TOOL_DEFINITIONS` schemas before execution.
+Psycursis exposes **57 tools** and **11 live MCP resources** over both newline-delimited JSON-RPC 2.0 (`stdio`) and Streamable HTTP/SSE (`--transport http`). All tool arguments are validated against `TOOL_DEFINITIONS` schemas before execution.
 
 ## Tool Summary
 
@@ -152,3 +152,13 @@ Psycursis exposes **53 tools** and **10 live MCP resources** over both newline-d
 | **Resources** | `psycursis://sketch` | Current AI Cognitive Whiteboard snapshot |
 | | `psycursis://playbooks` | Persistent JSON playbook metadata list |
 | | `psycursis://heatmap` | Rolling spatial click/move/ESC friction heatmap |
+
+## Dimension-11 v5.0 Tools & Resource (Rust Native Core)
+
+| Group | Tool / Resource | Purpose |
+|---|---|---|
+| **Native Core** | `native_engine_status` | Return Rust `libpsycursis_core` ABI/load status + optional live Boids & frame-diff benchmark |
+| **Physics** | `swarm_physics_plan` | Boids inter-cursor separation + Co-Op Shield deflection + lease clamping (Rust-accelerated) |
+| **Sys-0 Vision** | `vision_diff_hotspots` | RGB frame-diff motion hotspot detector via Rust BFS connected components |
+| | `vision_locate_template` | Coarse-to-fine normalized SAD template matching inside screen PNGs + optional auto-click |
+| **Resource** | `psycursis://native` | Rust native core library & CLI binary status |

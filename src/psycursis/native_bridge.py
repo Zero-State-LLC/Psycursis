@@ -1,0 +1,550 @@
+"""Automatic ctypes bridge to `libpsycursis_core` (Rust v5.0.0) with pure-Python fallback."""
+
+from __future__ import annotations
+
+import ctypes
+import math
+import os
+import sys
+import time
+from collections import deque
+from pathlib import Path
+from typing import Any
+
+EXPECTED_ABI_VERSION = 500
+
+
+class _PsyCursorInput(ctypes.Structure):
+    _fields_ = [
+        ("x", ctypes.c_double),
+        ("y", ctypes.c_double),
+        ("tx", ctypes.c_double),
+        ("ty", ctypes.c_double),
+        ("min_x", ctypes.c_double),
+        ("min_y", ctypes.c_double),
+        ("max_x", ctypes.c_double),
+        ("max_y", ctypes.c_double),
+        ("has_lease", ctypes.c_int32),
+        ("_pad", ctypes.c_int32),
+    ]
+
+
+class _PsyHotspotBox(ctypes.Structure):
+    _fields_ = [
+        ("x", ctypes.c_uint32),
+        ("y", ctypes.c_uint32),
+        ("w", ctypes.c_uint32),
+        ("h", ctypes.c_uint32),
+        ("score", ctypes.c_float),
+        ("_pad", ctypes.c_uint32),
+    ]
+
+
+class _PsyRect(ctypes.Structure):
+    _fields_ = [
+        ("x", ctypes.c_double),
+        ("y", ctypes.c_double),
+        ("w", ctypes.c_double),
+        ("h", ctypes.c_double),
+    ]
+
+
+class _PsyOverlapPair(ctypes.Structure):
+    _fields_ = [
+        ("a", ctypes.c_uint32),
+        ("b", ctypes.c_uint32),
+    ]
+
+
+def _lib_filenames() -> list[str]:
+    if sys.platform.startswith("win"):
+        return ["psycursis_core.dll", "libpsycursis_core.dll"]
+    if sys.platform == "darwin":
+        return ["libpsycursis_core.dylib"]
+    return ["libpsycursis_core.so"]
+
+
+def _candidate_paths() -> list[Path]:
+    paths: list[Path] = []
+    env_override = os.environ.get("PSYCURSIS_NATIVE_LIB")
+    if env_override:
+        paths.append(Path(env_override))
+    pkg_dir = Path(__file__).resolve().parent
+    repo_root = pkg_dir.parent.parent
+    names = _lib_filenames()
+    for base in (
+        repo_root / "rust" / "psycursis-core" / "target" / "release",
+        repo_root / "rust" / "psycursis-core" / "target" / "debug",
+        pkg_dir,
+    ):
+        for name in names:
+            paths.append(base / name)
+    return paths
+
+
+def _load_native_lib() -> tuple[ctypes.CDLL | None, str | None, str | None]:
+    for path in _candidate_paths():
+        if not path.is_file():
+            continue
+        try:
+            lib = ctypes.CDLL(str(path))
+            lib.psy_abi_version.argtypes = []
+            lib.psy_abi_version.restype = ctypes.c_uint32
+            abi = int(lib.psy_abi_version())
+            if abi != EXPECTED_ABI_VERSION:
+                return None, None, f"ABI mismatch in {path}: got {abi}, expected {EXPECTED_ABI_VERSION}"
+
+            lib.psy_plan_swarm_step.argtypes = [
+                ctypes.POINTER(_PsyCursorInput),
+                ctypes.c_size_t,
+                ctypes.c_double,
+                ctypes.c_double,
+                ctypes.c_double,
+                ctypes.c_int32,
+                ctypes.c_double,
+                ctypes.c_double,
+                ctypes.POINTER(ctypes.c_double),
+                ctypes.POINTER(ctypes.c_double),
+            ]
+            lib.psy_plan_swarm_step.restype = ctypes.c_size_t
+
+            lib.psy_frame_diff_hotspots.argtypes = [
+                ctypes.c_char_p,
+                ctypes.c_char_p,
+                ctypes.c_size_t,
+                ctypes.c_size_t,
+                ctypes.c_uint8,
+                ctypes.c_size_t,
+                ctypes.POINTER(_PsyHotspotBox),
+                ctypes.c_size_t,
+            ]
+            lib.psy_frame_diff_hotspots.restype = ctypes.c_size_t
+
+            lib.psy_template_locate.argtypes = [
+                ctypes.c_char_p,
+                ctypes.c_size_t,
+                ctypes.c_size_t,
+                ctypes.c_char_p,
+                ctypes.c_size_t,
+                ctypes.c_size_t,
+                ctypes.c_size_t,
+                ctypes.POINTER(ctypes.c_uint32),
+                ctypes.POINTER(ctypes.c_uint32),
+                ctypes.POINTER(ctypes.c_float),
+            ]
+            lib.psy_template_locate.restype = ctypes.c_int32
+
+            lib.psy_layout_overlaps_sweep.argtypes = [
+                ctypes.POINTER(_PsyRect),
+                ctypes.c_size_t,
+                ctypes.c_double,
+                ctypes.POINTER(_PsyOverlapPair),
+                ctypes.c_size_t,
+            ]
+            lib.psy_layout_overlaps_sweep.restype = ctypes.c_size_t
+            return lib, str(path), None
+        except Exception as exc:
+            return None, None, f"Failed to load {path}: {exc}"
+    return None, None, None
+
+
+_NATIVE_LIB, _NATIVE_PATH, _NATIVE_ERROR = _load_native_lib()
+
+
+def _cli_binary_path() -> str | None:
+    repo_root = Path(__file__).resolve().parent.parent.parent
+    exe = "psycursis-core.exe" if sys.platform.startswith("win") else "psycursis-core"
+    for cand in (
+        repo_root / "rust" / "psycursis-core" / "target" / "release" / exe,
+        repo_root / "rust" / "psycursis-core" / "target" / "debug" / exe,
+    ):
+        if cand.is_file():
+            return str(cand)
+    return None
+
+
+def native_status() -> dict[str, Any]:
+    return {
+        "backend": "rust_cdylib" if _NATIVE_LIB is not None else "python_fallback",
+        "native_loaded": _NATIVE_LIB is not None,
+        "library_path": _NATIVE_PATH,
+        "cli_binary_path": _cli_binary_path(),
+        "abi_version": EXPECTED_ABI_VERSION if _NATIVE_LIB is not None else None,
+        "load_error": _NATIVE_ERROR,
+    }
+
+
+def plan_swarm_step(
+    cursors: list[dict[str, Any]],
+    targets: list[dict[str, Any]] | None = None,
+    bubble: dict[str, Any] | None = None,
+    repulsion_radius: float = 42.0,
+    step_fraction: float = 0.35,
+    force_python: bool = False,
+) -> dict[str, Any]:
+    """Compute one Boids separation + Co-Op Shield + lease-clamped movement step."""
+    n = len(cursors)
+    if n == 0:
+        return {"backend": "rust_cdylib" if (_NATIVE_LIB and not force_python) else "python_fallback", "positions": []}
+    tgt_list = list(targets or [])
+    b = bubble or {}
+    hx = float(b.get("x", 0.0))
+    hy = float(b.get("y", 0.0))
+    hr = float(b.get("radius", 110.0))
+    b_active = bool(b.get("active", False))
+
+    if _NATIVE_LIB is not None and not force_python:
+        arr = (_PsyCursorInput * n)()
+        for i, c in enumerate(cursors):
+            t = tgt_list[i] if i < len(tgt_list) else {}
+            lease = c.get("lease_bounds")
+            has_l = isinstance(lease, dict)
+            arr[i].x = float(c.get("x", 0.0))
+            arr[i].y = float(c.get("y", 0.0))
+            arr[i].tx = float(t.get("x", arr[i].x))
+            arr[i].ty = float(t.get("y", arr[i].y))
+            if has_l:
+                lx = float(lease["x"])
+                ly = float(lease["y"])
+                arr[i].min_x = lx
+                arr[i].min_y = ly
+                arr[i].max_x = lx + float(lease["width"])
+                arr[i].max_y = ly + float(lease["height"])
+                arr[i].has_lease = 1
+            else:
+                arr[i].has_lease = 0
+        out_x = (ctypes.c_double * n)()
+        out_y = (ctypes.c_double * n)()
+        _NATIVE_LIB.psy_plan_swarm_step(
+            arr,
+            n,
+            hx,
+            hy,
+            hr,
+            1 if b_active else 0,
+            float(repulsion_radius),
+            float(step_fraction),
+            out_x,
+            out_y,
+        )
+        return {
+            "backend": "rust_cdylib",
+            "positions": [{"x": round(out_x[i], 2), "y": round(out_y[i], 2)} for i in range(n)],
+        }
+
+    # Pure-Python fallback
+    sf = max(0.05, min(1.0, float(step_fraction)))
+    rep_r = max(1.0, float(repulsion_radius))
+    safe_r = max(10.0, hr) + 16.0
+    out: list[dict[str, float]] = []
+    for i, c in enumerate(cursors):
+        cx = float(c.get("x", 0.0))
+        cy = float(c.get("y", 0.0))
+        t = tgt_list[i] if i < len(tgt_list) else {}
+        nx = cx + (float(t.get("x", cx)) - cx) * sf
+        ny = cy + (float(t.get("y", cy)) - cy) * sf
+        rx = ry = 0.0
+        for j, o in enumerate(cursors):
+            if i == j:
+                continue
+            dx = nx - float(o.get("x", 0.0))
+            dy = ny - float(o.get("y", 0.0))
+            dist = math.hypot(dx, dy)
+            if dist < rep_r:
+                if dist < 1e-3:
+                    ang = i * 2.3999632297
+                    rx += math.cos(ang) * rep_r * 0.5
+                    ry += math.sin(ang) * rep_r * 0.5
+                else:
+                    push = ((rep_r - dist) / rep_r) * (rep_r * 0.55)
+                    rx += (dx / dist) * push
+                    ry += (dy / dist) * push
+        nx += rx
+        ny += ry
+        if b_active:
+            dx, dy = nx - hx, ny - hy
+            dist = math.hypot(dx, dy)
+            if dist < safe_r:
+                if dist < 1e-3:
+                    nx, ny = hx + safe_r, hy
+                else:
+                    s = safe_r / dist
+                    nx, ny = hx + dx * s, hy + dy * s
+        lease = c.get("lease_bounds")
+        if isinstance(lease, dict):
+            min_x, max_x = float(lease["x"]), float(lease["x"]) + float(lease["width"])
+            min_y, max_y = float(lease["y"]), float(lease["y"]) + float(lease["height"])
+            nx = max(min(min_x, max_x), min(max(min_x, max_x), nx))
+            ny = max(min(min_y, max_y), min(max(min_y, max_y), ny))
+        out.append({"x": round(nx, 2), "y": round(ny, 2)})
+    return {"backend": "python_fallback", "positions": out}
+
+
+def frame_diff_hotspots(
+    rgb_a: bytes,
+    rgb_b: bytes,
+    width: int,
+    height: int,
+    threshold: int = 24,
+    cell_size: int = 16,
+    max_boxes: int = 24,
+    force_python: bool = False,
+) -> dict[str, Any]:
+    """Detect motion/change bounding boxes between two RGB frames."""
+    w, h = int(width), int(height)
+    mb = max(1, int(max_boxes))
+    t0 = time.perf_counter()
+
+    if _NATIVE_LIB is not None and not force_python:
+        out_boxes = (_PsyHotspotBox * mb)()
+        count = int(
+            _NATIVE_LIB.psy_frame_diff_hotspots(
+                rgb_a, rgb_b, w, h, max(0, min(255, int(threshold))), max(4, int(cell_size)), out_boxes, mb
+            )
+        )
+        boxes = [
+            {
+                "x": int(out_boxes[i].x),
+                "y": int(out_boxes[i].y),
+                "w": int(out_boxes[i].w),
+                "h": int(out_boxes[i].h),
+                "score": round(float(out_boxes[i].score), 4),
+            }
+            for i in range(count)
+        ]
+        return {
+            "backend": "rust_cdylib",
+            "elapsed_ms": round((time.perf_counter() - t0) * 1000.0, 3),
+            "hotspot_count": len(boxes),
+            "hotspots": boxes,
+        }
+
+    # Pure-Python fallback
+    cs = max(4, int(cell_size))
+    cols = (w + cs - 1) // cs
+    rows = (h + cs - 1) // cs
+    cell_sum = [0] * (cols * rows)
+    cell_hit = [0] * (cols * rows)
+    thr = int(threshold)
+    for y in range(h):
+        cy = y // cs
+        row_off = y * w * 3
+        for x in range(w):
+            idx = row_off + x * 3
+            md = max(
+                abs(rgb_a[idx] - rgb_b[idx]),
+                abs(rgb_a[idx + 1] - rgb_b[idx + 1]),
+                abs(rgb_a[idx + 2] - rgb_b[idx + 2]),
+            )
+            if md >= thr:
+                ci = cy * cols + (x // cs)
+                cell_sum[ci] += md
+                cell_hit[ci] += 1
+    visited = [False] * (cols * rows)
+    boxes = []
+    for sy in range(rows):
+        for sx in range(cols):
+            start = sy * cols + sx
+            if visited[start] or cell_hit[start] == 0:
+                continue
+            visited[start] = True
+            q = deque([(sx, sy)])
+            min_cx = max_cx = sx
+            min_cy = max_cy = sy
+            tsum = thit = 0
+            while q:
+                cx, cy = q.popleft()
+                ci = cy * cols + cx
+                tsum += cell_sum[ci]
+                thit += cell_hit[ci]
+                min_cx, max_cx = min(min_cx, cx), max(max_cx, cx)
+                min_cy, max_cy = min(min_cy, cy), max(max_cy, cy)
+                for ny in range(max(0, cy - 1), min(rows, cy + 2)):
+                    for nx in range(max(0, cx - 1), min(cols, cx + 2)):
+                        ni = ny * cols + nx
+                        if not visited[ni] and cell_hit[ni] > 0:
+                            visited[ni] = True
+                            q.append((nx, ny))
+            bx, by = min_cx * cs, min_cy * cs
+            bx2, by2 = min(w, (max_cx + 1) * cs), min(h, (max_cy + 1) * cs)
+            boxes.append(
+                {
+                    "x": bx,
+                    "y": by,
+                    "w": bx2 - bx,
+                    "h": by2 - by,
+                    "score": round(min(1.0, tsum / (max(1, thit) * 255.0)), 4),
+                }
+            )
+    boxes.sort(key=lambda b: b["score"], reverse=True)
+    boxes = boxes[:mb]
+    return {
+        "backend": "python_fallback",
+        "elapsed_ms": round((time.perf_counter() - t0) * 1000.0, 3),
+        "hotspot_count": len(boxes),
+        "hotspots": boxes,
+    }
+
+
+def locate_template(
+    screen_rgb: bytes,
+    sw: int,
+    sh: int,
+    tpl_rgb: bytes,
+    tw: int,
+    th: int,
+    stride: int = 4,
+    force_python: bool = False,
+) -> dict[str, Any]:
+    """Locate an RGB template patch inside a larger RGB screen frame."""
+    t0 = time.perf_counter()
+    if _NATIVE_LIB is not None and not force_python:
+        ox = ctypes.c_uint32(0)
+        oy = ctypes.c_uint32(0)
+        oscore = ctypes.c_float(0.0)
+        ok = int(
+            _NATIVE_LIB.psy_template_locate(
+                screen_rgb,
+                int(sw),
+                int(sh),
+                tpl_rgb,
+                int(tw),
+                int(th),
+                max(1, int(stride)),
+                ctypes.byref(ox),
+                ctypes.byref(oy),
+                ctypes.byref(oscore),
+            )
+        )
+        if not ok:
+            return {"found": False, "backend": "rust_cdylib", "score": 0.0}
+        return {
+            "found": True,
+            "backend": "rust_cdylib",
+            "x": int(ox.value),
+            "y": int(oy.value),
+            "cx": round(int(ox.value) + int(tw) * 0.5, 1),
+            "cy": round(int(oy.value) + int(th) * 0.5, 1),
+            "score": round(float(oscore.value), 5),
+            "elapsed_ms": round((time.perf_counter() - t0) * 1000.0, 3),
+        }
+
+    # Pure-Python fallback
+    st = max(1, int(stride))
+    best_sad = 1 << 62
+    bx = by = 0
+    for y in range(0, sh - th + 1, st):
+        for x in range(0, sw - tw + 1, st):
+            sad = 0
+            for ty in range(th):
+                sr = ((y + ty) * sw + x) * 3
+                tr = ty * tw * 3
+                for tx in range(tw * 3):
+                    sad += abs(screen_rgb[sr + tx] - tpl_rgb[tr + tx])
+            if sad < best_sad:
+                best_sad = sad
+                bx, by = x, y
+    fx, fy, fsad = bx, by, best_sad
+    for ry in range(max(0, by - st), min(sh - th + 1, by + st + 1)):
+        for rx in range(max(0, bx - st), min(sw - tw + 1, bx + st + 1)):
+            sad = 0
+            for ty in range(th):
+                sr = ((ry + ty) * sw + rx) * 3
+                tr = ty * tw * 3
+                for tx in range(tw * 3):
+                    sad += abs(screen_rgb[sr + tx] - tpl_rgb[tr + tx])
+            if sad < fsad:
+                fsad = sad
+                fx, fy = rx, ry
+    score = max(0.0, min(1.0, 1.0 - fsad / max(1.0, tw * th * 3 * 255.0)))
+    return {
+        "found": True,
+        "backend": "python_fallback",
+        "x": fx,
+        "y": fy,
+        "cx": round(fx + tw * 0.5, 1),
+        "cy": round(fy + th * 0.5, 1),
+        "score": round(score, 5),
+        "elapsed_ms": round((time.perf_counter() - t0) * 1000.0, 3),
+    }
+
+
+def sweep_layout_overlaps(
+    rects: list[dict[str, float]],
+    min_overlap: float = 6.0,
+    max_pairs: int = 128,
+    force_python: bool = False,
+) -> dict[str, Any]:
+    """O(n log n) sweep-line rectangle overlap detector."""
+    n = len(rects)
+    if _NATIVE_LIB is not None and not force_python:
+        arr = (_PsyRect * n)()
+        for i, r in enumerate(rects):
+            arr[i].x = float(r.get("x", 0.0))
+            arr[i].y = float(r.get("y", 0.0))
+            arr[i].w = float(r.get("w", r.get("width", 0.0)))
+            arr[i].h = float(r.get("h", r.get("height", 0.0)))
+        mp = max(1, int(max_pairs))
+        out = (_PsyOverlapPair * mp)()
+        total = int(_NATIVE_LIB.psy_layout_overlaps_sweep(arr, n, float(min_overlap), out, mp))
+        pairs = [(int(out[i].a), int(out[i].b)) for i in range(min(total, mp))]
+        return {"backend": "rust_cdylib", "overlap_count": total, "pairs": pairs}
+
+    order = sorted(range(n), key=lambda i: float(rects[i].get("x", 0.0)))
+    pairs = []
+    total = 0
+    for p1 in range(n):
+        ia = order[p1]
+        ax = float(rects[ia].get("x", 0.0))
+        ay = float(rects[ia].get("y", 0.0))
+        ar = ax + float(rects[ia].get("w", rects[ia].get("width", 0.0)))
+        ab = ay + float(rects[ia].get("h", rects[ia].get("height", 0.0)))
+        for p2 in range(p1 + 1, n):
+            ib = order[p2]
+            bx = float(rects[ib].get("x", 0.0))
+            if bx >= ar:
+                break
+            by = float(rects[ib].get("y", 0.0))
+            br = bx + float(rects[ib].get("w", rects[ib].get("width", 0.0)))
+            bb = by + float(rects[ib].get("h", rects[ib].get("height", 0.0)))
+            if min(ar, br) - max(ax, bx) > min_overlap and min(ab, bb) - max(ay, by) > min_overlap:
+                total += 1
+                if len(pairs) < max_pairs:
+                    pairs.append((min(ia, ib), max(ia, ib)))
+    return {"backend": "python_fallback", "overlap_count": total, "pairs": pairs}
+
+
+def run_native_benchmark(cursors: int = 64, frames: int = 40) -> dict[str, Any]:
+    n = max(4, int(cursors))
+    f = max(4, int(frames))
+    cs = [{"x": (i * 19) % 1200, "y": (i * 31) % 720} for i in range(n)]
+    ts = [{"x": (i * 53 + 200) % 1280, "y": (i * 41 + 120) % 720} for i in range(n)]
+    t0 = time.perf_counter()
+    for _ in range(100):
+        res_b = plan_swarm_step(cs, ts, bubble={"x": 640, "y": 360, "radius": 90, "active": True})
+    boids_us = (time.perf_counter() - t0) * 1_000_000.0 / 100.0
+
+    w, h = 160, 90
+    a = bytes([12] * (w * h * 3))
+    b_arr = bytearray(a)
+    for y in range(25, 55):
+        for x in range(40, 90):
+            idx = (y * w + x) * 3
+            b_arr[idx] = 240
+            b_arr[idx + 1] = 200
+            b_arr[idx + 2] = 60
+    b = bytes(b_arr)
+    t1 = time.perf_counter()
+    for _ in range(f):
+        res_d = frame_diff_hotspots(a, b, w, h)
+    diff_us = (time.perf_counter() - t1) * 1_000_000.0 / f
+
+    return {
+        **native_status(),
+        "cursors": n,
+        "frames": f,
+        "boids_us_per_step": round(boids_us, 2),
+        "frame_diff_us": round(diff_us, 2),
+        "sample_hotspots": res_d["hotspot_count"],
+        "sample_positions": len(res_b["positions"]),
+    }

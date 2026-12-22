@@ -99,6 +99,15 @@ def parse_swarm_command(
     if re.search(r"\b(playbook|playbooks)\b", text):
         return {"intent": "playbook", "raw": utterance, "params": {"action": "list"}}
 
+    if re.search(r"\b(rust|native|bench|benchmark)\b", text):
+        return {"intent": "native", "raw": utterance, "params": {"run_bench": "bench" in text}}
+
+    if re.search(r"\b(boids?|physics|repel|separate)\b", text):
+        return {"intent": "physics", "raw": utterance, "params": {"targets": []}}
+
+    if re.search(r"\b(vision|lidar|sys.?0|template|hotspot)\b", text):
+        return {"intent": "vision", "raw": utterance, "params": {}}
+
     return {"intent": "status", "raw": utterance, "params": {}}
 
 

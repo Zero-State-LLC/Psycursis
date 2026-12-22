@@ -1,0 +1,604 @@
+//! Psycursis v5.0.0 ("Dimension-11") zero-dependency Rust native engine.
+//!
+//! Exports a stable C ABI (`psy_abi_version() == 500`) loaded by Python `ctypes`:
+//! - `psy_plan_swarm_step`: Boids inter-cursor separation + Co-Op Shield deflection + lease clamping
+//! - `psy_frame_diff_hotspots`: System-0 RGB frame-diff motion hotspot detector (BFS connected components)
+//! - `psy_template_locate`: System-0 coarse-to-fine normalized SAD template grounder
+//! - `psy_layout_overlaps_sweep`: O(n log n) sweep-line spatial rectangle overlap detector
+
+use std::collections::VecDeque;
+
+pub const PSY_ABI_VERSION: u32 = 500;
+
+/// C-ABI cursor descriptor for `psy_plan_swarm_step`.
+#[repr(C)]
+#[derive(Clone, Copy, Debug)]
+pub struct PsyCursorInput {
+    pub x: f64,
+    pub y: f64,
+    pub tx: f64,
+    pub ty: f64,
+    pub min_x: f64,
+    pub min_y: f64,
+    pub max_x: f64,
+    pub max_y: f64,
+    pub has_lease: i32,
+    pub _pad: i32,
+}
+
+/// C-ABI hotspot bounding box emitted by `psy_frame_diff_hotspots`.
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Default)]
+pub struct PsyHotspotBox {
+    pub x: u32,
+    pub y: u32,
+    pub w: u32,
+    pub h: u32,
+    pub score: f32,
+    pub _pad: u32,
+}
+
+/// C-ABI overlap pair emitted by `psy_layout_overlaps_sweep`.
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Default)]
+pub struct PsyOverlapPair {
+    pub a: u32,
+    pub b: u32,
+}
+
+/// C-ABI rectangle descriptor for `psy_layout_overlaps_sweep`.
+#[repr(C)]
+#[derive(Clone, Copy, Debug)]
+pub struct PsyRect {
+    pub x: f64,
+    pub y: f64,
+    pub w: f64,
+    pub h: f64,
+}
+
+#[no_mangle]
+pub extern "C" fn psy_abi_version() -> u32 {
+    PSY_ABI_VERSION
+}
+
+/// Safe Rust implementation of Boids separation + attraction + Co-Op Shield + lease clamping.
+pub fn plan_swarm_step_slice(
+    cursors: &[PsyCursorInput],
+    hx: f64,
+    hy: f64,
+    hr: f64,
+    bubble_active: bool,
+    repulsion_radius: f64,
+    step_fraction: f64,
+) -> Vec<(f64, f64)> {
+    let n = cursors.len();
+    if n == 0 {
+        return Vec::new();
+    }
+    let sf = step_fraction.clamp(0.05, 1.0);
+    let rep_r = repulsion_radius.max(1.0);
+    let safe_r = hr.max(10.0) + 16.0;
+
+    let mut out = Vec::with_capacity(n);
+    for i in 0..n {
+        let c = &cursors[i];
+        let mut nx = c.x + (c.tx - c.x) * sf;
+        let mut ny = c.y + (c.ty - c.y) * sf;
+
+        // Pairwise inverse-distance inter-cursor repulsion (Boids separation)
+        let mut rx = 0.0_f64;
+        let mut ry = 0.0_f64;
+        for j in 0..n {
+            if i == j {
+                continue;
+            }
+            let o = &cursors[j];
+            let dx = nx - o.x;
+            let dy = ny - o.y;
+            let dist = (dx * dx + dy * dy).sqrt();
+            if dist < rep_r {
+                if dist < 1e-3 {
+                    let angle = (i as f64) * 2.3999632297; // golden angle tie-breaker
+                    rx += angle.cos() * rep_r * 0.5;
+                    ry += angle.sin() * rep_r * 0.5;
+                } else {
+                    let push = ((rep_r - dist) / rep_r) * (rep_r * 0.55);
+                    rx += (dx / dist) * push;
+                    ry += (dy / dist) * push;
+                }
+            }
+        }
+        nx += rx;
+        ny += ry;
+
+        // Hard Co-Op Shield personal force-field deflection
+        if bubble_active {
+            let dx = nx - hx;
+            let dy = ny - hy;
+            let dist = (dx * dx + dy * dy).sqrt();
+            if dist < safe_r {
+                if dist < 1e-3 {
+                    nx = hx + safe_r;
+                    ny = hy;
+                } else {
+                    let s = safe_r / dist;
+                    nx = hx + dx * s;
+                    ny = hy + dy * s;
+                }
+            }
+        }
+
+        // Lease boundary clamping
+        if c.has_lease != 0 {
+            let min_x = c.min_x.min(c.max_x);
+            let max_x = c.max_x.max(c.min_x);
+            let min_y = c.min_y.min(c.max_y);
+            let max_y = c.max_y.max(c.min_y);
+            nx = nx.clamp(min_x, max_x);
+            ny = ny.clamp(min_y, max_y);
+        }
+
+        out.push(((nx * 100.0).round() / 100.0, (ny * 100.0).round() / 100.0));
+    }
+    out
+}
+
+/// FFI wrapper for `plan_swarm_step_slice`.
+///
+/// # Safety
+/// Caller must ensure `cursors_ptr` has `count` valid `PsyCursorInput` items,
+/// and `out_x` / `out_y` each have space for `count` `f64` values.
+#[no_mangle]
+pub unsafe extern "C" fn psy_plan_swarm_step(
+    cursors_ptr: *const PsyCursorInput,
+    count: usize,
+    hx: f64,
+    hy: f64,
+    hr: f64,
+    bubble_active: i32,
+    repulsion_radius: f64,
+    step_fraction: f64,
+    out_x: *mut f64,
+    out_y: *mut f64,
+) -> usize {
+    if count == 0 || cursors_ptr.is_null() || out_x.is_null() || out_y.is_null() {
+        return 0;
+    }
+    let slice = std::slice::from_raw_parts(cursors_ptr, count);
+    let results = plan_swarm_step_slice(
+        slice,
+        hx,
+        hy,
+        hr,
+        bubble_active != 0,
+        repulsion_radius,
+        step_fraction,
+    );
+    let ox = std::slice::from_raw_parts_mut(out_x, count);
+    let oy = std::slice::from_raw_parts_mut(out_y, count);
+    for (i, (x, y)) in results.into_iter().enumerate() {
+        ox[i] = x;
+        oy[i] = y;
+    }
+    count
+}
+
+/// Safe Rust System-0 RGB frame-diff motion hotspot detector using grid-cell BFS merging.
+pub fn frame_diff_hotspots_vec(
+    frame_a: &[u8],
+    frame_b: &[u8],
+    width: usize,
+    height: usize,
+    threshold: u8,
+    cell_size: usize,
+    max_boxes: usize,
+) -> Vec<PsyHotspotBox> {
+    let needed = width.saturating_mul(height).saturating_mul(3);
+    if width == 0 || height == 0 || max_boxes == 0 || frame_a.len() < needed || frame_b.len() < needed {
+        return Vec::new();
+    }
+    let cs = cell_size.max(4);
+    let cols = (width + cs - 1) / cs;
+    let rows = (height + cs - 1) / cs;
+    let mut cell_sum = vec![0u64; cols * rows];
+    let mut cell_hit = vec![0u32; cols * rows];
+    let thr = threshold as i32;
+
+    for y in 0..height {
+        let cy = y / cs;
+        let row_off = y * width * 3;
+        for x in 0..width {
+            let idx = row_off + x * 3;
+            let dr = (frame_a[idx] as i32 - frame_b[idx] as i32).abs();
+            let dg = (frame_a[idx + 1] as i32 - frame_b[idx + 1] as i32).abs();
+            let db = (frame_a[idx + 2] as i32 - frame_b[idx + 2] as i32).abs();
+            let max_d = dr.max(dg).max(db);
+            if max_d >= thr {
+                let ci = cy * cols + (x / cs);
+                cell_sum[ci] += max_d as u64;
+                cell_hit[ci] += 1;
+            }
+        }
+    }
+
+    let mut visited = vec![false; cols * rows];
+    let mut boxes = Vec::new();
+    let mut queue = VecDeque::new();
+
+    for sy in 0..rows {
+        for sx in 0..cols {
+            let start = sy * cols + sx;
+            if visited[start] || cell_hit[start] == 0 {
+                continue;
+            }
+            visited[start] = true;
+            queue.push_back((sx, sy));
+            let (mut min_cx, mut max_cx) = (sx, sx);
+            let (mut min_cy, mut max_cy) = (sy, sy);
+            let mut total_sum = 0u64;
+            let mut total_hit = 0u64;
+
+            while let Some((cx, cy)) = queue.pop_front() {
+                let ci = cy * cols + cx;
+                total_sum += cell_sum[ci];
+                total_hit += cell_hit[ci] as u64;
+                min_cx = min_cx.min(cx);
+                max_cx = max_cx.max(cx);
+                min_cy = min_cy.min(cy);
+                max_cy = max_cy.max(cy);
+
+                let ny0 = cy.saturating_sub(1);
+                let ny1 = (cy + 1).min(rows - 1);
+                let nx0 = cx.saturating_sub(1);
+                let nx1 = (cx + 1).min(cols - 1);
+                for ny in ny0..=ny1 {
+                    for nx in nx0..=nx1 {
+                        let ni = ny * cols + nx;
+                        if !visited[ni] && cell_hit[ni] > 0 {
+                            visited[ni] = true;
+                            queue.push_back((nx, ny));
+                        }
+                    }
+                }
+            }
+
+            let bx = (min_cx * cs) as u32;
+            let by = (min_cy * cs) as u32;
+            let bx2 = ((max_cx + 1) * cs).min(width) as u32;
+            let by2 = ((max_cy + 1) * cs).min(height) as u32;
+            let score = (total_sum as f32 / (total_hit.max(1) as f32 * 255.0)).clamp(0.0, 1.0);
+            boxes.push(PsyHotspotBox {
+                x: bx,
+                y: by,
+                w: bx2.saturating_sub(bx),
+                h: by2.saturating_sub(by),
+                score,
+                _pad: 0,
+            });
+        }
+    }
+
+    boxes.sort_by(|a, b| b.score.partial_cmp(&a.score).unwrap_or(std::cmp::Ordering::Equal));
+    boxes.truncate(max_boxes);
+    boxes
+}
+
+/// FFI wrapper for `frame_diff_hotspots_vec`.
+///
+/// # Safety
+/// Caller must ensure `frame_a`/`frame_b` contain at least `width * height * 3` bytes,
+/// and `out_boxes` has space for `max_boxes` `PsyHotspotBox` structs.
+#[no_mangle]
+pub unsafe extern "C" fn psy_frame_diff_hotspots(
+    frame_a: *const u8,
+    frame_b: *const u8,
+    width: usize,
+    height: usize,
+    threshold: u8,
+    cell_size: usize,
+    out_boxes: *mut PsyHotspotBox,
+    max_boxes: usize,
+) -> usize {
+    if frame_a.is_null() || frame_b.is_null() || out_boxes.is_null() || max_boxes == 0 {
+        return 0;
+    }
+    let len = match width.checked_mul(height).and_then(|v| v.checked_mul(3)) {
+        Some(v) if v > 0 => v,
+        _ => return 0,
+    };
+    let a = std::slice::from_raw_parts(frame_a, len);
+    let b = std::slice::from_raw_parts(frame_b, len);
+    let found = frame_diff_hotspots_vec(a, b, width, height, threshold, cell_size, max_boxes);
+    let out = std::slice::from_raw_parts_mut(out_boxes, max_boxes);
+    for (i, item) in found.iter().enumerate() {
+        out[i] = *item;
+    }
+    found.len()
+}
+
+/// Coarse-to-fine normalized SAD RGB template matching.
+pub fn template_locate_rgb(
+    screen: &[u8],
+    sw: usize,
+    sh: usize,
+    template: &[u8],
+    tw: usize,
+    th: usize,
+    stride: usize,
+) -> Option<(u32, u32, f32)> {
+    let s_need = sw.checked_mul(sh)?.checked_mul(3)?;
+    let t_need = tw.checked_mul(th)?.checked_mul(3)?;
+    if tw == 0 || th == 0 || tw > sw || th > sh || screen.len() < s_need || template.len() < t_need {
+        return None;
+    }
+    let st = stride.max(1);
+    let sample_step = if tw * th > 4096 { 2 } else { 1 };
+
+    let calc_sad = |ox: usize, oy: usize, step: usize, abort_above: u64| -> u64 {
+        let mut sad = 0u64;
+        let mut ty = 0;
+        while ty < th {
+            let s_row = (oy + ty) * sw * 3;
+            let t_row = ty * tw * 3;
+            let mut tx = 0;
+            while tx < tw {
+                let si = s_row + (ox + tx) * 3;
+                let ti = t_row + tx * 3;
+                sad += (screen[si] as i32 - template[ti] as i32).unsigned_abs() as u64;
+                sad += (screen[si + 1] as i32 - template[ti + 1] as i32).unsigned_abs() as u64;
+                sad += (screen[si + 2] as i32 - template[ti + 2] as i32).unsigned_abs() as u64;
+                tx += step;
+            }
+            if sad > abort_above {
+                return sad;
+            }
+            ty += step;
+        }
+        sad
+    };
+
+    let max_x = sw - tw;
+    let max_y = sh - th;
+    let (mut best_x, mut best_y, mut best_sad) = (0usize, 0usize, u64::MAX);
+
+    let mut y = 0;
+    while y <= max_y {
+        let mut x = 0;
+        while x <= max_x {
+            let sad = calc_sad(x, y, sample_step, best_sad);
+            if sad < best_sad {
+                best_sad = sad;
+                best_x = x;
+                best_y = y;
+            }
+            x += st;
+        }
+        y += st;
+    }
+
+    // 1-px local refinement window around coarse winner
+    let rx0 = best_x.saturating_sub(st);
+    let ry0 = best_y.saturating_sub(st);
+    let rx1 = (best_x + st).min(max_x);
+    let ry1 = (best_y + st).min(max_y);
+    let mut exact_sad = u64::MAX;
+    let (mut fx, mut fy) = (best_x, best_y);
+    for ry in ry0..=ry1 {
+        for rx in rx0..=rx1 {
+            let sad = calc_sad(rx, ry, 1, exact_sad);
+            if sad < exact_sad {
+                exact_sad = sad;
+                fx = rx;
+                fy = ry;
+            }
+        }
+    }
+
+    let denom = (tw * th * 3 * 255) as f64;
+    let score = (1.0 - (exact_sad as f64 / denom)).clamp(0.0, 1.0) as f32;
+    Some((fx as u32, fy as u32, score))
+}
+
+/// FFI wrapper for `template_locate_rgb`.
+///
+/// # Safety
+/// Caller must ensure buffers match dimensions and output pointers are valid.
+#[no_mangle]
+pub unsafe extern "C" fn psy_template_locate(
+    screen: *const u8,
+    sw: usize,
+    sh: usize,
+    template: *const u8,
+    tw: usize,
+    th: usize,
+    stride: usize,
+    out_x: *mut u32,
+    out_y: *mut u32,
+    out_score: *mut f32,
+) -> i32 {
+    if screen.is_null() || template.is_null() || out_x.is_null() || out_y.is_null() || out_score.is_null() {
+        return 0;
+    }
+    let s_len = match sw.checked_mul(sh).and_then(|v| v.checked_mul(3)) {
+        Some(v) if v > 0 => v,
+        _ => return 0,
+    };
+    let t_len = match tw.checked_mul(th).and_then(|v| v.checked_mul(3)) {
+        Some(v) if v > 0 => v,
+        _ => return 0,
+    };
+    let s_slice = std::slice::from_raw_parts(screen, s_len);
+    let t_slice = std::slice::from_raw_parts(template, t_len);
+    match template_locate_rgb(s_slice, sw, sh, t_slice, tw, th, stride) {
+        Some((x, y, score)) => {
+            *out_x = x;
+            *out_y = y;
+            *out_score = score;
+            1
+        }
+        None => 0,
+    }
+}
+
+/// O(n log n) sweep-line rectangle overlap detector.
+pub fn layout_overlaps_sweep_vec(
+    rects: &[PsyRect],
+    min_overlap: f64,
+    max_pairs: usize,
+) -> (usize, Vec<PsyOverlapPair>) {
+    let n = rects.len();
+    if n < 2 {
+        return (0, Vec::new());
+    }
+    let mut order: Vec<usize> = (0..n).collect();
+    order.sort_by(|&a, &b| rects[a].x.partial_cmp(&rects[b].x).unwrap_or(std::cmp::Ordering::Equal));
+
+    let mut total = 0usize;
+    let mut pairs = Vec::with_capacity(max_pairs.min(64));
+    let min_ov = min_overlap.max(0.0);
+
+    for pos in 0..n {
+        let ia = order[pos];
+        let a = &rects[ia];
+        let a_right = a.x + a.w;
+        let a_bottom = a.y + a.h;
+        for pos2 in (pos + 1)..n {
+            let ib = order[pos2];
+            let b = &rects[ib];
+            if b.x >= a_right {
+                break; // sweep-line prune
+            }
+            let ox = a_right.min(b.x + b.w) - a.x.max(b.x);
+            let oy = a_bottom.min(b.y + b.h) - a.y.max(b.y);
+            if ox > min_ov && oy > min_ov {
+                total += 1;
+                if pairs.len() < max_pairs {
+                    let (lo, hi) = if ia < ib { (ia, ib) } else { (ib, ia) };
+                    pairs.push(PsyOverlapPair {
+                        a: lo as u32,
+                        b: hi as u32,
+                    });
+                }
+            }
+        }
+    }
+    (total, pairs)
+}
+
+/// FFI wrapper for `layout_overlaps_sweep_vec`. Returns total overlap count (writes up to `max_pairs`).
+///
+/// # Safety
+/// Caller must ensure `rects_ptr` has `count` items and `out_pairs` has `max_pairs` capacity.
+#[no_mangle]
+pub unsafe extern "C" fn psy_layout_overlaps_sweep(
+    rects_ptr: *const PsyRect,
+    count: usize,
+    min_overlap: f64,
+    out_pairs: *mut PsyOverlapPair,
+    max_pairs: usize,
+) -> usize {
+    if count < 2 || rects_ptr.is_null() {
+        return 0;
+    }
+    let slice = std::slice::from_raw_parts(rects_ptr, count);
+    let (total, pairs) = layout_overlaps_sweep_vec(slice, min_overlap, max_pairs);
+    if !out_pairs.is_null() && max_pairs > 0 {
+        let out = std::slice::from_raw_parts_mut(out_pairs, max_pairs);
+        for (i, p) in pairs.iter().enumerate() {
+            out[i] = *p;
+        }
+    }
+    total
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_abi_version() {
+        assert_eq!(psy_abi_version(), 500);
+    }
+
+    #[test]
+    fn test_boids_separation_bubble_and_lease_clamp() {
+        let cursors = vec![
+            PsyCursorInput {
+                x: 100.0, y: 100.0, tx: 100.0, ty: 100.0,
+                min_x: 0.0, min_y: 0.0, max_x: 500.0, max_y: 500.0, has_lease: 1, _pad: 0,
+            },
+            PsyCursorInput {
+                x: 105.0, y: 100.0, tx: 105.0, ty: 100.0,
+                min_x: 0.0, min_y: 0.0, max_x: 500.0, max_y: 500.0, has_lease: 1, _pad: 0,
+            },
+            PsyCursorInput {
+                x: 300.0, y: 300.0, tx: 300.0, ty: 300.0,
+                min_x: 200.0, min_y: 200.0, max_x: 360.0, max_y: 360.0, has_lease: 1, _pad: 0,
+            },
+        ];
+        let out = plan_swarm_step_slice(&cursors, 300.0, 300.0, 40.0, true, 50.0, 0.5);
+        // Cursors 0 and 1 should push farther apart than their initial 5px gap
+        let sep = ((out[0].0 - out[1].0).powi(2) + (out[0].1 - out[1].1).powi(2)).sqrt();
+        assert!(sep > 20.0, "expected separation > 20px, got {sep}");
+        // Cursor 2 should be deflected outside bubble (r=40 + margin=16 = 56) and stay inside lease [200..360]
+        let bd = ((out[2].0 - 300.0).powi(2) + (out[2].1 - 300.0).powi(2)).sqrt();
+        assert!(bd >= 55.9, "expected deflection >= 56px, got {bd}");
+        assert!(out[2].0 >= 200.0 && out[2].0 <= 360.0);
+        assert!(out[2].1 >= 200.0 && out[2].1 <= 360.0);
+    }
+
+    #[test]
+    fn test_frame_diff_detects_moved_region() {
+        let (w, h) = (64usize, 64usize);
+        let a = vec![10u8; w * h * 3];
+        let mut b = a.clone();
+        for y in 20..36 {
+            for x in 16..32 {
+                let i = (y * w + x) * 3;
+                b[i] = 250;
+                b[i + 1] = 20;
+                b[i + 2] = 200;
+            }
+        }
+        let boxes = frame_diff_hotspots_vec(&a, &b, w, h, 30, 8, 8);
+        assert!(!boxes.is_empty());
+        assert_eq!(boxes[0].x, 16);
+        assert_eq!(boxes[0].y, 24 - 8);
+        assert!(boxes[0].score > 0.8);
+    }
+
+    #[test]
+    fn test_template_locate_exact_patch() {
+        let (sw, sh) = (96usize, 72usize);
+        let mut screen = vec![5u8; sw * sh * 3];
+        let (tw, th) = (12usize, 10usize);
+        let mut tpl = vec![0u8; tw * th * 3];
+        for y in 0..th {
+            for x in 0..tw {
+                let ti = (y * tw + x) * 3;
+                tpl[ti] = (x * 20) as u8;
+                tpl[ti + 1] = (y * 24) as u8;
+                tpl[ti + 2] = 220;
+                let si = ((27 + y) * sw + (43 + x)) * 3;
+                screen[si] = tpl[ti];
+                screen[si + 1] = tpl[ti + 1];
+                screen[si + 2] = tpl[ti + 2];
+            }
+        }
+        let (bx, by, score) = template_locate_rgb(&screen, sw, sh, &tpl, tw, th, 4).unwrap();
+        assert_eq!((bx, by), (43, 27));
+        assert!(score > 0.999);
+    }
+
+    #[test]
+    fn test_sweep_line_overlaps() {
+        let rects = vec![
+            PsyRect { x: 0.0, y: 0.0, w: 50.0, h: 50.0 },
+            PsyRect { x: 20.0, y: 20.0, w: 50.0, h: 50.0 },
+            PsyRect { x: 200.0, y: 200.0, w: 30.0, h: 30.0 },
+        ];
+        let (total, pairs) = layout_overlaps_sweep_vec(&rects, 6.0, 16);
+        assert_eq!(total, 1);
+        assert_eq!((pairs[0].a, pairs[0].b), (0, 1));
+    }
+}

@@ -1,4 +1,4 @@
-/* Psycursis v4.0.0 — Autonomous Multi-Cursor AI Chalk/Neon Blackboard & Cognitive Whiteboard
+/* Psycursis v5.0.0 ("Dimension-11") — Autonomous Multi-Cursor AI Chalk/Neon Blackboard & Cognitive Whiteboard
  * Dual mode:
  *  - 'art'    : 10 zero-prompt generative neon-chalk artworks.
  *  - 'sketch' : Live AI architecture/diagram whiteboard (`blackboard_sketch` MCP tool + built-in blueprints).

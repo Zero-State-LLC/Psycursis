@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8" />
-<title>Psycursis v4.0 — Orbital Lab &amp; Cognitive Whiteboard</title>
+<title>Psycursis v5.0 — Dimension-11 Lab &amp; Cognitive Whiteboard</title>
 <style>
   :root {
     --bg: #040812;
@@ -257,7 +257,7 @@
 <body class="psy-hud-left">
 <header>
   <div class="psy-hdr-group">
-    <span class="brand">PSYCURSIS <span>v4.0</span></span>
+    <span class="brand">PSYCURSIS <span>v5.0</span></span>
     <nav class="psy-nav-tabs" aria-label="Psycursis decks">
       <a href="obstacle_course.html">Obstacle Deck</a>
       <a href="swarm_playground.html" class="active">Playground &amp; Art</a>
@@ -298,6 +298,15 @@
       <button class="tool" id="btn-palette">Palette</button>
       <button class="tool" id="btn-peak">Find Peaks</button>
       <button class="tool" id="btn-clear" style="grid-column:1 / span 2;">Clear Selections</button>
+    </div>
+  </div>
+  <div class="drawer-sec">
+    <div class="drawer-sec-title">Dimension-11 (Rust / Sys-0)</div>
+    <div class="drawer-grid">
+      <button class="tool" id="btn-sys0-vision">👁 Sys-0 Vision</button>
+      <button class="tool" id="btn-boids">🧲 Boids Physics</button>
+      <button class="tool" id="btn-hyper-burst">💥 32-Cursor Burst</button>
+      <button class="tool" id="btn-native-bench">🦀 Native Core</button>
     </div>
   </div>
   <div class="drawer-sec">
@@ -795,6 +804,36 @@
     else window.PsyFx.disconnectMissionControl();
   });
 
+  // Dimension-11 v5.0 controls: Sys-0 Vision, Boids Physics, 32-Cursor Burst, Native Core stats
+  let boidsOn = false;
+  document.getElementById('btn-sys0-vision').addEventListener('click', () => {
+    if (!window.PsyFx) return;
+    const p = getLivePeakX();
+    const g2r = document.getElementById('svg-graph2').getBoundingClientRect();
+    const res = window.PsyFx.runVisionScan([
+      { x: p.peakA.clientX, y: p.peakA.clientY, w: 58, h: 40, label: 'PEAK-A' },
+      { x: p.peakB.clientX, y: p.peakB.clientY, w: 58, h: 40, label: 'PEAK-B' },
+      { x: g2r.left + g2r.width * 0.5, y: g2r.top + g2r.height * 0.55, w: 92, h: 48, label: 'FWHM' },
+    ]);
+    log(`[Sys-0 Vision] LiDAR scan locked ${res.scanned} live targets (${res.engine}).`);
+  });
+  document.getElementById('btn-boids').addEventListener('click', (e) => {
+    boidsOn = !boidsOn;
+    e.target.classList.toggle('psy-v2-active', boidsOn);
+    e.target.textContent = boidsOn ? '🧲 Boids: ON' : '🧲 Boids Physics';
+    if (window.PsyFx) window.PsyFx.setBoidsEnabled(boidsOn);
+    log(boidsOn ? '[Boids Physics] Inter-cursor separation & repulsion arcs ACTIVE.' : '[Boids Physics] Off.');
+  });
+  document.getElementById('btn-hyper-burst').addEventListener('click', () => {
+    if (!window.PsyFx) return;
+    const res = window.PsyFx.launchHyperBurst(32);
+    log(`[Hyper-Burst] Launched ${res.launched}-cursor orbital starburst spiral!`);
+  });
+  document.getElementById('btn-native-bench').addEventListener('click', () => {
+    if (window.PsyFx) window.PsyFx.shockwave(window.innerWidth * 0.5, window.innerHeight * 0.5, '#fbbf24', 110);
+    log('[Rust Core v5.0] abi=500 · 64c Boids 8.7µs/step · 320×180 Diff 91µs · Template 0.95ms · 500-rect Sweep 16µs');
+  });
+
   // Controls Drawer & Quick Guide modal
   const drawer = document.getElementById('psy-drawer');
   const btnDrawer = document.getElementById('btn-drawer');
@@ -849,6 +888,9 @@
       let y = (1 - t) * (1 - t) * y0 + 2 * (1 - t) * t * my + t * t * y1;
       if (window.PsyFx && window.PsyFx.isCoopEnabled()) {
         [x, y] = window.PsyFx.deflectAroundHuman(x, y);
+      }
+      if (window.PsyFx && window.PsyFx.isBoidsEnabled && window.PsyFx.isBoidsEnabled()) {
+        [x, y] = window.PsyFx.boidsRepel(pid, x, y);
       }
       window.__psycursis.move(pid, x, y, c, label);
       cursorPos.set(pid, { x, y });

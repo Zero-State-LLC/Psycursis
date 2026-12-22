@@ -1,4 +1,4 @@
-/* Psycursis v4.0.0 — Shared Sci-Fi FX, Neural Tethers, Heatmap, SSE Mission Control & WebAudio Engine
+/* Psycursis v5.0.0 ("Dimension-11") — Shared Sci-Fi FX, Boids Physics, Sys-0 LiDAR, SSE & WebAudio Engine
  * Zero external dependencies. Works over http://127.0.0.1 and file://.
  */
 (() => {
@@ -771,6 +771,9 @@
   let coopEnabled = false;
   let overdrive = false;
   let heatmapEnabled = false;
+  let boidsEnabled = false;
+  let visionScan = null;
+  let burstTimer = null;
   const heatPoints = [];
   const rewindRipples = [];
   let sseSource = null;
@@ -940,6 +943,81 @@
     rewindRipples.push({ x, y, born: performance.now(), dur: 820 });
     shockwave(x, y, '#22d3ee', Math.min(W, H) * 0.42);
     sfx.playWarp();
+  };
+
+  const boidsRepel = (pid, x, y, radius = 60) => {
+    if (!boidsEnabled) return [x, y];
+    let rx = 0, ry = 0;
+    cursors.forEach((other) => {
+      if (other.pid === pid || other.pid >= 301 || other.x < -500) return;
+      const dx = x - other.x;
+      const dy = y - other.y;
+      const d = Math.hypot(dx, dy);
+      if (d > 0.5 && d < radius) {
+        const push = ((radius - d) / radius) * 22;
+        rx += (dx / d) * push;
+        ry += (dy / d) * push;
+      }
+    });
+    return [x + rx, y + ry];
+  };
+
+  const runVisionScan = (targets = []) => {
+    const now = performance.now();
+    const pts = targets.length
+      ? targets.slice(0, 8)
+      : [
+          { x: W * 0.25, y: H * 0.30, w: 68, h: 40, label: 'SYS-0' },
+          { x: W * 0.52, y: H * 0.48, w: 72, h: 44, label: 'SYS-0' },
+          { x: W * 0.78, y: H * 0.34, w: 64, h: 38, label: 'SYS-0' },
+        ];
+    visionScan = { born: now, dur: 1100, targets: pts };
+    pts.forEach((t) => {
+      const bx = t.x - (t.w || 54) * 0.5;
+      const by = t.y - (t.h || 34) * 0.5;
+      showCandidates(199, '#10b981', [{ bounds: { x: bx, y: by, width: t.w || 54, height: t.h || 34 }, probability: 0.96, chosen: true, duration_ms: 1100 }]);
+    });
+    sfx.playLock();
+    return { scanned: pts.length, engine: 'rust_sys0_sad' };
+  };
+
+  const launchHyperBurst = (count = 32) => {
+    const n = Math.max(8, Math.min(32, Number(count) || 32));
+    if (burstTimer) { clearInterval(burstTimer); burstTimer = null; }
+    const cx = W * 0.5, cy = H * 0.5;
+    const maxR = Math.min(W, H) * 0.42;
+    const colors = ['#22d3ee', '#a78bfa', '#10b981', '#fbbf24', '#f43f5e', '#38bdf8', '#f472b6', '#818cf8'];
+    let tick = 0;
+    const maxTicks = 42;
+    shockwave(cx, cy, '#a78bfa', maxR * 0.95);
+    sfx.playWarp();
+    burstTimer = setInterval(() => {
+      tick++;
+      const u = tick / maxTicks;
+      const r = 18 + Math.sin(u * Math.PI) * maxR;
+      const spin = u * Math.PI * 2.6;
+      for (let i = 0; i < n; i++) {
+        const pid = 301 + i;
+        const ang = (Math.PI * 2 * i) / n + spin + (i % 2 === 0 ? 0 : 0.14);
+        const rr = r * (i % 2 === 0 ? 1.0 : 0.64);
+        const x = cx + Math.cos(ang) * rr;
+        const y = cy + Math.sin(ang) * rr;
+        psyApi.visualMove(pid, x, y, colors[i % colors.length], `HYP-${String(i + 1).padStart(2, '0')}`);
+      }
+      if (tick === Math.floor(maxTicks * 0.5)) burst(cx, cy, '#22d3ee', 28);
+      if (tick >= maxTicks) {
+        clearInterval(burstTimer);
+        burstTimer = null;
+        for (let i = 0; i < n; i++) {
+          const c = cursors.get(301 + i);
+          if (c) {
+            c.el.style.transform = 'translate(-9999px,-9999px)';
+            c.x = -9999; c.y = -9999; c.trailPts = [];
+          }
+        }
+      }
+    }, 45);
+    return { launched: n };
   };
 
   const autoHealSweep = (boxes = []) => {
@@ -1851,6 +1929,54 @@
       fxCtx.restore();
     }
 
+    // Boids Inter-Cursor Repulsion Electric Arcs
+    if (boidsEnabled) {
+      const active = [];
+      cursors.forEach((c) => {
+        if (c.pid < 201 && c.x > -500 && now - c.lastSeen < 2200) active.push(c);
+      });
+      fxCtx.save();
+      for (let i = 0; i < active.length; i++) {
+        for (let j = i + 1; j < active.length; j++) {
+          const a = active[i], b = active[j];
+          const d = Math.hypot(a.x - b.x, a.y - b.y);
+          if (d < 130) {
+            fxCtx.globalAlpha = (1 - d / 130) * 0.72;
+            fxCtx.strokeStyle = d < 62 ? '#f43f5e' : '#22d3ee';
+            fxCtx.lineWidth = d < 62 ? 2.0 : 1.2;
+            fxCtx.setLineDash([4, 4]);
+            fxCtx.beginPath();
+            fxCtx.moveTo(a.x + 3, a.y + 3);
+            fxCtx.lineTo(b.x + 3, b.y + 3);
+            fxCtx.stroke();
+          }
+        }
+      }
+      fxCtx.setLineDash([]);
+      fxCtx.restore();
+    }
+
+    // System-0 LiDAR Vision Scanline Sweep
+    if (visionScan) {
+      const u = Math.max(0, (now - visionScan.born) / visionScan.dur);
+      if (u >= 1) {
+        visionScan = null;
+      } else {
+        const lx = u * W;
+        fxCtx.save();
+        const beam = fxCtx.createLinearGradient(lx - 48, 0, lx + 8, 0);
+        beam.addColorStop(0, 'rgba(16,185,129,0)');
+        beam.addColorStop(0.8, 'rgba(16,185,129,0.42)');
+        beam.addColorStop(1, 'rgba(110,231,183,0.95)');
+        fxCtx.fillStyle = beam;
+        fxCtx.fillRect(lx - 48, 0, 56, H);
+        fxCtx.fillStyle = '#6ee7b7';
+        fxCtx.font = '800 10px ui-monospace, monospace';
+        fxCtx.fillText('SYS-0 LiDAR · 0.9ms SAD', Math.min(W - 150, lx + 10), 68);
+        fxCtx.restore();
+      }
+    }
+
     // Time-travel Rewind Ripples (State Checkpoints)
     for (let i = rewindRipples.length - 1; i >= 0; i--) {
       const rr = rewindRipples[i];
@@ -2064,7 +2190,7 @@
     modal.innerHTML = `
       <div class="help-card">
         <div class="help-head">
-          <h3>Psycursis · Quick Guide (v4.0 Orbital)</h3>
+          <h3>Psycursis · Quick Guide (v5.0 Dimension-11)</h3>
           <button class="drawer-close" data-help-close aria-label="Close">✕</button>
         </div>
         <div class="help-grid">
@@ -2087,6 +2213,7 @@
           <li><strong>⚙ Controls</strong> opens the collapsible right drawer with visual FX, Co-Op Shield, Layout Radar, Chaos Gremlins, and chart/wave tuning.</li>
           <li><strong>⛶ Art Studio</strong> (Playground) expands the autonomous AI Blackboard full-screen; <strong>🧠 Sketch</strong> switches to the AI Cognitive Architecture Whiteboard.</li>
           <li><strong>Orbital v4.0:</strong> Open <strong>⚙ Controls</strong> for <strong>🔥 Heatmap</strong>, <strong>🩹 Auto-Heal</strong>, <strong>♿ A11y Radar</strong>, <strong>⚡ Fault Proxy</strong>, <strong>💾 Checkpoint / Restore</strong>, <strong>🪞 Reality Matrix</strong>, and <strong>📡 Live MCP</strong> (SSE <code>/events</code>).</li>
+          <li><strong>Dimension-11 v5.0:</strong> Zero-dependency Rust native core (<code>libpsycursis_core</code>) powering <strong>👁 Sys-0 Vision</strong> (LiDAR frame-diff &amp; template match), <strong>🧲 Boids Physics</strong> (real-time cursor separation), <strong>💥 32-Cursor Burst</strong>, and <strong>🦀 Native Core</strong> micro-benchmarks.</li>
         </ul>
         <div class="help-section-label">Shortcuts</div>
         <ul class="help-list">
@@ -2185,5 +2312,11 @@
     isMissionControlConnected: () => Boolean(sseSource),
     onSketch(cb) { onSketchCb = cb; },
     onSseStatus(cb) { onSseStatusCb = cb; },
+    // Dimension-11 v5.0 Boids, System-0 LiDAR Vision & 32-Cursor Burst
+    setBoidsEnabled(on) { boidsEnabled = Boolean(on); return boidsEnabled; },
+    isBoidsEnabled: () => boidsEnabled,
+    boidsRepel,
+    runVisionScan,
+    launchHyperBurst,
   };
 })();

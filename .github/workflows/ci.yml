@@ -69,3 +69,15 @@ jobs:
         run: pip install -e ".[dev]"
       - name: Run real-browser E2E tests
         run: pytest tests/test_real_browser_e2e.py -v
+
+  rust-core:
+    name: Rust native core (zero-dep)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Test & build psycursis-core
+        run: |
+          cargo test --manifest-path rust/psycursis-core/Cargo.toml
+          cargo build --release --manifest-path rust/psycursis-core/Cargo.toml
+          ./rust/psycursis-core/target/release/psycursis-core probe
+          ./rust/psycursis-core/target/release/psycursis-core bench --cursors 64 --frames 60
