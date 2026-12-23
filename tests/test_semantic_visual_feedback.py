@@ -306,6 +306,49 @@ def test_lease_visuals_are_resent_when_the_overlay_is_injected_again() -> None:
     asyncio.run(_run())
 
 
+def test_lease_visuals_come_back_when_a_page_navigates_by_itself() -> None:
+    def _event(method: str, **params: Any) -> str:
+        return json.dumps({"method": method, "params": params})
+
+    async def _replay(cdp: CdpMultiPointerBackend, *events: str) -> None:
+        pending = list(events)
+
+        async def _recv_text() -> str:
+            if not pending:
+                raise ConnectionError("closed")
+            return pending.pop(0)
+
+        cdp._ws.recv_text = _recv_text  # type: ignore[union-attr, method-assign]
+        await cdp._read_loop()
+
+    async def _run() -> None:
+        cdp, queued = _make_stub_cdp()
+        navigated = _event("Page.frameNavigated", frame={"id": "main"})
+        ready = _event("Page.domContentEventFired", timestamp=1)
+
+        # Nothing to restore: a page that never showed a lease costs no extra work.
+        await _replay(cdp, navigated, ready)
+        assert queued == []
+
+        cdp._runtime_injected = True
+        coord = MultiCursorCoordinator(MockMultiCursorBackend(latency_ms=0.0), cdp_backend=cdp)
+        await coord.init_pool(count=2)
+        coord.lease_cursor(cursor_id="c1", bounds=RegionBounds(1, 1, 30, 30), ttl_s=60)
+        queued.clear()
+
+        # A link inside a frame leaves the overlay in place.
+        await _replay(cdp, _event("Page.frameNavigated", frame={"id": "ad", "parentId": "main"}), ready)
+        assert queued == []
+
+        # The page followed a link: the overlay is loaded again without waiting for the next action.
+        await _replay(cdp, navigated)
+        assert queued == []
+        await _replay(cdp, ready)
+        assert len(queued) == 1
+
+    asyncio.run(_run())
+
+
 def test_locate_result_never_depends_on_its_visuals(tmp_path: Any) -> None:
     async def _run() -> None:
         cdp, queued = _make_stub_cdp()

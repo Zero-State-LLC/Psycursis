@@ -23,7 +23,7 @@
     "python-unit": {
       "failures": 0,
       "failing_ids": [],
-      "collected": 199,
+      "collected": 200,
       "identity": "ids",
       "confirmed_orders": 1,
       "collected_ids": [
@@ -121,6 +121,7 @@
         "tests/test_semantic_visual_feedback.py::test_expired_and_reset_leases_clear_their_visuals",
         "tests/test_semantic_visual_feedback.py::test_lease_and_release_emit_visual_signals",
         "tests/test_semantic_visual_feedback.py::test_lease_visuals_are_resent_when_the_overlay_is_injected_again",
+        "tests/test_semantic_visual_feedback.py::test_lease_visuals_come_back_when_a_page_navigates_by_itself",
         "tests/test_semantic_visual_feedback.py::test_lease_visuals_stay_on_their_own_window_and_page",
         "tests/test_semantic_visual_feedback.py::test_locate_healed_emits_candidates_and_heal_signal",
         "tests/test_semantic_visual_feedback.py::test_locate_result_never_depends_on_its_visuals",
