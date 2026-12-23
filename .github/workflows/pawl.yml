@@ -45,11 +45,12 @@ jobs:
           python -m venv /tmp/pawl-venv
           /tmp/pawl-venv/bin/pip install --quiet pawl-gate
 
+      # Approval: a person adds the `pawl-approved` label. Pawl reads it from the event and accepts it
+      # only for the commit it was added to. It refuses --approved in CI, so do not pass that here.
       - name: Run Pawl ratchet check
         id: check
         env:
           BASE_REF: ${{ github.event.pull_request.base.sha || github.event.before }}
-          HAS_APPROVED: ${{ contains(github.event.pull_request.labels.*.name, 'pawl-approved') }}
         run: |
           set -euo pipefail
           EXTRA=()
@@ -59,9 +60,6 @@ jobs:
             else
               EXTRA+=(--bootstrap)
             fi
-            if [ "${HAS_APPROVED}" = "true" ]; then
-              EXTRA+=(--approved)
-            fi
           fi
           /tmp/pawl-venv/bin/pawl check --ci --json "${EXTRA[@]}" > pawl-check.json
 
@@ -69,15 +67,11 @@ jobs:
         if: always() && github.event_name == 'pull_request'
         env:
           BASE_REF: ${{ github.event.pull_request.base.sha }}
-          HAS_APPROVED: ${{ contains(github.event.pull_request.labels.*.name, 'pawl-approved') }}
         run: |
           set -euo pipefail
           EXTRA=(--base "${BASE_REF}" --replay --ci --json)
           if ! git cat-file -e "${BASE_REF}:pawl.toml" 2>/dev/null; then
             EXTRA+=(--bootstrap)
-          fi
-          if [ "${HAS_APPROVED}" = "true" ]; then
-            EXTRA+=(--approved)
           fi
           /tmp/pawl-venv/bin/pawl guard "${EXTRA[@]}" > pawl-guard.json
 
