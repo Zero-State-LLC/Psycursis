@@ -20,8 +20,10 @@ import pytest
 
 from psycursis.backends.cdp import CdpMultiPointerBackend
 from psycursis.backends.cdp_overlay_js import _OVERLAY_RUNTIME_JS
+from psycursis.backends.mock import MockMultiCursorBackend
 from psycursis.browser_launcher import discover_browsers, discover_running_cdp, launch_browser_cdp
 from psycursis.cli import build_parser
+from psycursis.coordinator import MultiCursorCoordinator
 from psycursis.models import CursorSlot
 from psycursis.overlay import load_overlay_modules, load_overlay_runtime_js
 from psycursis.vision import load_image_rgb
@@ -457,6 +459,22 @@ def test_live_chromium_overlay_matrix() -> None:
                     if fault_rgb[i] - still_rgb[i] > 24 and fault_rgb[i] - still_rgb[i] > fault_rgb[i + 2] - still_rgb[i + 2]
                 )
                 assert redder > 100, f"Fault feedback stayed invisible while idle ({redder} px changed)"
+
+                # 6f. Lease visuals come back when the page navigates by itself, with no further action
+                from psycursis.models import RegionBounds
+
+                coord = MultiCursorCoordinator(MockMultiCursorBackend(latency_ms=0.0), cdp_backend=cdp)
+                await coord.init_pool(count=2)
+                coord.lease_cursor(cursor_id="c2", bounds=RegionBounds(9, 9, 90, 60), ttl_s=60)
+                await _eval(cdp, "window.__beforeLink = true; location.assign('/white')")
+                came_back = "window.__beforeLink ? null : window.__psycursis && window.__psycursis.semanticState()"
+                sem = None
+                nav_deadline = time.monotonic() + 5.0
+                while time.monotonic() < nav_deadline and not (sem and sem["guarded_rects"]):
+                    await asyncio.sleep(0.1)
+                    sem = await _eval(cdp, came_back)
+                assert sem and (sem["leased_cursors"], sem["guarded_rects"]) == (1, 1), f"Lease visuals lost: {sem}"
+                coord.release_cursor(cursor_id="c2")
 
                 # 7. WEBGL_lose_context recovery & no-WebGL2 Canvas2D fallback
                 await cdp.send(
