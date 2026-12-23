@@ -89,6 +89,51 @@ pawl check --json | curl -s -X POST http://127.0.0.1:8790/control/pawl \
 
 ---
 
+## 1-Command Live Demo & Harness Starter Recipes
+
+### Zero-Dep Live Demo (`examples/ag_ui_demo_server.py`)
+
+Run a self-contained AG-UI 1.0 SSE showcase (`RUN_STARTED` → 4-cursor mitosis → streaming Living Ink → Visible Futures probability arcs → crimson Pawl Ratchet Cage → remediation → emerald ratchet notch → `RUN_FINISHED`):
+
+```bash
+# Terminal 1 — stdlib-only AG-UI 1.0 demo stream (add --loop for continuous replay):
+python examples/ag_ui_demo_server.py --port 8795
+
+# Terminal 2 — attach Psycursis as its live WebGL2 visual body:
+psycursis --launch-browser --watch-ag-ui http://127.0.0.1:8795/ag-ui
+```
+
+### CopilotKit (`HttpAgent` → Psycursis `POST /ag-ui`)
+
+```ts
+import { HttpAgent } from "@ag-ui/client";
+
+export const psycursisAgent = new HttpAgent({
+  url: "http://127.0.0.1:8790/ag-ui",
+  headers: process.env.PSYCURSIS_AUTH_TOKEN
+    ? { Authorization: `Bearer ${process.env.PSYCURSIS_AUTH_TOKEN}` }
+    : {},
+});
+```
+
+### LangGraph / FastAPI (`--watch-ag-ui`)
+
+```bash
+# Start any LangGraph AG-UI SSE endpoint on :8000, then mirror it into Psycursis:
+psycursis --auto-connect --watch-ag-ui http://127.0.0.1:8000/ag-ui
+```
+
+### CrewAI / PydanticAI (Pawl + AG-UI Combined)
+
+```bash
+# Stream a CrewAI or PydanticAI AG-UI endpoint while watching Pawl reports live:
+psycursis --auto-connect --transport http --port 8790 \
+  --watch-ag-ui http://127.0.0.1:8001/ag-ui \
+  --watch-pawl /path/to/repo
+```
+
+---
+
 ## References & Attribution
 
 - **AG-UI Protocol (v1.0, MIT):** <https://github.com/ag-ui-protocol/ag-ui> · Schema: <https://ag-ui.com/spec/1.0/schema.json>

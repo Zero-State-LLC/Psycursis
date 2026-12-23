@@ -264,3 +264,37 @@ def test_cli_ag_ui_and_pawl_flags() -> None:
     assert args.watch_ag_ui == "http://127.0.0.1:8000/ag-ui"
     assert args.ag_ui_token == "abc"
     assert args.watch_pawl == "/tmp"
+
+
+def test_ag_ui_demo_server_end_to_end() -> None:
+    import importlib.util
+    from pathlib import Path
+
+    demo_path = Path(__file__).resolve().parent.parent / "examples" / "ag_ui_demo_server.py"
+    spec = importlib.util.spec_from_file_location("ag_ui_demo_server", demo_path)
+    assert spec is not None and spec.loader is not None
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+
+    async def _run() -> None:
+        srv = mod.AgUiDemoServer(host="127.0.0.1", port=0, step_delay_s=0.0)
+        host, port = await srv.start()
+        seen: list[str] = []
+
+        class _FakeCdp:
+            def _enqueue_visual(self, expr: str) -> None:
+                seen.append(expr)
+
+        coord = MultiCursorCoordinator(primary_backend=MockMultiCursorBackend())
+        coord.cdp_backend = _FakeCdp()  # type: ignore[assignment]
+        bridge = AgUiVisualBridge(coord)
+        try:
+            count = await bridge.watch_url(f"http://{host}:{port}/ag-ui")
+            assert count >= 15
+            joined = "\n".join(seen)
+            for fn in ("initSingularity", "visualMove", "showCandidates", "setPawlGate", "converge"):
+                assert fn in joined, f"Missing expected overlay call {fn} from demo server"
+        finally:
+            await srv.stop()
+
+    asyncio.run(_run())
