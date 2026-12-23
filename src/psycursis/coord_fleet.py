@@ -289,18 +289,39 @@ class CoordinatorFleetMixin:
                     contexts_per_browser=int(contexts_per_browser),
                     headless=bool(headless), base_url=base_url,
                 )
-            alloc = plan_fleet_allocation(total, nodes)
-            dispatch_res = await self.mesh.dispatch_tool(
-                "fleet_manage",
-                arguments_list=[
-                    {"action": "spawn_local", "count": alloc[n["name"]],
-                     "isolation": isolation, "contexts_per_browser": int(contexts_per_browser),
-                     "headless": bool(headless), "base_url": base_url}
-                    for n in nodes if alloc.get(n["name"], 0) > 0
-                ],
-                strategy="round_robin",
-                retry_failover=False,
+            healthy_nodes = [n for n in nodes if n.get("healthy", True)] or nodes
+            alloc = plan_fleet_allocation(total, healthy_nodes)
+            targets = [(n["name"], alloc[n["name"]]) for n in healthy_nodes if alloc.get(n["name"], 0) > 0]
+            import asyncio as _aio
+
+            per_node = list(
+                await _aio.gather(
+                    *(
+                        self.mesh.dispatch_to_node(
+                            nname,
+                            "fleet_manage",
+                            {
+                                "action": "spawn_local",
+                                "count": ncount,
+                                "isolation": isolation,
+                                "contexts_per_browser": int(contexts_per_browser),
+                                "headless": bool(headless),
+                                "base_url": base_url,
+                            },
+                        )
+                        for nname, ncount in targets
+                    )
+                )
             )
+            errors = sum(1 for r in per_node if not r.get("ok"))
+            dispatch_res = {
+                "nodes_queried": len(targets),
+                "total_dispatched": len(per_node),
+                "strategy": "targeted",
+                "failovers": 0,
+                "errors": errors,
+                "results": per_node,
+            }
             return {"requested_browsers": total, "allocation": alloc, "dispatch": dispatch_res}
         if act == "fanout":
             tname = tool_name or ("cdp_navigate" if urls else "pool_status")

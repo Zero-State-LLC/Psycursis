@@ -22,10 +22,12 @@
 ### 4. Enforceable Governance Suite (`tests/test_architecture_governance.py`)
 - Added 9 automated checks (including negative self-tests proving the cycle, version, and `os.replace` detectors fail on reintroduction) covering circular imports, version parity, atomic storage usage, test helper deduplication, MCP tool/resource/prompt parity, and zero `.innerHTML` in CDP overlay JS.
 
-## Pending Confirmation (Major / Higher-Risk Refactors — Not Executed Yet)
+## Resolution (Completed Across v7.1–v8.3)
 
-1. **Merge `refactor/entropy-reduction` worktree into `main` & push to GitHub.**
-2. **Split `src/psycursis/coordinator.py` (3,229 LOC)** into deep domain collaborators (e.g. `pool_manager`, `qa_runner`, `orbital_facade`). Deferred pending confirmation because it touches the central orchestration surface across ~15 test modules.
-3. **Split `src/psycursis/backends/cdp.py` (2,083 LOC)** into CDP transport/session manager, DOM snapshot/input ops, and CSP-safe overlay runtime JS asset.
-4. **Extract shared web-deck chrome/CSS/drawer** from `swarm_playground.html`, `obstacle_course.html`, and `trace_cinema.html` (avoiding duplicating header/drawer markup across 3 decks).
-5. **Install optional dev linters (`ruff`, `mypy`)** in `.venv` so CI lint/type configs in `pyproject.toml` can also run locally.
+All five follow-up items originally deferred here have been completed (see [`ENTROPY_PROGRESS.md`](./ENTROPY_PROGRESS.md)):
+
+1. **Merged `refactor/entropy-reduction` worktree into `main` & pushed to GitHub.**
+2. **Split `src/psycursis/coordinator.py`** into five domain mixins (`coord_cdp.py`, `coord_swarm.py`, `coord_fleet.py`, `coord_qa.py`, `coord_vision.py`).
+3. **Split `src/psycursis/backends/cdp.py`** into focused modules (`cdp_ws.py`, `cdp_windows.py`, `cdp_extensions.py`, `cdp_overlay_js.py`, and modular `src/psycursis/overlay/*.js`).
+4. **Extracted shared web-deck chrome/CSS** into `examples/psycursis_chrome.css`, linked by `swarm_playground.html`, `obstacle_course.html`, and `trace_cinema.html` (enforced by `test_web_decks_use_shared_chrome_css`).
+5. **Installed and enforced dev linters/type-checkers (`ruff`, `mypy`)** both locally and in `.github/workflows/ci.yml`.

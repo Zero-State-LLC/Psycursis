@@ -443,14 +443,19 @@ class CoordinatorQaMixin:
             ready_count = 0
             total_tasks = max(len(cids), len(targets)) if scenario == "simultaneous_click" else len(targets)
 
-            async def _worker(idx: int) -> dict[str, Any]:
+            async def _worker(
+                idx: int,
+                _it: int = it,
+                _release: asyncio.Event = release,
+                _total: int = total_tasks,
+            ) -> dict[str, Any]:
                 nonlocal ready_count
                 cid = cids[idx % len(cids)]
                 spec = targets[idx % len(targets)]
                 ready_count += 1
-                if ready_count >= total_tasks:
-                    release.set()
-                await release.wait()
+                if ready_count >= _total:
+                    _release.set()
+                await _release.wait()
                 if scenario == "simultaneous_click":
                     return await self.click(
                         cid,
@@ -472,7 +477,7 @@ class CoordinatorQaMixin:
                     )
                 return await self.type_text(
                     cid,
-                    text=str(spec.get("value", spec.get("text", f"race-{it}-{idx}"))),
+                    text=str(spec.get("value", spec.get("text", f"race-{_it}-{idx}"))),
                     element_token=spec.get("element_token"),
                     ref=spec.get("ref"),
                     x=float(spec["x"]) if spec.get("x") is not None else None,

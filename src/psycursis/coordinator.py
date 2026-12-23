@@ -4,8 +4,9 @@ from __future__ import annotations
 
 import asyncio
 import time
+from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
-from typing import Any, AsyncIterator
+from typing import Any
 
 from .backends.base import CursorBackend
 from .backends.cdp import CdpMultiPointerBackend, CdpMultiTabPool, send_browser_cdp
@@ -107,7 +108,6 @@ class MultiCursorCoordinator(
         self.context_registry: CdpContextRegistry = CdpContextRegistry()
         self.watchers: VisionWatcherManager = VisionWatcherManager()
         self.paused: bool = False
-        self._pause_event: asyncio.Event | None = None
         self._watcher_tasks: dict[str, asyncio.Task[Any]] = {}
         self._auto_isolated_contexts: list[tuple[str, str]] = []
         self._escalations: dict[str, dict[str, Any]] = {}
@@ -970,11 +970,6 @@ class MultiCursorCoordinator(
 
     def set_paused(self, paused: bool) -> dict[str, Any]:
         self.paused = bool(paused)
-        if self._pause_event is not None:
-            if self.paused:
-                self._pause_event.clear()
-            else:
-                self._pause_event.set()
         self.event_bus.publish("swarm_pause_state", {"paused": self.paused})
         return {"ok": True, "paused": self.paused}
 

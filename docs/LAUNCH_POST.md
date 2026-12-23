@@ -10,7 +10,7 @@
 > - Agent screenshot leak (`16` cursors): **0 px** (`byte_identical: true`) · 60s 64-cursor JS heap delta: **+0.047 MB**
 > - **AG-UI 1.0** ([`ag-ui-protocol/ag-ui`](https://github.com/ag-ui-protocol/ag-ui), MIT): `GET /events?format=ag-ui`, `POST /ag-ui`, `--watch-ag-ui <url>`
 > - **Pawl Ratchet** ([`Zero-State-LLC/pawl`](https://github.com/Zero-State-LLC/pawl), Apache-2.0): crimson octagonal containment cage + emerald 12-tooth notch wave (`15_effect_ratchet.js`), `pawl.toml`, `.github/workflows/pawl.yml`
-> - **Verified on `main`:** `172 passed, 1 skipped` (`pytest`), `23 + 2` Rust tests, `ruff`/`mypy` 0 errors, **13/13** CI + Pawl Ratchet checks green (`overlay_js_innerhtml_hits = 0`, `mcp_tool_count = 75`, `ui_qa_a11y_min_score = 100`, `screenshot_leak_pixels = 0`).
+> - **Verified:** `185 passed, 1 skipped` (`pytest`: `174` unit + `11` E2E/overlay), `23 + 4` Rust tests, `ruff`/`mypy` 0 errors, `overlay_js_innerhtml_hits = 0`, `mcp_tool_count = 75`, `ui_qa_a11y_min_score = 100`, `screenshot_leak_pixels = 0`.
 
 ---
 

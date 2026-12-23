@@ -3,10 +3,12 @@
 from __future__ import annotations
 
 import asyncio
+import base64
 import hmac
 import json
 import urllib.parse
 import uuid
+from collections import OrderedDict
 from typing import Any
 
 from . import __version__
@@ -39,6 +41,10 @@ class StreamableHttpMcpServer:
         port: int = 8790,
         allowed_origins: list[str] | tuple[str, ...] | set[str] | None = None,
         auth_token: str | None = None,
+        max_body_bytes: int = 16 * 1024 * 1024,
+        max_sessions: int = 4096,
+        body_read_timeout_s: float = 15.0,
+        max_header_lines: int = 128,
     ) -> None:
         self.mcp_server = mcp_server
         self.host = host
@@ -49,11 +55,15 @@ class StreamableHttpMcpServer:
         self.auth_token: str | None = (
             (auth_token.strip() or None) if auth_token is not None else None
         )
+        self.max_body_bytes = max(1, int(max_body_bytes))
+        self.max_sessions = max(1, int(max_sessions))
+        self.body_read_timeout_s = max(0.05, float(body_read_timeout_s))
+        self.max_header_lines = max(8, int(max_header_lines))
         self._server: asyncio.AbstractServer | None = None
         self.bound_port: int | None = None
         self._sse_stop = asyncio.Event()
         self._sse_writers: set[asyncio.StreamWriter] = set()
-        self._sessions: set[str] = set()
+        self._sessions: OrderedDict[str, None] = OrderedDict()
         self._session_protocols: dict[str, str] = {}
         self._http_requests_total: int = 0
 
@@ -90,9 +100,7 @@ class StreamableHttpMcpServer:
 
     async def start(self) -> tuple[str, int]:
         self._sse_stop.clear()
-        self._server = await asyncio.start_server(
-            self._handle_client, self.host, self.port
-        )
+        self._server = await asyncio.start_server(self._handle_client, self.host, self.port)
         sockets = list(self._server.sockets or ())
         if sockets:
             sock_addr = sockets[0].getsockname()
@@ -139,11 +147,7 @@ class StreamableHttpMcpServer:
                     has_cc = True
                 extra += f"{k}: {v}\r\n"
         cc_line = "" if has_cc else "Cache-Control: no-cache\r\n"
-        cors_line = (
-            f"Access-Control-Allow-Origin: {cors_origin}\r\n"
-            if cors_origin is not None
-            else ""
-        )
+        cors_line = f"Access-Control-Allow-Origin: {cors_origin}\r\n" if cors_origin is not None else ""
         header = (
             f"HTTP/1.1 {status} {reason}\r\n"
             f"Content-Type: {content_type}\r\n"
@@ -250,9 +254,8 @@ class StreamableHttpMcpServer:
         cursor_id: str,
         fps: float = 5.0,
         max_frames: int = 0,
+        cors_origin: str = "*",
     ) -> None:
-        import base64 as _b64
-
         coord = self.mcp_server.coordinator
         clamped_fps = max(1.0, min(15.0, float(fps)))
         interval = 1.0 / clamped_fps
@@ -263,12 +266,12 @@ class StreamableHttpMcpServer:
                 "HTTP/1.1 200 OK\r\n"
                 "Content-Type: multipart/x-mixed-replace; boundary=psyframe\r\n"
                 "Cache-Control: no-store\r\n"
-                "Access-Control-Allow-Origin: *\r\n"
+                f"Access-Control-Allow-Origin: {cors_origin}\r\n"
                 "Connection: close\r\n\r\n"
             ).encode("ascii")
             writer.write(head)
             await writer.drain()
-            while max_frames <= 0 or sent < max_frames:
+            while not self._sse_stop.is_set() and (max_frames <= 0 or sent < max_frames):
                 cdp = coord.cdp_pool.backend_for_cursor(cursor_id) or coord.cdp_backend
                 if cdp is None or not cdp.is_available():
                     break
@@ -277,7 +280,7 @@ class StreamableHttpMcpServer:
                     b64 = shot.get("data_base64") or shot.get("data")
                     if not b64:
                         break
-                    raw = _b64.b64decode(b64)
+                    raw = base64.b64decode(b64)
                     part = (
                         f"--psyframe\r\n"
                         f"Content-Type: image/jpeg\r\n"
@@ -292,11 +295,503 @@ class StreamableHttpMcpServer:
                     break
                 if max_frames > 0 and sent >= max_frames:
                     break
-                await asyncio.sleep(interval)
+                try:
+                    await asyncio.wait_for(self._sse_stop.wait(), timeout=interval)
+                    break
+                except asyncio.TimeoutError:
+                    pass
         except (ConnectionError, BrokenPipeError, asyncio.CancelledError):
             pass
         finally:
             self._sse_writers.discard(writer)
+
+    def _parse_headers(
+        self, lines: list[str]
+    ) -> tuple[dict[str, str], int | None, tuple[int, str, bytes] | None]:
+        headers: dict[str, str] = {}
+        content_length_val: int | None = None
+        header_count = 0
+        for line in lines:
+            if ":" not in line:
+                continue
+            header_count += 1
+            if header_count > self.max_header_lines:
+                return headers, None, (431, "Request Header Fields Too Large", b'{"error":"Too many headers"}')
+            k, v = line.split(":", 1)
+            key = k.strip().lower()
+            val = v.strip()
+            if key == "content-length":
+                try:
+                    parsed_len = int(val)
+                except ValueError:
+                    parsed_len = -1
+                if parsed_len < 0:
+                    return headers, None, (400, "Bad Request", b'{"error":"Invalid Content-Length"}')
+                if content_length_val is not None and content_length_val != parsed_len:
+                    return headers, None, (400, "Bad Request", b'{"error":"Conflicting Content-Length headers"}')
+                content_length_val = parsed_len
+            elif key == "transfer-encoding" and "chunked" in val.lower():
+                return headers, None, (501, "Not Implemented", b'{"error":"Chunked Transfer-Encoding not supported"}')
+            headers[key] = val
+        return headers, content_length_val, None
+
+    async def _read_body(
+        self,
+        reader: asyncio.StreamReader,
+        writer: asyncio.StreamWriter,
+        content_length: int,
+        cors_origin: str,
+    ) -> bytes | None:
+        if content_length > self.max_body_bytes:
+            await self._write_response(
+                writer, 413, "Payload Too Large", "application/json", b'{"error":"Payload Too Large"}',
+                cors_origin=cors_origin,
+            )
+            return None
+        if content_length <= 0:
+            return b""
+        try:
+            return await asyncio.wait_for(
+                reader.readexactly(content_length), timeout=self.body_read_timeout_s
+            )
+        except asyncio.TimeoutError:
+            await self._write_response(
+                writer, 408, "Request Timeout", "application/json",
+                b'{"error":"Request body read timeout"}', cors_origin=cors_origin,
+            )
+            return None
+        except asyncio.IncompleteReadError:
+            await self._write_response(
+                writer, 400, "Bad Request", "application/json",
+                b'{"error":"Truncated request body"}', cors_origin=cors_origin,
+            )
+            return None
+
+    async def _handle_health(
+        self, writer: asyncio.StreamWriter, headers: dict[str, str], cors_origin: str
+    ) -> None:
+        is_authed = (self.auth_token is None) or self._is_authorized(headers)
+        if not is_authed:
+            data: dict[str, Any] = {
+                "ok": True, "name": "psycursis", "version": __version__, "authenticated": False,
+            }
+        else:
+            coord = self.mcp_server.coordinator
+            data = {
+                "ok": True,
+                "name": "psycursis",
+                "version": __version__,
+                "authenticated": True,
+                "transport": "streamable-http",
+                "tools": len(self.mcp_server._tools),
+                "tool_profile": self.mcp_server.tool_profile,
+                "sessions": len(self._sessions),
+                "sse_subscribers": coord.event_bus.subscriber_count,
+                "paused": bool(getattr(coord, "paused", False)),
+                "pending_escalations": len(getattr(coord, "_escalations", {})),
+                "wormholes": coord.wormholes.stats(active_cursors=len(coord.slots)),
+                "local_fleet": coord.local_fleet.status(),
+            }
+        await self._write_response(
+            writer, 200, "OK", "application/json", json.dumps(data).encode("utf-8"), cors_origin=cors_origin
+        )
+
+    async def _handle_root(self, writer: asyncio.StreamWriter, cors_origin: str) -> None:
+        nst = native_status()
+        payload = json.dumps(
+            {
+                "ok": True,
+                "name": "psycursis",
+                "version": __version__,
+                "abi_version": nst.get("abi_version"),
+                "transport": "streamable-http",
+                "tool_profile": self.mcp_server.tool_profile,
+                "tools": len(self.mcp_server._tools),
+                "resources": len(_RESOURCE_DEFINITIONS),
+                "prompts": len(_PROMPT_DEFINITIONS),
+                "endpoints": [
+                    "GET /", "GET /health", "GET /metrics", "GET /events",
+                    "GET /events?format=ag-ui", "POST /ag-ui", "GET /stream",
+                    "GET /stream/<cursor_id>", "GET /stream/<cursor_id>/mjpeg",
+                    "GET /control/playbooks", "POST /control/pause", "POST /control/resume",
+                    "POST /control/escalations", "POST /control/pawl", "POST /control/playbook",
+                    "POST /mcp",
+                ],
+                "ag_ui_protocol_version": AG_UI_PROTOCOL_VERSION,
+            }
+        ).encode("utf-8")
+        await self._write_response(writer, 200, "OK", "application/json", payload, cors_origin=cors_origin)
+
+    async def _handle_metrics(self, writer: asyncio.StreamWriter, cors_origin: str) -> None:
+        coord = self.mcp_server.coordinator
+        nst = native_status()
+        ver_s = _prom_escape(__version__)
+        abi_s = _prom_escape(nst.get("abi_version") or "none")
+        prof_s = _prom_escape(self.mcp_server.tool_profile)
+        try:
+            playbooks_total = len(coord.playbooks.list_playbooks())
+        except Exception:
+            playbooks_total = 0
+        try:
+            watchers_snap = coord.watchers.snapshot()
+            watchers_active = sum(
+                1 for w in watchers_snap.get("watchers", [])
+                if isinstance(w, dict) and w.get("active", True)
+            )
+        except Exception:
+            watchers_active = 0
+        try:
+            contexts_total = len(coord.context_registry.list().get("contexts", []))
+        except Exception:
+            contexts_total = 0
+        try:
+            heatmap_snap = coord.heatmap.snapshot()
+            heatmap_points = int(heatmap_snap.get("total_points", len(heatmap_snap.get("cells", []))))
+        except Exception:
+            heatmap_points = 0
+        lines_out = [
+            "# HELP psycursis_info Build and ABI metadata for this Psycursis server.",
+            "# TYPE psycursis_info gauge",
+            f'psycursis_info{{version="{ver_s}",abi="{abi_s}",profile="{prof_s}"}} 1',
+            "# HELP psycursis_active_cursors Number of active cursor slots in the pool.",
+            "# TYPE psycursis_active_cursors gauge",
+            f"psycursis_active_cursors {len(coord.slots)}",
+            "# HELP psycursis_paused Whether Mission Control pause gate is engaged (1=paused).",
+            "# TYPE psycursis_paused gauge",
+            f"psycursis_paused {1 if getattr(coord, 'paused', False) else 0}",
+            "# HELP psycursis_pending_escalations Number of pending human escalation requests.",
+            "# TYPE psycursis_pending_escalations gauge",
+            f"psycursis_pending_escalations {len(getattr(coord, '_escalations', {}))}",
+            "# HELP psycursis_sse_subscribers Active SSE /stream subscribers.",
+            "# TYPE psycursis_sse_subscribers gauge",
+            f"psycursis_sse_subscribers {coord.event_bus.subscriber_count}",
+            "# HELP psycursis_playbooks_total Saved swarm playbooks available.",
+            "# TYPE psycursis_playbooks_total gauge",
+            f"psycursis_playbooks_total {playbooks_total}",
+            "# HELP psycursis_watchers_active Active System-0 ROI visual watchers.",
+            "# TYPE psycursis_watchers_active gauge",
+            f"psycursis_watchers_active {watchers_active}",
+            "# HELP psycursis_contexts_total Registered isolated CDP browser contexts.",
+            "# TYPE psycursis_contexts_total gauge",
+            f"psycursis_contexts_total {contexts_total}",
+            "# HELP psycursis_heatmap_points Recorded cursor friction heatmap points.",
+            "# TYPE psycursis_heatmap_points gauge",
+            f"psycursis_heatmap_points {heatmap_points}",
+            "# HELP psycursis_http_requests_total Total HTTP requests handled since startup.",
+            "# TYPE psycursis_http_requests_total counter",
+            f"psycursis_http_requests_total {self._http_requests_total}",
+            "",
+        ]
+        await self._write_response(
+            writer, 200, "OK", "text/plain; version=0.0.4; charset=utf-8",
+            "\n".join(lines_out).encode("utf-8"),
+            extra_headers={"Cache-Control": "no-store"}, cors_origin=cors_origin,
+        )
+
+    async def _handle_stream_list(self, writer: asyncio.StreamWriter, cors_origin: str) -> None:
+        coord = self.mcp_server.coordinator
+        ctx_map: dict[str, str] = {}
+        try:
+            for ctx in coord.context_registry.list().get("contexts", []):
+                for bound in ctx.get("cursor_ids", []):
+                    ctx_map[str(bound)] = str(ctx.get("context_id", ""))
+        except Exception:
+            pass
+        cursors = [
+            {
+                "cursor_id": cid, "label": slot.label, "color": slot.color,
+                "cdp_target_id": slot.cdp_target_id, "context_id": ctx_map.get(cid),
+                "stream_url": f"/stream/{cid}",
+            }
+            for cid, slot in coord.slots.items()
+        ]
+        payload = json.dumps({"ok": True, "version": __version__, "count": len(cursors), "cursors": cursors}).encode("utf-8")
+        await self._write_response(writer, 200, "OK", "application/json", payload, cors_origin=cors_origin)
+
+    async def _handle_stream_frame(
+        self, writer: asyncio.StreamWriter, path_only: str, query_str: str, cors_origin: str
+    ) -> None:
+        cid = path_only.split("/stream/", 1)[1].strip()
+        qs = urllib.parse.parse_qs(query_str)
+        req_fmt = (qs.get("format", ["jpeg"])[0] or "jpeg").lower()
+        fmt = "png" if req_fmt == "png" else "jpeg"
+        mime = "image/png" if fmt == "png" else "image/jpeg"
+        coord = self.mcp_server.coordinator
+        cdp = coord.cdp_pool.backend_for_cursor(cid) or coord.cdp_backend
+        if cdp is not None and cdp.is_available():
+            try:
+                shot = await cdp.screenshot(fmt=fmt, quality=72, hide_overlay=False)
+                b64 = shot.get("data_base64") or shot.get("data")
+                if b64:
+                    await self._write_response(
+                        writer, 200, "OK", mime, base64.b64decode(b64),
+                        extra_headers={"Cache-Control": "no-store"}, cors_origin=cors_origin,
+                    )
+                    return
+            except Exception:
+                pass
+        payload = json.dumps({"ok": False, "cursor_id": cid, "reason": "no_live_cdp_tab"}).encode("utf-8")
+        await self._write_response(
+            writer, 200, "OK", "application/json", payload,
+            extra_headers={"Cache-Control": "no-store"}, cors_origin=cors_origin,
+        )
+
+    async def _handle_control(
+        self, writer: asyncio.StreamWriter, path: str, body: bytes, cors_origin: str
+    ) -> None:
+        coord = self.mcp_server.coordinator
+        sub = path.split("/control/", 1)[1].strip()
+        try:
+            data = json.loads(body.decode("utf-8")) if body else {}
+        except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+            err_ctrl = json.dumps({"error": f"Invalid JSON: {exc}"}).encode("utf-8")
+            await self._write_response(writer, 400, "Bad Request", "application/json", err_ctrl, cors_origin=cors_origin)
+            return
+        if not isinstance(data, dict):
+            await self._write_response(
+                writer, 400, "Bad Request", "application/json", b'{"error":"Expected JSON object"}',
+                cors_origin=cors_origin,
+            )
+            return
+        if sub == "pause":
+            res: Any = coord.set_paused(True)
+        elif sub == "resume":
+            res = coord.set_paused(False)
+        elif sub == "approve-esc":
+            cid = str(data.get("cursor_id") or "")
+            decision = str(data.get("decision") or "approve")
+            res = await coord.swarm_resume(cursor_id=cid, decision=decision, reason=data.get("reason"))
+            coord.event_bus.publish("esc_resolved", {"cursor_id": cid, "decision": decision})
+        elif sub == "bubble":
+            res = await coord.coop_set_human_bubble(
+                x=float(data.get("x", 0.0)), y=float(data.get("y", 0.0)),
+                radius=float(data.get("radius", 90.0)), active=bool(data.get("active", True)),
+            )
+        elif sub == "command":
+            res = await coord.swarm_command(str(data.get("text") or "").strip())
+        elif sub == "pawl":
+            report_raw = data.get("report")
+            report: dict[str, Any] = report_raw if isinstance(report_raw, dict) else data
+            pawl_cid = str(data["cursor_id"]) if data.get("cursor_id") else None
+            pawl_pid = int(data["pointer_id"]) if isinstance(data.get("pointer_id"), int) else None
+            res = await publish_pawl_verdict(coord, report, cursor_id=pawl_cid, pointer_id=pawl_pid)
+        elif sub == "playbook":
+            res = await coord.playbook_manage(
+                action=str(data.get("action") or "list"), name=data.get("name"),
+                params=data.get("params"), fallback_to_jev=bool(data.get("fallback_to_jev", True)),
+            )
+        else:
+            await self._write_response(
+                writer, 404, "Not Found", "application/json", b'{"error":"Unknown control endpoint"}',
+                cors_origin=cors_origin,
+            )
+            return
+        await self._write_response(
+            writer, 200, "OK", "application/json", json.dumps({"ok": True, "result": res}).encode("utf-8"),
+            cors_origin=cors_origin,
+        )
+
+    async def _handle_ag_ui(
+        self, writer: asyncio.StreamWriter, body: bytes, cors_origin: str
+    ) -> None:
+        try:
+            ag_input = json.loads(body.decode("utf-8")) if body else {}
+        except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+            err_ag = json.dumps({"error": f"Invalid JSON: {exc}"}).encode("utf-8")
+            await self._write_response(writer, 400, "Bad Request", "application/json", err_ag, cors_origin=cors_origin)
+            return
+        if not isinstance(ag_input, dict):
+            await self._write_response(
+                writer, 400, "Bad Request", "application/json",
+                b'{"error":"Expected JSON object RunAgentInput"}', cors_origin=cors_origin,
+            )
+            return
+        fwd_raw = ag_input.get("forwardedProps")
+        fwd: dict[str, Any] = fwd_raw if isinstance(fwd_raw, dict) else {}
+        cmd_text = str(fwd["psycursis_command"]).strip() if fwd.get("psycursis_command") else None
+        oneshot = bool(ag_input.get("oneshot", False) or fwd.get("oneshot", False))
+        await self._stream_events(
+            writer, ag_ui_format=True,
+            thread_id=str(ag_input.get("threadId") or "psycursis-default"),
+            run_id=str(ag_input.get("runId") or uuid.uuid4().hex[:12]),
+            oneshot=oneshot, command_text=cmd_text, cors_origin=cors_origin or "*",
+        )
+
+    async def _reject_bad_protocol(
+        self, writer: asyncio.StreamWriter, req_proto: str, cors_origin: str
+    ) -> bool:
+        if not (req_proto and req_proto not in _SUPPORTED_PROTOCOLS):
+            return False
+        err_proto = json.dumps(
+            {
+                "jsonrpc": "2.0", "id": None,
+                "error": {"code": -32600, "message": f"Unsupported Mcp-Protocol-Version: {req_proto}"},
+            }
+        ).encode("utf-8")
+        await self._write_response(writer, 400, "Bad Request", "application/json", err_proto, cors_origin=cors_origin)
+        return True
+
+    async def _handle_mcp_delete(
+        self, writer: asyncio.StreamWriter, headers: dict[str, str], cors_origin: str
+    ) -> None:
+        if await self._reject_bad_protocol(writer, headers.get("mcp-protocol-version", "").strip(), cors_origin):
+            return
+        sid = headers.get("mcp-session-id", "").strip()
+        if sid:
+            self._sessions.pop(sid, None)
+            self._session_protocols.pop(sid, None)
+        payload = json.dumps({"closed": True, "session_id": sid or None}).encode("utf-8")
+        await self._write_response(writer, 200, "OK", "application/json", payload, cors_origin=cors_origin)
+
+    async def _handle_mcp_post(
+        self, writer: asyncio.StreamWriter, headers: dict[str, str], body: bytes, cors_origin: str
+    ) -> None:
+        req_proto = headers.get("mcp-protocol-version", "").strip()
+        if await self._reject_bad_protocol(writer, req_proto, cors_origin):
+            return
+        try:
+            msg_raw: Any = json.loads(body.decode("utf-8"))
+        except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+            err = json.dumps(
+                {"jsonrpc": "2.0", "id": None, "error": {"code": -32700, "message": f"Parse error: {exc}"}}
+            ).encode("utf-8")
+            await self._write_response(writer, 400, "Bad Request", "application/json", err, cors_origin=cors_origin)
+            return
+        if not isinstance(msg_raw, dict):
+            err = json.dumps(
+                {"jsonrpc": "2.0", "id": None, "error": {"code": -32600, "message": "Invalid Request: expected JSON object"}}
+            ).encode("utf-8")
+            await self._write_response(writer, 400, "Bad Request", "application/json", err, cors_origin=cors_origin)
+            return
+
+        extra_headers: dict[str, str] = {}
+        req_sid = headers.get("mcp-session-id", "").strip()
+        is_initialize = msg_raw.get("method") == "initialize"
+        sid = ""
+        if is_initialize:
+            sid = uuid.uuid4().hex
+            while len(self._sessions) >= self.max_sessions:
+                evicted, _ = self._sessions.popitem(last=False)
+                self._session_protocols.pop(evicted, None)
+            self._sessions[sid] = None
+            extra_headers["Mcp-Session-Id"] = sid
+        elif req_sid and req_sid in self._sessions:
+            self._sessions.move_to_end(req_sid)
+            extra_headers["Mcp-Session-Id"] = req_sid
+
+        resp = await self.mcp_server.handle_message(msg_raw)
+        if is_initialize:
+            negotiated = _SUPPORTED_PROTOCOLS[-1]
+            result_obj = resp.get("result") if isinstance(resp, dict) else None
+            if isinstance(result_obj, dict) and isinstance(result_obj.get("protocolVersion"), str):
+                negotiated = result_obj["protocolVersion"]
+            self._session_protocols[sid] = negotiated
+            extra_headers["Mcp-Protocol-Version"] = negotiated
+        else:
+            extra_headers["Mcp-Protocol-Version"] = (
+                req_proto or self._session_protocols.get(req_sid) or _SUPPORTED_PROTOCOLS[-1]
+            )
+
+        if resp is None:
+            await self._write_response(
+                writer, 202, "Accepted", "application/json", b"",
+                extra_headers=extra_headers, cors_origin=cors_origin,
+            )
+            return
+        encoded = json.dumps(resp)
+        if "text/event-stream" in headers.get("accept", ""):
+            await self._write_response(
+                writer, 200, "OK", "text/event-stream",
+                f"event: message\ndata: {encoded}\n\n".encode("utf-8"),
+                extra_headers=extra_headers, cors_origin=cors_origin,
+            )
+        else:
+            await self._write_response(
+                writer, 200, "OK", "application/json", encoded.encode("utf-8"),
+                extra_headers=extra_headers, cors_origin=cors_origin,
+            )
+
+    async def _handle_mjpeg_request(
+        self, writer: asyncio.StreamWriter, path_only: str, query_str: str, cors_origin: str
+    ) -> None:
+        cid = path_only.split("/stream/", 1)[1][: -len("/mjpeg")].strip("/")
+        qs = urllib.parse.parse_qs(query_str)
+        try:
+            fps = float(qs.get("fps", ["5"])[0])
+        except ValueError:
+            fps = 5.0
+        try:
+            max_frames = int(qs.get("max_frames", ["0"])[0])
+        except ValueError:
+            max_frames = 0
+        await self._stream_mjpeg(
+            writer, cid, fps=fps, max_frames=max(0, max_frames), cors_origin=cors_origin or "*"
+        )
+
+    async def _handle_events_sse(
+        self, writer: asyncio.StreamWriter, query_str: str, cors_origin: str
+    ) -> None:
+        qs_ev = urllib.parse.parse_qs(query_str)
+        req_fmt = (qs_ev.get("format", [""])[0] or "").lower()
+        oneshot = (qs_ev.get("oneshot", [""])[0] or "").lower() in {"1", "true", "yes"}
+        await self._stream_events(
+            writer,
+            ag_ui_format=req_fmt in {"ag-ui", "agui"},
+            thread_id=qs_ev.get("threadId", [None])[0],
+            run_id=qs_ev.get("runId", [None])[0],
+            oneshot=oneshot,
+            cors_origin=cors_origin or "*",
+        )
+
+    async def _handle_control_playbooks(self, writer: asyncio.StreamWriter, cors_origin: str) -> None:
+        items = self.mcp_server.coordinator.playbooks.list_playbooks()
+        payload = json.dumps({"ok": True, "count": len(items), "playbooks": items}).encode("utf-8")
+        await self._write_response(writer, 200, "OK", "application/json", payload, cors_origin=cors_origin)
+
+    async def _handle_events_recent(self, writer: asyncio.StreamWriter, cors_origin: str) -> None:
+        coord = self.mcp_server.coordinator
+        payload = json.dumps(
+            {
+                "ok": True, "version": __version__, "events": coord.event_bus.recent(60),
+                "sketch": coord.sketch_board.snapshot(), "heatmap": coord.heatmap.snapshot(),
+            }
+        ).encode("utf-8")
+        await self._write_response(writer, 200, "OK", "application/json", payload, cors_origin=cors_origin)
+
+    async def _route_request(
+        self,
+        method: str,
+        raw_path: str,
+        headers: dict[str, str],
+        body: bytes,
+        writer: asyncio.StreamWriter,
+        cors_origin: str,
+    ) -> None:
+        path_only, _qsep, query_str = raw_path.partition("?")
+        exact = {
+            ("GET", "/"): lambda: self._handle_root(writer, cors_origin),
+            ("GET", "/metrics"): lambda: self._handle_metrics(writer, cors_origin),
+            ("GET", "/stream"): lambda: self._handle_stream_list(writer, cors_origin),
+            ("GET", "/control/playbooks"): lambda: self._handle_control_playbooks(writer, cors_origin),
+            ("GET", "/events/recent"): lambda: self._handle_events_recent(writer, cors_origin),
+            ("GET", "/events"): lambda: self._handle_events_sse(writer, query_str, cors_origin),
+            ("POST", "/ag-ui"): lambda: self._handle_ag_ui(writer, body, cors_origin),
+            ("DELETE", "/mcp"): lambda: self._handle_mcp_delete(writer, headers, cors_origin),
+            ("POST", "/mcp"): lambda: self._handle_mcp_post(writer, headers, body, cors_origin),
+        }
+        handler = exact.get((method, path_only))
+        if handler is not None:
+            await handler()
+        elif method == "GET" and path_only.startswith("/stream/") and path_only.endswith("/mjpeg"):
+            await self._handle_mjpeg_request(writer, path_only, query_str, cors_origin)
+        elif method == "GET" and path_only.startswith("/stream/"):
+            await self._handle_stream_frame(writer, path_only, query_str, cors_origin)
+        elif method == "POST" and path_only.startswith("/control/"):
+            await self._handle_control(writer, path_only, body, cors_origin)
+        else:
+            await self._write_response(
+                writer, 404, "Not Found", "application/json", b'{"error":"Not Found"}', cors_origin=cors_origin
+            )
 
     async def _handle_client(
         self, reader: asyncio.StreamReader, writer: asyncio.StreamWriter
@@ -309,8 +804,7 @@ class StreamableHttpMcpServer:
 
         resp_cors_origin: str | None = "*"
         try:
-            header_text = header_bytes.decode("latin1")
-            lines = header_text.split("\r\n")
+            lines = header_bytes.decode("latin1").split("\r\n")
             req_parts = lines[0].split(" ")
             if len(req_parts) < 2:
                 await self._write_response(writer, 400, "Bad Request", "text/plain", b"Bad Request")
@@ -318,608 +812,42 @@ class StreamableHttpMcpServer:
             method, raw_path = req_parts[0].upper(), req_parts[1]
             self._http_requests_total += 1
             path = raw_path.split("?", 1)[0]
-            headers: dict[str, str] = {}
-            for line in lines[1:]:
-                if ":" in line:
-                    k, v = line.split(":", 1)
-                    headers[k.strip().lower()] = v.strip()
 
-            content_length = int(headers.get("content-length", "0") or "0")
-            body = await reader.readexactly(content_length) if content_length > 0 else b""
+            headers, content_length_val, hdr_err = self._parse_headers(lines[1:])
+            if hdr_err is not None:
+                st, rsn, msg = hdr_err
+                await self._write_response(writer, st, rsn, "application/json", msg, cors_origin=resp_cors_origin)
+                return
 
             has_origin = "origin" in headers
             origin = headers.get("origin")
             if has_origin and not self._is_origin_allowed(origin):
-                err_origin = json.dumps(
-                    {"error": "Forbidden origin", "origin": origin}
-                ).encode("utf-8")
-                await self._write_response(
-                    writer,
-                    403,
-                    "Forbidden",
-                    "application/json",
-                    err_origin,
-                    cors_origin=None,
-                )
+                err_origin = json.dumps({"error": "Forbidden origin", "origin": origin}).encode("utf-8")
+                await self._write_response(writer, 403, "Forbidden", "application/json", err_origin, cors_origin=None)
                 return
 
             resp_cors_origin = origin if (has_origin and origin) else "*"
-
             if method == "OPTIONS":
-                await self._write_response(
-                    writer,
-                    204,
-                    "No Content",
-                    "text/plain",
-                    b"",
-                    cors_origin=resp_cors_origin,
-                )
+                await self._write_response(writer, 204, "No Content", "text/plain", b"", cors_origin=resp_cors_origin)
                 return
-
             if method == "GET" and path == "/health":
-                is_authed = (self.auth_token is None) or self._is_authorized(headers)
-                if not is_authed:
-                    payload = json.dumps(
-                        {
-                            "ok": True,
-                            "name": "psycursis",
-                            "version": __version__,
-                            "authenticated": False,
-                        }
-                    ).encode("utf-8")
-                else:
-                    coord = self.mcp_server.coordinator
-                    payload = json.dumps(
-                        {
-                            "ok": True,
-                            "name": "psycursis",
-                            "version": __version__,
-                            "authenticated": True,
-                            "transport": "streamable-http",
-                            "tools": len(self.mcp_server._tools),
-                            "tool_profile": self.mcp_server.tool_profile,
-                            "sessions": len(self._sessions),
-                            "sse_subscribers": coord.event_bus.subscriber_count,
-                            "paused": bool(getattr(coord, "paused", False)),
-                            "pending_escalations": len(getattr(coord, "_escalations", {})),
-                            "wormholes": coord.wormholes.stats(active_cursors=len(coord.slots)),
-                            "local_fleet": coord.local_fleet.status(),
-                        }
-                    ).encode("utf-8")
-                await self._write_response(
-                    writer, 200, "OK", "application/json", payload, cors_origin=resp_cors_origin
-                )
+                await self._handle_health(writer, headers, resp_cors_origin)
                 return
-
             if self.auth_token is not None and not self._is_authorized(headers):
                 await self._write_response(
-                    writer,
-                    401,
-                    "Unauthorized",
-                    "application/json",
-                    b'{"error":"Unauthorized"}',
-                    extra_headers={"WWW-Authenticate": "Bearer"},
-                    cors_origin=resp_cors_origin,
+                    writer, 401, "Unauthorized", "application/json", b'{"error":"Unauthorized"}',
+                    extra_headers={"WWW-Authenticate": "Bearer"}, cors_origin=resp_cors_origin,
                 )
                 return
 
-            if method == "GET" and path == "/":
-                nst = native_status()
-                payload = json.dumps(
-                    {
-                        "ok": True,
-                        "name": "psycursis",
-                        "version": __version__,
-                        "abi_version": nst.get("abi_version"),
-                        "transport": "streamable-http",
-                        "tool_profile": self.mcp_server.tool_profile,
-                        "tools": len(self.mcp_server._tools),
-                        "resources": len(_RESOURCE_DEFINITIONS),
-                        "prompts": len(_PROMPT_DEFINITIONS),
-                        "endpoints": [
-                            "GET /",
-                            "GET /health",
-                            "GET /metrics",
-                            "GET /events",
-                            "GET /events?format=ag-ui",
-                            "POST /ag-ui",
-                            "GET /stream",
-                            "GET /stream/<cursor_id>",
-                            "GET /stream/<cursor_id>/mjpeg",
-                            "GET /control/playbooks",
-                            "POST /control/pause",
-                            "POST /control/resume",
-                            "POST /control/escalations",
-                            "POST /control/pawl",
-                            "POST /control/playbook",
-                            "POST /mcp",
-                        ],
-                        "ag_ui_protocol_version": AG_UI_PROTOCOL_VERSION,
-                    }
-                ).encode("utf-8")
-                await self._write_response(
-                    writer, 200, "OK", "application/json", payload, cors_origin=resp_cors_origin
-                )
+            body = await self._read_body(reader, writer, content_length_val or 0, resp_cors_origin)
+            if body is None:
                 return
-
-            if method == "GET" and path == "/metrics":
-                coord = self.mcp_server.coordinator
-                nst = native_status()
-                ver_s = _prom_escape(__version__)
-                abi_s = _prom_escape(nst.get("abi_version") or "none")
-                prof_s = _prom_escape(self.mcp_server.tool_profile)
-                try:
-                    playbooks_total = len(coord.playbooks.list_playbooks())
-                except Exception:
-                    playbooks_total = 0
-                try:
-                    watchers_snap = coord.watchers.snapshot()
-                    watchers_active = sum(
-                        1
-                        for w in watchers_snap.get("watchers", [])
-                        if isinstance(w, dict) and w.get("active", True)
-                    )
-                except Exception:
-                    watchers_active = 0
-                try:
-                    contexts_total = len(coord.context_registry.list().get("contexts", []))
-                except Exception:
-                    contexts_total = 0
-                try:
-                    heatmap_snap = coord.heatmap.snapshot()
-                    heatmap_points = int(
-                        heatmap_snap.get("total_points", len(heatmap_snap.get("cells", [])))
-                    )
-                except Exception:
-                    heatmap_points = 0
-                lines_out = [
-                    "# HELP psycursis_info Build and ABI metadata for this Psycursis server.",
-                    "# TYPE psycursis_info gauge",
-                    f'psycursis_info{{version="{ver_s}",abi="{abi_s}",profile="{prof_s}"}} 1',
-                    "# HELP psycursis_active_cursors Number of active cursor slots in the pool.",
-                    "# TYPE psycursis_active_cursors gauge",
-                    f"psycursis_active_cursors {len(coord.slots)}",
-                    "# HELP psycursis_paused Whether Mission Control pause gate is engaged (1=paused).",
-                    "# TYPE psycursis_paused gauge",
-                    f"psycursis_paused {1 if getattr(coord, 'paused', False) else 0}",
-                    "# HELP psycursis_pending_escalations Number of pending human escalation requests.",
-                    "# TYPE psycursis_pending_escalations gauge",
-                    f"psycursis_pending_escalations {len(getattr(coord, '_escalations', {}))}",
-                    "# HELP psycursis_sse_subscribers Active SSE /stream subscribers.",
-                    "# TYPE psycursis_sse_subscribers gauge",
-                    f"psycursis_sse_subscribers {coord.event_bus.subscriber_count}",
-                    "# HELP psycursis_playbooks_total Saved swarm playbooks available.",
-                    "# TYPE psycursis_playbooks_total gauge",
-                    f"psycursis_playbooks_total {playbooks_total}",
-                    "# HELP psycursis_watchers_active Active System-0 ROI visual watchers.",
-                    "# TYPE psycursis_watchers_active gauge",
-                    f"psycursis_watchers_active {watchers_active}",
-                    "# HELP psycursis_contexts_total Registered isolated CDP browser contexts.",
-                    "# TYPE psycursis_contexts_total gauge",
-                    f"psycursis_contexts_total {contexts_total}",
-                    "# HELP psycursis_heatmap_points Recorded cursor friction heatmap points.",
-                    "# TYPE psycursis_heatmap_points gauge",
-                    f"psycursis_heatmap_points {heatmap_points}",
-                    "# HELP psycursis_http_requests_total Total HTTP requests handled since startup.",
-                    "# TYPE psycursis_http_requests_total counter",
-                    f"psycursis_http_requests_total {self._http_requests_total}",
-                    "",
-                ]
-                await self._write_response(
-                    writer,
-                    200,
-                    "OK",
-                    "text/plain; version=0.0.4; charset=utf-8",
-                    "\n".join(lines_out).encode("utf-8"),
-                    extra_headers={"Cache-Control": "no-store"},
-                    cors_origin=resp_cors_origin,
-                )
-                return
-
-            path_only, _qsep, query_str = raw_path.partition("?")
-            if method == "GET" and path_only == "/stream":
-                coord = self.mcp_server.coordinator
-                ctx_map: dict[str, str] = {}
-                try:
-                    for ctx in coord.context_registry.list().get("contexts", []):
-                        for bound in ctx.get("cursor_ids", []):
-                            ctx_map[str(bound)] = str(ctx.get("context_id", ""))
-                except Exception:
-                    pass
-                cursors = [
-                    {
-                        "cursor_id": cid,
-                        "label": slot.label,
-                        "color": slot.color,
-                        "cdp_target_id": slot.cdp_target_id,
-                        "context_id": ctx_map.get(cid),
-                        "stream_url": f"/stream/{cid}",
-                    }
-                    for cid, slot in coord.slots.items()
-                ]
-                payload = json.dumps(
-                    {
-                        "ok": True,
-                        "version": __version__,
-                        "count": len(cursors),
-                        "cursors": cursors,
-                    }
-                ).encode("utf-8")
-                await self._write_response(
-                    writer, 200, "OK", "application/json", payload, cors_origin=resp_cors_origin
-                )
-                return
-
-            if method == "GET" and path_only.startswith("/stream/") and path_only.endswith("/mjpeg"):
-                import urllib.parse as _uparse
-
-                inner = path_only.split("/stream/", 1)[1]
-                cid = inner[: -len("/mjpeg")].strip("/")
-                qs = _uparse.parse_qs(query_str)
-                try:
-                    fps = float(qs.get("fps", ["5"])[0])
-                except ValueError:
-                    fps = 5.0
-                try:
-                    max_frames = int(qs.get("max_frames", ["0"])[0])
-                except ValueError:
-                    max_frames = 0
-                await self._stream_mjpeg(writer, cid, fps=fps, max_frames=max(0, max_frames))
-                return
-
-            if method == "GET" and path_only.startswith("/stream/"):
-                import urllib.parse as _uparse
-
-                cid = path_only.split("/stream/", 1)[1].strip()
-                qs = _uparse.parse_qs(query_str)
-                req_fmt = (qs.get("format", ["jpeg"])[0] or "jpeg").lower()
-                fmt = "png" if req_fmt == "png" else "jpeg"
-                mime = "image/png" if fmt == "png" else "image/jpeg"
-                coord = self.mcp_server.coordinator
-                cdp = coord.cdp_pool.backend_for_cursor(cid) or coord.cdp_backend
-                if cdp is not None and cdp.is_available():
-                    try:
-                        shot = await cdp.screenshot(fmt=fmt, quality=72, hide_overlay=False)
-                        b64 = shot.get("data_base64") or shot.get("data")
-                        if b64:
-                            import base64 as _b64
-
-                            raw = _b64.b64decode(b64)
-                            await self._write_response(
-                                writer,
-                                200,
-                                "OK",
-                                mime,
-                                raw,
-                                extra_headers={"Cache-Control": "no-store"},
-                                cors_origin=resp_cors_origin,
-                            )
-                            return
-                    except Exception:
-                        pass
-                payload = json.dumps({"ok": False, "cursor_id": cid, "reason": "no_live_cdp_tab"}).encode("utf-8")
-                await self._write_response(
-                    writer,
-                    200,
-                    "OK",
-                    "application/json",
-                    payload,
-                    extra_headers={"Cache-Control": "no-store"},
-                    cors_origin=resp_cors_origin,
-                )
-                return
-
-            if method == "GET" and path_only == "/control/playbooks":
-                coord = self.mcp_server.coordinator
-                items = coord.playbooks.list_playbooks()
-                payload = json.dumps({"ok": True, "count": len(items), "playbooks": items}).encode("utf-8")
-                await self._write_response(
-                    writer, 200, "OK", "application/json", payload, cors_origin=resp_cors_origin
-                )
-                return
-
-            if method == "POST" and path.startswith("/control/"):
-                coord = self.mcp_server.coordinator
-                sub = path.split("/control/", 1)[1].strip()
-                data = json.loads(body.decode("utf-8")) if body else {}
-                if sub == "pause":
-                    res = coord.set_paused(True)
-                elif sub == "resume":
-                    res = coord.set_paused(False)
-                elif sub == "approve-esc":
-                    cid = str(data.get("cursor_id") or "")
-                    decision = str(data.get("decision") or "approve")
-                    res = await coord.swarm_resume(cursor_id=cid, decision=decision, reason=data.get("reason"))
-                    coord.event_bus.publish("esc_resolved", {"cursor_id": cid, "decision": decision})
-                elif sub == "bubble":
-                    res = await coord.coop_set_human_bubble(
-                        x=float(data.get("x", 0.0)),
-                        y=float(data.get("y", 0.0)),
-                        radius=float(data.get("radius", 90.0)),
-                        active=bool(data.get("active", True)),
-                    )
-                elif sub == "command":
-                    text = str(data.get("text") or "").strip()
-                    res = await coord.swarm_command(text)
-                elif sub == "pawl":
-                    report_raw = data.get("report")
-                    report: dict[str, Any] = (
-                        report_raw
-                        if isinstance(report_raw, dict)
-                        else (data if isinstance(data, dict) else {})
-                    )
-                    pawl_cid: str | None = (
-                        str(data["cursor_id"]) if data.get("cursor_id") else None
-                    )
-                    pawl_pid: int | None = (
-                        int(data["pointer_id"])
-                        if isinstance(data.get("pointer_id"), int)
-                        else None
-                    )
-                    res = await publish_pawl_verdict(
-                        coord, report, cursor_id=pawl_cid, pointer_id=pawl_pid
-                    )
-                elif sub == "playbook":
-                    res = await coord.playbook_manage(
-                        action=str(data.get("action") or "list"),
-                        name=data.get("name"),
-                        params=data.get("params"),
-                        fallback_to_jev=bool(data.get("fallback_to_jev", True)),
-                    )
-                else:
-                    await self._write_response(
-                        writer,
-                        404,
-                        "Not Found",
-                        "application/json",
-                        b'{"error":"Unknown control endpoint"}',
-                        cors_origin=resp_cors_origin,
-                    )
-                    return
-                await self._write_response(
-                    writer,
-                    200,
-                    "OK",
-                    "application/json",
-                    json.dumps({"ok": True, "result": res}).encode("utf-8"),
-                    cors_origin=resp_cors_origin,
-                )
-                return
-
-            if method == "GET" and path == "/events/recent":
-                coord = self.mcp_server.coordinator
-                payload = json.dumps(
-                    {
-                        "ok": True,
-                        "version": __version__,
-                        "events": coord.event_bus.recent(60),
-                        "sketch": coord.sketch_board.snapshot(),
-                        "heatmap": coord.heatmap.snapshot(),
-                    }
-                ).encode("utf-8")
-                await self._write_response(
-                    writer, 200, "OK", "application/json", payload, cors_origin=resp_cors_origin
-                )
-                return
-
-            if method == "GET" and path == "/events":
-                qs_ev = urllib.parse.parse_qs(query_str)
-                req_fmt = (qs_ev.get("format", [""])[0] or "").lower()
-                is_ag_ui = req_fmt in {"ag-ui", "agui"}
-                oneshot = (qs_ev.get("oneshot", [""])[0] or "").lower() in {"1", "true", "yes"}
-                await self._stream_events(
-                    writer,
-                    ag_ui_format=is_ag_ui,
-                    thread_id=qs_ev.get("threadId", [None])[0],
-                    run_id=qs_ev.get("runId", [None])[0],
-                    oneshot=oneshot,
-                    cors_origin=resp_cors_origin or "*",
-                )
-                return
-
-            if method == "POST" and path == "/ag-ui":
-                try:
-                    ag_input = json.loads(body.decode("utf-8")) if body else {}
-                except (UnicodeDecodeError, json.JSONDecodeError) as exc:
-                    err_ag = json.dumps({"error": f"Invalid JSON: {exc}"}).encode("utf-8")
-                    await self._write_response(
-                        writer,
-                        400,
-                        "Bad Request",
-                        "application/json",
-                        err_ag,
-                        cors_origin=resp_cors_origin,
-                    )
-                    return
-                if not isinstance(ag_input, dict):
-                    await self._write_response(
-                        writer,
-                        400,
-                        "Bad Request",
-                        "application/json",
-                        b'{"error":"Expected JSON object RunAgentInput"}',
-                        cors_origin=resp_cors_origin,
-                    )
-                    return
-                fwd_raw = ag_input.get("forwardedProps")
-                fwd: dict[str, Any] = fwd_raw if isinstance(fwd_raw, dict) else {}
-                cmd_text = str(fwd["psycursis_command"]).strip() if fwd.get("psycursis_command") else None
-                oneshot = bool(ag_input.get("oneshot", False) or fwd.get("oneshot", False))
-                await self._stream_events(
-                    writer,
-                    ag_ui_format=True,
-                    thread_id=str(ag_input.get("threadId") or "psycursis-default"),
-                    run_id=str(ag_input.get("runId") or uuid.uuid4().hex[:12]),
-                    oneshot=oneshot,
-                    command_text=cmd_text,
-                    cors_origin=resp_cors_origin or "*",
-                )
-                return
-
-            if method == "DELETE" and path == "/mcp":
-                req_proto = headers.get("mcp-protocol-version", "").strip()
-                if req_proto and req_proto not in _SUPPORTED_PROTOCOLS:
-                    err_proto = json.dumps(
-                        {
-                            "jsonrpc": "2.0",
-                            "id": None,
-                            "error": {
-                                "code": -32600,
-                                "message": f"Unsupported Mcp-Protocol-Version: {req_proto}",
-                            },
-                        }
-                    ).encode("utf-8")
-                    await self._write_response(
-                        writer,
-                        400,
-                        "Bad Request",
-                        "application/json",
-                        err_proto,
-                        cors_origin=resp_cors_origin,
-                    )
-                    return
-                sid = headers.get("mcp-session-id", "").strip()
-                if sid:
-                    self._sessions.discard(sid)
-                    self._session_protocols.pop(sid, None)
-                payload = json.dumps({"closed": True, "session_id": sid or None}).encode("utf-8")
-                await self._write_response(
-                    writer,
-                    200,
-                    "OK",
-                    "application/json",
-                    payload,
-                    cors_origin=resp_cors_origin,
-                )
-                return
-
-            if method == "POST" and path == "/mcp":
-                req_proto = headers.get("mcp-protocol-version", "").strip()
-                if req_proto and req_proto not in _SUPPORTED_PROTOCOLS:
-                    err_proto = json.dumps(
-                        {
-                            "jsonrpc": "2.0",
-                            "id": None,
-                            "error": {
-                                "code": -32600,
-                                "message": f"Unsupported Mcp-Protocol-Version: {req_proto}",
-                            },
-                        }
-                    ).encode("utf-8")
-                    await self._write_response(
-                        writer,
-                        400,
-                        "Bad Request",
-                        "application/json",
-                        err_proto,
-                        cors_origin=resp_cors_origin,
-                    )
-                    return
-                try:
-                    msg: dict[str, Any] = json.loads(body.decode("utf-8"))
-                except (UnicodeDecodeError, json.JSONDecodeError) as exc:
-                    err = json.dumps(
-                        {
-                            "jsonrpc": "2.0",
-                            "id": None,
-                            "error": {"code": -32700, "message": f"Parse error: {exc}"},
-                        }
-                    ).encode("utf-8")
-                    await self._write_response(
-                        writer,
-                        400,
-                        "Bad Request",
-                        "application/json",
-                        err,
-                        cors_origin=resp_cors_origin,
-                    )
-                    return
-
-                extra_headers: dict[str, str] = {}
-                req_sid = headers.get("mcp-session-id", "").strip()
-                is_initialize = msg.get("method") == "initialize"
-                sid = ""
-                if is_initialize:
-                    sid = uuid.uuid4().hex
-                    self._sessions.add(sid)
-                    extra_headers["Mcp-Session-Id"] = sid
-                elif req_sid and req_sid in self._sessions:
-                    extra_headers["Mcp-Session-Id"] = req_sid
-
-                resp = await self.mcp_server.handle_message(msg)
-                if is_initialize:
-                    negotiated = _SUPPORTED_PROTOCOLS[-1]
-                    if isinstance(resp, dict):
-                        result_obj = resp.get("result")
-                        if isinstance(result_obj, dict) and isinstance(
-                            result_obj.get("protocolVersion"), str
-                        ):
-                            negotiated = result_obj["protocolVersion"]
-                    self._session_protocols[sid] = negotiated
-                    extra_headers["Mcp-Protocol-Version"] = negotiated
-                else:
-                    extra_headers["Mcp-Protocol-Version"] = (
-                        req_proto
-                        or self._session_protocols.get(req_sid)
-                        or _SUPPORTED_PROTOCOLS[-1]
-                    )
-
-                if resp is None:
-                    await self._write_response(
-                        writer,
-                        202,
-                        "Accepted",
-                        "application/json",
-                        b"",
-                        extra_headers=extra_headers,
-                        cors_origin=resp_cors_origin,
-                    )
-                    return
-
-                accept = headers.get("accept", "")
-                encoded = json.dumps(resp)
-                if "text/event-stream" in accept:
-                    sse = f"event: message\ndata: {encoded}\n\n".encode("utf-8")
-                    await self._write_response(
-                        writer,
-                        200,
-                        "OK",
-                        "text/event-stream",
-                        sse,
-                        extra_headers=extra_headers,
-                        cors_origin=resp_cors_origin,
-                    )
-                else:
-                    await self._write_response(
-                        writer,
-                        200,
-                        "OK",
-                        "application/json",
-                        encoded.encode("utf-8"),
-                        extra_headers=extra_headers,
-                        cors_origin=resp_cors_origin,
-                    )
-                return
-
-            await self._write_response(
-                writer,
-                404,
-                "Not Found",
-                "application/json",
-                b'{"error":"Not Found"}',
-                cors_origin=resp_cors_origin,
-            )
+            await self._route_request(method, raw_path, headers, body, writer, resp_cors_origin)
         except Exception as exc:
             err = json.dumps({"error": str(exc)}).encode("utf-8")
             try:
-                await self._write_response(
-                    writer,
-                    500,
-                    "Internal Server Error",
-                    "application/json",
-                    err,
-                    cors_origin=resp_cors_origin,
-                )
+                await self._write_response(writer, 500, "Internal Server Error", "application/json", err, cors_origin=resp_cors_origin)
             except Exception:
                 pass
         finally:

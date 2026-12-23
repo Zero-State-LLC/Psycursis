@@ -237,7 +237,11 @@ def launch_browser_cdp(
     """Launch a Chromium-family browser configured for remote CDP debugging."""
     chosen = binary
     if not chosen:
-        candidates = [b for b in discover_browsers() if not b["is_snap_stub"]]
+        candidates = [
+            b
+            for b in discover_browsers()
+            if not b["is_snap_stub"] and b.get("platform") != "wsl_host"
+        ]
         if not candidates:
             raise RuntimeError(
                 "No runnable Chromium-family browser found (install Chrome/Chromium or pass binary)."

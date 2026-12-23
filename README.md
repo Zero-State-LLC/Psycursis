@@ -306,10 +306,10 @@ Run the reproducible benchmark suite or scored obstacle course from the CLI:
 ## Tests
 
 ```bash
-# Python unit, governance & live Chromium E2E suite (172 passed, 1 skipped)
+# Python unit, governance & live Chromium E2E suite (185 passed, 1 skipped)
 .venv/bin/python -m pytest -v
 
-# Zero-crate Rust native core (abi=800) & overlay compositor tests (23 + 2 passed)
+# Zero-crate Rust native core (abi=800) & overlay compositor tests (23 + 4 passed)
 cargo test --manifest-path rust/psycursis-core/Cargo.toml
 cargo test --manifest-path rust/psycursis-overlay/Cargo.toml
 

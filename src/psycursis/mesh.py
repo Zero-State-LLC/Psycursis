@@ -346,6 +346,39 @@ class FleetMesh:
             "results": results,
         }
 
+    async def dispatch_to_node(
+        self,
+        node_name: str,
+        tool_name: str,
+        arguments: dict[str, Any] | None = None,
+        timeout: float = 8.0,
+    ) -> dict[str, Any]:
+        """Dispatch one MCP tool call directly to a named registered node."""
+        node = self._nodes.get(str(node_name))
+        if node is None:
+            raise KeyError(f"Unknown fleet node: {node_name!r}")
+        rpc = {
+            "jsonrpc": "2.0",
+            "id": 1,
+            "method": "tools/call",
+            "params": {"name": tool_name, "arguments": arguments or {}},
+        }
+        try:
+            resp = await asyncio.to_thread(
+                _post_json_rpc,
+                f"{node['url']}/mcp",
+                rpc,
+                timeout,
+                node.get("auth_token"),
+            )
+            node["healthy"] = True
+            node["consecutive_failures"] = 0
+            return {"node": node["name"], "url": node["url"], "ok": True, "response": resp}
+        except Exception as exc:
+            node["healthy"] = False
+            node["consecutive_failures"] = int(node.get("consecutive_failures", 0)) + 1
+            return {"node": node["name"], "url": node["url"], "ok": False, "error": str(exc)}
+
     async def relay_wormhole(
         self,
         dest_node: str,

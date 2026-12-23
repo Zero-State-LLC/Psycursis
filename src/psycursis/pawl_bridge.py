@@ -24,7 +24,7 @@ from pathlib import Path
 from typing import Any
 
 from .policy import redact_sensitive_data, redact_sensitive_text
-from .storage import atomic_write_json, read_json_safe
+from .storage import atomic_write_json, atomic_write_text, read_json_safe
 
 PAWL_SCHEMA_VERSION = 1
 PAWL_REPO_URL = "https://github.com/Zero-State-LLC/pawl"
@@ -171,7 +171,7 @@ async def publish_pawl_verdict(
             resolved_pid = 101 + int(getattr(slot, "index", 0))
     verdict = normalize_pawl_report(report, cursor_id=cursor_id, pointer_id=resolved_pid)
 
-    setattr(coord, "_last_pawl_verdict", verdict)
+    coord._last_pawl_verdict = verdict
 
     bus = getattr(coord, "event_bus", None)
     if bus is not None:
@@ -290,8 +290,7 @@ def export_ui_qa_junit(results: dict[str, Any], out_path: Path | str) -> Path:
             fail.text = redact_sensitive_text(str(chk.get("detail") or chk.get("message") or ""))
 
     xml_str = '<?xml version="1.0" encoding="utf-8"?>\n' + ET.tostring(suite, encoding="unicode") + "\n"
-    target.write_text(xml_str, encoding="utf-8")
-    return target
+    return atomic_write_text(target, xml_str, encoding="utf-8")
 
 
 def export_ui_qa_metrics(results: dict[str, Any], out_path: Path | str) -> Path:

@@ -8,13 +8,13 @@ from pathlib import Path
 from typing import Any
 
 
-def atomic_write_json(path: Path | str, payload: Any, *, indent: int = 2) -> Path:
-    """Atomically write UTF-8 JSON to `path` via a PID-scoped sibling temp file."""
+def atomic_write_text(path: Path | str, text: str, *, encoding: str = "utf-8") -> Path:
+    """Atomically write text to `path` via a PID-scoped sibling temp file."""
     target = Path(path)
     target.parent.mkdir(parents=True, exist_ok=True)
     tmp = target.with_name(f".{target.name}.{os.getpid()}.tmp")
     try:
-        tmp.write_text(json.dumps(payload, indent=indent), encoding="utf-8")
+        tmp.write_text(text, encoding=encoding)
         os.replace(tmp, target)
     except Exception:
         try:
@@ -23,6 +23,11 @@ def atomic_write_json(path: Path | str, payload: Any, *, indent: int = 2) -> Pat
             pass
         raise
     return target
+
+
+def atomic_write_json(path: Path | str, payload: Any, *, indent: int = 2) -> Path:
+    """Atomically write UTF-8 JSON to `path` via a PID-scoped sibling temp file."""
+    return atomic_write_text(path, json.dumps(payload, indent=indent), encoding="utf-8")
 
 
 def read_json_safe(path: Path | str, default: Any = None) -> Any:

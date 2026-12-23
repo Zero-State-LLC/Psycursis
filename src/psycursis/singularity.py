@@ -124,7 +124,7 @@ def plan_dag_waves(nodes: list[dict[str, Any]]) -> list[list[dict[str, Any]]]:
         raw_deps = raw.get("depends_on") or raw.get("deps") or []
         deps_map[nid] = [str(d) for d in raw_deps]
 
-    indegree: dict[str, int] = {nid: 0 for nid in by_id}
+    indegree: dict[str, int] = dict.fromkeys(by_id, 0)
     children: dict[str, list[str]] = {nid: [] for nid in by_id}
     for nid, deps in deps_map.items():
         for dep in deps:

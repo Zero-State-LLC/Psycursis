@@ -287,7 +287,7 @@ class CoordinatorCdpMixin:
                     return cid, {"ok": False, "error": str(exc)}
 
             results = await asyncio.gather(*(_snap_one(cid, b) for cid, b in targets))
-            tabs = {cid: data for cid, data in results}
+            tabs = dict(results)
             return {"all_tabs": True, "count": len(tabs), "tabs": tabs}
 
         if cursor_id is not None:

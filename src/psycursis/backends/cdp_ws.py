@@ -19,8 +19,16 @@ _WS_GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
 class AsyncWebSocketClient:
     """Hardened RFC 6455 WebSocket client supporting fragmentation and ping/pong keepalives."""
 
-    def __init__(self, url: str) -> None:
+    def __init__(
+        self,
+        url: str,
+        *,
+        connect_timeout_s: float = 10.0,
+        max_frame_bytes: int = 32 * 1024 * 1024,
+    ) -> None:
         self.url = url
+        self.connect_timeout_s = max(0.05, float(connect_timeout_s))
+        self.max_frame_bytes = max(1, int(max_frame_bytes))
         self._reader: asyncio.StreamReader | None = None
         self._writer: asyncio.StreamWriter | None = None
         self._write_lock = asyncio.Lock()
@@ -41,38 +49,52 @@ class AsyncWebSocketClient:
         if parsed.query:
             path = f"{path}?{parsed.query}"
 
-        self._reader, self._writer = await asyncio.open_connection(
-            host, port, ssl=use_ssl if use_ssl else None
+        self._reader, self._writer = await asyncio.wait_for(
+            asyncio.open_connection(host, port, ssl=use_ssl if use_ssl else None),
+            timeout=self.connect_timeout_s,
         )
-        key = base64.b64encode(os.urandom(16)).decode("ascii")
-        expected_accept = base64.b64encode(
-            hashlib.sha1((key + _WS_GUID).encode("ascii")).digest()
-        ).decode("ascii")
+        try:
+            key = base64.b64encode(os.urandom(16)).decode("ascii")
+            expected_accept = base64.b64encode(
+                hashlib.sha1((key + _WS_GUID).encode("ascii")).digest()
+            ).decode("ascii")
 
-        host_header = f"{host}:{port}" if parsed.port else host
-        request = (
-            f"GET {path} HTTP/1.1\r\n"
-            f"Host: {host_header}\r\n"
-            "Upgrade: websocket\r\n"
-            "Connection: Upgrade\r\n"
-            f"Sec-WebSocket-Key: {key}\r\n"
-            "Sec-WebSocket-Version: 13\r\n\r\n"
-        )
-        self._writer.write(request.encode("ascii"))
-        await self._writer.drain()
+            host_header = f"{host}:{port}" if parsed.port else host
+            request = (
+                f"GET {path} HTTP/1.1\r\n"
+                f"Host: {host_header}\r\n"
+                "Upgrade: websocket\r\n"
+                "Connection: Upgrade\r\n"
+                f"Sec-WebSocket-Key: {key}\r\n"
+                "Sec-WebSocket-Version: 13\r\n\r\n"
+            )
+            self._writer.write(request.encode("ascii"))
+            await self._writer.drain()
 
-        header_bytes = await self._reader.readuntil(b"\r\n\r\n")
-        header_text = header_bytes.decode("latin1")
-        lines = header_text.split("\r\n")
-        if "101" not in lines[0]:
-            raise RuntimeError(f"WebSocket handshake failed: {lines[0]}")
-        headers: dict[str, str] = {}
-        for line in lines[1:]:
-            if ":" in line:
-                k, v = line.split(":", 1)
-                headers[k.strip().lower()] = v.strip()
-        if headers.get("sec-websocket-accept") != expected_accept:
-            raise RuntimeError("WebSocket Sec-WebSocket-Accept mismatch")
+            header_bytes = await asyncio.wait_for(
+                self._reader.readuntil(b"\r\n\r\n"), timeout=self.connect_timeout_s
+            )
+            header_text = header_bytes.decode("latin1")
+            lines = header_text.split("\r\n")
+            if "101" not in lines[0]:
+                raise RuntimeError(f"WebSocket handshake failed: {lines[0]}")
+            headers: dict[str, str] = {}
+            for line in lines[1:]:
+                if ":" in line:
+                    k, v = line.split(":", 1)
+                    headers[k.strip().lower()] = v.strip()
+            if headers.get("sec-websocket-accept") != expected_accept:
+                raise RuntimeError("WebSocket Sec-WebSocket-Accept mismatch")
+        except Exception:
+            if self._writer is not None:
+                self._writer.close()
+                try:
+                    await self._writer.wait_closed()
+                except OSError:
+                    pass
+            self._reader = None
+            self._writer = None
+            raise
 
     async def _send_frame(self, opcode: int, payload: bytes) -> None:
         if self._writer is None:
@@ -105,6 +127,7 @@ class AsyncWebSocketClient:
         if self._reader is None:
             raise ConnectionError("WebSocket is not connected")
         fragments: list[bytes] = []
+        fragments_len = 0
         assembling_text = False
         while True:
             first_two = await self._reader.readexactly(2)
@@ -117,6 +140,12 @@ class AsyncWebSocketClient:
                 (length,) = struct.unpack("!H", await self._reader.readexactly(2))
             elif length == 127:
                 (length,) = struct.unpack("!Q", await self._reader.readexactly(8))
+                if length & (1 << 63):
+                    raise ValueError("Invalid 64-bit WebSocket payload length (MSB set)")
+            if length > self.max_frame_bytes:
+                raise ValueError(
+                    f"WebSocket frame payload {length} exceeds max_frame_bytes ({self.max_frame_bytes})"
+                )
             mask_key = await self._reader.readexactly(4) if masked else b""
             payload = await self._reader.readexactly(length)
             if masked:
@@ -137,16 +166,25 @@ class AsyncWebSocketClient:
                     return payload.decode("utf-8")
                 assembling_text = True
                 fragments = [payload]
+                fragments_len = len(payload)
                 if fin:
                     assembling_text = False
                     return b"".join(fragments).decode("utf-8")
                 continue
 
             if opcode == 0x0 and assembling_text:
+                fragments_len += len(payload)
+                if fragments_len > self.max_frame_bytes:
+                    fragments.clear()
+                    assembling_text = False
+                    raise ValueError(
+                        f"WebSocket reassembled message exceeds max_frame_bytes ({self.max_frame_bytes})"
+                    )
                 fragments.append(payload)
                 if fin:
                     data = b"".join(fragments)
                     fragments.clear()
+                    fragments_len = 0
                     assembling_text = False
                     return data.decode("utf-8")
                 continue

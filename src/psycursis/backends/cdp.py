@@ -8,6 +8,7 @@ import fnmatch
 import json
 import logging
 import time
+from collections import deque
 from pathlib import Path
 from typing import Any
 
@@ -116,9 +117,9 @@ class CdpMultiPointerBackend:
         self.snapshot_eval_count: int = 0
         # v1.0 OOPIF sessions & live telemetry buffers
         self._oopif_sessions: dict[str, dict[str, Any]] = {}
-        self.console_errors: list[dict[str, Any]] = []
-        self.network_errors: list[dict[str, Any]] = []
-        self.dialog_events: list[dict[str, Any]] = []
+        self.console_errors: deque[dict[str, Any]] = deque(maxlen=500)
+        self.network_errors: deque[dict[str, Any]] = deque(maxlen=500)
+        self.dialog_events: deque[dict[str, Any]] = deque(maxlen=500)
         self._dialog_tasks: set[asyncio.Task[Any]] = set()
         # v4.0 CDP Fetch chaos fault-injection rules
         self._fault_rules: list[dict[str, Any]] = []

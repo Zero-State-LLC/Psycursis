@@ -547,11 +547,11 @@ class CoordinatorSwarmMixin:
             slot = self._resolve_slot(cid)
             bb_keys = self.blackboard.snapshot()["keys"]
 
-            def _interp(val: Any) -> Any:
+            def _interp(val: Any, _bb_keys: dict[str, Any] = bb_keys) -> Any:
                 if not isinstance(val, str):
                     return val
                 out = val
-                for k, v in bb_keys.items():
+                for k, v in _bb_keys.items():
                     out = out.replace("{" + k + "}", str(v))
                 return out
 
@@ -820,7 +820,11 @@ class CoordinatorSwarmMixin:
                     if not resumed:
                         paused_stopped = True
                         break
-                async def _run_node(idx: int, node: dict[str, Any]) -> tuple[str, dict[str, Any]]:
+                async def _run_node(
+                    idx: int,
+                    node: dict[str, Any],
+                    _wi: int = wi,
+                ) -> tuple[str, dict[str, Any]]:
                     nid = str(node["id"])
                     cid = str(node.get("cursor_id") or cursor_ids[idx % len(cursor_ids)])
                     t0 = time.monotonic()
@@ -832,17 +836,17 @@ class CoordinatorSwarmMixin:
                             step = await self.swarm_step(
                                 goals=[{"cursor_id": cid, "goal": str(node.get("goal") or node.get("label") or nid)}],
                                 target=resolved,
-                                step_index=wi,
+                                step_index=_wi,
                             )
                             out = step["results"][0]
                         dt = round((time.monotonic() - t0) * 1000.0, 2)
                         self.blackboard.publish(f"dag:{nid}", out.get("status", "ok"), publisher=cid)
                         self.memory.record("dag", nid, success=True, latency_ms=dt, note=title)
-                        return nid, {"ok": True, "cursor_id": cid, "wave": wi + 1, "elapsed_ms": dt, "output": out}
+                        return nid, {"ok": True, "cursor_id": cid, "wave": _wi + 1, "elapsed_ms": dt, "output": out}
                     except Exception as exc:
                         dt = round((time.monotonic() - t0) * 1000.0, 2)
                         self.memory.record("dag", nid, success=False, latency_ms=dt, note=str(exc))
-                        return nid, {"ok": False, "cursor_id": cid, "wave": wi + 1, "elapsed_ms": dt, "error": str(exc)}
+                        return nid, {"ok": False, "cursor_id": cid, "wave": _wi + 1, "elapsed_ms": dt, "error": str(exc)}
 
                 wave_out = await asyncio.gather(*(_run_node(i, n) for i, n in enumerate(wave)))
                 for nid, nres in wave_out:
