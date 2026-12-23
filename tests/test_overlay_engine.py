@@ -69,8 +69,10 @@ def test_overlay_modules_load_and_packaged() -> None:
         "12_effect_ink.js",
         "13_effect_mitosis.js",
         "14_effect_futures.js",
+        "15_effect_ratchet.js",
     ):
         assert required in mods, f"Missing overlay module {required!r}"
+    assert len(mods) == 9
     js = load_overlay_runtime_js()
     assert js == _OVERLAY_RUNTIME_JS
     assert "innerHTML" not in js, "Forbidden innerHTML substring found in overlay JS"
@@ -328,6 +330,23 @@ def test_live_chromium_overlay_matrix() -> None:
                 assert csp_stats["shadow_mode"] == "closed"
                 # Confirm no CSP style block made HUD overflow viewport width
                 # (HUD lives inside closed shadow root, so check page console errors == 0)
+                await _eval(
+                    cdp,
+                    """window.__psycursis.setPawlGate({
+                        status: 'fail', kind: 'guard', blocked: true, pointer_id: 101,
+                        rules: [{ rule: 'SKIP_ADDED', path: 'tests/x.py', message: 'skip added' }],
+                        next_steps: ['Revert skip']
+                    })""",
+                )
+                assert (await _eval(cdp, "window.__psycursis.pawlState()"))["locked"] is True
+                await _eval(cdp, "window.__psycursis.setPawlGate({ status: 'pass', kind: 'check', tightened: true, pointer_id: 101 })")
+                assert (await _eval(cdp, "window.__psycursis.pawlState()"))["locked"] is False
+                await _eval(cdp, "window.__psycursis.setPawlGate({ clear: true })")
+                await _eval(cdp, "window.__psycursis.converge(0)")
+                pr0 = await _wait_idle()
+                await asyncio.sleep(0.7)
+                pr1 = (await _eval(cdp, "window.__psycursis.getVisualStats()"))["raf_count"]
+                assert pr1 == pr0, f"Pawl ratchet effect kept scheduling rAF after pass ({pr0} -> {pr1})"
                 tel = cdp.get_telemetry()
                 assert tel["console_errors"] == [], f"Console errors on strict CSP: {tel['console_errors']}"
 

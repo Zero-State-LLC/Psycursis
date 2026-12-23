@@ -19,6 +19,7 @@ _EFFECT_MODULES: tuple[str, ...] = (
     "12_effect_ink.js",
     "13_effect_mitosis.js",
     "14_effect_futures.js",
+    "15_effect_ratchet.js",
 )
 
 

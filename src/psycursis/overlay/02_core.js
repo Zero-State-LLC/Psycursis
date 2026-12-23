@@ -122,6 +122,76 @@
       pointer-events: none;
       transition: left 0.48s cubic-bezier(0.22, 1, 0.36, 1), top 0.48s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.48s;
     }
+    #__psy_pawl_card {
+      position: fixed;
+      left: 12px;
+      bottom: 62px;
+      width: 316px;
+      max-width: calc(100vw - 24px);
+      box-sizing: border-box;
+      background: rgba(15, 10, 14, 0.94);
+      backdrop-filter: blur(10px);
+      border: 1.5px solid rgba(239, 68, 68, 0.72);
+      border-radius: 10px;
+      color: #fee2e2;
+      font: 11px/1.38 system-ui, -apple-system, sans-serif;
+      padding: 9px 11px;
+      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.55);
+      pointer-events: auto;
+      z-index: 2147483647;
+    }
+    #__psy_pawl_card.psy-pass {
+      background: rgba(4, 24, 18, 0.94);
+      border-color: rgba(16, 185, 129, 0.75);
+      color: #d1fae5;
+    }
+    #__psy_pawl_card.psy-light {
+      background: rgba(255, 255, 255, 0.96);
+      border-color: #b91c1c;
+      color: #7f1d1d;
+      box-shadow: 0 8px 24px rgba(15, 23, 42, 0.16);
+    }
+    #__psy_pawl_card.psy-light.psy-pass {
+      border-color: #047857;
+      color: #064e3b;
+    }
+    .psy-pawl-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-weight: 800;
+      font-size: 11px;
+      letter-spacing: 0.03em;
+      margin-bottom: 5px;
+    }
+    .psy-pawl-close {
+      background: transparent;
+      border: none;
+      color: inherit;
+      font-size: 14px;
+      line-height: 1;
+      cursor: pointer;
+      padding: 0 4px;
+      opacity: 0.8;
+    }
+    .psy-pawl-rule {
+      font: 700 10px/1.3 ui-monospace, SFMono-Regular, Menlo, monospace;
+      padding: 3px 6px;
+      border-radius: 5px;
+      background: rgba(239, 68, 68, 0.16);
+      border: 1px solid rgba(239, 68, 68, 0.32);
+      margin-top: 4px;
+      word-break: break-word;
+    }
+    .psy-pass .psy-pawl-rule {
+      background: rgba(16, 185, 129, 0.16);
+      border-color: rgba(16, 185, 129, 0.35);
+    }
+    .psy-pawl-next {
+      margin-top: 5px;
+      font: 600 10px/1.3 ui-monospace, SFMono-Regular, Menlo, monospace;
+      opacity: 0.88;
+    }
   `;
 
   const container = document.createElement('div');
@@ -174,7 +244,11 @@
   shadowHostRoot.appendChild(candLayer);
 
   let hudEl = null;
+  let pawlCardEl = null;
   let humanBubbleEl = null;
+  let __psyOnPawlGate = null;
+  let __psyGetPawlState = null;
+  let __psyDrawRatchetCanvas2D = null;
   let overlayVisible = true;
   let canvasW = Math.max(1, window.innerWidth || 1280);
   let canvasH = Math.max(1, window.innerHeight || 720);
@@ -758,8 +832,9 @@
   }
 
   function syncHudTheme() {
-    if (!hudEl) return;
-    hudEl.classList.toggle('psy-light', __psyGovernor.getTheme() === 'light');
+    const isLight = __psyGovernor.getTheme() === 'light';
+    if (hudEl) hudEl.classList.toggle('psy-light', isLight);
+    if (pawlCardEl) pawlCardEl.classList.toggle('psy-light', isLight);
   }
 
   // Shared context passed to registered Stage 2 effects
@@ -1385,6 +1460,9 @@
       ctx.beginPath();
       ctx.arc(rp.x, rp.y, 6 + p * rp.maxR, 0, Math.PI * 2);
       ctx.stroke();
+    }
+    if (typeof __psyDrawRatchetCanvas2D === 'function') {
+      try { __psyDrawRatchetCanvas2D(ctx, now); } catch (_) {}
     }
     ctx.restore();
   }
