@@ -1,0 +1,74 @@
+# ADR-002: Modular WebGL2 Visual Engine, Clean Agent Vision & Adaptive Governor
+
+- **Status:** Accepted (branch `feat/visual-engine`)
+- **Date:** 2026-12-22
+- **Scope:** Browser overlay runtime (`src/psycursis/overlay/` + `src/psycursis/backends/cdp_overlay_js.py`), CDP visual dispatch & screenshot isolation (`src/psycursis/backends/cdp.py`, `http_transport.py`, `coord_cdp.py`, `coord_qa.py`, `cli.py`), and demo decks (`examples/`). Zero changes to `rust/` or MCP tool count (stays **75 tools**).
+
+## Problem Statement
+
+An audit of Psycursis v8.2.0 surfaced structural performance, honesty, and isolation defects in the browser overlay:
+1. **Slow rendering path:** Per-cursor DOM nodes with `filter: drop-shadow(...)`, an infinite `psyPrimeBreathe` CSS keyframe burning idle CPU, and a Canvas2D dual-pass stroke loop for every trail segment.
+2. **Action-path coupling:** `CdpMultiPointerBackend` awaited `window.__psycursis.visualMove` / `visualClick` before sending `Input.dispatchMouseEvent` in `hybrid` mode (`cdp.py:666, 699, 738, 1057`), adding a full CDP round trip to every action.
+3. **Agent vision leakage:** `Page.captureScreenshot` captured the overlay directly into agent screenshots and SSIM comparisons.
+4. **Strict CSP breakage:** Injecting a light-DOM `<style>` tag fails under `Content-Security-Policy: default-src 'self'`, collapsing the status HUD layout.
+5. **Additive washout & missing engine parity:** `'lighter'` blending washes out on white pages; `PsyWebGL` only loaded in demo decks; gravity-well sync checked nonexistent `c.phase`; `visualClick` fired two overlapping ripples.
+6. **Hard-coded telemetry in decks:** Fixed strings (`6.93µs`, `0.9ms SAD`) appeared inside demo decks instead of live readings.
+
+## Decisions
+
+### 1. Single Modular Engine Loaded via `importlib.resources`
+- JS modules live under `src/psycursis/overlay/` and are packaged via `[tool.setuptools.package-data]` in `pyproject.toml`:
+  - `01_governor.js` — Adaptive tier governor (`0..3`), idle rAF shutdown, `prefers-reduced-motion`, WCAG 2.3.1 flash limiter, light/dark ink theme detection.
+  - `02_core.js` — Closed ShadowRoot + `adoptedStyleSheets`, single WebGL2 canvas with instanced draws, preallocated typed arrays, glyph label atlas, Canvas2D fallback & context-loss recovery, frozen effect registry.
+  - `03_dom_api.js` — Backward-compatible `window.__psycursis` API (preserving all existing methods, return shapes, and `choreographyState().trail_engine === "canvas2d_bezier_minjerk"` alongside additive `renderer`, `tier`, `theme`, `active_effects` fields).
+  - `10_effect_lens.js` — Spacetime lens (max 8 active cursors, real-render SVG `backdrop-filter` probe, shader-only rim fallback under strict CSP).
+  - `11_effect_light.js` — Swarm light (colored cursor lights + cached DOM element shadows, zero per-frame layout reads).
+  - `12_effect_ink.js` — Living ink (low-res ping-pong FBO fluid field driven by cursor velocity, guarded on float/half-float FBO extensions).
+  - `13_effect_mitosis.js` — True mitosis (`smin` SDF metaball split/merge around `AI-01`).
+  - `14_effect_futures.js` — Visible futures (`showCandidates` probability-weighted ghost arcs collapsing to chosen target).
+- `src/psycursis/backends/cdp_overlay_js.py` becomes a thin loader exporting `_OVERLAY_RUNTIME_JS` assembled in deterministic order from `src/psycursis/overlay/`.
+- Zero build step, zero bundler, zero CDN, zero runtime dependencies, zero `innerHTML` substring anywhere (including comments).
+
+### 2. Frozen Effect Registry Contract
+Every pluggable visual effect registers with the core engine using this interface:
+```js
+{
+  id: string,                        // unique identifier (e.g. 'lens', 'light', 'ink', 'mitosis', 'futures')
+  costTier: 1 | 2 | 3,               // governor drops highest tier first when over budget
+  init(engineCtx): boolean,          // allocate shaders/buffers; return false to gracefully disable
+  update(dtMs, nowMs, state): boolean, // return true if active/decaying (keeps rAF alive)
+  draw(engineCtx, state): void,      // render into shared WebGL2 canvas (no per-frame heap allocs)
+  onResize?(w, h, dpr): void,
+  onContextLost?(): void,
+  onContextRestored?(engineCtx): void,
+  dispose(engineCtx): void,
+}
+```
+
+### 3. Closed ShadowRoot + `adoptedStyleSheets`
+- A single light-DOM host `<div id="__psycursis_overlay">` hosts a **closed** `ShadowRoot`.
+- Overlay/HUD styles apply via `new CSSStyleSheet()` + `replaceSync()` + `shadow.adoptedStyleSheets`, which remains intact under `Content-Security-Policy: default-src 'self'`.
+- HUD and Human Bubble elements live inside the shadow root and are tracked by closure references (never `document.getElementById`).
+- Safe fallback to `<style>` creation only if `adoptedStyleSheets` throws or is unsupported.
+
+### 4. Adaptive Governor, Zero-Idle rAF, Accessibility & Ink Theme
+- **Tiers `0..3`:** `0` = static markers (`prefers-reduced-motion` or `off`), `1` = core instanced cursors/ribbons/mitosis/futures, `2` = + lens & swarm light, `3` = + living ink fluid.
+- Hysteresis adjusts tier based on rolling frame interval and `EXT_disjoint_timer_query_webgl2` (only when supported, non-disjoint, and running on hardware GPU).
+- **Zero-idle rAF:** Stops `requestAnimationFrame` completely when no animations/trails/decaying fields are active or when `document.hidden === true`.
+- **WCAG 2.3.1:** Tracks flash luminance deltas and clamps rapid luminance pulses to `<= 3` per second.
+- **Auto light/dark palette:** Computes effective luminance of `document.body`/`document.documentElement`. Dark pages use luminous energy strokes; light pages use rich pigment **ink** blending (`SRC_ALPHA, ONE_MINUS_SRC_ALPHA`, never additive `'lighter'` washout).
+
+### 5. Non-Blocking Ordered Visual Queue & Clean Agent Screenshots
+- In `hybrid` mode, `cdp.py` enqueues visual updates onto a bounded `asyncio.Queue` drained sequentially by a single background worker task. Ordering is preserved, errors are logged at debug level, and real `Input.dispatchMouseEvent` calls never wait on visuals.
+- In `pointer` mode, `window.__psycursis.click/move/down/up/scroll` remains awaited because it dispatches the actual DOM events.
+- `cdp.screenshot(..., hide_overlay=True)` defaults to hiding `#__psycursis_overlay` via a ref-counted `asyncio.Lock` (flushing paint before capture and always restoring visibility in `finally`, even under errors or concurrent captures). Human-facing streams (`/stream/<id>` and `/stream/<id>/mjpeg` in `http_transport.py`) pass `hide_overlay=False`.
+- `--visual-profile {auto,off,minimal,standard,spectacle}` CLI flag configures the overlay profile per session.
+
+### 6. Honest GPU Benchmarking Policy (WSL2 vs Hardware GPU)
+- Self-contained WSL2 headless Chromium (`--use-gl=angle --use-angle=gl --ignore-gpu-blocklist`) uses Mesa `llvmpipe` (CPU software rasterizer).
+- Therefore, WSL2 gates enforce strong relative improvements over the WSL2 v8.2.0 baseline, zero idle rAF, byte-identical clean screenshots, p95 frame-interval non-regression, action-latency non-regression, and zero steady-state 60s heap growth.
+- Hardware GPU frame time (`<= 2 ms @ 1080p`) is recorded honestly as `NOT MEASURED (WSL2 headless uses Mesa llvmpipe)` until measured against a real GPU via `examples/overlay_bench.py --cdp-url <url>`.
+
+## Measurements
+
+*(Populated after Stage 0 baseline and Stage 3 verification runs.)*
