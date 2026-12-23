@@ -1604,7 +1604,13 @@ pub unsafe extern "C" fn psy_png_pack_scanlines(
     }
     let pixels = unsafe { std::slice::from_raw_parts(pixels_ptr, pixels_len) };
     let out_raw = unsafe { std::slice::from_raw_parts_mut(out_raw_ptr, out_raw_len) };
-    png_pack_scanlines_into(pixels, width as usize, height as usize, bpp as usize, out_raw)
+    png_pack_scanlines_into(
+        pixels,
+        width as usize,
+        height as usize,
+        bpp as usize,
+        out_raw,
+    )
 }
 
 #[cfg(test)]
@@ -1658,7 +1664,10 @@ mod tests {
             }
 
             let mut out_rgb = vec![0u8; w * h * 3];
-            assert_eq!(png_unfilter_to_rgb_into(&filtered, w, h, bpp, &mut out_rgb), 0);
+            assert_eq!(
+                png_unfilter_to_rgb_into(&filtered, w, h, bpp, &mut out_rgb),
+                0
+            );
             for y in 0..h {
                 for x in 0..w {
                     let si = (y * w + x) * bpp;
@@ -1669,8 +1678,14 @@ mod tests {
 
             // Invalid filter byte returns -2; short output returns -1.
             filtered[0] = 9;
-            assert_eq!(png_unfilter_to_rgb_into(&filtered, w, h, bpp, &mut out_rgb), -2);
-            assert_eq!(png_unfilter_to_rgb_into(&packed, w, h, bpp, &mut out_rgb[..2]), -1);
+            assert_eq!(
+                png_unfilter_to_rgb_into(&filtered, w, h, bpp, &mut out_rgb),
+                -2
+            );
+            assert_eq!(
+                png_unfilter_to_rgb_into(&packed, w, h, bpp, &mut out_rgb[..2]),
+                -1
+            );
         }
     }
 
