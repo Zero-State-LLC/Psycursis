@@ -1661,7 +1661,7 @@
 
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) {
-      if (rafId !== null) { window.cancelAnimationFrame(rafId); rafId = null; }
+      stopFrames();
       isIdle = true;
     } else if (cursors.size > 0) {
       scheduleFrame();

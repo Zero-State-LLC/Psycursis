@@ -23,7 +23,7 @@
     "python-unit": {
       "failures": 0,
       "failing_ids": [],
-      "collected": 204,
+      "collected": 212,
       "identity": "ids",
       "confirmed_orders": 1,
       "collected_ids": [
@@ -72,6 +72,14 @@
         "tests/test_cli_and_demo.py::test_cli_print_mcp_config",
         "tests/test_cli_and_demo.py::test_sci_fi_playground_assets",
         "tests/test_cli_and_demo.py::test_swarm_demo_dry_run",
+        "tests/test_click_delivery.py::test_a_busy_page_is_not_clicked_twice",
+        "tests/test_click_delivery.py::test_button_and_click_count_reach_the_page",
+        "tests/test_click_delivery.py::test_impossible_clicks_are_refused_before_anything_is_sent[no-clicks]",
+        "tests/test_click_delivery.py::test_impossible_clicks_are_refused_before_anything_is_sent[touch-middle]",
+        "tests/test_click_delivery.py::test_impossible_clicks_are_refused_before_anything_is_sent[touch-right]",
+        "tests/test_click_delivery.py::test_impossible_clicks_are_refused_before_anything_is_sent[unknown-button]",
+        "tests/test_click_delivery.py::test_nothing_comes_between_press_and_release_in_hybrid_mode",
+        "tests/test_click_delivery.py::test_simultaneous_taps_take_turns_in_touch_mode",
         "tests/test_coordinator.py::test_batch_with_ten_cursors",
         "tests/test_coordinator.py::test_concurrent_ax_clicks_run_in_parallel",
         "tests/test_coordinator.py::test_parallel_drag_tier_escalation",

@@ -84,44 +84,54 @@
     return paneEl ? paneEl.getAttribute('data-pane') : null;
   }
 
+  function fire(el, ...types) {
+    for (const type of types) el.dispatchEvent(new Event(type, { bubbles: true }));
+  }
   function setNativeValue(el, value) {
     const tag = (el.tagName || '').toLowerCase();
-    if (tag === 'input' || tag === 'textarea') {
-      const proto = tag === 'textarea' ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
+    if (tag === 'input' || tag === 'textarea' || tag === 'select') {
+      const proto = { input: HTMLInputElement, textarea: HTMLTextAreaElement, select: HTMLSelectElement }[tag].prototype;
       const desc = Object.getOwnPropertyDescriptor(proto, 'value');
       if (desc && desc.set) desc.set.call(el, value);
       else el.value = value;
-      el.dispatchEvent(new Event('input', { bubbles: true }));
-      el.dispatchEvent(new Event('change', { bubbles: true }));
-      return true;
-    }
-    if (tag === 'select') {
-      el.value = value;
-      el.dispatchEvent(new Event('input', { bubbles: true }));
-      el.dispatchEvent(new Event('change', { bubbles: true }));
+      fire(el, 'input', 'change');
       return true;
     }
     if (el.isContentEditable) {
       el.textContent = value;
-      el.dispatchEvent(new Event('input', { bubbles: true }));
+      fire(el, 'input');
       return true;
     }
     return false;
   }
 
-  function makeEvent(type, pointerId, x, y, buttons) {
+  function makeEvent(type, pointerId, x, y, buttons, button = 0, detail = 0) {
     return new PointerEvent(type, {
       bubbles: true, cancelable: true, composed: true, view: window,
       clientX: x, clientY: y, screenX: x, screenY: y, pointerId,
       pointerType: 'mouse', isPrimary: pointerId === PRIME_PID,
-      button: type === 'pointermove' ? -1 : 0, buttons,
+      button: type === 'pointermove' ? -1 : button, buttons, detail,
     });
+  }
+
+  // Deepest element at a point, also inside open shadow roots
+  function hitAt(x, y) {
+    let hit = null, next = document.elementFromPoint(x, y);
+    while (next && next !== hit) {
+      hit = next;
+      next = hit.shadowRoot && hit.shadowRoot.elementFromPoint(x, y);
+    }
+    return hit;
   }
 
   function targetAt(pointerId, x, y) {
     const captured = captures.get(pointerId);
     if (captured && captured.isConnected) return captured;
-    return document.elementFromPoint(x, y) || document.body || document.documentElement;
+    return hitAt(x, y) || document.body || document.documentElement;
+  }
+
+  function stopFrames() {
+    if (rafId !== null) { window.cancelAnimationFrame(rafId); rafId = null; }
   }
 
   // Optional hook overridden by 14_effect_futures.js
@@ -133,7 +143,7 @@
       overlayVisible = Boolean(visible);
       container.style.visibility = overlayVisible ? 'visible' : 'hidden';
       if (!overlayVisible) {
-        if (rafId !== null) { window.cancelAnimationFrame(rafId); rafId = null; }
+        stopFrames();
         isIdle = true;
       } else if (cursors.size > 0) {
         scheduleFrame();
@@ -146,7 +156,7 @@
       if (opts && opts.profile === 'off') {
         container.style.visibility = 'hidden';
         overlayVisible = false;
-        if (rafId !== null) { window.cancelAnimationFrame(rafId); rafId = null; }
+        stopFrames();
       } else if (!overlayVisible && opts && opts.profile && opts.profile !== 'off') {
         overlayVisible = true;
         container.style.visibility = 'visible';
@@ -216,8 +226,9 @@
       return { ok: true, prime_id: PRIME_PID, x: tx, y: ty };
     },
     converge(delayMs = 0) {
-      triggerConverge(Math.max(0, Number(delayMs) || 0));
-      return { ok: true, delay_ms: Math.max(0, Number(delayMs) || 0) };
+      const delay_ms = Math.max(0, Number(delayMs) || 0);
+      triggerConverge(delay_ms);
+      return { ok: true, delay_ms };
     },
     choreographyState() {
       let visible = 0, activeSat = 0, dormantSat = 0, returningSat = 0;
@@ -261,36 +272,42 @@
       this.visualMove(pointerId, x, y, color, label);
       const c = ensureCursor(pointerId, color, label);
       const t = targetAt(pointerId, x, y);
-      t.dispatchEvent(makeEvent('pointerover', pointerId, x, y, c.down ? 1 : 0));
-      t.dispatchEvent(makeEvent('pointerenter', pointerId, x, y, c.down ? 1 : 0));
-      t.dispatchEvent(makeEvent('pointermove', pointerId, x, y, c.down ? 1 : 0));
+      for (const type of ['pointerover', 'pointerenter', 'pointermove']) {
+        t.dispatchEvent(makeEvent(type, pointerId, x, y, c.down ? 1 : 0));
+      }
       return { ok: true, pointerId, x, y };
     },
-    down(pointerId, x, y, color, label) {
+    down(pointerId, x, y, color, label, button = 0) {
       const c = ensureCursor(pointerId, color, label);
-      c.x = x; c.y = y; c.rx = x; c.ry = y; c.down = true; c.dragStartX = x; c.dragStartY = y;
+      c.x = c.rx = c.dragStartX = x; c.y = c.ry = c.dragStartY = y; c.down = true;
       c.state = 'active'; c.opacity = 1;
       pushTrail(c, x, y); updateSelBox(c, x, y);
-      const t = document.elementFromPoint(x, y) || document.body || document.documentElement;
+      captures.delete(pointerId);
+      const t = targetAt(pointerId, x, y);
       captures.set(pointerId, t);
-      t.dispatchEvent(makeEvent('pointerdown', pointerId, x, y, 1));
+      t.dispatchEvent(makeEvent('pointerdown', pointerId, x, y, [1, 4, 2][button], button));
       return { ok: true, pointerId, x, y };
     },
-    up(pointerId, x, y, color, label) {
+    up(pointerId, x, y, color, label, button = 0) {
       const c = ensureCursor(pointerId, color, label);
-      c.x = x; c.y = y; c.rx = x; c.ry = y; c.down = false;
+      c.x = c.rx = x; c.y = c.ry = y; c.down = false;
       pushTrail(c, x, y); updateSelBox(c, x, y);
       const t = targetAt(pointerId, x, y);
-      t.dispatchEvent(makeEvent('pointerup', pointerId, x, y, 0));
+      t.dispatchEvent(makeEvent('pointerup', pointerId, x, y, 0, button));
       captures.delete(pointerId);
       return { ok: true, pointerId, x, y };
     },
-    click(pointerId, x, y, color, label) {
+    click(pointerId, x, y, color, label, button = 0, clicks = 1) {
       this.visualClick(pointerId, x, y, color, label);
-      this.down(pointerId, x, y, color, label);
-      const t = targetAt(pointerId, x, y);
-      this.up(pointerId, x, y, color, label);
-      t.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, clientX: x, clientY: y }));
+      for (let n = 1; n <= clicks; n++) {
+        this.down(pointerId, x, y, color, label, button);
+        const t = targetAt(pointerId, x, y);
+        this.up(pointerId, x, y, color, label, button);
+        const send = (type) => t.dispatchEvent(makeEvent(type, pointerId, x, y, 0, button, n));
+        send(button ? 'auxclick' : 'click');
+        if (button === 2) send('contextmenu');
+        if (!button && n === 2) send('dblclick');
+      }
       return { ok: true, pointerId, x, y };
     },
     showCandidates(pointerId, color, candidates = []) {
@@ -530,7 +547,7 @@
     },
     type(pointerId, x, y, text, color, label) {
       this.move(pointerId, x, y, color, label);
-      const t = document.elementFromPoint(x, y) || document.activeElement || document.body;
+      const t = hitAt(x, y) || document.activeElement || document.body;
       if (t && t.focus) t.focus();
       const updated = t ? setNativeValue(t, String(text)) : false;
       if (!updated && document.activeElement && document.activeElement !== t) setNativeValue(document.activeElement, String(text));
@@ -554,8 +571,7 @@
         }
       }
       if (!matched) return { ok: false, ref, reason: 'option not found' };
-      sel.dispatchEvent(new Event('input', { bubbles: true }));
-      sel.dispatchEvent(new Event('change', { bubbles: true }));
+      fire(sel, 'input', 'change');
       return { ok: true, ref, value: sel.value };
     },
     snapshot(maxElements = 120) {
@@ -989,8 +1005,7 @@
           if (!el) continue;
           if (f.type === 'checkbox' || f.type === 'radio') el.checked = Boolean(f.value);
           else el.value = String(f.value ?? '');
-          el.dispatchEvent(new Event('input', { bubbles: true }));
-          el.dispatchEvent(new Event('change', { bubbles: true }));
+          fire(el, 'input', 'change');
           restoredFields++;
         }
       }
@@ -1118,7 +1133,7 @@
     },
     clear() {
       if (convergeTimer) { clearTimeout(convergeTimer); convergeTimer = null; }
-      if (rafId !== null) { window.cancelAnimationFrame(rafId); rafId = null; }
+      stopFrames();
       window.removeEventListener('resize', resizeCanvas);
       if (observer) { observer.disconnect(); observer = null; }
       for (let i = 0; i < registeredEffects.length; i++) {
