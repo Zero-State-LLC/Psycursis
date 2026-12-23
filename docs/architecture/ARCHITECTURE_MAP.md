@@ -29,7 +29,7 @@ Updated by the entropy-reduction refactor on branch `refactor/entropy-reduction`
 | **Backends** | `src/psycursis/backends/cdp_ws.py` | 194 | Zero-dep RFC 6455 WebSocket client. |
 | **Backends** | `src/psycursis/backends/cdp_windows.py` | 355 | Leaf browser-level/window CDP helpers (`list_cdp_targets`, `create_cdp_window`, `send_browser_cdp`, zero circular imports). |
 | **Backends** | `src/psycursis/backends/cdp.py` | 1,499 | Chromium/Electron CDP multi-pointer/touch, session export/import, OOPIF, Fetch fault proxy, checkpoints, hotfixes, A11y audit. |
-| **Backends** | `src/psycursis/backends/cdp_overlay_js.py` | 1,566 | Externalized CSP-safe Canvas2D Singularity→Mitosis→Convergence & spinning wormhole nexus runtime (zero `.innerHTML`). |
+| **Backends** | `src/psycursis/backends/cdp_overlay_js.py` | 12 | Thin loader re-exporting the assembled CSP-safe WebGL2/Canvas2D runtime from `src/psycursis/overlay/` (`9` JS modules, zero `innerHTML`). |
 | **Backends** | `src/psycursis/backends/cdp_extensions.py` | — | Isolated contexts, `SessionVault`, upload/download helpers, network capture & mock registries. |
 | **Backends** | `src/psycursis/backends/cua_driver.py` | 579 | `cua-driver` SDK / stdio MCP / CLI adapter (uses `.._version`). |
 | **Backends** | `src/psycursis/backends/mock.py` | 245 | Deterministic offline mock backend for tests & `--doctor`. |

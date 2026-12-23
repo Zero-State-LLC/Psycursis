@@ -198,8 +198,8 @@ Psycursis exposes **75 tools**, **14 live MCP resources**, and **5 workflow prom
 | | `cdp_network_mock` | Deterministic URL-pattern stubs fulfilled via CDP `Fetch.fulfillRequest` |
 | **Self-Healing** | `cdp_locate_healed` | 5-anchor self-healing DOM locator (`ref`, `testid`, `role+name`, `css_path`, `rel_bbox`) + `SwarmMemory` |
 | **Compiler** | `trace_compile_playbook` | Auto-compile recorded JSONL trace events into parameterized `{param}` playbooks |
-| **SSIM / dHash** | `vision_ssim_diff` | Perceptual 8×8 luminance SSIM, 64-bit `dHash` distance, and changed bbox (`abi=750`) |
-| **Kinematics** | `cursor_trajectory_plan` | Flash & Hogan 5th-order minimum-jerk curved cursor path with Co-Op Human Bubble deflection (`abi=750`, optional `apply: true`) |
+| **SSIM / dHash** | `vision_ssim_diff` | Perceptual 8×8 luminance SSIM, 64-bit `dHash` distance, and changed bbox (`abi=800`) |
+| **Kinematics** | `cursor_trajectory_plan` | Flash & Hogan 5th-order minimum-jerk curved cursor path with Co-Op Human Bubble deflection (`abi=800`, optional `apply: true`) |
 | **Watchers** | `vision_watch` | Named ROI visual watchers emitting `EventBus` alerts on thresholded frame deltas |
 | **Resource** | `psycursis://watchers` | Active visual watchers and recent trigger alerts |
 
@@ -213,8 +213,8 @@ Psycursis exposes **75 tools**, **14 live MCP resources**, and **5 workflow prom
 ## v7.1–v7.5 Additions (Live Autonomy, Isolated Personas, MJPEG, Kinematics & Telemetry)
 
 - **Isolated Persona Tabs (`cdp_attach_tabs`, `cdp_new_tab`):** `isolate_contexts: true` + `url` creates one dedicated `Target.createBrowserContext` cookie/`localStorage` jar per cursor and auto-disposes on `pool_close`; `isolated: true` + `context_id` opens a single isolated tab.
-- **Autonomous Watchers & SSIM Matrix (`vision_watch`, `swarm_matrix`):** `vision_watch` supports `auto_poll: true` + `interval_ms` background CDP frame polling; `swarm_matrix` supports `capture_ssim: true` (Rust `abi=750` SSIM + 64-bit `dHash` regression diffing).
-- **Minimum-Jerk Curved Kinematics (`cursor_trajectory_plan`):** Rust `abi=750` `psy_smooth_trajectory` plans Flash & Hogan 5th-order minimum-jerk arcs with automatic Co-Op Human Bubble deflection (`core` profile).
+- **Autonomous Watchers & SSIM Matrix (`vision_watch`, `swarm_matrix`):** `vision_watch` supports `auto_poll: true` + `interval_ms` background CDP frame polling; `swarm_matrix` supports `capture_ssim: true` (Rust `abi=800` SSIM + 64-bit `dHash` regression diffing).
+- **Minimum-Jerk Curved Kinematics (`cursor_trajectory_plan`):** Rust `abi=800` `psy_smooth_trajectory` plans Flash & Hogan 5th-order minimum-jerk arcs with automatic Co-Op Human Bubble deflection (`core` profile).
 - **Live Streaming, Playbooks & SRE Observability (`--transport http`):**
   - `GET /` — JSON service discovery index (`version`, `abi_version`, tool/resource/prompt counts, endpoints).
   - `GET /metrics` — Prometheus exposition (`text/plain; version=0.0.4; charset=utf-8`, `Cache-Control: no-store`).
@@ -223,5 +223,13 @@ Psycursis exposes **75 tools**, **14 live MCP resources**, and **5 workflow prom
   - `GET /stream/<cursor_id>/mjpeg?fps=5` — continuous `multipart/x-mixed-replace; boundary=psyframe` live MJPEG stream.
   - `GET /control/playbooks` & `POST /control/playbook` — list, load, and execute saved playbooks remotely.
 - **1-Command Deck Server (`cli.py`):** pass `--serve-decks [--decks-port 8789]` alongside `--transport http` or `stdio` to serve `examples/` automatically.
+
+## v8.2+ Additions (75 Tools, AG-UI 1.0 SSE & Pawl Ratchet HTTP Surface)
+
+- **Current Tool Surface (`15 / 35 / 47 / 75`, all 75 annotated):** Adds `cdp_windows` (#74, `browser`/`qa`/`full`) for multi-window orchestration and `fleet_manage` (#75, `full`) for local/remote browser fleets (`action="heal"`).
+- **Zero-Dep AG-UI 1.0 & Pawl Endpoints (no new MCP tools, zero token inflation):**
+  - `GET /events?format=ag-ui` and `POST /ag-ui` — spec-compliant [AG-UI 1.0](https://github.com/ag-ui-protocol/ag-ui) SSE streams (`RUN_STARTED`, `STATE_SNAPSHOT`, `TOOL_CALL_*`, `STEP_*`, `STATE_DELTA`, `CUSTOM`, `RUN_ERROR`, `RUN_FINISHED`).
+  - `POST /control/pawl` — ingests [Pawl](https://github.com/Zero-State-LLC/pawl) `schema_version: 1` JSON verdicts (`check`/`guard`/`mutate`) and locks offending cursors in the WebGL2 ratchet containment cage (`15_effect_ratchet.js`).
+  - CLI flags: `--visual-profile {auto,off,minimal,standard,spectacle}`, `--watch-ag-ui <url>`, `--ag-ui-token <token>`, and `--watch-pawl <dir>`. See [AG_UI_AND_PAWL.md](./AG_UI_AND_PAWL.md).
 
 See [AGENT_HARNESS.md](./AGENT_HARNESS.md) for Hermes, OpenClaw, Codex CLI, Claude, Cursor, Antigravity, Windsurf, and Streamable HTTP (`Mcp-Session-Id` + `DELETE /mcp`) setup.

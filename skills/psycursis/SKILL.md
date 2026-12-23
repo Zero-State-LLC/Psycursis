@@ -30,11 +30,12 @@ Pass `--tool-profile` when launching the MCP server to minimize prompt token cos
 
 - **QA & Performance:** `cdp_state_checkpoint` (save/rewind), `cdp_perf_audit` (Core Web Vitals: LCP, CLS, TTFB, long tasks, layout/paint timings), `cdp_a11y_audit` (WCAG contrast/ARIA/target sizes), `cdp_layout_audit` (overlap radar), `cdp_network_fault` (HTTP 503/latency chaos), `qa_race_test` (double-submit traps).
 - **Planning & Visualization:** `swarm_plan_dag` executes dependency waves in parallel and sketches the DAG to the Cognitive Whiteboard (`psycursis://dag`, `psycursis://sketch`). Persist learned selectors and latency history with `memory_manage` (`psycursis://memory`).
-- **Rust System-0 Vision (`abi=750`):** `vision_diff_hotspots`, `vision_locate_template`, `vision_predict_intercept` (optical flow lead), `vision_ssim_diff` (SSIM/dHash), `cursor_trajectory_plan` (minimum-jerk kinematics), and `swarm_physics_plan` (Boids separation).
+- **Rust System-0 Vision (`abi=800`):** `vision_diff_hotspots`, `vision_locate_template`, `vision_predict_intercept` (optical flow lead), `vision_ssim_diff` (SSIM/dHash), `cursor_trajectory_plan` (minimum-jerk kinematics), and `swarm_physics_plan` (Boids separation).
+- **Visual Engine, AG-UI 1.0 & Pawl Ratchet:** Configure overlay tier via `--visual-profile {auto,off,minimal,standard,spectacle}` (closed ShadowRoot, `0` idle rAF, `0 px` clean agent screenshots). Stream or mirror [AG-UI 1.0](https://github.com/ag-ui-protocol/ag-ui) SSE via `GET /events?format=ag-ui`, `POST /ag-ui`, and `--watch-ag-ui <url>`. Project live [Pawl](https://github.com/Zero-State-LLC/pawl) verdicts onto the WebGL2 ratchet containment cage via `POST /control/pawl` or `--watch-pawl <dir>`. See `docs/AG_UI_AND_PAWL.md`.
 
 ## NOCA Lite + Hermes
 
-Run Psycursis directly against an audited **NOCA Lite** sandbox (`noca task view` / `noca task send`, 20-action batching, 30s `state_id` auto-refresh, VM PNGs piped straight into Rust `abi=750` vision):
+Run Psycursis directly against an audited **NOCA Lite** sandbox (`noca task view` / `noca task send`, 20-action batching, 30s `state_id` auto-refresh, VM PNGs piped straight into Rust `abi=800` vision):
 
 - Config snippet: `psycursis --print-config hermes-noca --noca-sandbox my-lite --tool-profile browser`
 - CLI flags: `--backend noca-lite --noca-sandbox my-lite --auto-connect` (layers 64-cursor CDP swarms alongside NOCA desktop)

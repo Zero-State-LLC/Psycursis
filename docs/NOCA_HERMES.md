@@ -6,12 +6,12 @@ Psycursis v8.2.0 includes a zero-dependency **NOCA Lite backend** (`src/psycursi
 
 ## Architecture Modes
 
-### Mode A — Audited NOCA Lite Desktop + Rust `abi=750` Vision
+### Mode A — Audited NOCA Lite Desktop + Rust `abi=800` Vision
 Use this when Hermes needs direct, SQLite-audited desktop control over a linked NOCA VM (`DISPLAY=:1`, `Xvfb` + `Openbox`):
 - `noca task view <sandbox>` captures VM PNGs and returns a visual `state_id` (30s expiry; Psycursis caches for `25.0s` and auto-retries once on `state_stale` / `state_expired`).
 - `POST /accessibility/snapshot` (`retain: true`) supplies element `ref`s with their own AX `state_id`.
 - `POST /actions` batches up to **20 homogeneous visual or accessibility actions** per call.
-- Omitting image inputs in `vision_diff_hotspots`, `vision_locate_template`, or `vision_ssim_diff` falls back cleanly to `NocaLiteBackend.capture_screenshot_png()`, feeding NOCA VM screenshots straight into the Rust `abi=750` vision engine.
+- Omitting image inputs in `vision_diff_hotspots`, `vision_locate_template`, or `vision_ssim_diff` falls back cleanly to `NocaLiteBackend.capture_screenshot_png()`, feeding NOCA VM screenshots straight into the Rust `abi=800` vision engine.
 
 ### Mode B — Hybrid Beast (NOCA Lite + 64-Cursor CDP Swarm)
 Combine NOCA Lite's audited desktop control with Psycursis's parallel Chromium/Electron swarm on the same VM (`DISPLAY=:1`):
