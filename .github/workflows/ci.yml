@@ -64,14 +64,19 @@ jobs:
           psycursis --print-mcp-config
 
   e2e-chromium:
-    name: Chromium E2E (hybrid CDP)
-    runs-on: ubuntu-latest
+    name: Chromium E2E (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
-      - name: Install Chromium
+      - name: Install Chromium (Linux)
+        if: runner.os == 'Linux'
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends chromium-browser || sudo apt-get install -y --no-install-recommends chromium
