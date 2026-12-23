@@ -1,4 +1,4 @@
-//! Psycursis v8.2.0 ("Apex Hardened") zero-dependency Rust native engine.
+//! Psycursis v8.3.0 ("Glass Ratchet") zero-dependency Rust native engine.
 //!
 //! Exports a stable C ABI (`psy_abi_version() == 800`) loaded by Python `ctypes`:
 //! - `psy_plan_swarm_step`: Boids inter-cursor separation + Co-Op Shield deflection + lease clamping

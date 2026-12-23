@@ -4,7 +4,7 @@
 
 ### Cross-platform multi-cursor AI swarm MCP server
 
-[![Version](https://img.shields.io/badge/version-8.2.0-ec4899?style=for-the-badge)](./VERSION)
+[![Version](https://img.shields.io/badge/version-8.3.0-ec4899?style=for-the-badge)](./VERSION)
 [![CI](https://img.shields.io/github/actions/workflow/status/Zero-State-LLC/Psycursis/ci.yml?branch=main&label=CI&style=for-the-badge)](./.github/workflows/ci.yml)
 [![Pawl Ratchet](https://img.shields.io/github/actions/workflow/status/Zero-State-LLC/Psycursis/pawl.yml?branch=main&label=Pawl%20Ratchet&style=for-the-badge)](./.github/workflows/pawl.yml)
 [![AG-UI 1.0](https://img.shields.io/badge/AG--UI-1.0%20SSE-6366f1?style=for-the-badge)](./docs/AG_UI_AND_PAWL.md)
@@ -53,7 +53,7 @@ psycursis --print-config openclaw --transport http --port 8790
 psycursis --doctor
 ```
 
-> **v8.2.0 Apex Hardened:** Zero-crate Rust **`abi=800`** PNG scanline acceleration (`psy_png_unfilter_to_rgb` / `psy_png_pack_scanlines`), **WebGL2 wormhole gravity-well coupling**, **SHA-256 chunked file artifact teleportation** (`payload_type="file"`), **public liveness `GET /health`** + **`FleetMesh` SSRF/plaintext-token guards**, **self-healing `LocalBrowserFleet`** (`fleet_manage(action="heal")`) + worker **`--join`** auto-registration, concurrent **`cdp_snapshot(all_tabs=True)`**, modular `coord_fleet.py` + `cdp_windows.py`, Node 24 CI actions, and guarded PyPI OIDC publishing. All **75 MCP tools** (`core: 15 · browser: 35 · qa: 47 · full: 75`) carry MCP `annotations`.
+> **v8.3.0 Glass Ratchet:** Modular zero-dep **WebGL2 visual engine** (`src/psycursis/overlay/`, closed ShadowRoot + `adoptedStyleSheets`, `0` idle rAF, `0 px` clean agent screenshots), two-way **AG-UI 1.0 SSE bridge** (`GET /events?format=ag-ui`, `POST /ag-ui`, `examples/ag_ui_demo_server.py`), live **Pawl × WebGL2 ratchet containment cage & CI gate** (`pawl.toml`, `15_effect_ratchet.js`, deterministic `overlay_gl_draw_sites`), zero-crate **Win32 click-through layered overlay** (`psycursis-overlay`), and **3D Trace Cinema `.psycursis-diff.json` bundles**. All **75 MCP tools** (`core: 15 · browser: 35 · qa: 47 · full: 75`) carry MCP `annotations` with Rust **`abi=800`**.
 
 ---
 
@@ -242,8 +242,8 @@ cargo build --release --manifest-path rust/psycursis-overlay/Cargo.toml
 ### Docker
 
 ```bash
-docker build -t psycursis:8.2.0 .
-docker run --rm -p 8790:8790 psycursis:8.2.0
+docker build -t psycursis:8.3.0 .
+docker run --rm -p 8790:8790 psycursis:8.3.0
 ```
 
 Paste the generated block into your MCP client (`mcp_config.json`, `~/.cursor/mcp.json`, Claude Code, etc.):

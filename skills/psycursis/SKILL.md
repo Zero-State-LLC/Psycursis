@@ -1,7 +1,7 @@
 ---
 name: psycursis
 description: Cross-platform multi-cursor AI swarm MCP server for parallel browser/Electron CDP automation, form filling, QA race/A11y/chaos testing, topological DAG execution, and zero-crate Rust System-0 vision interception.
-version: 8.2.0
+version: 8.3.0
 license: Apache-2.0
 ---
 
