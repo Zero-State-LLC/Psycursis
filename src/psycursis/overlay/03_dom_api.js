@@ -428,7 +428,7 @@
         if(c){
           if(s.confidence!=null)c.sigConfidence=cl(s.confidence);
           if(s.kind==='heal'||s.kind==='inspect'||s.kind==='vision'||(s.confidence!=null&&c.sigConfidence<.92)){c.sigFocusUntil=now+cl(s.ttl_ms||1500,250,6000);c.sigHealMode=(s.healed||s.kind==='heal')?1:0;}
-          if(s.lease_ttl_ms!=null){const t=cl(s.lease_ttl_ms,0,864e5);c.sigLeaseDur=t&&Math.max(t,cl(s.lease_dur_ms,0,864e5));c.sigLeaseUntil=t>0?now+t:0;}
+          if(s.lease_ttl_ms!=null){const t=cl(s.lease_ttl_ms,0,1e12);c.sigLeaseDur=t&&Math.max(t,cl(s.lease_dur_ms,0,1e12));c.sigLeaseUntil=t>0?now+t:0;}
           if(s.load!=null){c.sigLoad=cl(s.load);c.sigLoadUntil=s.lease_ttl_ms!=null?c.sigLeaseUntil:Infinity;}
           if(s.stress!=null||s.latency_ms!=null){const st=cl(s.stress!=null?s.stress:(+s.latency_ms-220)/780);c.sigStress=st;c.sigStressUntil=st>.02?now+cl(s.ttl_ms||1600,300,5000):0;}
         }

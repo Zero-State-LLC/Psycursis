@@ -476,6 +476,23 @@ def test_live_chromium_overlay_matrix() -> None:
                 assert sem and (sem["leased_cursors"], sem["guarded_rects"]) == (1, 1), f"Lease visuals lost: {sem}"
                 coord.release_cursor(cursor_id="c2")
 
+                # 6g. A lease without an expiry is still shown on a page that stays open for a month
+                coord.lease_cursor(cursor_id="c2", bounds=RegionBounds(9, 9, 90, 60), ttl_s=0)
+                await asyncio.sleep(0.3)
+                sem = await _eval(
+                    cdp,
+                    """(() => {
+                        const real = performance.now.bind(performance);
+                        performance.now = () => real() + 30 * 864e5;
+                        try { return window.__psycursis.semanticState(); } finally { performance.now = real; }
+                    })()""",
+                )
+                assert (sem["leased_cursors"], sem["loaded_cursors"], sem["guarded_rects"]) == (1, 1, 1)
+                coord.release_cursor(cursor_id="c2")
+                await asyncio.sleep(0.2)
+                sem = await _eval(cdp, "window.__psycursis.semanticState()")
+                assert (sem["leased_cursors"], sem["loaded_cursors"], sem["guarded_rects"]) == (0, 0, 0)
+
                 # 7. WEBGL_lose_context recovery & no-WebGL2 Canvas2D fallback
                 await cdp.send(
                     "Emulation.setDeviceMetricsOverride",

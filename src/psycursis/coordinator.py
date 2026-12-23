@@ -56,8 +56,8 @@ from .tuning import TUNING_PRESETS, resolve_tuning
 from .watchers import VisionWatcherManager
 from .wormhole import WormholeHub
 
-# How long the overlay shows a lease that has no expiry; it is resent on every page load.
-_NO_EXPIRY_MS = 86_400_000
+# Lifetime sent to the overlay for a lease that has no expiry: about 30 years, the overlay's own limit.
+_NO_EXPIRY_MS = 10**12
 
 
 class MultiCursorCoordinator(
