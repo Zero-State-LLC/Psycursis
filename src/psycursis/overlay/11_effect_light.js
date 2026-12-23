@@ -293,10 +293,12 @@
         for (const c of map.values()) {
           const isVis = c.isPrime ? c.state === 'active' : c.state !== 'dormant';
           const leaseRem = (c.sigLeaseUntil > nowMs && c.sigLeaseDur > 0) ? Math.min(1, (c.sigLeaseUntil - nowMs) / c.sigLeaseDur) : 0;
-          if ((!isVis || c.opacity <= 0.04) && leaseRem <= 0) continue;
+          if (!isVis || c.opacity <= 0.04) continue;
           const speed = Math.hypot(c.vx || 0, c.vy || 0);
-          const recentlyActive = (nowMs - (c.lastActiveAt || 0)) < LIGHT_IDLE_MS;
-          if (leaseRem <= 0 && !c.anim && speed < 0.5 && !recentlyActive) continue;
+          // Taking a lease lights up briefly; holding it must not render.
+          const leasedAt = leaseRem > 0 ? c.sigLeaseUntil - c.sigLeaseDur : 0;
+          const recentlyActive = (nowMs - Math.max(c.lastActiveAt || 0, leasedAt)) < LIGHT_IDLE_MS;
+          if (!c.anim && speed < 0.5 && !recentlyActive) continue;
 
           const score = (leaseRem > 0 ? 45 : 0) + speed + (c.anim ? 16 : 0) + (c.isPrime ? 6 : 0) + (recentlyActive ? 2 : 0);
           if (picked < MAX_LIGHTS) {
@@ -412,7 +414,7 @@
         const vh = engineCtx.height;
         const sem=state&&state.semantic,addOcc=(cx,cy,hw,hh,d)=>{const o=rCount*4;rectData[o]=cx;rectData[o+1]=cy;rectData[o+2]=hw;rectData[o+3]=hh;rectDist[rCount++]=d;};
         if(sem&&sem.humanBubble&&rCount<MAX_RECTS)addOcc(sem.humanBubble.x,sem.humanBubble.y,sem.humanBubble.r*.78,sem.humanBubble.r*.78,-2);
-        if(sem&&Array.isArray(sem.guardedRects))for(let g=0;g<sem.guardedRects.length&&rCount<MAX_RECTS;g++){const gr=sem.guardedRects[g];if(gr&&gr.w>=4&&gr.h>=4)addOcc(gr.x+gr.w*.5,gr.y+gr.h*.5,gr.w*.5,gr.h*.5,-1);}
+        if(sem&&Array.isArray(sem.guardedRects))for(let g=0;g<sem.guardedRects.length&&rCount<MAX_RECTS;g++){const gr=sem.guardedRects[g];if(gr&&nowMs<gr.until&&gr.w>=4&&gr.h>=4)addOcc(gr.x+gr.w*.5,gr.y+gr.h*.5,gr.w*.5,gr.h*.5,-1);}
         const fixedOccluders=rCount;
 
         for (let i = 0; i < rects.length; i++) {

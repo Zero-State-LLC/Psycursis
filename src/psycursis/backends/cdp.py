@@ -9,6 +9,7 @@ import json
 import logging
 import time
 from collections import deque
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
@@ -108,6 +109,8 @@ class CdpMultiPointerBackend:
         self._pending: dict[int, asyncio.Future[dict[str, Any]]] = {}
         self._next_id = 1
         self._runtime_injected = False
+        # Called after each overlay injection, because a fresh overlay has lost earlier visual state
+        self.on_runtime_injected: Callable[[], None] | None = None
         self._ref_cache: dict[str, dict[str, Any]] = {}
         self._load_event = asyncio.Event()
         self._snapshot_lock = asyncio.Lock()
@@ -581,6 +584,8 @@ class CdpMultiPointerBackend:
                 )
             except (OSError, TimeoutError, RuntimeError) as exc:
                 logger.debug("apply overlay_config failed: %s", exc)
+        if self.on_runtime_injected is not None:
+            self.on_runtime_injected()
         return result
 
     def _ensure_visual_worker(self) -> asyncio.Queue[str]:
@@ -631,7 +636,11 @@ class CdpMultiPointerBackend:
         """Queue a non-blocking semantic signal update for the WebGL2 overlay."""
         if not self._runtime_injected or not self.is_available():
             return
-        pid_js = str(self._pointer_id(slot)) if slot is not None else "null"
+        pid_js = "null"
+        if slot is not None:
+            pid_js = str(self._pointer_id(slot))
+            # The overlay only knows cursors that have moved; let the signal introduce this one.
+            signal = {"create": True, "color": slot.color, "label": slot.label, **signal}
         self._enqueue_visual(
             f"window.__psycursis && typeof window.__psycursis.setSignal === 'function' "
             f"&& window.__psycursis.setSignal({pid_js}, {json.dumps(signal)})"

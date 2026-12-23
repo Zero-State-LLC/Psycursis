@@ -46,7 +46,7 @@ Updated by the entropy-reduction refactor on branch `refactor/entropy-reduction`
 | **Browser-Beast v9** | `src/psycursis/action_cache.py` | 170 | Zero-LLM persistent selector `ActionCache` & deterministic schema-typed `extract_with_schema`. |
 | **Browser-Beast v9** | `src/psycursis/cdp_diagnostics.py` | 107 | Deep CDP `capture_cdp_trace` & `capture_cdp_heap` leak diagnostics. |
 | **Browser-Beast v9** | `src/psycursis/auth_profiles.py` | 176 | Pure-stdlib `PBKDF2-HMAC-SHA256` + CTR + HMAC encrypted `AuthProfileStore` (redacted summaries). |
-| **Orchestration** | `src/psycursis/coord_cdp.py` | 1,004 | `CoordinatorCdpMixin`: CDP tabs, DOM, audits, contexts, vault, uploads, network mock/capture, self-healing locators, AX/annotator/baseline/profile hooks. |
+| **Orchestration** | `src/psycursis/coord_cdp.py` | 1,019 | `CoordinatorCdpMixin`: CDP tabs, DOM, audits, contexts, vault, uploads, network mock/capture, self-healing locators, AX/annotator/baseline/profile hooks. |
 | **Orchestration** | `src/psycursis/coord_swarm.py` | 915 | `CoordinatorSwarmMixin`: Jev loops (honoring pause gate), fork/relay, closed-loop self-healing reflexes, DAGs (pause gate), memory. |
 | **Orchestration** | `src/psycursis/coord_fleet.py` | 334 | `CoordinatorFleetMixin`: `portal_teleport` (incl. chunked SHA-256 `file`), `mesh_dispatch`, `fleet_manage` (incl. `heal`). |
 | **Orchestration** | `src/psycursis/coord_qa.py` | 1,029 | `CoordinatorQaMixin`: benchmarks, race/chaos QA, SSIM `swarm_matrix`, playbooks, trace compiler, whiteboard, ghost diff, CDP trace/heap hooks. |

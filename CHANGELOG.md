@@ -21,6 +21,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   - Added 11 unit/integration tests in `tests/test_browser_beast_v9.py` (zero `pytest.skip`, zero third-party imaging deps) plus live Chromium block #8 in `tests/test_overlay_engine.py`, tightening `pawl.baseline.json` `python-unit` from `182` to `193`.
 - **Semantic Visual Feedback Across All 6 WebGL2 Effects (`PR #17`, `5f522de`):** Wired every WebGL2 effect (`lens`, `light`, `ink`, `mitosis`, `futures`, `ratchet`) to live coordinator signals (healing confidence, lease TTL/guarded rects, contention stress, network fault level, and Co-op bubble), plus RTX 5060 Ti v2 showcase recordings.
 
+### Fixed
+- **Lease & Fault Visual Idle-Safety & Correctness (`PR #18`, `7efff98`):** Live leases no longer keep the overlay rendering while idle; expired/reset leases clear guarded rects and load; lease visuals stay scoped to their own window/page and re-sync on overlay reinjection; signals reach unmoved cursors; network faults stay visible while idle; `_show_located_element` errors never break `cdp_locate_healed`; teleport ink follows screen window offsets; software WebGL2 renders full size.
+
 ### Changed
 - **Engineering Takeover Hardening & Multi-OS E2E (`PR #16`, `caef368`):** Closed 10 hardened bugs (`BUG-001`..`BUG-010`) and 16 technical-debt gaps across HTTP framing/body/session caps, WS/CDP/AG-UI buffer bounds, wormhole `dest_dir` allowlisting, fleet provisioning routing, CLI resource cleanup, `_call_tool`/`_handle_client`/`_run_async` complexity decompositions, and 3-OS Chromium E2E CI (`python-unit: 164 -> 176`).
 

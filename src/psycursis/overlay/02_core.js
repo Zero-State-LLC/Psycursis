@@ -977,7 +977,7 @@
       lastActiveAt: performance.now(),
       spawnedAt: performance.now(),
       scale:isPrime?1:.28,tilt:0,opacity:isPrime?1:0,
-      sigConfidence:1,sigFocusUntil:0,sigHealMode:0,sigLeaseUntil:0,sigLeaseDur:0,sigLoad:0,sigStress:0,sigStressUntil:0,
+      sigConfidence:1,sigFocusUntil:0,sigHealMode:0,sigLeaseUntil:0,sigLeaseDur:0,sigLoad:0,sigLoadUntil:0,sigStress:0,sigStressUntil:0,
     };
     cursors.set(id, entry);
     return entry;

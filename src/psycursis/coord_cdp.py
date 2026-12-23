@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import base64
 import json
+import logging
 import time
 from typing import TYPE_CHECKING, Any
 
@@ -35,6 +36,8 @@ from .healer import ElementFingerprint, resolve_against_elements
 from .models import CursorSlot, TargetWindow
 from .policy import enforce_url_policy, redact_sensitive_data
 from .windows import compute_window_layout
+
+logger = logging.getLogger(__name__)
 
 
 class CoordinatorCdpMixin:
@@ -770,6 +773,45 @@ class CoordinatorCdpMixin:
             return {"ok": True, **cdp.mock_registry.list()}
         return {"ok": True, **cdp.mock_registry.list()}
 
+    def _show_located_element(
+        self, resolved: dict[str, Any], elems: list[dict[str, Any]], cursor_id: str
+    ) -> None:
+        """Highlight a located element and its nearest alternatives in the overlay."""
+        if resolved.get("x") is None or resolved.get("y") is None:
+            return
+        slot = self._resolve_slot(cursor_id)
+        cdp = self._active_cdp(cursor_id=cursor_id)
+        if cdp is None or not cdp._runtime_injected:
+            return
+        conf = float(resolved.get("confidence", 0.95))
+        rx, ry = float(resolved["x"]), float(resolved["y"])
+        raw_b = resolved.get("bounds")
+        c_bounds = raw_b if isinstance(raw_b, dict) else {"x": rx - 32.0, "y": ry - 16.0, "width": 64.0, "height": 32.0}
+        cands: list[dict[str, Any]] = [
+            {"bounds": c_bounds, "probability": conf, "chosen": True, "label": str(resolved.get("strategy_used") or "locate")}
+        ]
+        for el in elems:
+            if len(cands) >= 3:
+                break
+            if el.get("ref") == resolved.get("ref"):
+                continue
+            eb = el.get("bounds")
+            if isinstance(eb, dict):
+                cands.append({"bounds": eb, "probability": 0.18, "chosen": False, "label": str(el.get("label") or el.get("ref") or "alt")[:18]})
+        cdp._enqueue_visual(
+            f"window.__psycursis && typeof window.__psycursis.showCandidates === 'function' "
+            f"&& window.__psycursis.showCandidates({cdp._pointer_id(slot)}, {json.dumps(slot.color)}, {json.dumps(cands)})"
+        )
+        cdp.send_visual_signal(
+            slot,
+            {
+                "kind": "heal" if resolved.get("healed") else "inspect",
+                "confidence": conf,
+                "healed": bool(resolved.get("healed")),
+                "ttl_ms": 1800,
+            },
+        )
+
     async def cdp_locate_healed(
         self,
         anchors: dict[str, Any],
@@ -811,37 +853,10 @@ class CoordinatorCdpMixin:
             except OSError:
                 pass
         if resolved.get("found") and cursor_id:
-            slot = self.slots.get(cursor_id)
-            cdp = self._active_cdp(cursor_id=cursor_id)
-            if slot is not None and cdp is not None and cdp._runtime_injected:
-                conf = float(resolved.get("confidence", 0.95))
-                rx, ry = float(resolved["x"]), float(resolved["y"])
-                raw_b = resolved.get("bounds")
-                c_bounds = raw_b if isinstance(raw_b, dict) else {"x": rx - 32.0, "y": ry - 16.0, "width": 64.0, "height": 32.0}
-                cands: list[dict[str, Any]] = [
-                    {"bounds": c_bounds, "probability": conf, "chosen": True, "label": str(resolved.get("strategy_used") or "locate")}
-                ]
-                for el in elems:
-                    if len(cands) >= 3:
-                        break
-                    if el.get("ref") == resolved.get("ref"):
-                        continue
-                    eb = el.get("bounds")
-                    if isinstance(eb, dict):
-                        cands.append({"bounds": eb, "probability": 0.18, "chosen": False, "label": str(el.get("label") or el.get("ref") or "alt")[:18]})
-                cdp._enqueue_visual(
-                    f"window.__psycursis && typeof window.__psycursis.showCandidates === 'function' "
-                    f"&& window.__psycursis.showCandidates({cdp._pointer_id(slot)}, {json.dumps(slot.color)}, {json.dumps(cands)})"
-                )
-                cdp.send_visual_signal(
-                    slot,
-                    {
-                        "kind": "heal" if resolved.get("healed") else "inspect",
-                        "confidence": conf,
-                        "healed": bool(resolved.get("healed")),
-                        "ttl_ms": 1800,
-                    },
-                )
+            try:
+                self._show_located_element(resolved, elems, cursor_id)
+            except Exception as exc:  # visuals are optional; the lookup result is not
+                logger.debug("locate visuals skipped: %s", exc)
         if resolved.get("found") and resolved.get("healed"):
             self.memory.record(
                 domain=domain,
