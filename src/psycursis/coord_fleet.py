@@ -6,7 +6,7 @@ from typing import TYPE_CHECKING, Any
 
 from .fleet import plan_fleet_allocation
 from .models import TargetWindow
-from .windows import compute_facing_portal_points
+from .windows import compute_facing_portal_points, window_jet_velocity
 from .wormhole import (
     DEFAULT_MAX_FILE_BYTES,
     encode_file_artifact,
@@ -80,6 +80,7 @@ class CoordinatorFleetMixin:
         # Compute edge-facing portal points when source & dest live in separate OS windows.
         sx, sy = float(src.x or 180.0), float(src.y or 180.0)
         dx, dy = float(dst.x or 600.0), float(dst.y or 300.0)
+        jet_x, jet_y = dx - sx, dy - sy
         sm = self.cdp_pool.window_meta_for_cursor(src.cursor_id)
         dm = self.cdp_pool.window_meta_for_cursor(dst.cursor_id)
         if (
@@ -89,6 +90,8 @@ class CoordinatorFleetMixin:
             and not dest_node
         ):
             (sx, sy), (dx, dy) = compute_facing_portal_points(sm["bounds"], dm["bounds"])
+            # Each point is local to its own window, so their difference is not a direction.
+            jet_x, jet_y = window_jet_velocity(sm["bounds"], dm["bounds"])
 
         wh_stats = self.wormholes.stats(active_cursors=len(self.slots))
         if src_cdp is not None:
@@ -99,7 +102,7 @@ class CoordinatorFleetMixin:
                 )
                 src_cdp.send_visual_signal(
                     src,
-                    {"ink_pulse": {"x": sx, "y": sy, "vx": dx - sx, "vy": dy - sy, "color": "#a78bfa", "radius": 0.06, "stress": 0.0}},
+                    {"ink_pulse": {"x": sx, "y": sy, "vx": jet_x, "vy": jet_y, "color": "#a78bfa", "radius": 0.06, "stress": 0.0}},
                 )
             except Exception:
                 pass
@@ -124,7 +127,7 @@ class CoordinatorFleetMixin:
                     await dst_cdp.open_portal(dx, dy, "in", f"IN:{key}", "#22d3ee")
                     dst_cdp.send_visual_signal(
                         dst,
-                        {"ink_pulse": {"x": dx, "y": dy, "vx": sx - dx, "vy": sy - dy, "color": "#22d3ee", "radius": 0.06, "stress": 0.0}},
+                        {"ink_pulse": {"x": dx, "y": dy, "vx": -jet_x, "vy": -jet_y, "color": "#22d3ee", "radius": 0.06, "stress": 0.0}},
                     )
                     if src_cdp is dst_cdp:
                         await dst_cdp.wormhole_pulse(sx, sy, dx, dy, label=f"WH:{key}", color="#a78bfa")

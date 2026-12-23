@@ -6,6 +6,7 @@ import asyncio
 import time
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from functools import partial
 from typing import Any
 
 from .backends.base import CursorBackend
@@ -54,6 +55,9 @@ from .trace import TraceRecorder
 from .tuning import TUNING_PRESETS, resolve_tuning
 from .watchers import VisionWatcherManager
 from .wormhole import WormholeHub
+
+# How long the overlay shows a lease that has no expiry; it is resent on every page load.
+_NO_EXPIRY_MS = 86_400_000
 
 
 class MultiCursorCoordinator(
@@ -173,12 +177,17 @@ class MultiCursorCoordinator(
 
     def _prune_expired_leases(self) -> list[str]:
         now = time.time()
-        expired = [cid for cid, lease in self.leases.items() if lease.is_expired(now)]
-        for cid in expired:
-            self.leases.pop(cid, None)
-            if cid in self.slots:
-                self.slots[cid].owner = None
-        return expired
+        return self._drop_leases([lease for lease in self.leases.values() if lease.is_expired(now)])
+
+    def _drop_leases(self, leases: list[CursorLease]) -> list[str]:
+        """Remove leases, free their cursors, and clear what the overlay shows for them."""
+        for lease in leases:
+            self.leases.pop(lease.cursor_id, None)
+            if lease.cursor_id in self.slots:
+                self.slots[lease.cursor_id].owner = None
+        for lease in leases:
+            self._sync_lease_visual(lease)
+        return [lease.cursor_id for lease in leases]
 
     def _check_lease_access(
         self,
@@ -255,8 +264,8 @@ class MultiCursorCoordinator(
         if enable_multitouch and self.touch_backend is None:
             self.touch_backend = create_os_multitouch_backend(max_contacts=max(count, 10))
 
+        self._drop_leases(list(self.leases.values()))
         self.slots.clear()
-        self.leases.clear()
         session_results = []
         for idx in range(count):
             cursor_id = f"c{idx + 1}"
@@ -454,18 +463,31 @@ class MultiCursorCoordinator(
             bounds=bounds,
             acquired_at=now,
             expires_at=expires_at,
+            target=resolved,
         )
         self.leases[slot.cursor_id] = lease
         slot.owner = owner
         if pane is not None:
             slot.pane = pane
-        self._sync_lease_visual(slot, lease)
+        self._sync_lease_visual(lease)
         return lease.to_dict()
 
-    def _sync_lease_visual(self, slot: CursorSlot, lease: CursorLease | None) -> None:
-        cdp = self._cdp_for_cursor(slot, self.default_target)
+    def _lease_page(self, lease: CursorLease) -> CdpMultiPointerBackend | None:
+        """The browser page that a lease's cursor works on, if one is attached."""
+        slot = self.slots.get(lease.cursor_id)
+        return self._cdp_for_cursor(slot, self._resolve_target(lease.target)) if slot is not None else None
+
+    def _sync_lease_visual(self, lease: CursorLease) -> None:
+        """Show a lease on its own page, or clear it there once it is no longer held."""
+        cdp = self._lease_page(lease)
         if cdp is None:
             return
+        cdp.on_runtime_injected = partial(self._resend_lease_visuals, cdp)
+        now = time.time()
+
+        def _ttl_ms(item: CursorLease) -> int:
+            return _NO_EXPIRY_MS if item.expires_at is None else max(1, int((item.expires_at - now) * 1000.0))
+
         rects = [
             {
                 "x": item.bounds.x,
@@ -473,15 +495,25 @@ class MultiCursorCoordinator(
                 "w": item.bounds.width,
                 "h": item.bounds.height,
                 "kind": "lease",
+                "ttl_ms": _ttl_ms(item),
             }
             for item in self.leases.values()
-            if item.bounds is not None
+            if item.bounds is not None and item.window_key == lease.window_key and self._lease_page(item) is cdp
         ]
-        if lease is not None:
-            ttl_ms = int(max(1000.0, (lease.expires_at - time.time()) * 1000.0)) if lease.expires_at is not None else 15000
-            cdp.send_visual_signal(slot, {"lease_ttl_ms": ttl_ms, "load": 0.65, "guarded_rects": rects})
-        else:
-            cdp.send_visual_signal(slot, {"lease_ttl_ms": 0, "load": 0.0, "guarded_rects": rects, "clear_guarded": not rects})
+        signal: dict[str, Any] = {"lease_ttl_ms": 0, "load": 0.0, "guarded_rects": rects, "clear_guarded": not rects}
+        if self.leases.get(lease.cursor_id) is lease:
+            duration_ms = (
+                _NO_EXPIRY_MS if lease.expires_at is None else round((lease.expires_at - lease.acquired_at) * 1000.0)
+            )
+            signal.update(lease_ttl_ms=_ttl_ms(lease), lease_dur_ms=duration_ms, load=0.65)
+        cdp.send_visual_signal(self.slots[lease.cursor_id], signal)
+
+    def _resend_lease_visuals(self, cdp: CdpMultiPointerBackend) -> None:
+        """Restore lease visuals on a page whose overlay was just injected (e.g. after navigation)."""
+        self._prune_expired_leases()
+        for lease in list(self.leases.values()):
+            if self._lease_page(lease) is cdp:
+                self._sync_lease_visual(lease)
 
     def release_cursor(
         self,
@@ -489,7 +521,7 @@ class MultiCursorCoordinator(
         owner: str | None = None,
     ) -> dict[str, Any]:
         """Release one lease (by cursor_id) or all leases held by `owner`."""
-        released: list[str] = []
+        released: list[CursorLease]
         if cursor_id is not None:
             slot = self._resolve_slot(cursor_id)
             lease = self.leases.get(slot.cursor_id)
@@ -499,27 +531,10 @@ class MultiCursorCoordinator(
                 raise PermissionError(
                     f"Cursor {slot.cursor_id!r} is leased by {lease.owner!r}, not {owner!r}"
                 )
-            self.leases.pop(slot.cursor_id, None)
-            slot.owner = None
-            released.append(slot.cursor_id)
-        elif owner is not None:
-            for cid, lease in list(self.leases.items()):
-                if lease.owner == owner:
-                    self.leases.pop(cid, None)
-                    if cid in self.slots:
-                        self.slots[cid].owner = None
-                    released.append(cid)
+            released = [lease]
         else:
-            for cid in list(self.leases.keys()):
-                self.leases.pop(cid, None)
-                if cid in self.slots:
-                    self.slots[cid].owner = None
-                released.append(cid)
-        for cid in released:
-            rel_slot = self.slots.get(cid)
-            if rel_slot is not None:
-                self._sync_lease_visual(rel_slot, None)
-        return {"released": released}
+            released = [lease for lease in self.leases.values() if owner is None or lease.owner == owner]
+        return {"released": self._drop_leases(released)}
 
     def get_tuning(self) -> dict[str, Any]:
         return self.tuning.to_dict()

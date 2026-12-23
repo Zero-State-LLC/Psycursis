@@ -414,6 +414,8 @@
         gl.clear(gl.COLOR_BUFFER_BIT);
       }
       gl.bindFramebuffer(gl.FRAMEBUFFER, prevFbo);
+      // Every caller goes on to draw the overlay itself, even if ink never runs.
+      gl.viewport(0, 0, gl.drawingBufferWidth, gl.drawingBufferHeight);
     }
 
     function buildSimTargets(gl, w, h) {
@@ -707,7 +709,6 @@
             inkEnergy = 0;
             active = false;
             clearSimFbos(glRef);
-            glRef.viewport(0, 0, glRef.drawingBufferWidth, glRef.drawingBufferHeight);
             return false;
           }
         }
@@ -848,7 +849,6 @@
           }
           inkEnergy = 0;
           active = false;
-          glRef.viewport(0, 0, glRef.drawingBufferWidth, glRef.drawingBufferHeight);
         }
       },
 

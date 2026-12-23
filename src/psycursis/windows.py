@@ -144,6 +144,20 @@ def compute_window_layout(
     return out
 
 
+def window_jet_velocity(
+    src_bounds: WindowBounds | dict[str, int | float | str],
+    dst_bounds: WindowBounds | dict[str, int | float | str],
+    speed: float = 420.0,
+) -> tuple[float, float]:
+    """Velocity of a jet leaving one window toward another, from their positions on the screen."""
+    sb = _coerce_bounds(src_bounds)
+    db = _coerce_bounds(dst_bounds)
+    dx, dy = db.cx - sb.cx, db.cy - sb.cy
+    dist = math.hypot(dx, dy)
+    # Stacked windows have no direction; match compute_facing_portal_points, which exits right.
+    return (dx / dist * speed, dy / dist * speed) if dist else (speed, 0.0)
+
+
 def compute_facing_portal_points(
     src_bounds: WindowBounds | dict[str, int | float | str],
     dst_bounds: WindowBounds | dict[str, int | float | str],

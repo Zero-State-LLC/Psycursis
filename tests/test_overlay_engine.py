@@ -414,6 +414,50 @@ def test_live_chromium_overlay_matrix() -> None:
                 sem_r1 = (await _eval(cdp, "window.__psycursis.getVisualStats()"))["raf_count"]
                 assert sem_r1 == sem_r0, f"Semantic overlay kept scheduling rAF after expiry ({sem_r0} -> {sem_r1})"
 
+                # 6c. A live lease must not keep an idle overlay rendering
+                await _eval(
+                    cdp,
+                    """(() => {
+                        const lease = { create: true, lease_ttl_ms: 60000, load: 0.65 };
+                        window.__psycursis.setSignal(101, lease);
+                        window.__psycursis.setSignal(105, { ...lease, guarded_rects: [{ x: 9, y: 9, w: 90, h: 60, ttl_ms: 60000 }] });
+                    })()""",
+                )
+                lease_r0 = await _wait_idle(timeout_s=5.5)
+                await asyncio.sleep(0.6)
+                lease_r1 = (await _eval(cdp, "window.__psycursis.getVisualStats()"))["raf_count"]
+                assert lease_r1 == lease_r0, f"Idle leases kept scheduling rAF ({lease_r0} -> {lease_r1})"
+
+                # 6d. Leases reach a cursor that has not moved yet, and expire without another call
+                sem = await _eval(cdp, "window.__psycursis.semanticState()")
+                assert (sem["leased_cursors"], sem["loaded_cursors"], sem["guarded_rects"]) == (2, 2, 1)
+                await _eval(
+                    cdp,
+                    """(() => {
+                        const lease = { lease_ttl_ms: 150, load: 0.65 };
+                        window.__psycursis.setSignal(101, lease);
+                        window.__psycursis.setSignal(105, { ...lease, guarded_rects: [{ x: 9, y: 9, w: 90, h: 60, ttl_ms: 150 }] });
+                    })()""",
+                )
+                await asyncio.sleep(0.3)
+                sem = await _eval(cdp, "window.__psycursis.semanticState()")
+                assert (sem["leased_cursors"], sem["loaded_cursors"], sem["guarded_rects"]) == (0, 0, 0)
+
+                # 6e. A network fault is visible even while every cursor is still
+                await _wait_idle(timeout_s=5.5)
+                still = await cdp.screenshot(fmt="png", hide_overlay=False)
+                await _eval(cdp, "window.__psycursis.setSignal(null, { fault_level: 0.85, ttl_ms: 2200 })")
+                await asyncio.sleep(0.2)
+                fault = await cdp.screenshot(fmt="png", hide_overlay=False)
+                still_rgb = load_image_rgb(b64_png=still["data_base64"])[0]
+                fault_rgb = load_image_rgb(b64_png=fault["data_base64"])[0]
+                redder = sum(
+                    1
+                    for i in range(0, len(fault_rgb), 3)
+                    if fault_rgb[i] - still_rgb[i] > 24 and fault_rgb[i] - still_rgb[i] > fault_rgb[i + 2] - still_rgb[i + 2]
+                )
+                assert redder > 100, f"Fault feedback stayed invisible while idle ({redder} px changed)"
+
                 # 7. WEBGL_lose_context recovery & no-WebGL2 Canvas2D fallback
                 await cdp.send(
                     "Emulation.setDeviceMetricsOverride",

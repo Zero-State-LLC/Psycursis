@@ -229,7 +229,7 @@
           const isReturning = c.state === 'returning';
           const dist = Math.hypot(c.rx - px, c.ry - py);
           const isNearby = dist < MERGE_RADIUS_PX;
-          const load = Math.max(0, Math.min(1, c.sigLoad || 0));
+          const load = nowMs < c.sigLoadUntil ? c.sigLoad : 0;
           const isLoaded = load > 0.05 && dist < BRIDGE_MAX_DIST;
 
           if (!isSpawning && !isReturning && !isNearby && !isLoaded) continue;
