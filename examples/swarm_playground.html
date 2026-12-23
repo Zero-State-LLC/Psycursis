@@ -317,6 +317,36 @@
     background: linear-gradient(90deg, #22d3ee, #a78bfa, #10b981);
     transition: width .12s linear;
   }
+  .psy-wormhole-lens {
+    position: fixed;
+    width: 212px;
+    height: 212px;
+    border-radius: 50%;
+    pointer-events: none;
+    z-index: 2147483000;
+    display: none;
+    overflow: hidden;
+    border: 2px solid rgba(167,139,250,0.92);
+    box-shadow: 0 0 0 3px rgba(34,211,238,0.35), 0 0 28px rgba(139,92,246,0.55), inset 0 0 24px rgba(34,211,238,0.28);
+    background: rgba(3,7,18,0.94);
+    transform: translate(-50%, -50%);
+  }
+  .psy-wormhole-lens.open { display: block; }
+  .psy-wormhole-lens canvas { width: 100%; height: 100%; display: block; }
+  .psy-wormhole-tag {
+    position: absolute;
+    left: 50%;
+    bottom: 12px;
+    transform: translateX(-50%);
+    padding: 2px 7px;
+    border-radius: 999px;
+    background: rgba(4,8,18,0.92);
+    border: 1px solid rgba(34,211,238,0.65);
+    color: #e0f2fe;
+    font: 700 8.5px/1.2 ui-monospace, SFMono-Regular, Menlo, monospace;
+    letter-spacing: 0.04em;
+    white-space: nowrap;
+  }
 </style>
 </head>
 <body class="psy-hud-left">
@@ -516,7 +546,7 @@
 <div id="psy-reel-banner" role="status" aria-live="polite" aria-label="Promo Director Reel">
   <div id="psy-reel-kicker">PSYCURSIS v8.2 · FULL-CAPACITY REEL</div>
   <div id="psy-reel-title">READY</div>
-  <div id="psy-reel-sub">75 MCP Tools · 14 Resources · 5 Prompts · Rust abi=750</div>
+  <div id="psy-reel-sub">Standalone Demo · Live Browser Telemetry</div>
   <div id="psy-reel-prog"><div id="psy-reel-prog-fill"></div></div>
 </div>
 
@@ -524,8 +554,8 @@
   <strong style="color:#22d3ee;letter-spacing:0.05em;">TELEMETRY:</strong>
   <div id="log">Ready. Click ▶ Start Swarm or 🎬 Promo to launch the 8-cursor lab.</div>
   <div class="stats">
-    <span class="pill" id="rust-pill">Rust abi=750 · 6.93µs</span>
-    <span class="pill" id="fps-pill">60 fps</span>
+    <span class="pill" id="rust-pill">Engine: n/a</span>
+    <span class="pill" id="fps-pill">n/a</span>
     <span class="pill" id="ops-rate">0 ops/s</span>
     <span class="pill" id="active-pointers">Active: 0</span>
     <span class="pill" id="event-count">Events: 0</span>
@@ -550,7 +580,9 @@
   const countEl = document.getElementById('event-count');
   const opsEl = document.getElementById('ops-rate');
   const fpsEl = document.getElementById('fps-pill');
+  const rustEl = document.getElementById('rust-pill');
   const logEl = document.getElementById('log');
+  let lastBoidBenchMs = null;
   const log = (msg) => { logEl.textContent = msg; };
   const updateStats = () => { statsDirty = true; };
   setInterval(() => {
@@ -565,7 +597,21 @@
     lastSecEvents = combined;
     if (opsEl) opsEl.textContent = `${rate} ops/s`;
     if (fpsEl && window.PsyFx && window.PsyFx.getFps) {
-      fpsEl.textContent = `${window.PsyFx.getFps()} fps`;
+      const fps = Number(window.PsyFx.getFps());
+      fpsEl.textContent = fps > 0 ? `${fps} fps` : 'n/a';
+    }
+    if (rustEl) {
+      const vs = window.__psycursis && typeof window.__psycursis.getVisualStats === 'function'
+        ? window.__psycursis.getVisualStats()
+        : null;
+      if (vs && vs.renderer) {
+        const p95 = vs.frame_ms_p95 != null ? ` · p95 ${vs.frame_ms_p95}ms` : '';
+        rustEl.textContent = `${vs.renderer}${p95}`;
+      } else if (lastBoidBenchMs != null) {
+        rustEl.textContent = `JS 64c: ${lastBoidBenchMs.toFixed(2)}ms`;
+      } else {
+        rustEl.textContent = 'Engine: n/a';
+      }
     }
   }, 1000);
 
@@ -901,7 +947,11 @@
 
   // Single unified rAF loop: smooth orbital target + 30fps throttled SVG waveform updates
   let lastChartTs = 0;
+  let chartRafId = 0;
+  const chartRmq = typeof window.matchMedia === 'function' ? window.matchMedia('(prefers-reduced-motion: reduce)') : null;
   const animateCharts = (now) => {
+    chartRafId = 0;
+    if (document.hidden) return;
     stepOrbitalTarget(now);
     if (now - lastChartTs >= 33) {
       lastChartTs = now;
@@ -912,9 +962,18 @@
       }
       drawGraph2();
     }
-    requestAnimationFrame(animateCharts);
+    if (!(chartRmq && chartRmq.matches)) {
+      chartRafId = requestAnimationFrame(animateCharts);
+    }
   };
-  requestAnimationFrame(animateCharts);
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) {
+      if (chartRafId) { cancelAnimationFrame(chartRafId); chartRafId = 0; }
+    } else if (!chartRafId) {
+      chartRafId = requestAnimationFrame(animateCharts);
+    }
+  });
+  chartRafId = requestAnimationFrame(animateCharts);
 
   // Toolbar buttons
   const flash = (el, msg) => {
@@ -944,10 +1003,137 @@
     e.target.classList.toggle('psy-overdrive-active', psyLabOn);
     if (window.PsyFx) window.PsyFx.setPsycursisMode(psyLabOn);
   });
-  document.getElementById('btn-portal').addEventListener('click', () => {
+  // Demo-deck-only see-through wormhole preview lens (same-document geometry only; never cross-session)
+  const labPortalLens = (() => {
+    const el = document.createElement('div');
+    el.className = 'psy-wormhole-lens';
+    el.setAttribute('aria-hidden', 'true');
+    const cv = document.createElement('canvas');
+    cv.width = 212;
+    cv.height = 212;
+    const tag = document.createElement('div');
+    tag.className = 'psy-wormhole-tag';
+    tag.textContent = 'DEMO DECK · #pane-graph2';
+    el.append(cv, tag);
+    document.body.appendChild(el);
+    const ctx = cv.getContext('2d');
+    const rmq = typeof window.matchMedia === 'function' ? window.matchMedia('(prefers-reduced-motion: reduce)') : null;
+    let lensRaf = 0;
+    let hideTimer = 0;
+    let active = false;
+
+    const drawLens = (now) => {
+      lensRaf = 0;
+      if (!active || document.hidden) return;
+      const dest = document.getElementById('pane-graph2');
+      const W = 212, H = 212, cx = W * 0.5, cy = H * 0.5, r = 100;
+      ctx.clearRect(0, 0, W, H);
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(cx, cy, r, 0, Math.PI * 2);
+      ctx.clip();
+
+      ctx.fillStyle = '#030816';
+      ctx.fillRect(0, 0, W, H);
+      ctx.strokeStyle = 'rgba(34,211,238,0.14)';
+      ctx.lineWidth = 1;
+      for (let gx = 16; gx < W; gx += 20) {
+        ctx.beginPath(); ctx.moveTo(gx, 0); ctx.lineTo(gx, H); ctx.stroke();
+      }
+      for (let gy = 16; gy < H; gy += 20) {
+        ctx.beginPath(); ctx.moveTo(0, gy); ctx.lineTo(W, gy); ctx.stroke();
+      }
+
+      if (dest) {
+        const dr = dest.getBoundingClientRect();
+        const pad = 26;
+        const pw = W - pad * 2;
+        const ph = H - pad * 2 - 10;
+        const ox = cx - pw * 0.5;
+        const oy = cy - ph * 0.5 - 4;
+        ctx.fillStyle = 'rgba(11,22,42,0.9)';
+        ctx.strokeStyle = '#38bdf8';
+        ctx.lineWidth = 1.5;
+        ctx.fillRect(ox, oy, pw, ph);
+        ctx.strokeRect(ox, oy, pw, ph);
+
+        // Live FWHM bar geometry from same-deck fwhmData
+        const barCount = fwhmData.length || 4;
+        const gap = 8;
+        const bw = (pw - gap * (barCount + 1)) / barCount;
+        const colors = ['#22d3ee', '#38bdf8', '#a78bfa', '#10b981'];
+        for (let i = 0; i < barCount; i++) {
+          const val = Math.max(0.05, Math.min(2.2, Number(fwhmData[i] && fwhmData[i].val) || 0.5));
+          const bh = (val / 2.2) * (ph - 28);
+          const bx = ox + gap + i * (bw + gap);
+          const by = oy + ph - 10 - bh;
+          ctx.fillStyle = colors[i % colors.length];
+          ctx.fillRect(bx, by, bw, bh);
+        }
+        // Threshold line synced to same-deck drag state
+        const ty = oy + Math.max(12, Math.min(ph - 12, (threshY / 210) * ph));
+        ctx.strokeStyle = '#f59e0b';
+        ctx.lineWidth = 1.5;
+        ctx.setLineDash([4, 3]);
+        ctx.beginPath();
+        ctx.moveTo(ox + 4, ty);
+        ctx.lineTo(ox + pw - 4, ty);
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        ctx.fillStyle = '#bae6fd';
+        ctx.font = '700 8.5px ui-monospace, monospace';
+        ctx.fillText(`FWHM · ${Math.round(dr.width)}×${Math.round(dr.height)}`, ox + 6, oy + 12);
+      }
+
+      const reduced = Boolean(rmq && rmq.matches);
+      const ang = reduced ? 0 : now * 0.004;
+      ctx.strokeStyle = 'rgba(167,139,250,0.65)';
+      ctx.lineWidth = 3;
+      ctx.setLineDash([14, 10]);
+      ctx.beginPath();
+      ctx.arc(cx, cy, r - 4, ang, ang + Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.restore();
+
+      if (active && !reduced && !document.hidden) {
+        lensRaf = requestAnimationFrame(drawLens);
+      }
+    };
+
+    return {
+      show(anchorX, anchorY, holdMs = 0) {
+        const lx = Math.max(120, Math.min(window.innerWidth - 120, anchorX));
+        const ly = Math.max(120, Math.min(window.innerHeight - 120, anchorY));
+        el.style.left = `${lx}px`;
+        el.style.top = `${ly}px`;
+        el.classList.add('open');
+        active = true;
+        if (hideTimer) { clearTimeout(hideTimer); hideTimer = 0; }
+        if (holdMs > 0) hideTimer = setTimeout(() => this.hide(), holdMs);
+        if (lensRaf) { cancelAnimationFrame(lensRaf); lensRaf = 0; }
+        drawLens(performance.now());
+      },
+      hide() {
+        active = false;
+        if (hideTimer) { clearTimeout(hideTimer); hideTimer = 0; }
+        if (lensRaf) { cancelAnimationFrame(lensRaf); lensRaf = 0; }
+        el.classList.remove('open');
+      },
+    };
+  })();
+
+  const btnPortalLab = document.getElementById('btn-portal');
+  btnPortalLab.addEventListener('pointerenter', () => labPortalLens.show(window.innerWidth * 0.72, window.innerHeight * 0.34, 0));
+  btnPortalLab.addEventListener('pointerleave', () => labPortalLens.hide());
+  btnPortalLab.addEventListener('focus', () => labPortalLens.show(window.innerWidth * 0.72, window.innerHeight * 0.34, 0));
+  btnPortalLab.addEventListener('blur', () => labPortalLens.hide());
+  btnPortalLab.addEventListener('click', () => {
     if (!window.PsyFx) return;
     window.PsyFx.teleportCrossTab('PEAK', `${(10 + peakIndexA * 0.7).toFixed(1)}°`, window.innerWidth * 0.72, window.innerHeight * 0.3);
-    log('[Portal] Teleported live spectral peak across BroadcastChannel!');
+    labPortalLens.show(window.innerWidth * 0.72, window.innerHeight * 0.34, 2800);
+    log('[Portal] Demo preview lens → #pane-graph2; BroadcastChannel notified.');
   });
   if (window.PsyFx) {
     window.PsyFx.onPortalReceive((d) => {
@@ -1166,9 +1352,36 @@
     const res = window.PsyFx.launchHyperBurst(32);
     log(`[Hyper-Burst] Launched ${res.launched}-cursor orbital starburst spiral!`);
   });
+  const runJsBoidBench = () => {
+    const count = 64;
+    const pts = Array.from({ length: count }, (_, i) => ({ x: (i * 19) % 400, y: (i * 31) % 300 }));
+    const t0 = performance.now();
+    let acc = 0;
+    for (let i = 0; i < count; i++) {
+      for (let j = i + 1; j < count; j++) {
+        const dx = pts[i].x - pts[j].x;
+        const dy = pts[i].y - pts[j].y;
+        const d2 = dx * dx + dy * dy;
+        if (d2 > 0 && d2 < 3600) acc += 1 / Math.sqrt(d2);
+      }
+    }
+    const ms = Math.max(0, performance.now() - t0);
+    lastBoidBenchMs = ms;
+    return { ms, chk: acc };
+  };
   document.getElementById('btn-native-bench').addEventListener('click', () => {
     if (window.PsyFx) window.PsyFx.shockwave(window.innerWidth * 0.5, window.innerHeight * 0.5, '#fbbf24', 110);
-    log('[Rust Core v8.2] abi=800 · 64c Boids 6.93µs · Min-Jerk Kin · Diff 84.4µs · OpticalFlow 49.7µs · SSIM 201.6µs');
+    const b = runJsBoidBench();
+    const vs = window.__psycursis && typeof window.__psycursis.getVisualStats === 'function'
+      ? window.__psycursis.getVisualStats()
+      : null;
+    const rendererInfo = vs
+      ? `renderer=${vs.renderer} p95=${vs.frame_ms_p95 != null ? vs.frame_ms_p95 + 'ms' : 'n/a'}`
+      : 'renderer=canvas2d';
+    const scanMs = window.PsyFx && window.PsyFx.getLastScanMs ? window.PsyFx.getLastScanMs() : null;
+    const scanTxt = scanMs != null ? `${scanMs.toFixed(2)}ms` : 'n/a';
+    if (rustEl) rustEl.textContent = `JS 64c: ${b.ms.toFixed(2)}ms`;
+    log(`[Runtime Telemetry] Rust ABI=n/a · JS 64c sep=${b.ms.toFixed(2)}ms (chk=${b.chk.toFixed(0)}) · last scan=${scanTxt} · ${rendererInfo}`);
   });
 
   // Apex v7.0 controls: WebGL2 Warp, Optical-Flow Predict Lead, DAG Mission, Swarm Memory
@@ -1519,14 +1732,15 @@
         if (psyLabOn) document.getElementById('btn-psy').click();
         if (heatOn) document.getElementById('btn-heatmap').click();
         if (paneGraph2) paneGraph2.classList.remove('psy-fault-broken', 'psy-healed-flash');
-        setReelBanner(1, 6, 'HYPER-SWARM + WEBGL2 12D WARP', '12 Live Cursors · 75 MCP Tools · 14 Resources · 5 Prompts', ACT_MS);
+        setReelBanner(1, 6, 'HYPER-SWARM + WEBGL2 12D WARP', '12 Live Cursors · WebGL2 Shader · Standalone Demo', ACT_MS);
         log('[Promo Act 1/6] 12-Cursor Live Swarm + WebGL2 12D spacetime gravity warp!');
       },
       () => {
         setSwarmCount(32);
         if (!psyLabOn) document.getElementById('btn-psy').click();
         if (window.PsyFx) window.PsyFx.launchHyperBurst(32);
-        setReelBanner(2, 6, '32-CURSOR LIVE RUST BOIDS SWARM', '6.93 µs / step · libpsycursis_core.so · Zero External Crates', ACT_MS);
+        const stepSample = runJsBoidBench();
+        setReelBanner(2, 6, '32-CURSOR LIVE BOIDS SWARM', `Measured JS 64c step: ${stepSample.ms.toFixed(2)}ms · Rust ABI: n/a`, ACT_MS);
         log('[Promo Act 2/6] Scaled to 32 live working cursors + orbital starburst!');
       },
       () => {
@@ -1534,7 +1748,9 @@
         if (psyLabOn) document.getElementById('btn-psy').click();
         document.getElementById('btn-sys0-vision').click();
         setTimeout(() => { if (alive()) triggerIntercept(); }, 950);
-        setReelBanner(3, 6, 'SYSTEM-0 LIDAR + OPTICAL FLOW CATCH', '49.74 µs Predictive Lead · Moving Orbital Target Intercepted', ACT_MS);
+        const scanMs = window.PsyFx && window.PsyFx.getLastScanMs ? window.PsyFx.getLastScanMs() : null;
+        const scanTxt = scanMs != null ? `${scanMs.toFixed(2)}ms` : 'n/a';
+        setReelBanner(3, 6, 'SYSTEM-0 SCAN + PREDICTIVE LEAD', `Live scan: ${scanTxt} · Moving Orbital Target Intercepted`, ACT_MS);
         log('[Promo Act 3/6] System-0 vision LiDAR lock + moving target +120ms catch!');
       },
       () => {

@@ -373,6 +373,36 @@
     border-radius: 6px;
     background: #040914;
   }
+  .psy-wormhole-lens {
+    position: fixed;
+    width: 212px;
+    height: 212px;
+    border-radius: 50%;
+    pointer-events: none;
+    z-index: 2147483000;
+    display: none;
+    overflow: hidden;
+    border: 2px solid rgba(167,139,250,0.92);
+    box-shadow: 0 0 0 3px rgba(34,211,238,0.35), 0 0 28px rgba(139,92,246,0.55), inset 0 0 24px rgba(34,211,238,0.28);
+    background: rgba(3,7,18,0.94);
+    transform: translate(-50%, -50%);
+  }
+  .psy-wormhole-lens.open { display: block; }
+  .psy-wormhole-lens canvas { width: 100%; height: 100%; display: block; }
+  .psy-wormhole-tag {
+    position: absolute;
+    left: 50%;
+    bottom: 12px;
+    transform: translateX(-50%);
+    padding: 2px 7px;
+    border-radius: 999px;
+    background: rgba(4,8,18,0.92);
+    border: 1px solid rgba(34,211,238,0.65);
+    color: #e0f2fe;
+    font: 700 8.5px/1.2 ui-monospace, SFMono-Regular, Menlo, monospace;
+    letter-spacing: 0.04em;
+    white-space: nowrap;
+  }
 </style>
 </head>
 <body class="psy-hud-compact">
@@ -402,7 +432,7 @@
   <span class="pill cyan" id="stat-wave">Wave 1</span>
   <span class="pill" id="stat-score">Score: 0 / 9</span>
   <span class="pill cyan" id="stat-speedup">Speedup: —</span>
-  <span class="pill" id="stat-fps">60 fps</span>
+  <span class="pill" id="stat-fps">n/a</span>
   <span class="pill" id="stat-active">Active: 0</span>
   <span class="pill" id="stat-peak">Peak: 0</span>
   <span class="pill warn" id="stat-race">Race Bugs: 0</span>
@@ -748,7 +778,8 @@
   setInterval(() => {
     const fpsEl = document.getElementById('stat-fps');
     if (fpsEl && window.PsyFx && window.PsyFx.getFps) {
-      fpsEl.textContent = `${window.PsyFx.getFps()} fps`;
+      const fps = Number(window.PsyFx.getFps());
+      fpsEl.textContent = fps > 0 ? `${fps} fps` : 'n/a';
     }
   }, 1000);
 
@@ -1317,7 +1348,29 @@
   });
   document.getElementById('btn-native-bench').addEventListener('click', () => {
     if (window.PsyFx) window.PsyFx.shockwave(window.innerWidth * 0.5, window.innerHeight * 0.5, '#fbbf24', 110);
-    log('[Rust Core v8.2] abi=800 · 64c Boids 6.93µs · Min-Jerk Kin · Diff 84.4µs · OpticalFlow 49.7µs · SSIM 201.6µs');
+    // Honest live JS micro-measurement (no invented native Rust numbers)
+    const count = 64;
+    const pts = Array.from({ length: count }, (_, i) => ({ x: (i * 19) % 400, y: (i * 31) % 300 }));
+    const t0 = performance.now();
+    let acc = 0;
+    for (let i = 0; i < count; i++) {
+      for (let j = i + 1; j < count; j++) {
+        const dx = pts[i].x - pts[j].x;
+        const dy = pts[i].y - pts[j].y;
+        const d2 = dx * dx + dy * dy;
+        if (d2 > 0 && d2 < 3600) acc += 1 / Math.sqrt(d2);
+      }
+    }
+    const boidsMs = Math.max(0, performance.now() - t0);
+    const vStats = window.__psycursis && typeof window.__psycursis.getVisualStats === 'function'
+      ? window.__psycursis.getVisualStats()
+      : null;
+    const rendererInfo = vStats
+      ? `renderer=${vStats.renderer} p95=${vStats.frame_ms_p95 != null ? vStats.frame_ms_p95 + 'ms' : 'n/a'}`
+      : 'renderer=canvas2d';
+    const scanMs = window.PsyFx && window.PsyFx.getLastScanMs ? window.PsyFx.getLastScanMs() : null;
+    const scanTxt = scanMs != null ? `${scanMs.toFixed(2)}ms` : 'n/a';
+    log(`[Runtime Telemetry] Rust ABI=n/a · JS 64c sep=${boidsMs.toFixed(2)}ms (chk=${acc.toFixed(0)}) · last scan=${scanTxt} · ${rendererInfo}`);
   });
 
   // Apex v7.0 controls: WebGL2 Warp, Predict Lead, DAG Mission, Swarm Memory
@@ -1402,11 +1455,156 @@
     }
     log(ghostOn ? '👻 Ghost Fleet projection ONLINE — comparing baseline vs live run.' : 'Ghost Fleet hidden.');
   });
+  // Demo-deck-only see-through wormhole preview lens (same-document geometry only; never cross-session)
+  const portalLens = (() => {
+    const el = document.createElement('div');
+    el.className = 'psy-wormhole-lens';
+    el.setAttribute('aria-hidden', 'true');
+    const cv = document.createElement('canvas');
+    cv.width = 212;
+    cv.height = 212;
+    const tag = document.createElement('div');
+    tag.className = 'psy-wormhole-tag';
+    tag.textContent = 'DEMO DECK · #stage-iframe';
+    el.append(cv, tag);
+    document.body.appendChild(el);
+    const ctx = cv.getContext('2d');
+    const rmq = typeof window.matchMedia === 'function' ? window.matchMedia('(prefers-reduced-motion: reduce)') : null;
+    let lensRaf = 0;
+    let hideTimer = 0;
+    let active = false;
+    let destId = 'stage-iframe';
+
+    const drawLens = (now) => {
+      lensRaf = 0;
+      if (!active || document.hidden) return;
+      const dest = document.getElementById(destId);
+      const W = 212, H = 212, cx = W * 0.5, cy = H * 0.5, r = 100;
+      ctx.clearRect(0, 0, W, H);
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(cx, cy, r, 0, Math.PI * 2);
+      ctx.clip();
+
+      ctx.fillStyle = '#030816';
+      ctx.fillRect(0, 0, W, H);
+      // Subtle lens grid
+      ctx.strokeStyle = 'rgba(34,211,238,0.14)';
+      ctx.lineWidth = 1;
+      for (let gx = 16; gx < W; gx += 20) {
+        ctx.beginPath(); ctx.moveTo(gx, 0); ctx.lineTo(gx, H); ctx.stroke();
+      }
+      for (let gy = 16; gy < H; gy += 20) {
+        ctx.beginPath(); ctx.moveTo(0, gy); ctx.lineTo(W, gy); ctx.stroke();
+      }
+
+      if (dest) {
+        const dr = dest.getBoundingClientRect();
+        const pad = 22;
+        const scale = Math.min((W - pad * 2) / Math.max(1, dr.width), (H - pad * 2) / Math.max(1, dr.height));
+        const ox = cx - dr.width * scale * 0.5;
+        const oy = cy - dr.height * scale * 0.5;
+
+        // Destination panel outline
+        ctx.fillStyle = 'rgba(11,22,42,0.88)';
+        ctx.strokeStyle = '#38bdf8';
+        ctx.lineWidth = 1.6;
+        ctx.fillRect(ox, oy, dr.width * scale, dr.height * scale);
+        ctx.strokeRect(ox, oy, dr.width * scale, dr.height * scale);
+
+        // Live child geometry inside same demo deck panel
+        const kids = dest.querySelectorAll('h2, h3, button, input, select, .status, .note, iframe');
+        for (const k of kids) {
+          const kr = k.getBoundingClientRect();
+          if (kr.width < 2 || kr.height < 2) continue;
+          const kx = ox + (kr.left - dr.left) * scale;
+          const ky = oy + (kr.top - dr.top) * scale;
+          const kw = Math.max(2, kr.width * scale);
+          const kh = Math.max(2, kr.height * scale);
+          const tagN = k.tagName;
+          ctx.fillStyle = tagN === 'BUTTON' ? 'rgba(124,58,237,0.55)' : tagN === 'IFRAME' ? 'rgba(8,51,68,0.65)' : 'rgba(56,189,248,0.22)';
+          ctx.strokeStyle = tagN === 'BUTTON' ? '#c4b5fd' : tagN === 'IFRAME' ? '#22d3ee' : 'rgba(148,163,184,0.45)';
+          ctx.lineWidth = 1;
+          ctx.fillRect(kx, ky, kw, kh);
+          ctx.strokeRect(kx, ky, kw, kh);
+        }
+
+        // If previewing iframe stage, plot live moving orbital target coordinate
+        if (destId === 'stage-iframe') {
+          const it = getIframeTargetScreenPos();
+          if (it && Number.isFinite(it.x) && Number.isFinite(it.y)) {
+            const tx = ox + (it.x - dr.left) * scale;
+            const ty = oy + (it.y - dr.top) * scale;
+            ctx.fillStyle = '#a78bfa';
+            ctx.beginPath();
+            ctx.arc(tx, ty, 6, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.strokeStyle = '#67e8f9';
+            ctx.lineWidth = 1.6;
+            ctx.beginPath();
+            ctx.arc(tx, ty, 10, 0, Math.PI * 2);
+            ctx.stroke();
+          }
+        }
+      }
+
+      // Swirling chromatic rim (paused if reduced motion)
+      const reduced = Boolean(rmq && rmq.matches);
+      const ang = reduced ? 0 : now * 0.004;
+      ctx.strokeStyle = 'rgba(167,139,250,0.65)';
+      ctx.lineWidth = 3;
+      ctx.setLineDash([14, 10]);
+      ctx.beginPath();
+      ctx.arc(cx, cy, r - 4, ang, ang + Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.restore();
+
+      if (active && !reduced && !document.hidden) {
+        lensRaf = requestAnimationFrame(drawLens);
+      }
+    };
+
+    return {
+      show(anchorX, anchorY, targetId = 'stage-iframe', holdMs = 0) {
+        destId = targetId;
+        tag.textContent = `DEMO DECK · #${targetId}`;
+        const lx = Math.max(120, Math.min(window.innerWidth - 120, anchorX));
+        const ly = Math.max(120, Math.min(window.innerHeight - 120, anchorY));
+        el.style.left = `${lx}px`;
+        el.style.top = `${ly}px`;
+        el.classList.add('open');
+        active = true;
+        if (hideTimer) { clearTimeout(hideTimer); hideTimer = 0; }
+        if (holdMs > 0) {
+          hideTimer = setTimeout(() => this.hide(), holdMs);
+        }
+        if (lensRaf) { cancelAnimationFrame(lensRaf); lensRaf = 0; }
+        drawLens(performance.now());
+      },
+      hide() {
+        active = false;
+        if (hideTimer) { clearTimeout(hideTimer); hideTimer = 0; }
+        if (lensRaf) { cancelAnimationFrame(lensRaf); lensRaf = 0; }
+        el.classList.remove('open');
+      },
+    };
+  })();
+
+  const previewPortalAtShadow = (holdMs = 0) => {
+    const [sx, sy] = centerOf(document.getElementById('stage-shadow'));
+    portalLens.show(sx, sy, 'stage-iframe', holdMs);
+  };
+  btnPortal.addEventListener('pointerenter', () => previewPortalAtShadow(0));
+  btnPortal.addEventListener('pointerleave', () => portalLens.hide());
+  btnPortal.addEventListener('focus', () => previewPortalAtShadow(0));
+  btnPortal.addEventListener('blur', () => portalLens.hide());
   btnPortal.addEventListener('click', () => {
     if (!window.PsyFx) return;
     const [sx, sy] = centerOf(document.getElementById('stage-shadow'));
     window.PsyFx.teleportCrossTab('KEY', currentWave.vaultCode, sx, sy);
-    log(`🕳 Wormhole opened! Teleported KEY=${currentWave.vaultCode} across BroadcastChannel('psycursis_portal').`);
+    portalLens.show(sx, sy, 'stage-iframe', 2800);
+    log(`🕳 Wormhole opened! Demo preview lens → #stage-iframe; BroadcastChannel('psycursis_portal') notified.`);
   });
   btnDirector.addEventListener('click', () => {
     dirOn = !dirOn;
