@@ -7,7 +7,7 @@
 [![Version](https://img.shields.io/badge/version-8.2.0-ec4899?style=for-the-badge)](./VERSION)
 [![CI](https://img.shields.io/github/actions/workflow/status/Zero-State-LLC/Psycursis/ci.yml?branch=main&label=CI&style=for-the-badge)](./.github/workflows/ci.yml)
 [![MCP Tools](https://img.shields.io/badge/MCP-75%20tools%20%C2%B7%2014%20resources%20%C2%B7%205%20prompts-0ea5e9?style=for-the-badge)](./docs/MCP_TOOLS.md)
-[![Rust ABI](https://img.shields.io/badge/Rust-abi%3D750-f97316?style=for-the-badge)](./rust/psycursis-core)
+[![Rust ABI](https://img.shields.io/badge/Rust-abi%3D800-f97316?style=for-the-badge)](./rust/psycursis-core)
 [![Platforms](https://img.shields.io/badge/platforms-Linux%20%7C%20macOS%20%7C%20Windows-14b8a6?style=for-the-badge)](./docs/ARCHITECTURE.md)
 [![License](https://img.shields.io/badge/license-Apache%202.0-22c55e?style=for-the-badge)](./LICENSE)
 
@@ -19,7 +19,7 @@
 
 **One MCP interface. 1–64 labeled virtual cursors (`AI-01`..`AI-64`). Zero required runtime Python dependencies.**
 
-Psycursis wraps [`cua-driver`](https://cua.ai) with a 4-tier execution engine and a zero-crate **Rust native core (`abi=750`, `7.02µs` 64-cursor Boids, minimum-jerk kinematics, `196.55µs` SSIM/dHash)** — combining embedded `cua-driver` SDK control, Linux X11 MPX, OS multi-touch, and a zero-dependency Chromium/Electron CDP multi-tab & isolated-context swarm — while reporting honest OS capabilities instead of pretending every native window supports 64 simultaneous mouse drags.
+Psycursis wraps [`cua-driver`](https://cua.ai) with a 4-tier execution engine and a zero-crate **Rust native core (`abi=800`, `7.02µs` 64-cursor Boids, minimum-jerk kinematics, `196.55µs` SSIM/dHash)** — combining embedded `cua-driver` SDK control, Linux X11 MPX, OS multi-touch, and a zero-dependency Chromium/Electron CDP multi-tab & isolated-context swarm — while reporting honest OS capabilities instead of pretending every native window supports 64 simultaneous mouse drags.
 
 **Official MCP Registry:** `io.github.Zero-State-LLC/psycursis` (`server.json`)
 
@@ -59,7 +59,7 @@ psycursis --doctor
 
 Reproduce locally with `python examples/benchmark_suite.py` (stdlib + `psycursis` only, zero third-party deps; pass `--no-browser` for Rust-only).
 
-### Rust Native Core (`abi=750`, zero external crates, release build)
+### Rust Native Core (`abi=800`, zero external crates, release build)
 
 | Benchmark | Workload | Measured | Notes |
 |---|---|---:|---|
@@ -80,6 +80,46 @@ Reproduce locally with `python examples/benchmark_suite.py` (stdlib + `psycursis
 
 *Saved artifacts: [`docs/benchmarks/v8_0_benchmark_results.json`](./docs/benchmarks/v8_0_benchmark_results.json) · [`docs/benchmarks/v8_0_dogfood_report.json`](./docs/benchmarks/v8_0_dogfood_report.json) (`overall_ok: true`, all 3 decks `100/100` A11y, `0` layout overlaps at `780×437` & `1280×800`, `0` console errors, `cdp_perf_audit` grade `A`).*
 
+### Modular WebGL2 Visual Overlay Engine (Hardware GPU & WSL2)
+
+Reproduce locally with `python examples/overlay_bench.py --compare-old-js <old.js> --repeats 3` (add `--cdp-url http://127.0.0.1:9222` to target an external Chromium/Edge instance). Configure profiles with `--visual-profile {auto,off,minimal,standard,spectacle}`.
+
+#### Hardware GPU — NVIDIA GeForce RTX 5060 Ti (`Edge 159`, `1920×1080`, `165 Hz`, Direct3D11, `n=3` medians)
+
+*`GL_RENDERER: ANGLE (NVIDIA, NVIDIA GeForce RTX 5060 Ti (0x00002D04) Direct3D11 vs_5_0 ps_5_0, D3D11)` — GPU time measured via `EXT_disjoint_timer_query_webgl2` (rolling median). Note that headless Edge runs at **165 Hz** (`6.2 ms/frame`, 2.75× more frames/sec than 60 Hz); `minimal` uses **0.49–0.80 ms main-thread per frame**.*
+
+| Scenario / Profile | Legacy v8.2.0 | `minimal` (Tier 1) | `standard` (Tier 2) | `spectacle` (Tier 3) |
+|---|---:|---:|---:|---:|
+| Bare page (no overlay) | — | **25.74 ms/s** (p95 6.2 ms) | — | — |
+| Idle 1 cursor (`0` rAF) | 57.84 ms/s | — | — | **29.50 ms/s** *(auto, +3.76 ms/s vs bare)* |
+| Active 1 cursor (165 fps) | 94.79 ms/s (p95 6.2 ms) | **81.47 ms/s** (`0.012 ms` GPU) | 102.03 ms/s (`0.589 ms` GPU) | 119.99 ms/s (`0.088 ms` GPU) |
+| Active 16 cursors (165 fps) | 214.04 ms/s (p95 6.2 ms) | **95.32 ms/s** (**2.25× faster**, `0.015 ms` GPU) | 192.28 ms/s (`0.119 ms` GPU) | 199.99 ms/s (`2.263 ms` GPU)* |
+| Active 64 cursors (165 fps) | 459.88 ms/s (p95 6.2 ms) | **132.28 ms/s** (**3.48× faster**, `0.035 ms` GPU) | 218.23 ms/s (**2.11× faster**, `0.143 ms` GPU) | 223.93 ms/s (**2.05× faster**, `2.486 ms` GPU)* |
+
+*\*In the separate interleaved run (`v8_3_rtx5060ti_edge_interleaved.json`), `current` (Tier 3 `spectacle`) measured **187.85 ms/s** (`0.352 ms` GPU) at 16c and **202.57 ms/s** (`0.390 ms` GPU, JS `script` 302.09 → **104.22 ms/s**, **2.90× lower**) at 64c.*
+
+| Safety & Action-Path Check (RTX 5060 Ti, Edge 159) | Legacy / Raw | New WebGL2 Engine | Result |
+|---|---:|---:|---|
+| Agent screenshot leak (16c) | 469,110 changed px (raw CDP) | **0 px** (`byte_identical: true`, 56.89 ms) | **100% clean** |
+| 60s 64-cursor JS heap delta | NOT MEASURED | **+0.047 MB** (~10k frames @ 165 Hz) | Flat |
+| `fill_form_parallel` (ON vs OFF) | — | 79.04 ms vs 69.63 ms | +9.4 ms (8 inputs) |
+| `parallel_drag` (ON vs OFF) | — | 182.21 ms vs 183.09 ms | **-0.88 ms** |
+| `single_drag_hybrid` (ON vs OFF) | — | 166.82 ms vs 168.97 ms | **-2.15 ms** |
+
+#### WSL2 Software WebGL2 (`Chrome 159`, `Mesa llvmpipe`, `1920×1080`, `60 Hz`, `n=3` medians)
+
+| Scenario | Legacy v8.2.0 | New WebGL2 Engine | Change |
+|---|---:|---:|---:|
+| Bare page | — | **19.70 ms/s** (p95 16.70 ms) | Reference |
+| Idle 1 cursor (`0` rAF) | 56.58 ms/s | **0.50 ms/s** | **113× lower** |
+| Active 16 cursors | 120.23 ms/s (p95 104.23 ms) | **64.88 ms/s** (p95 **25.05 ms**) | **1.85× faster, 4.16× smoother p95** |
+| Active 64 cursors | 328.12 ms/s (p95 497.48 ms) | **82.27 ms/s** (p95 **33.40 ms**) | **3.99× faster, 14.9× smoother p95** |
+| Agent screenshot leak (16c) | 5,073 px (Stage 0) | **0 px** (`byte_identical: true`, 95.46 ms) | **100% clean** |
+| 60s 64-cursor JS heap delta | NOT MEASURED | **+0.009 MB** (1.714 → 1.723 MB) | Flat |
+| Hardware GPU time | NOT MEASURED | NOT MEASURED | Mesa `llvmpipe` (CPU) |
+
+*Saved artifacts: [`docs/benchmarks/v8_3_rtx5060ti_edge_interleaved.json`](./docs/benchmarks/v8_3_rtx5060ti_edge_interleaved.json) · [`docs/benchmarks/v8_3_rtx5060ti_edge_tiers.json`](./docs/benchmarks/v8_3_rtx5060ti_edge_tiers.json) · [`docs/benchmarks/v8_2_overlay_baseline.json`](./docs/benchmarks/v8_2_overlay_baseline.json) · [`docs/benchmarks/v8_3_visual_engine_interleaved.json`](./docs/benchmarks/v8_3_visual_engine_interleaved.json) · Design ADR: [`docs/architecture/ADR-002-visual-engine.md`](./docs/architecture/ADR-002-visual-engine.md).*
+
 ---
 
 ## Comparison Matrix
@@ -93,7 +133,7 @@ An honest look at how Psycursis fits alongside other browser and computer-use to
 | Isolated Contexts (1 persona / cursor) | **Yes** (`cdp_context_manage` / `isolate_contexts`) | Single / manual | Single | Tab-based | No |
 | Race-Condition & Chaos Fault QA | **Yes** (`qa_race_test`, `cdp_network_fault`) | No | Network inspect | No | No |
 | Core Web Vitals Audit | **Yes** (`cdp_perf_audit`) | No | **Yes** (Perf traces) | No | No |
-| Zero-Crate Rust Vision / Physics | **Yes** (`abi=750`, Boids/SSIM/Flow/Min-Jerk) | No | No | No | No |
+| Zero-Crate Rust Vision / Physics | **Yes** (`abi=800`, Boids/SSIM/Flow/Min-Jerk) | No | No | No | No |
 | Zero Runtime Python Deps | **Yes** (`dependencies = []`) | Node.js + Playwright | Node.js + Puppeteer | Python + Playwright + LLM | Varies |
 | MCP Tool Annotations | **Yes** (all 75 tools) | Partial / varies | Partial / varies | N/A | Varies |
 | Multi-Window & 20–30+ Browser Fleet | **Yes** (`cdp_windows`, `fleet_manage`, `--worker`) | Manual | Manual | Manual | No |
@@ -112,7 +152,7 @@ An honest look at how Psycursis fits alongside other browser and computer-use to
 | Parallel subagents hijack each other's cursors and drags | **Colored labeled sessions** (`AI-01`..`AI-64`) + **region/pane leases with TTL expiry** (`cursor_lease` / `enforce_leases`) |
 | Single-tab automation bottlenecks research & QA | **Multi-tab CDP pool** (`1 cursor = 1 tab`) + **isolated persona contexts** + **OOPIF flattened sessions** + **CSP-safe overlay** |
 | Single-cursor E2E tests miss concurrency bugs | **Barrier-synchronized race harness** (`qa_race_test`) capturing **HTTP 4xx/5xx & console errors** + **`cdp_perf_audit`** Core Web Vitals |
-| All 64 cursors wait 5–15s per turn for a System-2 LLM | **Parallel Jev System-1 reflex loops** (`swarm_step`, `swarm_run`, `swarm_resume`) + **Rust `abi=750` (`7.02µs` Boids)** + **redacted JSONL trace replay** (`trace_control`) |
+| All 64 cursors wait 5–15s per turn for a System-2 LLM | **Parallel Jev System-1 reflex loops** (`swarm_step`, `swarm_run`, `swarm_resume`) + **Rust `abi=800` (`7.02µs` Boids)** + **redacted JSONL trace replay** (`trace_control`) |
 | Agents run with unsafe defaults or brittle stdio-only transport | **Coordinator `SecurityPolicy`** (`policy_set`, secret redaction, invisible-char stripping) + **Origin/Bearer/`Mcp-Protocol-Version` hardened Streamable HTTP** + **MCP tool annotations** |
 | Native OSes restrict parallel mouse pointers in one window | **4-tier escalation + honest `pool_capabilities`** (`cdp_pointer` / `cdp_touch` → `x11_mpx` → `os_multitouch` → `serialized_fallback`) |
 
@@ -141,7 +181,7 @@ Schedule dependent multi-step objectives into parallel Kahn-algorithm waves visu
 - **Tools:** `swarm_plan_dag`, `swarm_fork`, `memory_manage`, `reflex_manage`, `playbook_manage`
 
 ### 6. Microsecond System-0 Vision & Moving-Target Interception
-Offload spatial reasoning from slow VLMs to the zero-crate Rust native core (`abi=750`): detect frame-diff motion hotspots, locate templates via coarse-to-fine SAD search, predict future `(pred_x, pred_y)` coordinates on moving targets via optical flow, diff screenshots with 8×8 SSIM + 64-bit `dHash`, and separate up to 64 cursors with Boids physics in `7.02µs`.
+Offload spatial reasoning from slow VLMs to the zero-crate Rust native core (`abi=800`): detect frame-diff motion hotspots, locate templates via coarse-to-fine SAD search, predict future `(pred_x, pred_y)` coordinates on moving targets via optical flow, diff screenshots with 8×8 SSIM + 64-bit `dHash`, and separate up to 64 cursors with Boids physics in `7.02µs`.
 - **Tools:** `vision_diff_hotspots`, `vision_locate_template`, `vision_predict_intercept`, `vision_ssim_diff`, `swarm_physics_plan`, `native_engine_status`
 
 ### 7. Time-Travel Debugging, Safety Guardrails & Compliance Audit Trails
@@ -177,7 +217,7 @@ python3 -m venv --system-site-packages .venv
 # Optional: native desktop control (macOS, Windows, Linux)
 .venv/bin/pip install cua-driver
 
-# Optional: build zero-crate Rust native engine (abi=750)
+# Optional: build zero-crate Rust native engine (abi=800)
 cargo build --release --manifest-path rust/psycursis-core/Cargo.toml
 cargo build --release --manifest-path rust/psycursis-overlay/Cargo.toml
 ```
@@ -234,7 +274,7 @@ See [docs/AGENT_HARNESS.md](./docs/AGENT_HARNESS.md) for the full setup matrix, 
 ## Live Decks: Obstacle Course, Playground & Trace Cinema
 
 - **9-Stage (`3×3`) Sci-Fi Obstacle Deck (`examples/obstacle_course.html`):** fits cleanly inside a single `1280×800` frame (`100/100` WCAG A11y, compact collapsible HUD pill, `0` overlap) featuring Form Gauntlet, Open Shadow DOM Vault, Orbital Iframe Lead Intercept, 4-Pointer Sync Multi-Drag, Async & Scroll Fold, Race Trap & Safety Gate, **Chaos `503` Proxy & Auto-Heal**, **3-Wave Kahn Topological DAG**, and **Region Lease & Boids Arena**.
-- **2×2 Telemetry Lab & Infinite Procedural AI Blackboard (`examples/swarm_playground.html`, `examples/swarm_blackboard.js`):** live scaling across **`8c` / `16c` / `32c` / `64c`**, WebGL2 spacetime warp shader, moving orbital target (`+120ms` lead intercept), causal `HTTP 503` Chaos → Auto-Heal weld, **`ops/s` & `Rust abi=750`** telemetry, and **12 crypto-seeded emergent art generators** with PNG export and full-screen **⛶ Studio** mode.
+- **2×2 Telemetry Lab & Infinite Procedural AI Blackboard (`examples/swarm_playground.html`, `examples/swarm_blackboard.js`):** live scaling across **`8c` / `16c` / `32c` / `64c`**, WebGL2 spacetime warp shader, moving orbital target (`+120ms` lead intercept), causal `HTTP 503` Chaos → Auto-Heal weld, live measured telemetry (`n/a` when native engine absent), demo-deck-only see-through wormhole previews, and **12 crypto-seeded emergent art generators** with PNG export and full-screen **⛶ Studio** mode.
 - **Trace Cinema Flight Recorder Studio (`examples/trace_cinema.html`):** 3-column studio with 6-pane `<canvas>` Spatial Flight Map (real thermal heatmap + Ghost Diff dashed trails), filterable Event Timeline, Jev Decision & Payload Inspector (`Copy Repro`), JSONL import/export + drag-and-drop + live `:8790/events/recent` pull, annotated scrubber, and causal **6-Way Speculative Fork Arena** with **`✓ Apply Winner to Timeline`** live splicing.
 
 Run the reproducible benchmark suite or scored obstacle course from the CLI:
@@ -252,7 +292,7 @@ Run the reproducible benchmark suite or scored obstacle course from the CLI:
 # Python unit, governance & live Chromium E2E suite (149 passed)
 .venv/bin/python -m pytest -v
 
-# Zero-crate Rust native core (abi=750) & overlay compositor tests (12 + 1 passed)
+# Zero-crate Rust native core (abi=800) & overlay compositor tests (12 + 1 passed)
 cargo test --manifest-path rust/psycursis-core/Cargo.toml
 cargo test --manifest-path rust/psycursis-overlay/Cargo.toml
 

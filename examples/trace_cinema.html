@@ -206,7 +206,10 @@
     border: 1px solid rgba(34,211,238,0.24);
     overflow: hidden;
   }
-  #stage-canvas { width: 100%; height: 100%; display: block; }
+  #stage-canvas, #stage-canvas-3d { width: 100%; height: 100%; display: block; }
+  #stage-canvas-3d { cursor: grab; touch-action: none; }
+  #stage-canvas-3d:active { cursor: grabbing; }
+  .view-toggle-group { display: inline-flex; align-items: center; gap: 4px; }
   .map-legend {
     display: flex;
     gap: 10px;
@@ -432,20 +435,27 @@
 
     <!-- 3-Column Studio Workspace -->
     <div class="studio-grid">
-      <!-- Col 1: Spatial Flight Map Canvas -->
+      <!-- Col 1: Spatial Flight Map / 3D Space-Time Sculpture -->
       <div class="pane-card">
         <div class="sec-head">
-          <span>SPATIAL FLIGHT MAP (6-PANE)</span>
-          <span id="map-overlay-state" style="color:#cbd5e1;">Trajectories</span>
+          <span>SPATIAL FLIGHT MAP · 3D SPACE-TIME</span>
+          <span class="view-toggle-group">
+            <span id="map-overlay-state" style="color:#cbd5e1;">3D</span>
+            <button type="button" class="chip filter" id="btn-view-2d" aria-label="Switch spatial map to 2D view">2D</button>
+            <button type="button" class="chip filter active" id="btn-view-3d" aria-label="Switch spatial map to 3D space-time sculpture">3D</button>
+            <button type="button" class="chip filter" id="btn-reset-cam" aria-label="Reset 3D camera orbit and zoom">↺ Reset</button>
+          </span>
         </div>
         <div id="stage-map">
-          <canvas id="stage-canvas" aria-label="Spatial multi-cursor trajectory map"></canvas>
+          <canvas id="stage-canvas" aria-label="Spatial multi-cursor 2D trajectory map" style="display:none;"></canvas>
+          <canvas id="stage-canvas-3d" tabindex="0" aria-label="Orbitable 3D space-time trace sculpture; drag to orbit, scroll to zoom"></canvas>
         </div>
         <div class="map-legend">
           <span style="color:#6ee7b7;">● Acted</span>
           <span style="color:#fde68a;">⚠ ESC Guardrail</span>
           <span style="color:#67e8f9;">◆ Checkpoint</span>
-          <span style="color:#94a3b8;">--- Ghost Baseline</span>
+          <span style="color:#94a3b8;">--- Ghost</span>
+          <span style="color:#bae6fd;">Drag: Orbit · Wheel: Zoom</span>
         </div>
       </div>
 
@@ -596,10 +606,525 @@
   const evJsonEl = document.getElementById('ev-json');
   const stageCanvas = document.getElementById('stage-canvas');
   const stageCtx = stageCanvas.getContext('2d');
+  const stageCanvas3d = document.getElementById('stage-canvas-3d');
+  const btnView2d = document.getElementById('btn-view-2d');
+  const btnView3d = document.getElementById('btn-view-3d');
+  const btnResetCam = document.getElementById('btn-reset-cam');
   const selScenario = document.getElementById('sel-scenario');
   const selSpeed = document.getElementById('sel-speed');
   const btnPlay = document.getElementById('btn-play');
   const btnApplyWinner = document.getElementById('btn-apply-winner');
+
+  // 3D Space-Time Sculpture state (x, y, time=Z; WebGL2 with Canvas2D isometric fallback)
+  let viewMode = '3d';
+  const cam3d = { yaw: 0.62, pitch: 0.42, dist: 3.55 };
+  let gl3d = null;
+  let gl3dFallbackCtx = null;
+  let gl3dReady = false;
+  let gl3dLineProg = null;
+  let gl3dPtProg = null;
+  let gl3dTriProg = null;
+  let gl3dLineBuf = null;
+  let gl3dPtBuf = null;
+  let gl3dTriBuf = null;
+  let gl3dLineLoc = null;
+  let gl3dPtLoc = null;
+  let gl3dTriLoc = null;
+  let render3dRaf = 0;
+  let renderer3dLabel = 'Canvas2D';
+  const isReducedMotion = () => Boolean(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+
+  const hexToRgb = (hex) => {
+    const h = String(hex || '#38bdf8').replace('#', '');
+    if (h.length !== 6) return [0.22, 0.74, 0.97];
+    return [parseInt(h.slice(0, 2), 16) / 255, parseInt(h.slice(2, 4), 16) / 255, parseInt(h.slice(4, 6), 16) / 255];
+  };
+
+  const eventPos3d = (ev, i, total) => {
+    const x = (ev.x - 0.5) * 2.0;
+    const y = (0.5 - ev.y) * 1.32;
+    const z = total > 1 ? ((i / (total - 1)) - 0.5) * 2.1 : 0;
+    return [x, y, z];
+  };
+
+  const buildMvp = (yaw, pitch, dist, aspect) => {
+    const fov = Math.PI / 4;
+    const f = 1 / Math.tan(fov * 0.5);
+    const near = 0.1, far = 20;
+    const nf = 1 / (near - far);
+    const P = [
+      f / Math.max(0.2, aspect), 0, 0, 0,
+      0, f, 0, 0,
+      0, 0, (far + near) * nf, -1,
+      0, 0, (2 * far * near) * nf, 0,
+    ];
+    const cp = Math.cos(pitch), sp = Math.sin(pitch);
+    const cy = Math.cos(yaw), sy = Math.sin(yaw);
+    const ex = Math.sin(yaw) * cp * dist;
+    const ey = sp * dist;
+    const ez = Math.cos(yaw) * cp * dist;
+    // lookAt origin
+    let fx = -ex, fy = -ey, fz = -ez;
+    const fl = Math.hypot(fx, fy, fz) || 1;
+    fx /= fl; fy /= fl; fz /= fl;
+    let rx = -fz, ry = 0, rz = fx;
+    const rl = Math.hypot(rx, ry, rz) || 1;
+    rx /= rl; ry /= rl; rz /= rl;
+    const ux = ry * fz - rz * fy;
+    const uy = rz * fx - rx * fz;
+    const uz = rx * fy - ry * fx;
+    const V = [
+      rx, ux, -fx, 0,
+      ry, uy, -fy, 0,
+      rz, uz, -fz, 0,
+      -(rx * ex + ry * ey + rz * ez),
+      -(ux * ex + uy * ey + uz * ez),
+      (fx * ex + fy * ey + fz * ez),
+      1,
+    ];
+    const out = new Float32Array(16);
+    for (let c = 0; c < 4; c++) {
+      for (let r = 0; r < 4; r++) {
+        out[c * 4 + r] =
+          P[0 * 4 + r] * V[c * 4 + 0] +
+          P[1 * 4 + r] * V[c * 4 + 1] +
+          P[2 * 4 + r] * V[c * 4 + 2] +
+          P[3 * 4 + r] * V[c * 4 + 3];
+      }
+    }
+    return { mvp: out, eye: [ex, ey, ez], right: [rx, ry, rz], up: [ux, uy, uz], rawCam: { cy, sy, cp, sp } };
+  };
+
+  function init3dContext() {
+    if (gl3d || gl3dFallbackCtx) return;
+    try {
+      const ctx = stageCanvas3d.getContext('webgl2', { antialias: true, alpha: false, preserveDrawingBuffer: false });
+      if (ctx) {
+        const compile = (type, src) => {
+          const sh = ctx.createShader(type);
+          ctx.shaderSource(sh, src);
+          ctx.compileShader(sh);
+          if (!ctx.getShaderParameter(sh, ctx.COMPILE_STATUS)) {
+            ctx.deleteShader(sh);
+            return null;
+          }
+          return sh;
+        };
+        const makeProg = (vsSrc, fsSrc) => {
+          const vs = compile(ctx.VERTEX_SHADER, vsSrc);
+          const fs = compile(ctx.FRAGMENT_SHADER, fsSrc);
+          if (!vs || !fs) return null;
+          const p = ctx.createProgram();
+          ctx.attachShader(p, vs);
+          ctx.attachShader(p, fs);
+          ctx.linkProgram(p);
+          if (!ctx.getProgramParameter(p, ctx.LINK_STATUS)) return null;
+          return p;
+        };
+        const lineVS = `#version 300 es
+          uniform mat4 u_mvp;
+          in vec3 a_pos;
+          in vec4 a_col;
+          out vec4 v_col;
+          void main() { gl_Position = u_mvp * vec4(a_pos, 1.0); v_col = a_col; }`;
+        const lineFS = `#version 300 es
+          precision highp float;
+          in vec4 v_col;
+          out vec4 outColor;
+          void main() { outColor = v_col; }`;
+        const ptVS = `#version 300 es
+          uniform mat4 u_mvp;
+          uniform float u_dpr;
+          in vec3 a_pos;
+          in vec4 a_col;
+          in float a_size;
+          out vec4 v_col;
+          void main() {
+            vec4 clip = u_mvp * vec4(a_pos, 1.0);
+            gl_Position = clip;
+            gl_PointSize = clamp((a_size * u_dpr) / max(0.7, clip.w * 0.48), 3.0, 48.0);
+            v_col = a_col;
+          }`;
+        const ptFS = `#version 300 es
+          precision highp float;
+          in vec4 v_col;
+          out vec4 outColor;
+          void main() {
+            vec2 d = gl_PointCoord - 0.5;
+            float r = length(d) * 2.0;
+            if (r > 1.0) discard;
+            float core = smoothstep(0.46, 0.0, r);
+            float halo = pow(max(0.0, 1.0 - r), 2.1);
+            vec3 col = mix(v_col.rgb, vec3(1.0), core * 0.72);
+            outColor = vec4(col, v_col.a * (halo * 0.78 + core * 0.9));
+          }`;
+        gl3d = ctx;
+        gl3dLineProg = makeProg(lineVS, lineFS);
+        gl3dTriProg = makeProg(lineVS, lineFS);
+        gl3dPtProg = makeProg(ptVS, ptFS);
+        if (gl3dLineProg && gl3dTriProg && gl3dPtProg) {
+          gl3dLineBuf = ctx.createBuffer();
+          gl3dTriBuf = ctx.createBuffer();
+          gl3dPtBuf = ctx.createBuffer();
+          gl3dLineLoc = {
+            mvp: ctx.getUniformLocation(gl3dLineProg, 'u_mvp'),
+            pos: ctx.getAttribLocation(gl3dLineProg, 'a_pos'),
+            col: ctx.getAttribLocation(gl3dLineProg, 'a_col'),
+          };
+          gl3dTriLoc = {
+            mvp: ctx.getUniformLocation(gl3dTriProg, 'u_mvp'),
+            pos: ctx.getAttribLocation(gl3dTriProg, 'a_pos'),
+            col: ctx.getAttribLocation(gl3dTriProg, 'a_col'),
+          };
+          gl3dPtLoc = {
+            mvp: ctx.getUniformLocation(gl3dPtProg, 'u_mvp'),
+            dpr: ctx.getUniformLocation(gl3dPtProg, 'u_dpr'),
+            pos: ctx.getAttribLocation(gl3dPtProg, 'a_pos'),
+            col: ctx.getAttribLocation(gl3dPtProg, 'a_col'),
+            size: ctx.getAttribLocation(gl3dPtProg, 'a_size'),
+          };
+          gl3dReady = true;
+          renderer3dLabel = '3D WebGL2';
+          stageCanvas3d.addEventListener('webglcontextlost', (e) => {
+            e.preventDefault();
+            gl3dReady = false;
+            gl3d = null;
+            gl3dFallbackCtx = stageCanvas3d.getContext('2d');
+            renderer3dLabel = '3D Canvas2D';
+            updateMapStateLabel();
+          });
+          return;
+        }
+        gl3d = null;
+      }
+    } catch (_) {
+      gl3d = null;
+    }
+    gl3dFallbackCtx = stageCanvas3d.getContext('2d');
+    renderer3dLabel = '3D Canvas2D';
+  }
+
+  function scheduleDraw3d() {
+    if (viewMode !== '3d' || document.hidden || render3dRaf) return;
+    render3dRaf = requestAnimationFrame(() => {
+      render3dRaf = 0;
+      drawSpaceTime3d(currentIdx);
+    });
+  }
+
+  function pushLine(arr, a, b, r, g, bl, al) {
+    arr.push(a[0], a[1], a[2], r, g, bl, al, b[0], b[1], b[2], r, g, bl, al);
+  }
+
+  function pushRibbonQuad(arr, a, b, halfW, upVec, r, g, bl, al) {
+    const dx = b[0] - a[0], dy = b[1] - a[1], dz = b[2] - a[2];
+    let sx = dy * upVec[2] - dz * upVec[1];
+    let sy = dz * upVec[0] - dx * upVec[2];
+    let sz = dx * upVec[1] - dy * upVec[0];
+    const l = Math.hypot(sx, sy, sz) || 1;
+    sx = (sx / l) * halfW;
+    sy = (sy / l) * halfW;
+    sz = (sz / l) * halfW;
+    const p0 = [a[0] - sx, a[1] - sy, a[2] - sz];
+    const p1 = [a[0] + sx, a[1] + sy, a[2] + sz];
+    const p2 = [b[0] + sx, b[1] + sy, b[2] + sz];
+    const p3 = [b[0] - sx, b[1] - sy, b[2] - sz];
+    arr.push(
+      p0[0], p0[1], p0[2], r, g, bl, al,
+      p1[0], p1[1], p1[2], r, g, bl, al,
+      p2[0], p2[1], p2[2], r, g, bl, al,
+      p0[0], p0[1], p0[2], r, g, bl, al,
+      p2[0], p2[1], p2[2], r, g, bl, al,
+      p3[0], p3[1], p3[2], r, g, bl, al
+    );
+  }
+
+  function drawSpaceTime3dWebGL(idx, dpr) {
+    const gl = gl3d;
+    const w = stageCanvas3d.width, h = stageCanvas3d.height;
+    gl.viewport(0, 0, w, h);
+    gl.clearColor(0.012, 0.027, 0.071, 1.0);
+    gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+    gl.enable(gl.BLEND);
+    gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+    gl.enable(gl.DEPTH_TEST);
+    gl.depthMask(false);
+
+    const { mvp, up } = buildMvp(cam3d.yaw, cam3d.pitch, cam3d.dist, w / Math.max(1, h));
+    const lines = [];
+    const tris = [];
+    const pts = [];
+
+    // Space-time wireframe cage & floor grid (x, y, time Z)
+    const X = 1.02, Y = 0.68, Z = 1.08;
+    const corners = [
+      [-X, -Y, -Z], [X, -Y, -Z], [X, Y, -Z], [-X, Y, -Z],
+      [-X, -Y, Z], [X, -Y, Z], [X, Y, Z], [-X, Y, Z],
+    ];
+    [[0,1],[1,2],[2,3],[3,0],[4,5],[5,6],[6,7],[7,4],[0,4],[1,5],[2,6],[3,7]].forEach(([i, j]) => {
+      pushLine(lines, corners[i], corners[j], 0.14, 0.56, 0.78, 0.24);
+    });
+    for (let i = -3; i <= 3; i++) {
+      const gx = (i / 3) * X;
+      const gz = (i / 3) * Z;
+      pushLine(lines, [gx, -Y, -Z], [gx, -Y, Z], 0.13, 0.83, 0.93, 0.10);
+      pushLine(lines, [-X, -Y, gz], [X, -Y, gz], 0.13, 0.83, 0.93, 0.10);
+    }
+
+    // Active time-slice plane synced with timeline scrubber
+    if (trace.length) {
+      const curZ = eventPos3d(trace[idx] || trace[0], idx, trace.length)[2];
+      const sc = [[-X, -Y, curZ], [X, -Y, curZ], [X, Y, curZ], [-X, Y, curZ]];
+      [[0,1],[1,2],[2,3],[3,0]].forEach(([i, j]) => pushLine(lines, sc[i], sc[j], 0.13, 0.83, 0.93, 0.72));
+      tris.push(
+        sc[0][0], sc[0][1], sc[0][2], 0.13, 0.83, 0.93, 0.06,
+        sc[1][0], sc[1][1], sc[1][2], 0.13, 0.83, 0.93, 0.06,
+        sc[2][0], sc[2][1], sc[2][2], 0.13, 0.83, 0.93, 0.06,
+        sc[0][0], sc[0][1], sc[0][2], 0.13, 0.83, 0.93, 0.06,
+        sc[2][0], sc[2][1], sc[2][2], 0.13, 0.83, 0.93, 0.06,
+        sc[3][0], sc[3][1], sc[3][2], 0.13, 0.83, 0.93, 0.06
+      );
+    }
+
+    // Ghost Diff baseline 3D ribbon + drift connectors
+    if (ghostDiffOn && baselineTrace.length > 1) {
+      for (let i = 1; i < baselineTrace.length; i++) {
+        const a = eventPos3d(baselineTrace[i - 1], i - 1, baselineTrace.length);
+        const b = eventPos3d(baselineTrace[i], i, baselineTrace.length);
+        pushLine(lines, a, b, 0.58, 0.64, 0.72, 0.52);
+      }
+      if (trace[idx] && baselineTrace[idx]) {
+        const ca = eventPos3d(baselineTrace[idx], idx, baselineTrace.length);
+        const cb = eventPos3d(trace[idx], idx, trace.length);
+        pushLine(lines, ca, cb, 0.98, 0.75, 0.14, 0.95);
+      }
+    }
+
+    // Main causal 3D ribbon + per-agent trajectory threads + floor drop lines
+    const lastByAgent = new Map();
+    for (let i = 0; i < trace.length; i++) {
+      const ev = trace[i];
+      const pos = eventPos3d(ev, i, trace.length);
+      const isEsc = ev.status === 'escalated';
+      const isDone = ev.status === 'done';
+      const isCur = i === idx;
+      const past = i <= idx;
+      const [r, g, b] = isEsc ? [0.96, 0.62, 0.05] : (isDone ? [0.06, 0.73, 0.51] : hexToRgb(colorFor(ev.agent)));
+      const alpha = isCur ? 1.0 : (past ? 0.90 : 0.28);
+
+      // Subtle floor projection drop stem
+      pushLine(lines, pos, [pos[0], -Y, pos[2]], r, g, b, past ? 0.20 : 0.08);
+
+      if (i > 0) {
+        const prev = eventPos3d(trace[i - 1], i - 1, trace.length);
+        const segAlpha = i <= idx ? 0.82 : 0.22;
+        pushRibbonQuad(tris, prev, pos, i <= idx ? 0.019 : 0.011, up, r, g, b, segAlpha * 0.65);
+        pushLine(lines, prev, pos, r, g, b, segAlpha);
+      }
+      const prevAg = lastByAgent.get(ev.agent);
+      if (prevAg) {
+        pushRibbonQuad(tris, prevAg, pos, past ? 0.012 : 0.007, up, r, g, b, past ? 0.52 : 0.14);
+      }
+      lastByAgent.set(ev.agent, pos);
+
+      // Glowing node size (larger at escalations / errors / active scrubber frame)
+      const isCp = checkpoints.includes(i);
+      const baseSz = isEsc ? 24 : (isDone ? 18 : 13);
+      pts.push(pos[0], pos[1], pos[2], r, g, b, alpha, isCur ? baseSz + 10 : baseSz);
+      if (isEsc) {
+        pts.push(pos[0], pos[1], pos[2], 0.98, 0.32, 0.38, past ? 0.55 : 0.22, isCur ? 44 : 32);
+      }
+      if (isCp) {
+        pts.push(pos[0], pos[1], pos[2], 0.13, 0.83, 0.93, 0.95, 28);
+      }
+      if (isCur) {
+        pts.push(pos[0], pos[1], pos[2], 0.97, 0.98, 1.0, 1.0, 16);
+      }
+      if (heatOn) {
+        pts.push(pos[0], pos[1], pos[2], isEsc ? 0.96 : 0.13, isEsc ? 0.25 : 0.83, isEsc ? 0.37 : 0.93, 0.26, 46);
+      }
+    }
+
+    // Draw ribbons & slice plane
+    if (tris.length) {
+      const td = new Float32Array(tris);
+      gl.useProgram(gl3dTriProg);
+      gl.uniformMatrix4fv(gl3dTriLoc.mvp, false, mvp);
+      gl.bindBuffer(gl.ARRAY_BUFFER, gl3dTriBuf);
+      gl.bufferData(gl.ARRAY_BUFFER, td, gl.DYNAMIC_DRAW);
+      gl.enableVertexAttribArray(gl3dTriLoc.pos);
+      gl.vertexAttribPointer(gl3dTriLoc.pos, 3, gl.FLOAT, false, 28, 0);
+      gl.enableVertexAttribArray(gl3dTriLoc.col);
+      gl.vertexAttribPointer(gl3dTriLoc.col, 4, gl.FLOAT, false, 28, 12);
+      gl.drawArrays(gl.TRIANGLES, 0, td.length / 7);
+    }
+
+    // Draw cage & lines
+    if (lines.length) {
+      const ld = new Float32Array(lines);
+      gl.useProgram(gl3dLineProg);
+      gl.uniformMatrix4fv(gl3dLineLoc.mvp, false, mvp);
+      gl.bindBuffer(gl.ARRAY_BUFFER, gl3dLineBuf);
+      gl.bufferData(gl.ARRAY_BUFFER, ld, gl.DYNAMIC_DRAW);
+      gl.enableVertexAttribArray(gl3dLineLoc.pos);
+      gl.vertexAttribPointer(gl3dLineLoc.pos, 3, gl.FLOAT, false, 28, 0);
+      gl.enableVertexAttribArray(gl3dLineLoc.col);
+      gl.vertexAttribPointer(gl3dLineLoc.col, 4, gl.FLOAT, false, 28, 12);
+      gl.drawArrays(gl.LINES, 0, ld.length / 7);
+    }
+
+    // Draw glowing event nodes
+    if (pts.length) {
+      const pd = new Float32Array(pts);
+      gl.useProgram(gl3dPtProg);
+      gl.uniformMatrix4fv(gl3dPtLoc.mvp, false, mvp);
+      gl.uniform1f(gl3dPtLoc.dpr, dpr);
+      gl.bindBuffer(gl.ARRAY_BUFFER, gl3dPtBuf);
+      gl.bufferData(gl.ARRAY_BUFFER, pd, gl.DYNAMIC_DRAW);
+      gl.enableVertexAttribArray(gl3dPtLoc.pos);
+      gl.vertexAttribPointer(gl3dPtLoc.pos, 3, gl.FLOAT, false, 32, 0);
+      gl.enableVertexAttribArray(gl3dPtLoc.col);
+      gl.vertexAttribPointer(gl3dPtLoc.col, 4, gl.FLOAT, false, 32, 12);
+      gl.enableVertexAttribArray(gl3dPtLoc.size);
+      gl.vertexAttribPointer(gl3dPtLoc.size, 1, gl.FLOAT, false, 32, 28);
+      gl.drawArrays(gl.POINTS, 0, pd.length / 8);
+    }
+    gl.depthMask(true);
+  }
+
+  function drawSpaceTime3dFallback(idx, dpr) {
+    const ctx = gl3dFallbackCtx;
+    if (!ctx) return;
+    const w = stageCanvas3d.width / dpr;
+    const h = stageCanvas3d.height / dpr;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.fillStyle = '#030712';
+    ctx.fillRect(0, 0, w, h);
+
+    const { mvp } = buildMvp(cam3d.yaw, cam3d.pitch, cam3d.dist, w / Math.max(1, h));
+    const proj = (p) => {
+      const cx = mvp[0] * p[0] + mvp[4] * p[1] + mvp[8] * p[2] + mvp[12];
+      const cy = mvp[1] * p[0] + mvp[5] * p[1] + mvp[9] * p[2] + mvp[13];
+      const cw = mvp[3] * p[0] + mvp[7] * p[1] + mvp[11] * p[2] + mvp[15];
+      const iw = 1 / Math.max(0.15, cw);
+      return { x: (cx * iw * 0.5 + 0.5) * w, y: (0.5 - cy * iw * 0.5) * h, z: cw };
+    };
+
+    // Cage
+    const X = 1.02, Y = 0.68, Z = 1.08;
+    const corners = [
+      [-X, -Y, -Z], [X, -Y, -Z], [X, Y, -Z], [-X, Y, -Z],
+      [-X, -Y, Z], [X, -Y, Z], [X, Y, Z], [-X, Y, Z],
+    ].map(proj);
+    ctx.strokeStyle = 'rgba(34,211,238,0.22)';
+    ctx.lineWidth = 1;
+    [[0,1],[1,2],[2,3],[3,0],[4,5],[5,6],[6,7],[7,4],[0,4],[1,5],[2,6],[3,7]].forEach(([i, j]) => {
+      ctx.beginPath(); ctx.moveTo(corners[i].x, corners[i].y); ctx.lineTo(corners[j].x, corners[j].y); ctx.stroke();
+    });
+
+    // Active time-slice frame
+    if (trace.length) {
+      const cz = eventPos3d(trace[idx] || trace[0], idx, trace.length)[2];
+      const sc = [[-X, -Y, cz], [X, -Y, cz], [X, Y, cz], [-X, Y, cz]].map(proj);
+      ctx.fillStyle = 'rgba(34,211,238,0.06)';
+      ctx.strokeStyle = 'rgba(34,211,238,0.68)';
+      ctx.beginPath();
+      ctx.moveTo(sc[0].x, sc[0].y); ctx.lineTo(sc[1].x, sc[1].y); ctx.lineTo(sc[2].x, sc[2].y); ctx.lineTo(sc[3].x, sc[3].y);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+    }
+
+    // Main ribbon & nodes sorted back-to-front
+    for (let i = 1; i < trace.length; i++) {
+      const a = proj(eventPos3d(trace[i - 1], i - 1, trace.length));
+      const b = proj(eventPos3d(trace[i], i, trace.length));
+      const ev = trace[i];
+      ctx.strokeStyle = ev.status === 'escalated' ? '#f59e0b' : colorFor(ev.agent);
+      ctx.globalAlpha = i <= idx ? 0.85 : 0.25;
+      ctx.lineWidth = i <= idx ? 2.4 : 1.1;
+      ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
+    }
+    ctx.globalAlpha = 1;
+    const nodes = trace.map((ev, i) => ({ ev, i, p: proj(eventPos3d(ev, i, trace.length)) })).sort((a, b) => b.p.z - a.p.z);
+    for (const n of nodes) {
+      const isEsc = n.ev.status === 'escalated';
+      const isCur = n.i === idx;
+      const col = isEsc ? '#f59e0b' : (n.ev.status === 'done' ? '#10b981' : colorFor(n.ev.agent));
+      ctx.globalAlpha = isCur ? 1 : (n.i <= idx ? 0.9 : 0.35);
+      ctx.fillStyle = col;
+      ctx.beginPath();
+      ctx.arc(n.p.x, n.p.y, isCur ? 6.5 : (isEsc ? 5 : 3.5), 0, Math.PI * 2);
+      ctx.fill();
+      if (isCur) {
+        ctx.strokeStyle = '#f8fafc';
+        ctx.lineWidth = 1.6;
+        ctx.stroke();
+      }
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  function drawSpaceTime3d(idx) {
+    if (viewMode !== '3d') return;
+    init3dContext();
+    const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
+    if (gl3dReady && gl3d) drawSpaceTime3dWebGL(idx, dpr);
+    else drawSpaceTime3dFallback(idx, dpr);
+  }
+
+  // Orbit & zoom pointer handlers for 3D sculpture
+  let orbitDrag = null;
+  stageCanvas3d.addEventListener('pointerdown', (e) => {
+    orbitDrag = { id: e.pointerId, x: e.clientX, y: e.clientY, yaw: cam3d.yaw, pitch: cam3d.pitch };
+    if (stageCanvas3d.setPointerCapture) stageCanvas3d.setPointerCapture(e.pointerId);
+  });
+  stageCanvas3d.addEventListener('pointermove', (e) => {
+    if (!orbitDrag || orbitDrag.id !== e.pointerId) return;
+    cam3d.yaw = orbitDrag.yaw - (e.clientX - orbitDrag.x) * 0.0085;
+    cam3d.pitch = Math.max(-1.25, Math.min(1.25, orbitDrag.pitch + (e.clientY - orbitDrag.y) * 0.0075));
+    scheduleDraw3d();
+  });
+  const endOrbit = (e) => {
+    if (!orbitDrag || (e && orbitDrag.id !== e.pointerId)) return;
+    orbitDrag = null;
+  };
+  stageCanvas3d.addEventListener('pointerup', endOrbit);
+  stageCanvas3d.addEventListener('pointercancel', endOrbit);
+  stageCanvas3d.addEventListener('wheel', (e) => {
+    e.preventDefault();
+    cam3d.dist = Math.max(1.8, Math.min(6.2, cam3d.dist + e.deltaY * 0.003));
+    scheduleDraw3d();
+  }, { passive: false });
+  const resetCamera3d = () => {
+    cam3d.yaw = 0.62;
+    cam3d.pitch = 0.42;
+    cam3d.dist = 3.55;
+    scheduleDraw3d();
+    log('Reset 3D space-time camera.');
+  };
+  btnResetCam.addEventListener('click', resetCamera3d);
+  const setMapViewMode = (mode) => {
+    viewMode = mode === '2d' ? '2d' : '3d';
+    const is3d = viewMode === '3d';
+    stageCanvas.style.display = is3d ? 'none' : 'block';
+    stageCanvas3d.style.display = is3d ? 'block' : 'none';
+    btnView2d.classList.toggle('active', !is3d);
+    btnView3d.classList.toggle('active', is3d);
+    btnResetCam.style.display = is3d ? 'inline-flex' : 'none';
+    resizeStageCanvas();
+    updateMapStateLabel();
+  };
+  btnView2d.addEventListener('click', () => setMapViewMode('2d'));
+  btnView3d.addEventListener('click', () => setMapViewMode('3d'));
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden && render3dRaf) {
+      cancelAnimationFrame(render3dRaf);
+      render3dRaf = 0;
+    } else if (!document.hidden && viewMode === '3d') {
+      scheduleDraw3d();
+    }
+  });
 
   // Normalize arbitrary JSONL / SSE / sessionStorage events into flight-recorder schema
   function normalizeEvent(raw, idx) {
@@ -643,7 +1168,10 @@
     stageCanvas.width = Math.floor(w * dpr);
     stageCanvas.height = Math.floor(h * dpr);
     stageCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    stageCanvas3d.width = Math.floor(w * dpr);
+    stageCanvas3d.height = Math.floor(h * dpr);
     drawStageMap(currentIdx);
+    drawSpaceTime3d(currentIdx);
   }
   window.addEventListener('resize', resizeStageCanvas);
 
@@ -944,6 +1472,7 @@
 
     evJsonEl.textContent = JSON.stringify(ev, null, 2);
     drawStageMap(currentIdx);
+    drawSpaceTime3d(currentIdx);
     renderEventFeed();
   }
 
@@ -1424,16 +1953,17 @@
   document.getElementById('drawer-close').addEventListener('click', () => setDrawer(false));
 
   const updateMapStateLabel = () => {
-    const parts = ['Trajectories'];
-    if (heatOn) parts.push('Heatmap');
-    if (ghostDiffOn) parts.push('Ghost Diff');
-    document.getElementById('map-overlay-state').textContent = parts.join(' + ');
+    const parts = [viewMode === '3d' ? renderer3dLabel : '2D'];
+    if (heatOn) parts.push('Heat');
+    if (ghostDiffOn) parts.push('Ghost');
+    document.getElementById('map-overlay-state').textContent = parts.join(' · ');
   };
   document.getElementById('btn-heatmap').addEventListener('click', (e) => {
     heatOn = !heatOn;
     e.target.classList.toggle('psy-v2-active', heatOn);
     updateMapStateLabel();
     drawStageMap(currentIdx);
+    drawSpaceTime3d(currentIdx);
     log(heatOn ? '🔥 In-map thermal heatmap ON (computed from real trace coordinates).' : 'Heatmap off.');
   });
   document.getElementById('btn-ghost-diff').addEventListener('click', (e) => {
@@ -1442,6 +1972,7 @@
     updateMapStateLabel();
     renderKpis();
     drawStageMap(currentIdx);
+    drawSpaceTime3d(currentIdx);
     log(ghostDiffOn ? '👻 In-map Ghost Diff ON — comparing baseline dashed path vs current run.' : 'Ghost Diff off.');
   });
   document.getElementById('btn-psy').addEventListener('click', (e) => {
@@ -1481,6 +2012,8 @@
     } else if (e.key === 'ArrowLeft') {
       e.preventDefault();
       renderFrame(currentIdx - 1);
+    } else if ((e.key === 'r' || e.key === 'R') && viewMode === '3d') {
+      resetCamera3d();
     }
   });
 
@@ -1504,6 +2037,7 @@
     loadTrace(SCENARIOS.gauntlet.events, SCENARIOS.gauntlet.label);
   }
   resizeStageCanvas();
+  updateMapStateLabel();
 })();
 </script>
 </body>

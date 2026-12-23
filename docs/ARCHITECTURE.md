@@ -13,7 +13,7 @@ MCP Client(s) / Parallel Subagents  (stdio JSON-RPC 2.0 / Streamable HTTP)
 │  • 75 MCP tools + 14 resources + 5 prompts (annotated)   │
 │  • Tool profiles: core (15) · browser (35) · qa (47) ·   │
 │    full (75) — works across Hermes/OpenClaw/Codex/Claude │
-│  • Rust native core (abi=750, zero external crates)      │
+│  • Rust native core (abi=800, zero external crates)      │
 │  • Acyclic mixins: coord_cdp · coord_swarm · coord_vision│
 │  • Live pause gate · auto-poll watchers · SSIM matrix    │
 │  • Hyper-Swarm v3–v6: voice, portals, ghost diff, mesh   │
@@ -74,7 +74,7 @@ Subagents sharing a single window can claim exclusive ownership via `cursor_leas
 - **Trace Recording & Escalation Resume (`trace.py`):** `TraceRecorder` captures redacted JSONL execution traces (`trace_control`, `psycursis://trace/latest`), and `swarm_resume` cleanly resolves `ESC`-paused cursors via `approve`, `override`, or `abort`.
 - **Streamable HTTP Transport & Launcher (`http_transport.py`, `browser_launcher.py`):** Zero-dependency HTTP/1.1 + SSE MCP server (`GET /health`, `POST /mcp`, `DELETE /mcp`, `GET /events`), cross-platform browser discovery/launch (`--launch-browser`), and `Dockerfile` with Chromium pre-installed.
 
-## Rust Native Core (`abi=750`, Zero External Crates)
+## Rust Native Core (`abi=800`, Zero External Crates)
 
 - **`rust/psycursis-core/`:** Compiles offline with zero crates into both `libpsycursis_core` (auto-loaded via `ctypes` in `native_bridge.py` with transparent Python fallback) and the standalone `psycursis-core` CLI (`version`, `probe`, `bench`, `sse-tail`, `serve`, `cdp-ping`).
 - **Release benchmarks (`linux x86_64`, `examples/benchmark_suite.py`):** `64c` Boids **`6.93 µs`**, `500`-rect sweep-line **`11.98 µs`**, optical-flow intercept **`49.74 µs`**, `320×180` frame-diff **`84.35 µs`**, `8×8` SSIM + `dHash` **`201.62 µs`**, template locate **`904.14 µs`**, `32`-step min-jerk kinematics **`27.1 µs`** (`rust_cdylib`) vs `30.37 µs` Python (`1.12×`).
@@ -116,4 +116,12 @@ Subagents sharing a single window can claim exclusive ownership via `cursor_leas
 
 - **Atomic Storage & Singularity Primitives (`storage.py`, `singularity.py`):** PID-scoped atomic JSON persistence (`atomic_write_json` / `read_json_safe`) for `SwarmMemory` and `PlaybookStore`, plus Kahn's topological DAG wave scheduler (`swarm_plan_dag`) with cycle rejection and live Cognitive Whiteboard sketching.
 - **Universal Harness (`harness.py`, `cli.py`):** `--tool-profile core|browser|qa|full` (14 / 26 / 35 / 61 tools), `--print-config <client>`, `--doctor`, single-source version loader (`_version.py`), Streamable HTTP `Mcp-Session-Id` lifecycle + `DELETE /mcp`, and 5 MCP workflow prompts.
+## Modular WebGL2 Visual Engine (`src/psycursis/overlay/`, Unreleased)
+
+- **Closed ShadowRoot + `adoptedStyleSheets` (`02_core.js`):** Isolates HUD, bubbles, and canvases inside a single `#__psycursis_overlay` closed ShadowRoot so strict CSP (`default-src 'self'`) sites preserve layout with zero console errors and zero `innerHTML`.
+- **Single Instanced WebGL2 Pipeline (`02_core.js`, `03_dom_api.js`):** Preallocated typed arrays, single rAF loop, glyph label atlas, instanced SDF cursors/ribbons/ripples/arcs, Canvas2D fallback, and WebGL context-loss recovery.
+- **Adaptive Governor (`01_governor.js`):** Tiers `0..3` driven by frame intervals and optional `EXT_disjoint_timer_query_webgl2` (hardware GPU only), zero-idle rAF shutdown (and when `document.hidden`), `prefers-reduced-motion` static markers, WCAG 2.3.1 flash limiting (`<= 3/s`), and auto light/dark ink palette selection.
+- **Pluggable Spectacle Effects (`10..14`):** Spacetime lens (`10_effect_lens.js`, max 8, real-render SVG backdrop probe + shader rim fallback), Swarm light (`11_effect_light.js`, cached DOM rects only), Living ink (`12_effect_ink.js`, low-res ping-pong FBO fluid with `RGBA16F`/`RGBA8` fallback), True mitosis (`13_effect_mitosis.js`, `smin` metaball liquid bridge), and Visible futures (`14_effect_futures.js`, probability-weighted ghost arcs collapsing to chosen target).
+- **Non-Blocking CDP Queue & Clean Agent Vision (`backends/cdp.py`, `http_transport.py`, `cli.py`):** Hybrid-mode visual calls run through a bounded ordered `asyncio.Queue` so real input never waits on visuals (`pointer` mode stays awaited). `cdp.screenshot(..., hide_overlay=True)` hides/restores the overlay via a ref-counted lock for byte-identical agent screenshots; human-facing `/stream/*` endpoints pass `hide_overlay=False`. Configured via `--visual-profile {auto,off,minimal,standard,spectacle}`. See [ADR-002](./architecture/ADR-002-visual-engine.md).
+
 - **Governance & Module Map:** See [ARCHITECTURE_MAP.md](./architecture/ARCHITECTURE_MAP.md) and [ADR-001: Architectural Entropy Reduction](./architecture/ADR-001-entropy-reduction.md) (enforced by `tests/test_architecture_governance.py`).

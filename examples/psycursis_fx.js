@@ -694,9 +694,21 @@
   let hudAnchorDirty = true;
   let cachedHudAnchor = { x: W * 0.5, y: 48 };
   let mainElCache = null;
-  let fpsCount = 0, fpsLastTs = performance.now(), currentFps = 60;
+  let fpsCount = 0, fpsLastTs = performance.now(), currentFps = 0;
   let lastWebglCleared = false;
   let lastHudPaintTs = 0;
+  let rafId = 0;
+  let lastScanMs = null;
+  const reducedMotionQuery = typeof window.matchMedia === 'function'
+    ? window.matchMedia('(prefers-reduced-motion: reduce)')
+    : null;
+  let reducedMotion = Boolean(reducedMotionQuery && reducedMotionQuery.matches);
+  let isHidden = Boolean(typeof document !== 'undefined' && document.hidden);
+  function scheduleRender() {
+    if (isHidden || rafId) return;
+    if (typeof render !== 'function') return;
+    rafId = requestAnimationFrame(render);
+  }
   const resize = () => {
     W = window.innerWidth;
     H = window.innerHeight;
@@ -713,6 +725,7 @@
     fxCtx.setTransform(DPR, 0, 0, DPR, 0, 0);
     hudAnchorDirty = true;
     lastWebglCleared = false;
+    scheduleRender();
   };
   resize();
   window.addEventListener('resize', resize);
@@ -853,6 +866,7 @@
     portals.push({ x, y, direction, label: String(label).slice(0, 18), color, born: performance.now(), dur: 1100 });
     shockwave(x, y, color, 68);
     sfx.playWarp();
+    scheduleRender();
   };
   const teleportCrossTab = (key, value, fromX = W * 0.5, fromY = H * 0.5) => {
     openPortal(fromX, fromY, 'out', `OUT:${key}`, '#a78bfa');
@@ -869,6 +883,7 @@
     camState.tx = Math.max(-140, Math.min(140, (W * 0.5 - x) * 0.28));
     camState.ty = Math.max(-90, Math.min(90, (H * 0.5 - y) * 0.28));
     camState.resetAt = performance.now() + holdMs;
+    scheduleRender();
   };
   const toggleReelRecord = () => {
     if (reelRecorder && reelRecorder.state === 'recording') {
@@ -954,6 +969,7 @@
     humanPos.x = e.clientX;
     humanPos.y = e.clientY;
     humanPos.seen = true;
+    scheduleRender();
   }, true);
   document.addEventListener('click', (e) => {
     if (!coopEnabled || !e.altKey || !e.isTrusted) return;
@@ -966,11 +982,13 @@
   const dataPacket = (x0, y0, x1, y1, label = 'KEY', color = '#22d3ee') => {
     packets.push({ x0, y0, x1, y1, label: String(label).slice(0, 18), color, born: performance.now(), dur: 560 });
     sfx.playTransfer();
+    scheduleRender();
   };
 
   const addHeatPoint = (x, y, weight = 1, kind = 'click') => {
     heatPoints.push({ x, y, weight: Math.max(0.2, Math.min(5, Number(weight) || 1)), kind, ts: performance.now() });
     if (heatPoints.length > 300) heatPoints.shift();
+    if (heatmapEnabled) scheduleRender();
   };
 
   const networkPacket = (x0, y0, x1, y1, status = 200, label = 'HTTP') => {
@@ -983,12 +1001,14 @@
     } else {
       sfx.playTransfer();
     }
+    scheduleRender();
   };
 
   const rewindRipple = (x = W * 0.5, y = H * 0.5) => {
     rewindRipples.push({ x, y, born: performance.now(), dur: 820 });
     shockwave(x, y, '#22d3ee', Math.min(W, H) * 0.42);
     sfx.playWarp();
+    scheduleRender();
   };
 
   const boidsRepel = (pid, x, y, radius = 60) => {
@@ -1009,7 +1029,7 @@
   };
 
   const runVisionScan = (targets = []) => {
-    const now = performance.now();
+    const t0 = performance.now();
     const pts = targets.length
       ? targets.slice(0, 8)
       : [
@@ -1017,14 +1037,17 @@
           { x: W * 0.52, y: H * 0.48, w: 72, h: 44, label: 'SYS-0' },
           { x: W * 0.78, y: H * 0.34, w: 64, h: 38, label: 'SYS-0' },
         ];
-    visionScan = { born: now, dur: 1100, targets: pts };
     pts.forEach((t) => {
       const bx = t.x - (t.w || 54) * 0.5;
       const by = t.y - (t.h || 34) * 0.5;
       showCandidates(199, '#10b981', [{ bounds: { x: bx, y: by, width: t.w || 54, height: t.h || 34 }, probability: 0.96, chosen: true, duration_ms: 1100 }]);
     });
+    const scanMs = Math.max(0, performance.now() - t0);
+    lastScanMs = scanMs;
+    visionScan = { born: t0, dur: 1100, targets: pts, scanMs };
     sfx.playLock();
-    return { scanned: pts.length, engine: 'rust_sys0_sad' };
+    scheduleRender();
+    return { scanned: pts.length, engine: 'js_dom_scan', scan_ms: Number(scanMs.toFixed(2)) };
   };
 
   const launchHyperBurst = (count = 32) => {
@@ -1067,7 +1090,7 @@
   };
 
   const leadInterceptPulse = (targets = []) => {
-    const now = performance.now();
+    const t0 = performance.now();
     const list = targets.length
       ? targets.slice(0, 6)
       : [
@@ -1077,11 +1100,13 @@
     list.forEach((t) => {
       const px = Math.max(24, Math.min(W - 24, t.x + (t.vx || 50) * 1.15));
       const py = Math.max(58, Math.min(H - 58, t.y + (t.vy || -18) * 1.15));
-      leadVectors.push({ x0: t.x, y0: t.y, x1: px, y1: py, label: t.label || 'PRED +120ms', born: now, dur: 1700 });
+      leadVectors.push({ x0: t.x, y0: t.y, x1: px, y1: py, label: t.label || 'PRED +120ms', born: t0, dur: 1700 });
       showCandidates(198, '#fbbf24', [{ bounds: { x: px - 24, y: py - 16, width: 48, height: 32 }, probability: 0.94, chosen: true, duration_ms: 1500 }]);
     });
+    const predMs = Math.max(0, performance.now() - t0);
     sfx.playLock();
-    return { predicted: list.length, lead_ms: 120, engine: 'rust_optical_flow' };
+    scheduleRender();
+    return { predicted: list.length, lead_ms: 120, engine: 'js_linear_lead', compute_ms: Number(predMs.toFixed(2)) };
   };
 
   const autoHealSweep = (boxes = []) => {
@@ -1387,6 +1412,7 @@
     while (c.trailPts.length > maxTrail) c.trailPts.shift();
     c.el.style.transform = `translate(${x}px,${y}px)`;
     if (c.svg) c.svg.style.transform = `rotate(${c.angle.toFixed(1)}deg) scale(${c.scale})`;
+    scheduleRender();
   };
 
   const updateSel = (c, x, y) => {
@@ -1400,6 +1426,7 @@
 
   const shockwave = (x, y, color = '#22d3ee', maxR = 46) => {
     shockwaves.push({ x, y, color, maxR, born: performance.now(), dur: 520, dual: true });
+    scheduleRender();
   };
 
   const burst = (x, y, color = '#10b981', count = 18) => {
@@ -1418,6 +1445,7 @@
       });
     }
     shockwaves.push({ x, y, color, maxR: 68, born: now, dur: 620, dual: true });
+    scheduleRender();
   };
 
   const showCandidates = (pid, color, candidates = []) => {
@@ -1434,7 +1462,10 @@
         dur: cand.duration_ms || 780,
       });
     });
-    if (candidates.length) sfx.playLock();
+    if (candidates.length) {
+      sfx.playLock();
+      scheduleRender();
+    }
   };
 
   const getHudAnchor = () => {
@@ -1519,14 +1550,31 @@
     sparkCtx.fill();
   };
 
-  // Main 60fps render loop (zero-blur multi-pass glow + cached gradients + WebGL2 well sync)
-  const render = (now) => {
+  const hasActiveEffects = (now) => {
+    if (shockwaves.length || sparks.length || reticles.length || packets.length || radarBoxes.length || portals.length || leadVectors.length || rewindRipples.length || visionScan) return true;
+    if (overdrive || (ghostEnabled && ghostPoints.length) || smoothHz > 0.25) return true;
+    if (directorEnabled && now <= camState.resetAt) return true;
+    if (Math.abs(camState.cz - 1) > 0.003 || Math.abs(camState.x) > 0.5 || Math.abs(camState.y) > 0.5) return true;
+    for (const c of cursors.values()) {
+      if (c.x > -500 && now - c.lastSeen < 2900) return true;
+    }
+    return false;
+  };
+
+  // On-demand render loop (zero-idle rAF when effects finish + reduced-motion + hidden-tab pause)
+  function render(now) {
+    rafId = 0;
+    if (isHidden) return;
     const dt = Math.min(50, Math.max(8, now - lastFrameTs));
     lastFrameTs = now;
     fpsCount++;
-    if (now - fpsLastTs >= 1000) {
-      currentFps = Math.round((fpsCount * 1000) / Math.max(1, now - fpsLastTs));
+    const elapsedFps = now - fpsLastTs;
+    if (elapsedFps >= 1000 && elapsedFps < 2500) {
+      currentFps = Math.round((fpsCount * 1000) / Math.max(1, elapsedFps));
       fpsCount = 0;
+      fpsLastTs = now;
+    } else if (elapsedFps >= 2500) {
+      fpsCount = 1;
       fpsLastTs = now;
     }
 
@@ -1562,9 +1610,11 @@
       }
 
       const cell = 48;
-      gridOffset = (gridOffset + dt * (0.012 + energy * 0.055 + (overdrive ? 0.08 : 0))) % cell;
+      if (!reducedMotion) {
+        gridOffset = (gridOffset + dt * (0.012 + energy * 0.055 + (overdrive ? 0.08 : 0))) % cell;
+      }
       bgCtx.strokeStyle = overdrive
-        ? `hsla(${(now * 0.08) % 360}, 95%, 62%, ${0.09 + energy * 0.09})`
+        ? `hsla(${(reducedMotion ? 200 : (now * 0.08)) % 360}, 95%, 62%, ${0.09 + energy * 0.09})`
         : `rgba(34,211,238,${0.045 + energy * 0.065})`;
       bgCtx.lineWidth = 1;
       bgCtx.beginPath();
@@ -1589,11 +1639,13 @@
 
       for (let i = 0; i < bgParticles.length; i++) {
         const p = bgParticles[i];
-        p.x += p.vx * (1 + energy * 1.4);
-        p.y += p.vy * (1 + energy * 2.2);
-        if (p.y < -10) { p.y = H + 10; p.x = Math.random() * W; }
-        if (p.x < -10) p.x = W + 10;
-        if (p.x > W + 10) p.x = -10;
+        if (!reducedMotion) {
+          p.x += p.vx * (1 + energy * 1.4);
+          p.y += p.vy * (1 + energy * 2.2);
+          if (p.y < -10) { p.y = H + 10; p.x = Math.random() * W; }
+          if (p.x < -10) p.x = W + 10;
+          if (p.x > W + 10) p.x = -10;
+        }
         bgCtx.fillStyle = p.hue;
         bgCtx.globalAlpha = Math.min(0.85, p.a + energy * 0.25);
         bgCtx.beginPath();
@@ -2049,7 +2101,10 @@
         fxCtx.fillRect(lx - 48, 0, 56, H);
         fxCtx.fillStyle = '#6ee7b7';
         fxCtx.font = '800 10px ui-monospace, monospace';
-        fxCtx.fillText('SYS-0 LiDAR · 0.9ms SAD', Math.min(W - 150, lx + 10), 68);
+        const scanLabel = visionScan.scanMs != null && Number.isFinite(visionScan.scanMs)
+          ? `SYS-0 LiDAR · ${visionScan.scanMs.toFixed(2)}ms`
+          : 'SYS-0 LiDAR · n/a';
+        fxCtx.fillText(scanLabel, Math.min(W - 165, lx + 10), 68);
         fxCtx.restore();
       }
     }
@@ -2113,9 +2168,38 @@
       }
     }
 
-    requestAnimationFrame(render);
-  };
-  requestAnimationFrame(render);
+    if (!isHidden && !reducedMotion && hasActiveEffects(now)) {
+      rafId = requestAnimationFrame(render);
+    }
+  }
+  if (reducedMotionQuery) {
+    const onMotionChange = (ev) => {
+      reducedMotion = Boolean(ev.matches);
+      if (reducedMotion && rafId) {
+        cancelAnimationFrame(rafId);
+        rafId = 0;
+      }
+      scheduleRender();
+    };
+    if (typeof reducedMotionQuery.addEventListener === 'function') {
+      reducedMotionQuery.addEventListener('change', onMotionChange);
+    } else if (typeof reducedMotionQuery.addListener === 'function') {
+      reducedMotionQuery.addListener(onMotionChange);
+    }
+  }
+  document.addEventListener('visibilitychange', () => {
+    isHidden = Boolean(document.hidden);
+    if (isHidden) {
+      if (rafId) {
+        cancelAnimationFrame(rafId);
+        rafId = 0;
+      }
+    } else {
+      lastFrameTs = performance.now();
+      scheduleRender();
+    }
+  });
+  scheduleRender();
 
   const mk = (type, pointerId, x, y, buttons) => new PointerEvent(type, {
     bubbles: true, cancelable: true, composed: true, view: window,
@@ -2125,7 +2209,7 @@
 
   const psyApi = {
     setTrailLen(n) { maxTrail = Math.max(3, Math.min(48, Number(n) || 18)); },
-    setSwarmHz(hz) { targetHz = Math.max(targetHz * 0.85, Number(hz) || 0); },
+    setSwarmHz(hz) { targetHz = Math.max(targetHz * 0.85, Number(hz) || 0); if (targetHz > 0.25) scheduleRender(); },
     shockwave,
     burst,
     showCandidates,
@@ -2201,6 +2285,7 @@
         c.badge.style.boxShadow = `0 0 10px ${c.color}66`;
         c.badge.textContent = [c.label, conf, ms].filter(Boolean).join(' · ');
       }
+      scheduleRender();
     },
     updateHud(stats = {}) {
       if (!hudEl) {
@@ -2295,6 +2380,7 @@
       shockwaves.length = 0;
       sparks.length = 0;
       captures.clear();
+      scheduleRender();
     },
   };
 
@@ -2374,7 +2460,7 @@
       return sfxEnabled;
     },
     isSfxEnabled: () => sfxEnabled,
-    setSwarmHz: psyApi.setSwarmHz,
+    setSwarmHz(hz) { targetHz = Math.max(targetHz * 0.85, Number(hz) || 0); if (targetHz > 0.25) scheduleRender(); },
     shockwave,
     burst,
     showCandidates,
@@ -2386,6 +2472,7 @@
       coopEnabled = Boolean(on);
       if (coopEnabled) humanPos.seen = true;
       if (typeof onSummon === 'function') summonCb = onSummon;
+      scheduleRender();
       return coopEnabled;
     },
     isCoopEnabled: () => coopEnabled,
@@ -2401,17 +2488,19 @@
         sfx.playWarp();
         shockwave(W * 0.5, H * 0.5, '#ec4899', Math.min(W, H) * 0.45);
       }
+      scheduleRender();
       return overdrive;
     },
     isPsycursisMode: () => overdrive,
     openPortal,
     teleportCrossTab,
     onPortalReceive(cb) { onPortalReceiveCb = cb; },
-    setGhostEnabled(on) { ghostEnabled = Boolean(on); return ghostEnabled; },
-    setGhostSnapshot(pts) { ghostPoints = Array.isArray(pts) ? pts.slice(0, 12) : []; },
+    setGhostEnabled(on) { ghostEnabled = Boolean(on); scheduleRender(); return ghostEnabled; },
+    setGhostSnapshot(pts) { ghostPoints = Array.isArray(pts) ? pts.slice(0, 12) : []; if (ghostEnabled) scheduleRender(); },
     setDirectorEnabled(on) {
       directorEnabled = Boolean(on);
       if (!directorEnabled) { camState.tx = 0; camState.ty = 0; camState.z = 1; }
+      scheduleRender();
       return directorEnabled;
     },
     directorFocus,
@@ -2419,10 +2508,10 @@
     mountCommandBar,
     toggleHelp,
     // Orbital v4.0 FX & Mission Control API
-    setHeatmapEnabled(on) { heatmapEnabled = Boolean(on); return heatmapEnabled; },
+    setHeatmapEnabled(on) { heatmapEnabled = Boolean(on); scheduleRender(); return heatmapEnabled; },
     isHeatmapEnabled: () => heatmapEnabled,
     addHeatPoint,
-    clearHeatmap() { heatPoints.length = 0; },
+    clearHeatmap() { heatPoints.length = 0; scheduleRender(); },
     networkPacket,
     rewindRipple,
     autoHealSweep,
@@ -2433,13 +2522,14 @@
     onSketch(cb) { onSketchCb = cb; },
     onSseStatus(cb) { onSseStatusCb = cb; },
     // Dimension-11 v5.0 Boids, System-0 LiDAR Vision & 32-Cursor Burst
-    setBoidsEnabled(on) { boidsEnabled = Boolean(on); return boidsEnabled; },
+    setBoidsEnabled(on) { boidsEnabled = Boolean(on); scheduleRender(); return boidsEnabled; },
     isBoidsEnabled: () => boidsEnabled,
     boidsRepel,
     runVisionScan,
     launchHyperBurst,
     leadInterceptPulse,
     getFps: () => currentFps,
+    getLastScanMs: () => lastScanMs,
     // v7.0 Apex bi-directional Mission Control helpers
     async controlPost(endpoint, payload = {}, baseUrl = 'http://127.0.0.1:8790') {
       const resp = await fetch(`${baseUrl}/control/${endpoint}`, {

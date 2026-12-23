@@ -15,6 +15,12 @@
   let targetWells = new Float32Array(16);
   let lastExternalWells = 0;
   let uTime = null, uRes = null, uWells = null;
+  let lastNow = 0;
+  const reducedMotionQuery = typeof window.matchMedia === 'function'
+    ? window.matchMedia('(prefers-reduced-motion: reduce)')
+    : null;
+  let reducedMotion = Boolean(reducedMotionQuery && reducedMotionQuery.matches);
+  let isHidden = Boolean(typeof document !== 'undefined' && document.hidden);
 
   const VERT = `#version 300 es
   in vec2 a_pos;
@@ -95,23 +101,25 @@
     }
     const resize = () => {
       if (!canvas || !gl) return;
-      // 0.75x render scale = ~4x fewer fragment pixels for smooth 60fps cosmic warp grid
+      // 0.75x render scale = 56.25% of pixels (43.75% fewer fragment pixels) for smooth cosmic warp grid
       const scale = 0.75;
       canvas.width = Math.max(1, Math.floor(window.innerWidth * scale));
       canvas.height = Math.max(1, Math.floor(window.innerHeight * scale));
       gl.viewport(0, 0, canvas.width, canvas.height);
+      if (enabled && (reducedMotion || isHidden)) drawFrame(lastNow || performance.now());
     };
     resize();
     window.addEventListener('resize', resize);
     return true;
   };
 
-  const draw = (now) => {
-    if (!enabled || !gl || !program) return;
+  const drawFrame = (now) => {
+    if (!gl || !program) return;
+    lastNow = now;
     if (now - lastExternalWells < 2000) {
       // Smoothly lerp toward live cursor gravity wells
-      for (let i = 0; i < 16; i++) wells[i] += (targetWells[i] - wells[i]) * 0.14;
-    } else {
+      for (let i = 0; i < 16; i++) wells[i] += (targetWells[i] - wells[i]) * (reducedMotion ? 1.0 : 0.14);
+    } else if (!reducedMotion) {
       for (let i = 0; i < 8; i++) {
         const a = now * 0.00045 + i * 0.785;
         wells[i * 2] = 0.5 + Math.cos(a) * (0.24 + (i % 3) * 0.09);
@@ -119,12 +127,54 @@
       }
     }
     gl.useProgram(program);
-    gl.uniform1f(uTime, now * 0.001);
+    gl.uniform1f(uTime, reducedMotion ? 0.0 : now * 0.001);
     gl.uniform2f(uRes, canvas.width, canvas.height);
     gl.uniform2fv(uWells, wells);
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+  };
+
+  const stopLoop = () => {
+    if (rafId) {
+      cancelAnimationFrame(rafId);
+      rafId = 0;
+    }
+  };
+
+  const draw = (now) => {
+    rafId = 0;
+    if (!enabled || isHidden || !gl || !program) return;
+    drawFrame(now);
+    if (!reducedMotion) {
+      rafId = requestAnimationFrame(draw);
+    }
+  };
+
+  const startLoop = () => {
+    stopLoop();
+    if (!enabled || isHidden || !gl || !program) return;
+    if (reducedMotion) {
+      drawFrame(performance.now());
+      return;
+    }
     rafId = requestAnimationFrame(draw);
   };
+
+  if (reducedMotionQuery) {
+    const onMotionChange = (ev) => {
+      reducedMotion = Boolean(ev.matches);
+      if (enabled) startLoop();
+    };
+    if (typeof reducedMotionQuery.addEventListener === 'function') {
+      reducedMotionQuery.addEventListener('change', onMotionChange);
+    } else if (typeof reducedMotionQuery.addListener === 'function') {
+      reducedMotionQuery.addListener(onMotionChange);
+    }
+  }
+  document.addEventListener('visibilitychange', () => {
+    isHidden = Boolean(document.hidden);
+    if (isHidden) stopLoop();
+    else if (enabled) startLoop();
+  });
 
   window.PsyWebGL = {
     enable() {
@@ -133,13 +183,12 @@
       enabled = true;
       canvas.style.display = 'block';
       document.body.classList.add('psy-webgl-on');
-      cancelAnimationFrame(rafId);
-      rafId = requestAnimationFrame(draw);
+      startLoop();
       return true;
     },
     disable() {
       enabled = false;
-      cancelAnimationFrame(rafId);
+      stopLoop();
       if (canvas) canvas.style.display = 'none';
       document.body.classList.remove('psy-webgl-on');
       return false;
@@ -156,6 +205,7 @@
         targetWells[i * 2] = Math.max(0, Math.min(1, Number(p.x) || 0.5));
         targetWells[i * 2 + 1] = Math.max(0, Math.min(1, 1 - (Number(p.y) || 0.5)));
       }
+      if (enabled && reducedMotion && !isHidden) drawFrame(lastExternalWells);
     },
     clearExternalWells() {
       lastExternalWells = 0;

@@ -52,6 +52,11 @@ jobs:
       - name: Run test suite
         run: pytest -v --ignore=tests/test_real_browser_e2e.py
 
+      - name: Overlay structural check (node --check)
+        run: |
+          python -c "import subprocess, tempfile; from psycursis.backends.cdp_overlay_js import _OVERLAY_RUNTIME_JS as js; assert 'innerHTML' not in js; f = tempfile.NamedTemporaryFile('w', suffix='.js', encoding='utf-8'); f.write(js); f.flush(); subprocess.run(['node', '--check', f.name], check=True)"
+        if: runner.os == 'Linux'
+
       - name: Verify CLI diagnostics
         run: |
           psycursis --version
@@ -72,8 +77,8 @@ jobs:
           sudo apt-get install -y --no-install-recommends chromium-browser || sudo apt-get install -y --no-install-recommends chromium
       - name: Install Psycursis
         run: pip install -e ".[dev]"
-      - name: Run real-browser E2E tests
-        run: pytest tests/test_real_browser_e2e.py -v
+      - name: Run real-browser E2E & overlay matrix tests
+        run: pytest tests/test_real_browser_e2e.py tests/test_overlay_engine.py -v
 
   rust-core:
     name: Rust native core (zero-dep)

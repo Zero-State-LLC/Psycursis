@@ -220,7 +220,7 @@ class StreamableHttpMcpServer:
                 if cdp is None or not cdp.is_available():
                     break
                 try:
-                    shot = await cdp.screenshot(fmt="jpeg", quality=68)
+                    shot = await cdp.screenshot(fmt="jpeg", quality=68, hide_overlay=False)
                     b64 = shot.get("data_base64") or shot.get("data")
                     if not b64:
                         break
@@ -522,7 +522,7 @@ class StreamableHttpMcpServer:
                 cdp = coord.cdp_pool.backend_for_cursor(cid) or coord.cdp_backend
                 if cdp is not None and cdp.is_available():
                     try:
-                        shot = await cdp.screenshot(fmt=fmt, quality=72)
+                        shot = await cdp.screenshot(fmt=fmt, quality=72, hide_overlay=False)
                         b64 = shot.get("data_base64") or shot.get("data")
                         if b64:
                             import base64 as _b64

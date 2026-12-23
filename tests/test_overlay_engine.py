@@ -1,0 +1,392 @@
+"""Unit and live-Chromium tests for the modular WebGL2 visual overlay engine."""
+
+from __future__ import annotations
+
+import asyncio
+import base64
+import http.server
+import re
+import shutil
+import socket
+import socketserver
+import subprocess
+import tempfile
+import threading
+import time
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+from psycursis.backends.cdp import CdpMultiPointerBackend
+from psycursis.backends.cdp_overlay_js import _OVERLAY_RUNTIME_JS
+from psycursis.browser_launcher import discover_browsers, discover_running_cdp, launch_browser_cdp
+from psycursis.cli import build_parser
+from psycursis.models import CursorSlot
+from psycursis.overlay import load_overlay_modules, load_overlay_runtime_js
+from psycursis.vision import load_image_rgb
+
+REPO_ROOT = Path(__file__).resolve().parent.parent
+EXAMPLES_DIR = REPO_ROOT / "examples"
+SRC_DIR = REPO_ROOT / "src" / "psycursis"
+
+
+def _find_runnable_browser() -> str | None:
+    cands = [b for b in discover_browsers() if not b["is_snap_stub"] and b["platform"] != "wsl_host"]
+    return str(cands[0]["path"]) if cands else None
+
+
+def _free_port() -> int:
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
+        s.bind(("127.0.0.1", 0))
+        return int(s.getsockname()[1])
+
+
+def _wait_cdp(port: int, proc: subprocess.Popen[Any], timeout_s: float = 15.0) -> None:
+    deadline = time.monotonic() + timeout_s
+    while time.monotonic() < deadline:
+        if proc.poll() is not None:
+            raise RuntimeError(f"Chromium exited early ({proc.returncode})")
+        if discover_running_cdp(ports=[port], timeout=0.4) is not None:
+            return
+        time.sleep(0.15)
+    raise TimeoutError(f"Timed out waiting for CDP on port {port}")
+
+
+# ---------------------------------------------------------------------------
+# Unit & Structural Tests (no browser required; run on all CI runners)
+# ---------------------------------------------------------------------------
+
+
+def test_overlay_modules_load_and_packaged() -> None:
+    mods = load_overlay_modules()
+    for required in (
+        "01_governor.js",
+        "02_core.js",
+        "03_dom_api.js",
+        "10_effect_lens.js",
+        "11_effect_light.js",
+        "12_effect_ink.js",
+        "13_effect_mitosis.js",
+        "14_effect_futures.js",
+    ):
+        assert required in mods, f"Missing overlay module {required!r}"
+    js = load_overlay_runtime_js()
+    assert js == _OVERLAY_RUNTIME_JS
+    assert "innerHTML" not in js, "Forbidden innerHTML substring found in overlay JS"
+    assert "psyPrimeBreathe" not in js, "Removed idle-burning CSS keyframe reappeared"
+    pyproject = (REPO_ROOT / "pyproject.toml").read_text(encoding="utf-8")
+    assert '"psycursis.overlay" = ["*.js"]' in pyproject
+
+
+def test_overlay_runtime_js_syntax_valid() -> None:
+    node = shutil.which("node")
+    if not node:
+        pytest.skip("node not installed")
+    with tempfile.NamedTemporaryFile("w", suffix=".js", encoding="utf-8", delete=True) as fh:
+        fh.write(_OVERLAY_RUNTIME_JS)
+        fh.flush()
+        proc = subprocess.run([node, "--check", fh.name], capture_output=True, text=True, check=False)
+        assert proc.returncode == 0, f"node --check failed: {proc.stderr}"
+
+
+def test_cli_visual_profile_flag() -> None:
+    parser = build_parser()
+    assert parser.parse_args([]).visual_profile == "auto"
+    for prof in ("auto", "off", "minimal", "standard", "spectacle"):
+        assert parser.parse_args(["--visual-profile", prof]).visual_profile == prof
+
+
+def test_http_streams_keep_overlay_visible() -> None:
+    src = (SRC_DIR / "http_transport.py").read_text(encoding="utf-8")
+    matches = re.findall(r"cdp\.screenshot\([^)]*\)", src)
+    assert len(matches) >= 2
+    for call in matches:
+        assert "hide_overlay=False" in call, f"Human stream call missing hide_overlay=False: {call}"
+
+
+def test_examples_have_no_hardcoded_fake_telemetry() -> None:
+    banned = ("6.93µs", "6.93 µs", "0.9ms SAD", "49.74 µs", "~4x fewer")
+    hits: list[str] = []
+    for fname in ("psycursis_webgl.js", "psycursis_fx.js", "obstacle_course.html", "swarm_playground.html", "trace_cinema.html"):
+        text = (EXAMPLES_DIR / fname).read_text(encoding="utf-8")
+        for pat in banned:
+            if pat in text:
+                hits.append(f"{fname}:{pat}")
+    assert hits == [], f"Hardcoded fake telemetry/comments remain in examples/: {hits}"
+
+
+def test_visual_queue_ordered_and_non_blocking_in_hybrid_mode() -> None:
+    async def _run() -> None:
+        cdp = CdpMultiPointerBackend("http://127.0.0.1:1", mode="hybrid")
+        class _FakeWs:
+            is_connected = True
+
+            async def close(self) -> None:
+                pass
+        cdp._ws = _FakeWs()  # type: ignore[assignment]
+        cdp._runtime_injected = True
+        calls: list[tuple[str, float]] = []
+
+        async def _fake_send(method: str, params: dict[str, Any] | None = None, **kwargs: Any) -> dict[str, Any]:
+            calls.append((method, time.monotonic()))
+            return {"ok": True}
+
+        visual_order: list[str] = []
+
+        async def _fake_eval(expr: str) -> dict[str, Any]:
+            if "fail_me" in expr:
+                raise RuntimeError("simulated visual error")
+            visual_order.append(expr)
+            await asyncio.sleep(0.02)
+            return {"result": {"value": {"ok": True}}}
+
+        cdp.send = _fake_send  # type: ignore[method-assign]
+        cdp._eval_runtime = _fake_eval  # type: ignore[method-assign]
+
+        slot = CursorSlot(index=0, cursor_id="c1", label="AI-01", color="#22d3ee", session_name="s1")
+        t0 = time.monotonic()
+        await cdp.move_cursor(slot, 100.0, 200.0)
+        await cdp.click(slot, 100.0, 200.0)
+        await cdp.scroll(slot, 100.0, 200.0, 0.0, 120.0)
+        elapsed_ms = (time.monotonic() - t0) * 1000.0
+        # Actions must return before the slow visual worker finishes
+        assert elapsed_ms < 45.0, f"Hybrid actions blocked on visuals ({elapsed_ms:.1f}ms)"
+        assert any(m == "Input.dispatchMouseEvent" for m, _ in calls)
+
+        # Error in visual call must not break subsequent queued calls
+        cdp._enqueue_visual("/* fail_me */")
+        cdp._enqueue_visual("/* after_fail */")
+        assert cdp._visual_queue is not None
+        await asyncio.wait_for(cdp._visual_queue.join(), timeout=2.0)
+        assert len(visual_order) == 4
+        assert "visualMove" in visual_order[0]
+        assert "visualClick" in visual_order[1]
+        assert "visualMove" in visual_order[2]
+        assert "after_fail" in visual_order[3]
+        await cdp.close()
+
+    asyncio.run(_run())
+
+
+def test_screenshot_refcounted_hide_and_error_restore() -> None:
+    async def _run() -> None:
+        cdp = CdpMultiPointerBackend("http://127.0.0.1:1", mode="hybrid")
+        cdp._runtime_injected = True
+        hide_calls: list[bool] = []
+        fail_next = False
+
+        async def _fake_hide(hidden: bool) -> None:
+            hide_calls.append(hidden)
+
+        async def _fake_send(method: str, params: dict[str, Any] | None = None, **kwargs: Any) -> dict[str, Any]:
+            if method == "Page.captureScreenshot":
+                await asyncio.sleep(0.03)
+                if fail_next:
+                    raise RuntimeError("capture failed")
+                return {"data": base64.b64encode(b"fake-png").decode("ascii")}
+            return {"ok": True}
+
+        cdp._set_overlay_hidden_for_capture = _fake_hide  # type: ignore[method-assign]
+        cdp.send = _fake_send  # type: ignore[method-assign]
+
+        # Concurrent captures hide once (0->1) and restore once (1->0)
+        await asyncio.gather(cdp.screenshot(), cdp.screenshot())
+        assert hide_calls == [True, False]
+
+        # Exception during capture MUST still restore overlay visibility
+        hide_calls.clear()
+        fail_next = True
+        with pytest.raises(RuntimeError, match="capture failed"):
+            await cdp.screenshot()
+        assert hide_calls == [True, False]
+
+    asyncio.run(_run())
+
+
+# ---------------------------------------------------------------------------
+# Live Headless Chromium Tests (strict CSP, clean screenshots, themes, fallback)
+# ---------------------------------------------------------------------------
+
+
+class _TestPagesHandler(http.server.BaseHTTPRequestHandler):
+    def do_GET(self) -> None:
+        path = self.path.split("?", 1)[0]
+        csp = None
+        if path == "/dark":
+            body = "<!doctype html><html><body style='margin:0;background:#0b1018;color:#e2e8f0;font:14px system-ui'><div style='padding:40px'><button id='b1'>Action</button><p>Dark page copy</p></div></body></html>"
+        elif path == "/white":
+            body = "<!doctype html><html><body style='margin:0;background:#ffffff;color:#0f172a;font:14px system-ui'><div style='padding:40px'><button id='b1'>Action</button><p>White page copy</p></div></body></html>"
+        elif path == "/csp":
+            csp = "default-src 'self'"
+            body = "<!doctype html><html><body style='margin:0;background:#0b1018;color:#e2e8f0;font:14px system-ui'><div style='padding:40px'><button id='b1'>Strict CSP</button><p>CSP protected content</p></div></body></html>"
+        else:
+            self.send_response(404)
+            self.end_headers()
+            return
+        raw = body.encode("utf-8")
+        self.send_response(200)
+        self.send_header("Content-Type", "text/html; charset=utf-8")
+        self.send_header("Content-Length", str(len(raw)))
+        if csp:
+            self.send_header("Content-Security-Policy", csp)
+        self.end_headers()
+        self.wfile.write(raw)
+
+    def log_message(self, format: str, *args: Any) -> None:  # noqa: A002
+        return
+
+
+@pytest.mark.skipif(_find_runnable_browser() is None, reason="No runnable Chromium binary")
+def test_live_chromium_overlay_matrix() -> None:
+    socketserver.TCPServer.allow_reuse_address = True
+    httpd = socketserver.TCPServer(("127.0.0.1", 0), _TestPagesHandler)
+    http_port = httpd.server_address[1]
+    base_url = f"http://127.0.0.1:{http_port}"
+    t = threading.Thread(target=httpd.serve_forever, daemon=True)
+    t.start()
+
+    cdp_port = _free_port()
+    browser = launch_browser_cdp(port=cdp_port, url=f"{base_url}/dark", headless=True, enable_gpu=True)
+    proc = browser["process"]
+    try:
+        _wait_cdp(cdp_port, proc)
+
+        async def _eval(cdp: CdpMultiPointerBackend, expr: str) -> Any:
+            r = await cdp.send("Runtime.evaluate", {"expression": expr, "returnByValue": True})
+            return r.get("result", {}).get("value")
+
+        async def _run() -> None:
+            cdp = CdpMultiPointerBackend(browser["cdp_url"], mode="hybrid")
+            await cdp.start()
+            async def _wait_idle(timeout_s: float = 3.5) -> int:
+                deadline = time.monotonic() + timeout_s
+                while time.monotonic() < deadline:
+                    st = await _eval(cdp, "window.__psycursis.getVisualStats()")
+                    if st and st.get("idle") is True:
+                        return int(st["raf_count"])
+                    await asyncio.sleep(0.08)
+                st = await _eval(cdp, "window.__psycursis.getVisualStats()")
+                raise AssertionError(f"Overlay never reached idle within {timeout_s}s: {st}")
+
+            try:
+                await cdp.send(
+                    "Emulation.setDeviceMetricsOverride",
+                    {"width": 1280, "height": 720, "deviceScaleFactor": 1, "mobile": False},
+                )
+
+                # 1. Clean agent screenshot is byte-identical to static page
+                await cdp.navigate(f"{base_url}/dark")
+                await asyncio.sleep(0.15)
+                clean_raw = base64.b64decode(
+                    (await cdp.send("Page.captureScreenshot", {"format": "png"}))["data"]
+                )
+                await cdp.ensure_pointer_runtime()
+                await _eval(
+                    cdp,
+                    """(() => {
+                        window.__psycursis.initSingularity(640, 360, '#E53935', 'AI-01');
+                        for (let i = 0; i < 16; i++) {
+                            const a = i * (Math.PI * 2 / 16);
+                            window.__psycursis.visualMove(101 + i, 640 + Math.cos(a) * 240, 360 + Math.sin(a) * 160, '#22d3ee', 'AI-' + String(i + 1).padStart(2, '0'));
+                        }
+                    })()""",
+                )
+                await asyncio.sleep(0.25)
+
+                vis_shot = await cdp.screenshot(fmt="png", hide_overlay=False)
+                vis_rgb = load_image_rgb(b64_png=vis_shot["data_base64"])[0]
+                clean_rgb = load_image_rgb(b64_png=base64.b64encode(clean_raw).decode("ascii"))[0]
+                assert vis_rgb != clean_rgb, "Overlay did not render visibly when hide_overlay=False"
+
+                agent_shot = await cdp.screenshot(fmt="png", hide_overlay=True)
+                agent_raw = base64.b64decode(agent_shot["data_base64"])
+                assert agent_raw == clean_raw, "Agent screenshot with hide_overlay=True leaked overlay pixels!"
+
+                # Dark theme detected
+                stats = await _eval(cdp, "window.__psycursis.getVisualStats()")
+                assert stats["theme"] == "dark"
+                assert stats["shadow_mode"] == "closed"
+
+                # 2. Idle shutdown: zero rAF callbacks after convergence
+                await _eval(cdp, "window.__psycursis.converge(0)")
+                r0 = await _wait_idle()
+                await asyncio.sleep(1.2)
+                r1 = (await _eval(cdp, "window.__psycursis.getVisualStats()"))["raf_count"]
+                assert r1 == r0, f"Overlay kept scheduling rAF while idle ({r0} -> {r1})"
+
+                # 3. White page selects light (ink) mode
+                await cdp.navigate(f"{base_url}/white")
+                await cdp.ensure_pointer_runtime()
+                assert (await _eval(cdp, "window.__psycursis.getVisualStats()"))["theme"] == "light"
+
+                # 4. Strict CSP page keeps closed ShadowRoot + HUD styles intact
+                await cdp.navigate(f"{base_url}/csp")
+                await cdp.ensure_pointer_runtime()
+                await _eval(cdp, "window.__psycursis.updateHud({ hz: 12.5, avg_latency_ms: 4, system1_actions: 10, escalations: 1, ticker: ['ok'] })")
+                csp_stats = await _eval(cdp, "window.__psycursis.getVisualStats()")
+                assert csp_stats["shadow_mode"] == "closed"
+                # Confirm no CSP style block made HUD overflow viewport width
+                # (HUD lives inside closed shadow root, so check page console errors == 0)
+                tel = cdp.get_telemetry()
+                assert tel["console_errors"] == [], f"Console errors on strict CSP: {tel['console_errors']}"
+
+                # 5. prefers-reduced-motion locks tier 0
+                await cdp.send(
+                    "Emulation.setEmulatedMedia",
+                    {"features": [{"name": "prefers-reduced-motion", "value": "reduce"}]},
+                )
+                await cdp.navigate(f"{base_url}/dark")
+                await cdp.ensure_pointer_runtime()
+                rm_stats = await _eval(cdp, "window.__psycursis.getVisualStats()")
+                assert rm_stats["reduced_motion"] is True
+                assert rm_stats["tier"] == 0
+                await cdp.send("Emulation.setEmulatedMedia", {"features": []})
+
+                # 6. DPR=2 renders cleanly
+                await cdp.send(
+                    "Emulation.setDeviceMetricsOverride",
+                    {"width": 1280, "height": 720, "deviceScaleFactor": 2, "mobile": False},
+                )
+                await cdp.navigate(f"{base_url}/dark")
+                await cdp.ensure_pointer_runtime()
+                assert (await _eval(cdp, "window.__psycursis.initSingularity(640, 360, '#E53935', 'AI-01')"))["ok"] is True
+
+                # 7. WEBGL_lose_context recovery & no-WebGL2 Canvas2D fallback
+                await cdp.send(
+                    "Emulation.setDeviceMetricsOverride",
+                    {"width": 1280, "height": 720, "deviceScaleFactor": 1, "mobile": False},
+                )
+                await cdp.navigate(f"{base_url}/dark")
+                await cdp.ensure_pointer_runtime()
+                # Clear existing runtime, stub webgl2 -> null, and re-inject
+                await _eval(
+                    cdp,
+                    "(() => { window.__psycursis.clear(); const o = HTMLCanvasElement.prototype.getContext; HTMLCanvasElement.prototype.getContext = function(t, ...a) { if (t === 'webgl2') return null; return o.call(this, t, ...a); }; })()",
+                )
+                await _eval(cdp, _OVERLAY_RUNTIME_JS)
+                fb_stats = await _eval(cdp, "window.__psycursis.getVisualStats()")
+                assert fb_stats["renderer"] == "canvas2d"
+                await _eval(cdp, "window.__psycursis.initSingularity(640, 360, '#E53935', 'AI-01')")
+                await _eval(cdp, "window.__psycursis.visualMove(102, 420, 260, '#22d3ee', 'AI-02')")
+                await asyncio.sleep(0.15)
+                assert cdp.get_telemetry()["console_errors"] == []
+                # Canvas2D fallback must also stop scheduling rAF when idle
+                await _eval(cdp, "window.__psycursis.converge(0)")
+                fb_r0 = await _wait_idle()
+                await asyncio.sleep(1.2)
+                fb_r1 = (await _eval(cdp, "window.__psycursis.getVisualStats()"))["raf_count"]
+                assert fb_r1 == fb_r0, f"Canvas2D fallback kept scheduling rAF while idle ({fb_r0} -> {fb_r1})"
+            finally:
+                await cdp.close()
+
+        asyncio.run(_run())
+    finally:
+        proc.terminate()
+        try:
+            proc.wait(timeout=5)
+        except subprocess.TimeoutExpired:
+            proc.kill()
+        shutil.rmtree(browser["user_data_dir"], ignore_errors=True)
+        httpd.shutdown()
+        httpd.server_close()

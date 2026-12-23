@@ -4,6 +4,23 @@ All notable changes to **Psycursis** are documented in this file.
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+- **Modular WebGL2 Visual Engine (`src/psycursis/overlay/`, `cdp_overlay_js.py`, `ADR-002`):** Zero-dependency instanced WebGL2 overlay (preallocated typed arrays, glyph label atlas, single rAF loop, Canvas2D fallback + context-loss recovery) packaged via `pyproject.toml` `[tool.setuptools.package-data]`.
+- **Closed ShadowRoot + `adoptedStyleSheets`:** Preserves HUD layout under strict HTTP `Content-Security-Policy: default-src 'self'` with zero `innerHTML`.
+- **Adaptive Governor (`01_governor.js`):** Tiers `0..3`, zero-idle rAF shutdown (also paused when hidden), `prefers-reduced-motion` tier `0` static markers, WCAG 2.3.1 flash limiter (`<= 3/s`), and auto light/dark **ink** theme detection.
+- **Stage 2 Spectacle Effects (`10..14`):** Spacetime lens (max 8 active cursors, real-render CSP probe + shader rim fallback), Swarm light (quarter-res 2D SDF soft shadows from cached DOM rects), Living ink (low-res ping-pong FBO fluid with `RGBA16F`/`RGBA8` fallback), True mitosis (`smin` 2D metaball bridge), and Visible futures (instanced probability-weighted Bézier ghost arcs).
+- **Clean Agent Vision & `--visual-profile` CLI (`cdp.py`, `http_transport.py`, `cli.py`):** Ref-counted `cdp.screenshot(..., hide_overlay=True)` delivers byte-identical clean screenshots (`0` leaked pixels) while `/stream/*` passes `hide_overlay=False`; `--visual-profile {auto,off,minimal,standard,spectacle}` selects overlay tier profile.
+- **3D Trace Cinema Sculpture & Honest Deck Telemetry (`examples/`):** Orbitable WebGL2 `(x, y, time)` space-time sculpture (with Canvas2D isometric fallback), demo-deck-only see-through wormhole previews, and removal of all hard-coded fake benchmark strings (`6.93µs`, `0.9ms SAD`, `~4x fewer`).
+- **Stdlib Overlay Benchmark & CI Regression Checks (`examples/overlay_bench.py`, `tests/test_overlay_engine.py`, `.github/workflows/ci.yml`):** Interleaved benchmark suite with `/proc/stat` spike discarding and `--cdp-url` support, plus automated unit + Chromium overlay matrix tests.
+
+### Changed
+- Fixed `EXT_disjoint_timer_query_webgl2` active-query tracking in `01_governor.js` (prevents unmatched `gl.endQuery`) and added a 16-sample rolling median GPU timer; benchmarked on hardware **RTX 5060 Ti** (`Edge 159`, `1920×1080`, `165 Hz`, `Direct3D11`: `minimal` 64c `132.28 ms/s` / `0.035 ms` GPU, `auto`/Tier 3 64c `202.57 ms/s` / `0.390 ms` GPU vs legacy `459.88 ms/s`; `0 px` agent screenshot leak; `+0.047 MB` 60s heap soak).
+- Hybrid-mode visual updates in `backends/cdp.py` now dispatch via a bounded, ordered fire-and-forget `asyncio.Queue` so real input never waits on visuals (`pointer` mode remains awaited).
+- Fixed duplicate click ripple and `c.phase` → `c.state === 'active'` gravity-well check; removed infinite `psyPrimeBreathe` CSS keyframe.
+- Updated `README.md` and `docs/ARCHITECTURE.md` Rust ABI references from `abi=750` to `abi=800`.
+
 ## [8.2.0] — 2026-12-23 ("Apex Hardened")
 
 ### Added

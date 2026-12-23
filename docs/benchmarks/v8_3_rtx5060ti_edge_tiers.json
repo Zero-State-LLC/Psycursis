@@ -1,0 +1,354 @@
+{
+  "gl": {
+    "webgl2": true,
+    "gl_vendor": "Google Inc. (NVIDIA)",
+    "gl_renderer": "ANGLE (NVIDIA, NVIDIA GeForce RTX 5060 Ti (0x00002D04) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+    "timer_query_supported": true,
+    "color_buffer_float": true,
+    "color_buffer_half_float": true
+  },
+  "profiles": {
+    "minimal": {
+      "active_1c": {
+        "main_thread_ms_s": {
+          "median": 81.466,
+          "p95": 86.84,
+          "min": 81.205,
+          "max": 87.437,
+          "n": 3
+        },
+        "script_ms_s": {
+          "median": 44.976,
+          "p95": 48.696,
+          "min": 42.147,
+          "max": 49.109,
+          "n": 3
+        },
+        "frame_interval_p95_ms": {
+          "median": 6.2,
+          "p95": 6.2,
+          "min": 6.2,
+          "max": 6.2,
+          "n": 3
+        },
+        "gpu_ms": {
+          "median": 0.012,
+          "p95": 0.012,
+          "min": 0.012,
+          "max": 0.012,
+          "n": 3
+        },
+        "tier": 1,
+        "active_effects": [
+          "mitosis",
+          "futures"
+        ],
+        "frames_median": 269.0
+      },
+      "active_16c": {
+        "main_thread_ms_s": {
+          "median": 95.322,
+          "p95": 98.236,
+          "min": 93.037,
+          "max": 98.56,
+          "n": 3
+        },
+        "script_ms_s": {
+          "median": 60.268,
+          "p95": 62.192,
+          "min": 59.042,
+          "max": 62.406,
+          "n": 3
+        },
+        "frame_interval_p95_ms": {
+          "median": 6.2,
+          "p95": 6.2,
+          "min": 6.2,
+          "max": 6.2,
+          "n": 3
+        },
+        "gpu_ms": {
+          "median": 0.015,
+          "p95": 0.015,
+          "min": 0.015,
+          "max": 0.015,
+          "n": 3
+        },
+        "tier": 1,
+        "active_effects": [
+          "mitosis",
+          "futures"
+        ],
+        "frames_median": 268.0
+      },
+      "active_64c": {
+        "main_thread_ms_s": {
+          "median": 132.283,
+          "p95": 141.472,
+          "min": 123.722,
+          "max": 142.493,
+          "n": 3
+        },
+        "script_ms_s": {
+          "median": 98.549,
+          "p95": 100.714,
+          "min": 90.104,
+          "max": 100.955,
+          "n": 3
+        },
+        "frame_interval_p95_ms": {
+          "median": 6.2,
+          "p95": 6.2,
+          "min": 6.1,
+          "max": 6.2,
+          "n": 3
+        },
+        "gpu_ms": {
+          "median": 0.035,
+          "p95": 0.044,
+          "min": 0.034,
+          "max": 0.045,
+          "n": 3
+        },
+        "tier": 1,
+        "active_effects": [
+          "mitosis",
+          "futures"
+        ],
+        "frames_median": 268.0
+      }
+    },
+    "standard": {
+      "active_1c": {
+        "main_thread_ms_s": {
+          "median": 102.027,
+          "p95": 113.787,
+          "min": 98.89,
+          "max": 115.094,
+          "n": 3
+        },
+        "script_ms_s": {
+          "median": 48.972,
+          "p95": 53.654,
+          "min": 46.661,
+          "max": 54.174,
+          "n": 3
+        },
+        "frame_interval_p95_ms": {
+          "median": 6.2,
+          "p95": 6.2,
+          "min": 6.2,
+          "max": 6.2,
+          "n": 3
+        },
+        "gpu_ms": {
+          "median": 0.589,
+          "p95": 0.645,
+          "min": 0.559,
+          "max": 0.651,
+          "n": 3
+        },
+        "tier": 1,
+        "active_effects": [
+          "mitosis",
+          "futures"
+        ],
+        "frames_median": 269.0
+      },
+      "active_16c": {
+        "main_thread_ms_s": {
+          "median": 192.275,
+          "p95": 193.103,
+          "min": 180.739,
+          "max": 193.195,
+          "n": 3
+        },
+        "script_ms_s": {
+          "median": 74.885,
+          "p95": 76.816,
+          "min": 69.377,
+          "max": 77.03,
+          "n": 3
+        },
+        "frame_interval_p95_ms": {
+          "median": 6.2,
+          "p95": 6.2,
+          "min": 6.2,
+          "max": 6.2,
+          "n": 3
+        },
+        "gpu_ms": {
+          "median": 0.119,
+          "p95": 0.122,
+          "min": 0.115,
+          "max": 0.122,
+          "n": 3
+        },
+        "tier": 2,
+        "active_effects": [
+          "mitosis",
+          "futures",
+          "lens",
+          "light"
+        ],
+        "frames_median": 267.0
+      },
+      "active_64c": {
+        "main_thread_ms_s": {
+          "median": 218.229,
+          "p95": 222.141,
+          "min": 207.902,
+          "max": 222.576,
+          "n": 3
+        },
+        "script_ms_s": {
+          "median": 112.765,
+          "p95": 114.006,
+          "min": 103.319,
+          "max": 114.144,
+          "n": 3
+        },
+        "frame_interval_p95_ms": {
+          "median": 6.2,
+          "p95": 6.2,
+          "min": 6.2,
+          "max": 6.2,
+          "n": 3
+        },
+        "gpu_ms": {
+          "median": 0.143,
+          "p95": 0.147,
+          "min": 0.135,
+          "max": 0.148,
+          "n": 3
+        },
+        "tier": 2,
+        "active_effects": [
+          "mitosis",
+          "futures",
+          "lens",
+          "light"
+        ],
+        "frames_median": 267.0
+      }
+    },
+    "spectacle": {
+      "active_1c": {
+        "main_thread_ms_s": {
+          "median": 119.992,
+          "p95": 127.342,
+          "min": 116.319,
+          "max": 128.159,
+          "n": 3
+        },
+        "script_ms_s": {
+          "median": 55.876,
+          "p95": 60.876,
+          "min": 54.948,
+          "max": 61.432,
+          "n": 3
+        },
+        "frame_interval_p95_ms": {
+          "median": 6.2,
+          "p95": 6.2,
+          "min": 6.2,
+          "max": 6.2,
+          "n": 3
+        },
+        "gpu_ms": {
+          "median": 0.088,
+          "p95": 2.459,
+          "min": 0.087,
+          "max": 2.723,
+          "n": 3
+        },
+        "tier": 3,
+        "active_effects": [
+          "mitosis",
+          "futures",
+          "lens",
+          "light",
+          "ink"
+        ],
+        "frames_median": 269.0
+      },
+      "active_16c": {
+        "main_thread_ms_s": {
+          "median": 199.988,
+          "p95": 203.037,
+          "min": 188.015,
+          "max": 203.376,
+          "n": 3
+        },
+        "script_ms_s": {
+          "median": 82.719,
+          "p95": 83.547,
+          "min": 75.335,
+          "max": 83.639,
+          "n": 3
+        },
+        "frame_interval_p95_ms": {
+          "median": 6.165,
+          "p95": 6.197,
+          "min": 6.1,
+          "max": 6.2,
+          "n": 3
+        },
+        "gpu_ms": {
+          "median": 2.263,
+          "p95": 2.771,
+          "min": 0.954,
+          "max": 2.827,
+          "n": 3
+        },
+        "tier": 2,
+        "active_effects": [
+          "mitosis",
+          "futures",
+          "lens",
+          "light"
+        ],
+        "frames_median": 269.0
+      },
+      "active_64c": {
+        "main_thread_ms_s": {
+          "median": 223.93,
+          "p95": 231.439,
+          "min": 221.682,
+          "max": 232.273,
+          "n": 3
+        },
+        "script_ms_s": {
+          "median": 116.63,
+          "p95": 119.473,
+          "min": 114.504,
+          "max": 119.789,
+          "n": 3
+        },
+        "frame_interval_p95_ms": {
+          "median": 6.2,
+          "p95": 6.2,
+          "min": 6.2,
+          "max": 6.2,
+          "n": 3
+        },
+        "gpu_ms": {
+          "median": 2.486,
+          "p95": 2.672,
+          "min": 2.411,
+          "max": 2.693,
+          "n": 3
+        },
+        "tier": 3,
+        "active_effects": [
+          "mitosis",
+          "futures",
+          "lens",
+          "light",
+          "ink"
+        ],
+        "frames_median": 268.0
+      }
+    }
+  }
+}

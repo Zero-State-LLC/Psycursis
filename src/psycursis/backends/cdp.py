@@ -91,6 +91,7 @@ class CdpMultiPointerBackend:
         mode: str = "pointer",
         auto_accept_dialogs: bool = False,
         auto_reconnect: bool = True,
+        overlay_config: dict[str, Any] | None = None,
     ) -> None:
         if mode not in {"hybrid", "pointer", "touch"}:
             raise ValueError(
@@ -100,6 +101,7 @@ class CdpMultiPointerBackend:
         self.mode = mode
         self.auto_accept_dialogs = bool(auto_accept_dialogs)
         self.auto_reconnect = bool(auto_reconnect)
+        self.overlay_config: dict[str, Any] | None = dict(overlay_config) if overlay_config else None
         self._ws: AsyncWebSocketClient | None = None
         self._reader_task: asyncio.Task[None] | None = None
         self._pending: dict[int, asyncio.Future[dict[str, Any]]] = {}
@@ -127,6 +129,12 @@ class CdpMultiPointerBackend:
         self.context_registry = CdpContextRegistry()
         # Cooldown timestamp when background tab Input.dispatchMouseEvent times out
         self._bg_input_fallback_until: float = 0.0
+        # Ordered fire-and-forget visual queue (keeps real input unblocked in hybrid mode)
+        self._visual_queue: asyncio.Queue[str] | None = None
+        self._visual_worker_task: asyncio.Task[None] | None = None
+        # Ref-counted overlay visibility guard for clean agent screenshots
+        self._overlay_hide_lock = asyncio.Lock()
+        self._overlay_hide_depth: int = 0
 
     def is_available(self) -> bool:
         return self._ws is not None and self._ws.is_connected
@@ -555,7 +563,62 @@ class CdpMultiPointerBackend:
             {"expression": _OVERLAY_RUNTIME_JS, "returnByValue": True},
         )
         self._runtime_injected = True
+        if self.overlay_config:
+            try:
+                await self.send(
+                    "Runtime.evaluate",
+                    {
+                        "expression": (
+                            "window.__psycursis && typeof window.__psycursis.setVisualConfig === 'function' && "
+                            f"window.__psycursis.setVisualConfig({json.dumps(self.overlay_config)})"
+                        ),
+                        "returnByValue": True,
+                    },
+                )
+            except (OSError, TimeoutError, RuntimeError) as exc:
+                logger.debug("apply overlay_config failed: %s", exc)
         return result
+
+    def _ensure_visual_worker(self) -> asyncio.Queue[str]:
+        if self._visual_queue is None:
+            self._visual_queue = asyncio.Queue(maxsize=512)
+        if self._visual_worker_task is None or self._visual_worker_task.done():
+            self._visual_worker_task = asyncio.create_task(self._visual_worker_loop())
+        return self._visual_queue
+
+    async def _visual_worker_loop(self) -> None:
+        assert self._visual_queue is not None
+        while True:
+            expr = await self._visual_queue.get()
+            try:
+                if self._ws is None or not self._ws.is_connected:
+                    continue
+                await self._eval_runtime(expr)
+            except asyncio.CancelledError:
+                raise
+            except (OSError, TimeoutError, RuntimeError, KeyError, ValueError) as exc:
+                logger.debug("Fire-and-forget visual call failed: %s", exc)
+            finally:
+                self._visual_queue.task_done()
+
+    def _enqueue_visual(self, js_expr: str) -> None:
+        """Schedule a non-blocking, strictly ordered overlay visual update."""
+        if self._ws is None or not self._ws.is_connected:
+            return
+        try:
+            q = self._ensure_visual_worker()
+        except RuntimeError:
+            return
+        if q.full():
+            try:
+                q.get_nowait()
+                q.task_done()
+            except asyncio.QueueEmpty:
+                pass
+        try:
+            q.put_nowait(js_expr)
+        except asyncio.QueueFull:
+            logger.debug("Visual queue saturated; dropping oldest visual update")
 
     def _pointer_id(self, slot: CursorSlot) -> int:
         return 101 + slot.index
@@ -662,7 +725,7 @@ class CdpMultiPointerBackend:
     async def move_cursor(self, slot: CursorSlot, x: float, y: float) -> dict[str, Any]:
         pid = self._pointer_id(slot)
         if self.mode == "hybrid":
-            await self._eval_runtime(
+            self._enqueue_visual(
                 f"window.__psycursis.visualMove({pid}, {x}, {y}, "
                 f"{json.dumps(slot.color)}, {json.dumps(slot.label)})"
             )
@@ -695,7 +758,7 @@ class CdpMultiPointerBackend:
     ) -> dict[str, Any]:
         pid = self._pointer_id(slot)
         if self.mode == "hybrid":
-            await self._eval_runtime(
+            self._enqueue_visual(
                 f"window.__psycursis.visualClick({pid}, {x}, {y}, "
                 f"{json.dumps(slot.color)}, {json.dumps(slot.label)})"
             )
@@ -734,7 +797,7 @@ class CdpMultiPointerBackend:
     ) -> dict[str, Any]:
         pid = self._pointer_id(slot)
         if self.mode == "hybrid":
-            await self._eval_runtime(
+            self._enqueue_visual(
                 f"window.__psycursis.visualMove({pid}, {x}, {y}, "
                 f"{json.dumps(slot.color)}, {json.dumps(slot.label)})"
             )
@@ -874,17 +937,62 @@ class CdpMultiPointerBackend:
         val = self._extract_eval_value(resp)
         return val if isinstance(val, dict) else {"raw": val}
 
+    async def _set_overlay_hidden_for_capture(self, hidden: bool) -> None:
+        vis_bool = "false" if hidden else "true"
+        vis_css = "hidden" if hidden else "visible"
+        js = (
+            "(() => {"
+            f"  const vis = {vis_bool};"
+            "  if (window.__psycursis && typeof window.__psycursis.setOverlayVisible === 'function') {"
+            "    window.__psycursis.setOverlayVisible(vis);"
+            "  } else {"
+            "    const el = document.getElementById('__psycursis_overlay');"
+            f"    if (el) el.style.visibility = '{vis_css}';"
+            "  }"
+            + (
+                "  return new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));"
+                if hidden
+                else "  return true;"
+            )
+            + "})()"
+        )
+        await self.send(
+            "Runtime.evaluate",
+            {"expression": js, "returnByValue": True, "awaitPromise": hidden},
+        )
+
     async def screenshot(
         self,
         fmt: str = "png",
         quality: int = 80,
         full_page: bool = False,
         out_path: str | None = None,
+        hide_overlay: bool = True,
     ) -> dict[str, Any]:
         params: dict[str, Any] = {"format": fmt, "captureBeyondViewport": bool(full_page)}
         if fmt == "jpeg":
             params["quality"] = int(quality)
-        resp = await self.send("Page.captureScreenshot", params)
+        did_hide = False
+        if hide_overlay and self._runtime_injected:
+            async with self._overlay_hide_lock:
+                self._overlay_hide_depth += 1
+                did_hide = True
+                if self._overlay_hide_depth == 1:
+                    try:
+                        await self._set_overlay_hidden_for_capture(True)
+                    except (OSError, TimeoutError, RuntimeError) as exc:
+                        logger.debug("Hide overlay before screenshot failed: %s", exc)
+        try:
+            resp = await self.send("Page.captureScreenshot", params)
+        finally:
+            if did_hide:
+                async with self._overlay_hide_lock:
+                    self._overlay_hide_depth = max(0, self._overlay_hide_depth - 1)
+                    if self._overlay_hide_depth == 0:
+                        try:
+                            await self._set_overlay_hidden_for_capture(False)
+                        except (OSError, TimeoutError, RuntimeError) as exc:
+                            logger.debug("Restore overlay after screenshot failed: %s", exc)
         data_b64 = str(resp.get("data", ""))
         raw = base64.b64decode(data_b64) if data_b64 else b""
         if out_path:
@@ -1053,7 +1161,7 @@ class CdpMultiPointerBackend:
                 t = step / max(max_steps, 1)
                 x = drag.from_x + (drag.to_x - drag.from_x) * t
                 y = drag.from_y + (drag.to_y - drag.from_y) * t
-                await self._eval_runtime(
+                self._enqueue_visual(
                     f"window.__psycursis.visualMove({self._pointer_id(slot)}, {x}, {y}, "
                     f"{json.dumps(slot.color)}, {json.dumps(slot.label)})"
                 )
@@ -1270,6 +1378,14 @@ class CdpMultiPointerBackend:
         }
 
     async def close(self) -> None:
+        if self._visual_worker_task is not None:
+            self._visual_worker_task.cancel()
+            try:
+                await self._visual_worker_task
+            except asyncio.CancelledError:
+                pass
+            self._visual_worker_task = None
+        self._visual_queue = None
         for task in list(self._dialog_tasks):
             task.cancel()
         self._dialog_tasks.clear()
