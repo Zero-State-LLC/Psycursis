@@ -1,4 +1,4 @@
-# MCP Tools, Resources & Prompts Reference (v8.2.0)
+# MCP Tools, Resources & Prompts Reference (v8.3.0+)
 
 Psycursis exposes **75 tools**, **14 live MCP resources**, and **5 workflow prompts** over both newline-delimited JSON-RPC 2.0 (`stdio`) and Streamable HTTP/SSE (`--transport http`). All tool arguments are validated against `TOOL_DEFINITIONS` schemas before execution, and every tool carries MCP `annotations` (`readOnlyHint`, `destructiveHint`, `idempotentHint`, `openWorldHint`). Use `--tool-profile core|browser|qa|full` (**15 / 35 / 47 / 75** tools) to trim prompt tokens.
 
@@ -18,7 +18,7 @@ Psycursis exposes **75 tools**, **14 live MCP resources**, and **5 workflow prom
 | | `cursor_batch` | Fan out heterogeneous actions across cursors concurrently (+ `observe: true`) |
 | | `cursor_parallel_drag` | 4-tier parallel drags across 2–64 cursors (+ `observe: true`) |
 | **Observation** | `window_state` | Native AX tree snapshot with optional `since=<snapshot_id>` diff & screenshot |
-| | `cdp_snapshot` | Stamp interactive DOM elements with `data-cua-ref="e1..eN"` and bounding boxes (`all_tabs: true` snapshots all attached tabs concurrently) |
+| | `cdp_snapshot` | Stamp interactive DOM elements with `data-cua-ref="e1..eN"` and bounding boxes (`all_tabs`, `format="ax_compact"`, `interactive_only`, `compact`, `selector`, `save_baseline`, `diff_baseline`) |
 | **Browser / Tabs** | `cdp_list_tabs` | List open Chromium/Electron page targets on a CDP endpoint |
 | | `cdp_new_tab` | Open a new Chromium/Electron tab via `/json/new` and optionally bind a cursor |
 | | `cdp_close_tab` | Close a Chromium/Electron tab and detach any bound cursor |
@@ -27,8 +27,8 @@ Psycursis exposes **75 tools**, **14 live MCP resources**, and **5 workflow prom
 | | `cdp_press_key` | Send trusted CDP keyboard events (`Enter`, `Tab`, `Escape`, modifiers, chars) |
 | | `cdp_select_option` | Select an option on a native `<select>` element by ref and value/text |
 | | `cdp_wait_for` | Poll until a CSS selector and/or text appears (Shadow DOM & same-origin iframes) |
-| | `cdp_extract` | Extract compact visible `text`, `links`, or `tables` (excluding overlay/scripts) |
-| | `cdp_screenshot` | Capture a PNG/JPEG screenshot (supports `out_path` to avoid large inline base64) |
+| | `cdp_extract` | Extract compact visible `text`, `links`, or `tables` (excluding overlay/scripts), or typed fields via `schema` |
+| | `cdp_screenshot` | Capture a PNG/JPEG screenshot (`out_path`, `annotate`, `goal`, `annotations`, `annotate_strategy`, `max_annotations`, `show_live_annotations`, `save_baseline`, `diff_baseline`) |
 | | `fill_form_parallel` | Fill/toggle multiple form fields concurrently (auto round-robin + `observe: true`) |
 | **Multi-Agent & QA** | `cursor_lease` | Claim exclusive ownership of a cursor, pane, and/or `RegionBounds` |
 | | `cursor_release` | Release a specific cursor lease or all leases held by an `owner` |
@@ -40,7 +40,7 @@ Psycursis exposes **75 tools**, **14 live MCP resources**, and **5 workflow prom
 | | `course_benchmark` | Run the 9-stage obstacle deck & scored benchmark suite and return tuning recommendations |
 | **v1.0 Governance & Replay** | `policy_set` | Configure coordinator `SecurityPolicy` (`allowed_hosts`, `block_destructive`, `redact_secrets`, `default_lease_ttl_s`) |
 | | `swarm_resume` | Resolve an `ESC`-paused cursor (`approve`, `override`, or `abort`) |
-| | `trace_control` | Start, stop, inspect, or export redacted JSONL swarm traces (`start`/`stop`/`status`/`export`) |
+| | `trace_control` | Start, stop, inspect, or export redacted JSONL swarm traces (`start`/`stop`/`status`/`export`, optional `record_video`, `video_path`, `video_fps`) |
 | **v2.0 Flagship Swarm** | `swarm_fork` | Speculatively race N hypothesis branches in parallel and collapse losers on win |
 | | `swarm_relay` | Producer→consumer relay pipeline sharing redacted values via `SwarmBlackboard` + flying data packets |
 | | `qa_chaos_swarm` | Unleash concurrent chaos QA agents + optional network chaos + layout radar + pytest reproducer |
@@ -145,7 +145,7 @@ Psycursis exposes **75 tools**, **14 live MCP resources**, and **5 workflow prom
 |---|---|---|
 | **Whiteboard** | `blackboard_sketch` | Draw, read, or clear live architecture/thinking diagrams on the AI Blackboard (`draw \| get \| clear`) |
 | **Fault Proxy** | `cdp_network_fault` | Inject, list, or clear deterministic CDP `Fetch.requestPaused` faults (`503`, `delay_ms`, `fail_reason`) |
-| **Checkpoints** | `cdp_state_checkpoint` | Save, restore, clone, list, or delete named browser state snapshots (URL, cookies, storage, non-password forms) |
+| **Checkpoints** | `cdp_state_checkpoint` | Save, restore, clone, list, or delete named browser state snapshots, plus encrypted local auth profiles (`save_profile`/`load_profile`/`list_profiles`/`delete_profile`) |
 | **Matrix** | `swarm_matrix` | Run flows across parallel realities (viewports, mobile/desktop, color schemes, URLs) and diff divergences |
 | **Auto-Heal** | `cdp_hotfix_preview` | Inject or revert live CSS hotfixes and verify before/after Layout Radar deltas |
 | **A11y Radar** | `cdp_a11y_audit` | WCAG contrast, missing accessible names, tiny `<24px` touch targets, `tabindex > 0` hazards, and friction heatmap |
@@ -196,7 +196,7 @@ Psycursis exposes **75 tools**, **14 live MCP resources**, and **5 workflow prom
 | | `cdp_wait_download` | Configure Chromium downloads and wait until a completed file lands |
 | **Wire API** | `cdp_network_capture` | Redacted ring buffer capturing live XHR/fetch/JSON response bodies |
 | | `cdp_network_mock` | Deterministic URL-pattern stubs fulfilled via CDP `Fetch.fulfillRequest` |
-| **Self-Healing** | `cdp_locate_healed` | 5-anchor self-healing DOM locator (`ref`, `testid`, `role+name`, `css_path`, `rel_bbox`) + `SwarmMemory` |
+| **Self-Healing** | `cdp_locate_healed` | 5-anchor self-healing DOM locator (`ref`, `testid`, `role+name`, `css_path`, `rel_bbox`) + `SwarmMemory` + zero-LLM `ActionCache` (`cache_key`, `use_cache`) |
 | **Compiler** | `trace_compile_playbook` | Auto-compile recorded JSONL trace events into parameterized `{param}` playbooks |
 | **SSIM / dHash** | `vision_ssim_diff` | Perceptual 8×8 luminance SSIM, 64-bit `dHash` distance, and changed bbox (`abi=800`) |
 | **Kinematics** | `cursor_trajectory_plan` | Flash & Hogan 5th-order minimum-jerk curved cursor path with Co-Op Human Bubble deflection (`abi=800`, optional `apply: true`) |
@@ -205,7 +205,7 @@ Psycursis exposes **75 tools**, **14 live MCP resources**, and **5 workflow prom
 
 ## v8.0.0 Launch Apex Additions (Core Web Vitals, Annotations, `--auto-connect` & HTTP Security)
 
-- **Core Web Vitals Audit (`cdp_perf_audit`, tool #73):** Exposed in `qa` and `full` profiles (**15 / 34 / 46 / 73**). Collects live Chromium performance metrics (LCP, CLS, TTFB, long tasks, and paint/layout timings) over CDP.
+- **Core Web Vitals Audit (`cdp_perf_audit`, tool #73):** Exposed in `qa` and `full` profiles (**15 / 34 / 46 / 73**). Collects live Chromium performance metrics (LCP, CLS, TTFB, long tasks, paint/layout timings) plus optional `capture_trace`, `trace_duration_ms`, and `capture_heap` diagnostics over CDP.
 - **MCP Tool Annotations:** All **73 tools** now declare MCP `annotations` (`readOnlyHint`, `destructiveHint`, `idempotentHint`, `openWorldHint`) for safer client approval prompts.
 - **HTTP Transport Security Hardening:** `--transport http` validates `Mcp-Protocol-Version` headers and supports Origin allowlisting and Bearer token authentication flags.
 - **Zero-Friction Attach (`--auto-connect`):** Automatically attaches to an existing local Chromium/Chrome DevTools endpoint without manual `--cdp-url` wiring.
@@ -231,5 +231,15 @@ Psycursis exposes **75 tools**, **14 live MCP resources**, and **5 workflow prom
   - `GET /events?format=ag-ui` and `POST /ag-ui` — spec-compliant [AG-UI 1.0](https://github.com/ag-ui-protocol/ag-ui) SSE streams (`RUN_STARTED`, `STATE_SNAPSHOT`, `TOOL_CALL_*`, `STEP_*`, `STATE_DELTA`, `CUSTOM`, `RUN_ERROR`, `RUN_FINISHED`).
   - `POST /control/pawl` — ingests [Pawl](https://github.com/Zero-State-LLC/pawl) `schema_version: 1` JSON verdicts (`check`/`guard`/`mutate`) and locks offending cursors in the WebGL2 ratchet containment cage (`15_effect_ratchet.js`).
   - CLI flags: `--visual-profile {auto,off,minimal,standard,spectacle}`, `--watch-ag-ui <url>`, `--ag-ui-token <token>`, and `--watch-pawl <dir>`. See [AG_UI_AND_PAWL.md](./AG_UI_AND_PAWL.md).
+
+- **Browser-Beast v9 Additions (Additive Params, Still 75 Tools):**
+  - Compact AXTree + baselines: `cdp_snapshot(format="ax_compact", interactive_only=True, compact=True, selector="#app", save_baseline="home")` or `diff_baseline="home"`.
+  - Jev / LLM / direct automated annotation: `cdp_screenshot(annotate=True, goal="submit checkout", annotate_strategy="auto", max_annotations=12, show_live_annotations=True, save_baseline="s1", diff_baseline="s1")`.
+  - Deterministic typed extraction: `cdp_extract(schema={"properties": {"total_price": {"type": "float"}, "in_stock": {"type": "boolean"}}, "required": ["total_price"]})`.
+  - Zero-LLM selector cache: `cdp_locate_healed(anchors={...}, cache_key="submit_order", use_cache=True)` returns `cache_hit: true` on drifted DOM hits.
+  - Screencast video recording: `trace_control(action="start", record_video=True, video_path="run.mp4", video_fps=30)` (falls back cleanly to `.manifest.json` + keyframe JPEG when `ffmpeg` is absent).
+  - Encrypted local auth profiles: `cdp_state_checkpoint(action="save_profile"|"load_profile"|"list_profiles"|"delete_profile", name="work")`.
+  - Deep CDP diagnostics: `cdp_perf_audit(capture_trace=True, trace_duration_ms=1200, capture_heap=True)`.
+  - Interactive HITL & CLI daemon: `GET /watch`, `POST /control/input` (`click`/`move`/`scroll`/`type`/`key` + Co-op bubble), `psycursis --engine chromium|lightpanda|remote`, and `psycursis do <serve|status|snap|click|fill|annotate|extract|diff|stop>`.
 
 See [AGENT_HARNESS.md](./AGENT_HARNESS.md) for Hermes, OpenClaw, Codex CLI, Claude, Cursor, Antigravity, Windsurf, and Streamable HTTP (`Mcp-Session-Id` + `DELETE /mcp`) setup.

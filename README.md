@@ -51,6 +51,12 @@ psycursis --print-config codex --tool-profile browser
 psycursis --print-config hermes
 psycursis --print-config openclaw --transport http --port 8790
 psycursis --doctor
+
+# Persistent low-token CLI daemon, HITL /watch console & pluggable CDP engines
+psycursis --engine chromium --launch-browser --transport http --port 8790   # or: lightpanda | remote
+psycursis do serve    # background daemon (auto-inits pool) -> http://127.0.0.1:<port>/watch
+psycursis do status && psycursis do snap -i -c && psycursis do annotate "click submit"
+psycursis do click @e1 && psycursis do diff shot baseline_home && psycursis do stop
 ```
 
 > **v8.3.0 Glass Ratchet:** Modular zero-dep **WebGL2 visual engine** (`src/psycursis/overlay/`, closed ShadowRoot + `adoptedStyleSheets`, `0` idle rAF, `0 px` clean agent screenshots), two-way **AG-UI 1.0 SSE bridge** (`GET /events?format=ag-ui`, `POST /ag-ui`, `examples/ag_ui_demo_server.py`), live **Pawl × WebGL2 ratchet containment cage & CI gate** (`pawl.toml`, `15_effect_ratchet.js`, deterministic `overlay_gl_draw_sites`), zero-crate **Win32 click-through layered overlay** (`psycursis-overlay`), and **3D Trace Cinema `.psycursis-diff.json` bundles**. All **75 MCP tools** (`core: 15 · browser: 35 · qa: 47 · full: 75`) carry MCP `annotations` with Rust **`abi=800`**.
@@ -128,15 +134,19 @@ Reproduce locally with `python examples/overlay_bench.py --compare-old-js <old.j
 
 An honest look at how Psycursis fits alongside other browser and computer-use tools:
 
-| Capability | **Psycursis v8.2** | Playwright MCP | Chrome DevTools MCP | Browser-Use | Single-Cursor CUA |
+| Capability | **Psycursis v8.3+** | Playwright MCP | Chrome DevTools MCP | Browser-Use | Single-Cursor CUA |
 |---|:---:|:---:|:---:|:---:|:---:|
 | True Multi-Cursor Swarm (`AI-01`..`AI-64`) | **Yes** (1–64) | No (1) | No (1) | No (1) | No (1) |
 | 1-Turn Parallel Form Fill / Multi-Drag | **Yes** (`fill_form_parallel` / `cursor_parallel_drag`) | Sequential | Sequential | Agent loop | Sequential |
 | Isolated Contexts (1 persona / cursor) | **Yes** (`cdp_context_manage` / `isolate_contexts`) | Single / manual | Single | Tab-based | No |
 | Race-Condition & Chaos Fault QA | **Yes** (`qa_race_test`, `cdp_network_fault`) | No | Network inspect | No | No |
-| Core Web Vitals Audit | **Yes** (`cdp_perf_audit`) | No | **Yes** (Perf traces) | No | No |
+| Core Web Vitals Audit | **Yes** (`cdp_perf_audit` + trace/heap) | No | **Yes** (Perf traces) | No | No |
 | Zero-Crate Rust Vision / Physics | **Yes** (`abi=800`, Boids/SSIM/Flow/Min-Jerk) | No | No | No | No |
 | Modular WebGL2 Overlay (0 Idle rAF, Clean Vision) | **Yes** (Closed ShadowRoot, 0 px leak, light ink) | No | No | No | No |
+| Compact AXTree & Jev/LLM Auto-Annotation | **Yes** (`ax_compact` + Jev/LLM/direct PNG + live overlay) | AX only | No | DOM marks | No |
+| Interactive HITL `/watch` & CLI Daemon | **Yes** (`GET /watch`, `/control/input`, `psycursis do`) | No | No | No | Varies |
+| ActionCache, Schema Extract & Encrypted Profiles | **Yes** (zero-LLM cache, schema typing, PBKDF2+HMAC) | No | No | No | No |
+| Screencast Video, Baselines & Engine Routing | **Yes** (`Page.startScreencast`, SSIM diff, `chromium`/`lightpanda`/`remote`) | Trace/video | Perf trace | GIF/recording | No |
 | AG-UI 1.0 Two-Way SSE Bridge | **Yes** (`POST /ag-ui`, `--watch-ag-ui`) | No | No | No | No |
 | Pawl Ratchet CI & Live Containment | **Yes** (`pawl-gate`, WebGL2 cage & notch) | No | No | No | No |
 | Zero Runtime Python Deps | **Yes** (`dependencies = []`) | Node.js + Playwright | Node.js + Puppeteer | Python + Playwright + LLM | Varies |

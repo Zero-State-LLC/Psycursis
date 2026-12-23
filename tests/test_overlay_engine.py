@@ -483,6 +483,38 @@ def test_live_chromium_overlay_matrix() -> None:
                 await asyncio.sleep(1.2)
                 fb_r1 = (await _eval(cdp, "window.__psycursis.getVisualStats()"))["raf_count"]
                 assert fb_r1 == fb_r0, f"Canvas2D fallback kept scheduling rAF while idle ({fb_r0} -> {fb_r1})"
+
+                # 8. Browser-Beast v9: compact AXTree, Jev-steered annotated PNG, and snapshot diff
+                from psycursis.annotator import plan_annotations, render_annotated_png
+                from psycursis.ax_snapshot import (
+                    fetch_cdp_ax_tree,
+                    format_ax_snapshot,
+                    merge_ax_names_into_elements,
+                )
+                from psycursis.diff_engine import diff_snapshots
+
+                await cdp.navigate(f"{base_url}/dark")
+                await cdp.ensure_pointer_runtime()
+                snap = await cdp.snapshot_dom(max_elements=60)
+                elems = list(snap.get("elements") or [])
+                ax_nodes = await fetch_cdp_ax_tree(cdp)
+                merge_ax_names_into_elements(elems, ax_nodes)
+                ax = format_ax_snapshot(elems, interactive_only=True, compact=True, url=str(snap.get("url") or ""))
+                assert ax["format"] == "ax_compact"
+                assert ax["element_count"] >= 1
+                assert "@" in ax["ax_text"]
+                assert diff_snapshots(elems, elems)["changed"] is False
+
+                raw_shot = await cdp.screenshot(fmt="png", hide_overlay=True)
+                raw_png = base64.b64decode(raw_shot["data_base64"])
+                plan = await plan_annotations(elems, goal="click action button", strategy="heuristic")
+                assert plan["count"] >= 1
+                ann_png = render_annotated_png(raw_png, plan["annotations"], show_legend=True)
+                assert ann_png != raw_png
+                assert load_image_rgb(b64_png=base64.b64encode(ann_png).decode("ascii"))[1:] == load_image_rgb(
+                    b64_png=raw_shot["data_base64"]
+                )[1:]
+                assert cdp.get_telemetry()["console_errors"] == []
             finally:
                 await cdp.close()
 

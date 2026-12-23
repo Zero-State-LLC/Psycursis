@@ -12,7 +12,7 @@ Updated by the entropy-reduction refactor on branch `refactor/entropy-reduction`
 | **Foundation** | `src/psycursis/vision.py` | 235 | Zero-dep stdlib PNG codec (`encode_rgb_png`, `encode_rgba_png`, `decode_png_to_rgb`). |
 | **Native Bridge** | `src/psycursis/native_bridge.py` | 1,483 | `ctypes` auto-loader for `libpsycursis_core` (`abi=800`, PNG scanlines, minimum-jerk kinematics, SSIM/dHash/ROI delta) with exact Python fallbacks. |
 | **Foundation** | `src/psycursis/conductor.py` | 202 | Natural-language swarm intent parser & ghost trace comparator. |
-| **Foundation** | `src/psycursis/browser_launcher.py` | 289 | Local Chromium/Chrome CDP launcher discovery. |
+| **Foundation** | `src/psycursis/browser_launcher.py` | 341 | Local Chromium/Chrome/Lightpanda/remote CDP launcher discovery (`launch_engine_cdp`). |
 | **Foundation** | `src/psycursis/wsl_bridge.py` | 205 | WSL2 networking & Windows host CDP bridge detection. |
 | **Policy & Decision** | `src/psycursis/jev.py` | 558 | Jev System-1 decision client, legal action table, URL allowlist & untrusted text sanitization. |
 | **Policy & Decision** | `src/psycursis/policy.py` | 89 | Secret redaction (`redact_sensitive_text`, `redact_sensitive_data`) & `SecurityPolicy`. |
@@ -38,18 +38,27 @@ Updated by the entropy-reduction refactor on branch `refactor/entropy-reduction`
 | **Backends** | `src/psycursis/backends/multitouch.py` | 413 | Windows `PT_TOUCH` / Linux `/dev/uinput` MT Protocol B backend. |
 | **Capabilities** | `src/psycursis/capabilities.py` | 158 | Honest host/target tier & parallel-drag capability probe. |
 | **Orchestration** | `src/psycursis/coordinator.py` | 986 | Slim core `MultiCursorCoordinator` (pool, leases, policy, primitive ops, live pause gate) inheriting **5 domain mixins**. |
-| **Orchestration** | `src/psycursis/coord_cdp.py` | 833 | `CoordinatorCdpMixin`: CDP tabs, DOM, audits, contexts, vault, uploads, network mock/capture, self-healing locators. |
+| **Browser-Beast v9** | `src/psycursis/ax_snapshot.py` | 182 | Compact/interactive/scoped AXTree formatter & CDP `Accessibility.getFullAXTree` merger. |
+| **Browser-Beast v9** | `src/psycursis/annotator.py` | 457 | Jev/LLM/direct/heuristic screenshot annotation planner, 5×7 bitmap PNG renderer, live overlay push. |
+| **Browser-Beast v9** | `src/psycursis/diff_engine.py` | 173 | Named `BaselineStore`, structural `diff_snapshots`, and SSIM/hotspot `diff_screenshots`. |
+| **Browser-Beast v9** | `src/psycursis/screencast.py` | 248 | Async CDP `Page.startScreencast` recorder, CFR resampler, MP4/manifest exporter. |
+| **Browser-Beast v9** | `src/psycursis/hitl_watch.py` | 175 | Zero-`innerHTML` HITL `GET /watch` console & `POST /control/input` CDP + shield bubble forwarder. |
+| **Browser-Beast v9** | `src/psycursis/action_cache.py` | 170 | Zero-LLM persistent selector `ActionCache` & deterministic schema-typed `extract_with_schema`. |
+| **Browser-Beast v9** | `src/psycursis/cdp_diagnostics.py` | 107 | Deep CDP `capture_cdp_trace` & `capture_cdp_heap` leak diagnostics. |
+| **Browser-Beast v9** | `src/psycursis/auth_profiles.py` | 176 | Pure-stdlib `PBKDF2-HMAC-SHA256` + CTR + HMAC encrypted `AuthProfileStore` (redacted summaries). |
+| **Orchestration** | `src/psycursis/coord_cdp.py` | 1,019 | `CoordinatorCdpMixin`: CDP tabs, DOM, audits, contexts, vault, uploads, network mock/capture, self-healing locators, AX/annotator/baseline/profile hooks. |
 | **Orchestration** | `src/psycursis/coord_swarm.py` | 915 | `CoordinatorSwarmMixin`: Jev loops (honoring pause gate), fork/relay, closed-loop self-healing reflexes, DAGs (pause gate), memory. |
 | **Orchestration** | `src/psycursis/coord_fleet.py` | 334 | `CoordinatorFleetMixin`: `portal_teleport` (incl. chunked SHA-256 `file`), `mesh_dispatch`, `fleet_manage` (incl. `heal`). |
-| **Orchestration** | `src/psycursis/coord_qa.py` | 1,012 | `CoordinatorQaMixin`: benchmarks, race/chaos QA, SSIM `swarm_matrix`, playbooks, trace compiler, whiteboard, ghost diff. |
+| **Orchestration** | `src/psycursis/coord_qa.py` | 1,029 | `CoordinatorQaMixin`: benchmarks, race/chaos QA, SSIM `swarm_matrix`, playbooks, trace compiler, whiteboard, ghost diff, CDP trace/heap hooks. |
 | **Orchestration** | `src/psycursis/coord_vision.py` | 532 | `CoordinatorVisionMixin`: Rust System-0 physics, vision diff/flow/SSIM, auto-polling `vision_watch`, overlay, window state. |
-| **Protocol** | `src/psycursis/mcp_server.py` | 866 | JSON-RPC 2.0 `MultiCursorMcpServer` (`_call_tool`, `_read_resource`, stdio loop) re-exporting schemas. |
-| **Protocol** | `src/psycursis/mcp_schemas.py` | 1,681 | `TOOL_DEFINITIONS` (75, annotated), `TOOL_PROFILES` (`15/35/47/75`), `filter_tools`, `_RESOURCE_DEFINITIONS` (14), `_PROMPT_DEFINITIONS` (5), validation. |
+| **Protocol** | `src/psycursis/mcp_server.py` | 932 | JSON-RPC 2.0 `MultiCursorMcpServer` (`_call_tool`, `_read_resource`, stdio loop, screencast hook) re-exporting schemas. |
+| **Protocol** | `src/psycursis/mcp_schemas.py` | 1,704 | `TOOL_DEFINITIONS` (75, annotated), `TOOL_PROFILES` (`15/35/47/75`), `filter_tools`, `_RESOURCE_DEFINITIONS` (14), `_PROMPT_DEFINITIONS` (5), validation. |
 | **Protocol** | `src/psycursis/ag_ui.py` | 702 | Zero-dep [AG-UI 1.0](https://github.com/ag-ui-protocol/ag-ui) (MIT, [schema v1.0](https://ag-ui.com/spec/1.0/schema.json)) SSE encoder/decoder, `EventBus` translator & inbound `AgUiVisualBridge` (`--watch-ag-ui`). |
 | **Protocol** | `src/psycursis/pawl_bridge.py` | 362 | Zero-dep [Pawl](https://github.com/Zero-State-LLC/pawl) (`pawl-gate`, Apache-2.0) `schema_version: 1` normalizer, `PawlReportWatcher` (`--watch-pawl`), and UI-QA JUnit/metrics exporter. |
-| **Protocol** | `src/psycursis/http_transport.py` | 858 | `StreamableHttpMcpServer` (`GET /`, `/health`, `/metrics`, `/events`, `/events?format=ag-ui`, `/events/recent`, `POST /ag-ui`, `POST /control/pawl`, `POST/DELETE /mcp`, bounded framing/body/sessions, `Mcp-Session-Id`, `Mcp-Protocol-Version`, Origin/Bearer hardening). |
+| **Protocol** | `src/psycursis/http_transport.py` | 870 | `StreamableHttpMcpServer` (`GET /`, `/watch`, `/health`, `/metrics`, `/events`, `/events?format=ag-ui`, `/events/recent`, `POST /ag-ui`, `POST /control/pawl`, `POST /control/input`, `POST/DELETE /mcp`, bounded framing/body/sessions, `Mcp-Session-Id`, `Mcp-Protocol-Version`, Origin/Bearer hardening). |
+| **Harness & CLI** | `src/psycursis/cli_daemon.py` | 199 | Persistent local CLI daemon (`psycursis do <serve|status|snap|click|fill|annotate|extract|diff|stop>`). |
 | **Harness & CLI** | `src/psycursis/harness.py` | 311 | `build_stdio_server_entry`, `render_client_config` (9 clients incl. `hermes-noca`), `detect_installed_harnesses`, `run_doctor` (imports `TOOL_PROFILES`/`filter_tools` one-way from `mcp_server`). |
-| **Harness & CLI** | `src/psycursis/cli.py` | 681 | `psycursis` CLI entrypoint (`--auto-connect`, `--serve-decks`, decomposed startup/cleanup helpers, delegates `build_mcp_config` to `harness.build_stdio_server_entry`). |
+| **Harness & CLI** | `src/psycursis/cli.py` | 695 | `psycursis` CLI entrypoint (`--auto-connect`, `--serve-decks`, `--engine`, `do` subcommand, decomposed startup/cleanup helpers, delegates `build_mcp_config` to `harness.build_stdio_server_entry`). |
 
 ## State Ownership Map
 
@@ -61,6 +70,10 @@ Updated by the entropy-reduction refactor on branch `refactor/entropy-reduction`
 | Atomic JSON disk I/O | `src/psycursis/storage.py` | `atomic_write_json` / `read_json_safe` |
 | Playbooks | `PlaybookStore` (`orbital.py`) | `~/.psycursis/playbooks/*.json` via `storage.py` |
 | Episodic swarm memory | `SwarmMemory` (`singularity.py`) | `~/.psycursis/memory.json` via `storage.py` |
+| Snapshot & PNG baselines | `BaselineStore` (`diff_engine.py`) | `~/.psycursis/baselines/` via `storage.py` / `Path.replace` |
+| Zero-LLM selector cache | `ActionCache` (`action_cache.py`) | `~/.psycursis/action_cache.json` via `storage.py` |
+| Encrypted auth profiles | `AuthProfileStore` (`auth_profiles.py`) | `~/.psycursis/auth_profiles/*.enc.json` via `storage.py` |
+| CLI daemon state | `cli_daemon.py` | `~/.psycursis/daemon_*.json` via `storage.py` (`PSYCURSIS_DAEMON_DIR`) |
 | Redaction rules | `src/psycursis/policy.py` | `_SECRET_PATTERNS` |
 | Cursor pool, leases, conflict locks | `MultiCursorCoordinator` (`coordinator.py`) | In-memory |
 | HTTP MCP sessions | `StreamableHttpMcpServer` (`http_transport.py`) | `self._sessions: set[str]` |

@@ -21,6 +21,7 @@ from .ag_ui import (
     make_state_snapshot,
     translate_bus_event_to_ag_ui,
 )
+from .hitl_watch import handle_hitl_input, render_watch_html
 from .mcp_schemas import _PROMPT_DEFINITIONS, _RESOURCE_DEFINITIONS, _SUPPORTED_PROTOCOLS
 from .mcp_server import MultiCursorMcpServer
 from .native_bridge import native_status
@@ -580,6 +581,8 @@ class StreamableHttpMcpServer:
                 action=str(data.get("action") or "list"), name=data.get("name"),
                 params=data.get("params"), fallback_to_jev=bool(data.get("fallback_to_jev", True)),
             )
+        elif sub == "input":
+            res = await handle_hitl_input(coord, data)
         else:
             await self._write_response(
                 writer, 404, "Not Found", "application/json", b'{"error":"Unknown control endpoint"}',
@@ -758,6 +761,14 @@ class StreamableHttpMcpServer:
         ).encode("utf-8")
         await self._write_response(writer, 200, "OK", "application/json", payload, cors_origin=cors_origin)
 
+    async def _handle_watch_page(self, writer: asyncio.StreamWriter, cors_origin: str) -> None:
+        cids = list(self.mcp_server.coordinator.slots.keys()) or ["c1"]
+        html = render_watch_html(cids, auth_required=self.auth_token is not None).encode("utf-8")
+        await self._write_response(
+            writer, 200, "OK", "text/html; charset=utf-8", html,
+            extra_headers={"Cache-Control": "no-store"}, cors_origin=cors_origin,
+        )
+
     async def _route_request(
         self,
         method: str,
@@ -770,6 +781,7 @@ class StreamableHttpMcpServer:
         path_only, _qsep, query_str = raw_path.partition("?")
         exact = {
             ("GET", "/"): lambda: self._handle_root(writer, cors_origin),
+            ("GET", "/watch"): lambda: self._handle_watch_page(writer, cors_origin),
             ("GET", "/metrics"): lambda: self._handle_metrics(writer, cors_origin),
             ("GET", "/stream"): lambda: self._handle_stream_list(writer, cors_origin),
             ("GET", "/control/playbooks"): lambda: self._handle_control_playbooks(writer, cors_origin),
