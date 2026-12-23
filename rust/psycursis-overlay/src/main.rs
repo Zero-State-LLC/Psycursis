@@ -200,7 +200,12 @@ mod win32_clickthrough {
     pub const SM_CYVIRTUALSCREEN: i32 = 79;
 
     type WndProc = Option<
-        unsafe extern "system" fn(hwnd: *mut c_void, msg: u32, wparam: usize, lparam: isize) -> isize,
+        unsafe extern "system" fn(
+            hwnd: *mut c_void,
+            msg: u32,
+            wparam: usize,
+            lparam: isize,
+        ) -> isize,
     >;
 
     #[repr(C)]
@@ -297,12 +302,7 @@ mod win32_clickthrough {
         ) -> *mut c_void;
         pub fn ShowWindow(hWnd: *mut c_void, nCmdShow: i32) -> i32;
         pub fn DestroyWindow(hWnd: *mut c_void) -> i32;
-        pub fn DefWindowProcW(
-            hWnd: *mut c_void,
-            msg: u32,
-            wParam: usize,
-            lParam: isize,
-        ) -> isize;
+        pub fn DefWindowProcW(hWnd: *mut c_void, msg: u32, wParam: usize, lParam: isize) -> isize;
         pub fn PostQuitMessage(nExitCode: i32);
         pub fn PeekMessageW(
             lpMsg: *mut MSG,
@@ -1037,7 +1037,8 @@ mod tests {
         );
 
         // Human bubble event
-        let bubble = r#"{"type":"human_bubble","data":{"x":300,"y":200,"radius":96,"active":true}}"#;
+        let bubble =
+            r#"{"type":"human_bubble","data":{"x":300,"y":200,"radius":96,"active":true}}"#;
         assert_eq!(
             parse_sse_event(bubble),
             Some(OverlayEvent::HumanBubble {

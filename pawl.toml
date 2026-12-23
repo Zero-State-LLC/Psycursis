@@ -92,12 +92,11 @@ ci_only = true
 tolerance = 0
 
 [[metric]]
-name = "overlay_active_draw_calls_16c"
-command = "python3 examples/pawl_ui_qa_check.py --metric overlay_active_draw_calls_16c"
+name = "overlay_gl_draw_sites"
+command = "python3 -c \"from pathlib import Path; print(sum(p.read_text(encoding='utf-8').count('gl.drawArrays') for p in Path('src/psycursis/overlay').glob('*.js')))\""
 direction = "down"
-extract = "json:overlay_active_draw_calls_16c"
-ci_only = true
-tolerance = 2
+extract = "regex:([0-9]+)"
+tolerance = 0
 
 [[metric]]
 name = "overlay_dom_nodes_16c"

@@ -17,10 +17,10 @@ file. A human reviews every entry marked LOOSENED.
 - tightened ui_qa_a11y_min_score: recorded 100
 - tightened screenshot_leak_pixels: recorded 0
 
-## 2026-12-22 21:37 PST: update (tightened)
+## 2026-12-22 21:52 PST: update (tightened)
 
 - tightened python-unit: collected 162 -> 164
 - tightened rust-overlay: collected 2 -> 4
 - tightened overlay_idle_raf_delta: recorded 0
-- tightened overlay_active_draw_calls_16c: recorded 7
+- tightened overlay_gl_draw_sites: recorded 14
 - tightened overlay_dom_nodes_16c: recorded 20

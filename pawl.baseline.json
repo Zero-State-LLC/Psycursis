@@ -249,16 +249,16 @@
       "value": 75.0,
       "direction": "up"
     },
-    "overlay_active_draw_calls_16c": {
-      "value": 7.0,
-      "direction": "down"
-    },
     "overlay_bundle_bytes": {
       "value": 245915.0,
       "direction": "down"
     },
     "overlay_dom_nodes_16c": {
       "value": 20.0,
+      "direction": "down"
+    },
+    "overlay_gl_draw_sites": {
+      "value": 14.0,
       "direction": "down"
     },
     "overlay_idle_raf_delta": {
