@@ -1514,10 +1514,12 @@ pub fn png_unfilter_to_rgb_into(
             out_rgb[dst_base..dst_base + row_len].copy_from_slice(&cur);
         } else {
             let out_row = &mut out_rgb[dst_base..dst_base + width * 3];
-            for (px_out, px_in) in out_row.chunks_exact_mut(3).zip(cur.chunks_exact(4)) {
-                px_out[0] = px_in[0];
-                px_out[1] = px_in[1];
-                px_out[2] = px_in[2];
+            for x in 0..width {
+                let si = x * 4;
+                let di = x * 3;
+                out_row[di] = cur[si];
+                out_row[di + 1] = cur[si + 1];
+                out_row[di + 2] = cur[si + 2];
             }
         }
         std::mem::swap(&mut prev, &mut cur);
