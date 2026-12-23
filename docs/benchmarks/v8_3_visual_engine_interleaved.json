@@ -1,0 +1,423 @@
+{
+  "version": "8.2.0",
+  "timestamp": "2026-12-23T03:28:07Z",
+  "host": {
+    "platform": "Linux-6.6.87.2-microsoft-standard-WSL2+-x86_64-with-glibc2.43",
+    "cpu_model": "AMD RYZEN AI MAX+ 395 w/ Radeon 8060S",
+    "cpu_count": 32,
+    "python": "3.14.4"
+  },
+  "gl": {
+    "webgl2": true,
+    "gl_vendor": "Google Inc. (Mesa)",
+    "gl_renderer": "ANGLE (Mesa, llvmpipe (LLVM 22.1.2 256 bits), OpenGL ES 3.2)",
+    "timer_query_supported": true,
+    "color_buffer_float": true,
+    "color_buffer_half_float": true
+  },
+  "is_software_renderer": true,
+  "params": {
+    "repeats": 3,
+    "duration_s": 1.5,
+    "max_cpu_pct": 65.0,
+    "viewport": "1920x1080"
+  },
+  "results": {
+    "bare": {
+      "bare_page": {
+        "main_thread_ms_s": {
+          "median": 19.7,
+          "p95": 27.009,
+          "min": 18.81,
+          "max": 27.821,
+          "n": 3
+        },
+        "script_ms_s": {
+          "median": 4.378,
+          "p95": 5.85,
+          "min": 4.085,
+          "max": 6.014,
+          "n": 3
+        },
+        "host_cpu_busy_pct_median": 2.49,
+        "frame_interval_median_ms": {
+          "median": 16.7,
+          "p95": 16.7,
+          "min": 16.7,
+          "max": 16.7,
+          "n": 3
+        },
+        "frame_interval_p95_ms": {
+          "median": 16.7,
+          "p95": 16.79,
+          "min": 16.7,
+          "max": 16.8,
+          "n": 3
+        },
+        "gpu_ms": null,
+        "gpu_note": "NOT MEASURED (software renderer: ANGLE (Mesa, llvmpipe (LLVM 22.1.2 256 bits), OpenGL ES 3.2))"
+      }
+    },
+    "old_v8_2": {
+      "idle_1c": {
+        "main_thread_ms_s": {
+          "median": 56.58,
+          "p95": 380.632,
+          "min": 52.911,
+          "max": 416.638,
+          "n": 3
+        },
+        "script_ms_s": {
+          "median": 0.0,
+          "p95": 0.058,
+          "min": 0.0,
+          "max": 0.065,
+          "n": 3
+        },
+        "host_cpu_busy_pct_median": 11.4,
+        "idle_raf_count": {
+          "median": 0.0,
+          "p95": 0.0,
+          "min": 0.0,
+          "max": 0.0,
+          "n": 3
+        }
+      },
+      "active_1c": {
+        "main_thread_ms_s": {
+          "median": 70.18,
+          "p95": 89.341,
+          "min": 70.134,
+          "max": 91.47,
+          "n": 3
+        },
+        "script_ms_s": {
+          "median": 8.46,
+          "p95": 9.083,
+          "min": 7.471,
+          "max": 9.152,
+          "n": 3
+        },
+        "host_cpu_busy_pct_median": 15.89,
+        "frame_interval_median_ms": {
+          "median": 33.3,
+          "p95": 33.39,
+          "min": 33.3,
+          "max": 33.4,
+          "n": 3
+        },
+        "frame_interval_p95_ms": {
+          "median": 66.735,
+          "p95": 67.451,
+          "min": 33.4,
+          "max": 67.53,
+          "n": 3
+        },
+        "gpu_ms": null,
+        "gpu_note": "NOT MEASURED (software renderer: ANGLE (Mesa, llvmpipe (LLVM 22.1.2 256 bits), OpenGL ES 3.2))"
+      },
+      "active_16c": {
+        "main_thread_ms_s": {
+          "median": 120.235,
+          "p95": 700.956,
+          "min": 116.801,
+          "max": 765.481,
+          "n": 3
+        },
+        "script_ms_s": {
+          "median": 12.216,
+          "p95": 13.669,
+          "min": 0.023,
+          "max": 13.831,
+          "n": 3
+        },
+        "host_cpu_busy_pct_median": 12.67,
+        "frame_interval_median_ms": {
+          "median": 50.0,
+          "p95": 1564.88,
+          "min": 50.0,
+          "max": 1733.2,
+          "n": 3
+        },
+        "frame_interval_p95_ms": {
+          "median": 104.225,
+          "p95": 1570.302,
+          "min": 73.38,
+          "max": 1733.2,
+          "n": 3
+        },
+        "gpu_ms": null,
+        "gpu_note": "NOT MEASURED (software renderer: ANGLE (Mesa, llvmpipe (LLVM 22.1.2 256 bits), OpenGL ES 3.2))"
+      },
+      "active_64c": {
+        "main_thread_ms_s": {
+          "median": 328.12,
+          "p95": 376.832,
+          "min": 297.383,
+          "max": 382.245,
+          "n": 3
+        },
+        "script_ms_s": {
+          "median": 8.773,
+          "p95": 9.848,
+          "min": 7.674,
+          "max": 9.967,
+          "n": 3
+        },
+        "host_cpu_busy_pct_median": 10.39,
+        "frame_interval_median_ms": {
+          "median": 66.6,
+          "p95": 66.6,
+          "min": 58.35,
+          "max": 66.6,
+          "n": 3
+        },
+        "frame_interval_p95_ms": {
+          "median": 497.475,
+          "p95": 567.247,
+          "min": 459.94,
+          "max": 575.0,
+          "n": 3
+        },
+        "gpu_ms": null,
+        "gpu_note": "NOT MEASURED (software renderer: ANGLE (Mesa, llvmpipe (LLVM 22.1.2 256 bits), OpenGL ES 3.2))"
+      }
+    },
+    "current": {
+      "idle_1c": {
+        "main_thread_ms_s": {
+          "median": 0.496,
+          "p95": 0.625,
+          "min": 0.435,
+          "max": 0.639,
+          "n": 3
+        },
+        "script_ms_s": {
+          "median": 0.0,
+          "p95": 0.0,
+          "min": 0.0,
+          "max": 0.0,
+          "n": 3
+        },
+        "host_cpu_busy_pct_median": 6.24,
+        "idle_raf_count": {
+          "median": 0.0,
+          "p95": 0.0,
+          "min": 0.0,
+          "max": 0.0,
+          "n": 3
+        }
+      },
+      "active_1c": {
+        "main_thread_ms_s": {
+          "median": 60.835,
+          "p95": 76.509,
+          "min": 55.416,
+          "max": 78.251,
+          "n": 3
+        },
+        "script_ms_s": {
+          "median": 20.576,
+          "p95": 21.034,
+          "min": 19.813,
+          "max": 21.085,
+          "n": 3
+        },
+        "host_cpu_busy_pct_median": 18.18,
+        "frame_interval_median_ms": {
+          "median": 16.7,
+          "p95": 16.7,
+          "min": 16.7,
+          "max": 16.7,
+          "n": 3
+        },
+        "frame_interval_p95_ms": {
+          "median": 16.73,
+          "p95": 31.733,
+          "min": 16.7,
+          "max": 33.4,
+          "n": 3
+        },
+        "gpu_ms": null,
+        "gpu_note": "NOT MEASURED (software renderer: ANGLE (Mesa, llvmpipe (LLVM 22.1.2 256 bits), OpenGL ES 3.2))",
+        "last_visual_stats": {
+          "renderer": "webgl2",
+          "gl_renderer": "ANGLE (Mesa, llvmpipe (LLVM 22.1.2 256 bits), OpenGL ES 3.2)",
+          "tier": 1,
+          "profile": "auto",
+          "theme": "dark",
+          "reduced_motion": false,
+          "raf_count": 107,
+          "idle": false,
+          "active_effects": [
+            "mitosis",
+            "futures"
+          ],
+          "frame_ms_p95": 16.8,
+          "gpu_ms": null,
+          "context_lost": false,
+          "shadow_mode": "closed"
+        }
+      },
+      "active_16c": {
+        "main_thread_ms_s": {
+          "median": 64.884,
+          "p95": 71.39,
+          "min": 60.129,
+          "max": 72.113,
+          "n": 3
+        },
+        "script_ms_s": {
+          "median": 26.293,
+          "p95": 26.569,
+          "min": 23.179,
+          "max": 26.6,
+          "n": 3
+        },
+        "host_cpu_busy_pct_median": 18.23,
+        "frame_interval_median_ms": {
+          "median": 16.7,
+          "p95": 31.595,
+          "min": 16.7,
+          "max": 33.25,
+          "n": 3
+        },
+        "frame_interval_p95_ms": {
+          "median": 25.05,
+          "p95": 37.794,
+          "min": 16.8,
+          "max": 39.21,
+          "n": 3
+        },
+        "gpu_ms": null,
+        "gpu_note": "NOT MEASURED (software renderer: ANGLE (Mesa, llvmpipe (LLVM 22.1.2 256 bits), OpenGL ES 3.2))",
+        "last_visual_stats": {
+          "renderer": "webgl2",
+          "gl_renderer": "ANGLE (Mesa, llvmpipe (LLVM 22.1.2 256 bits), OpenGL ES 3.2)",
+          "tier": 1,
+          "profile": "auto",
+          "theme": "dark",
+          "reduced_motion": false,
+          "raf_count": 103,
+          "idle": false,
+          "active_effects": [
+            "mitosis",
+            "futures"
+          ],
+          "frame_ms_p95": 33.3,
+          "gpu_ms": null,
+          "context_lost": false,
+          "shadow_mode": "closed"
+        }
+      },
+      "active_64c": {
+        "main_thread_ms_s": {
+          "median": 82.266,
+          "p95": 100.32,
+          "min": 79.174,
+          "max": 102.326,
+          "n": 3
+        },
+        "script_ms_s": {
+          "median": 29.674,
+          "p95": 30.292,
+          "min": 29.248,
+          "max": 30.361,
+          "n": 3
+        },
+        "host_cpu_busy_pct_median": 17.41,
+        "frame_interval_median_ms": {
+          "median": 16.7,
+          "p95": 31.64,
+          "min": 16.7,
+          "max": 33.3,
+          "n": 3
+        },
+        "frame_interval_p95_ms": {
+          "median": 33.4,
+          "p95": 48.299,
+          "min": 33.4,
+          "max": 49.955,
+          "n": 3
+        },
+        "gpu_ms": null,
+        "gpu_note": "NOT MEASURED (software renderer: ANGLE (Mesa, llvmpipe (LLVM 22.1.2 256 bits), OpenGL ES 3.2))",
+        "last_visual_stats": {
+          "renderer": "webgl2",
+          "gl_renderer": "ANGLE (Mesa, llvmpipe (LLVM 22.1.2 256 bits), OpenGL ES 3.2)",
+          "tier": 1,
+          "profile": "auto",
+          "theme": "dark",
+          "reduced_motion": false,
+          "raf_count": 91,
+          "idle": false,
+          "active_effects": [
+            "mitosis",
+            "futures"
+          ],
+          "frame_ms_p95": 33.4,
+          "gpu_ms": null,
+          "context_lost": false,
+          "shadow_mode": "closed"
+        }
+      }
+    }
+  },
+  "discarded_blocks": [],
+  "screenshot_leak": {
+    "raw_cdp_changed_pixels": 2895,
+    "raw_cdp_byte_identical": false,
+    "agent_screenshot_changed_pixels": 0,
+    "agent_screenshot_byte_identical": true,
+    "agent_screenshot_ms": 95.46
+  },
+  "action_latency": {
+    "overlay_on": {
+      "fill_form_parallel_ms": {
+        "median": 3572.256,
+        "p95": 3662.933,
+        "min": 3155.026,
+        "max": 3673.009,
+        "n": 3
+      },
+      "parallel_drag_ms": {
+        "median": 381.526,
+        "p95": 401.55,
+        "min": 361.546,
+        "max": 403.775,
+        "n": 3
+      },
+      "single_drag_hybrid_ms": {
+        "median": 1487.526,
+        "p95": 1578.373,
+        "min": 1405.084,
+        "max": 1588.467,
+        "n": 3
+      }
+    },
+    "overlay_off": {
+      "fill_form_parallel_ms": {
+        "median": 3549.12,
+        "p95": 3717.013,
+        "min": 3361.382,
+        "max": 3735.668,
+        "n": 3
+      },
+      "parallel_drag_ms": {
+        "median": 371.874,
+        "p95": 492.93,
+        "min": 364.379,
+        "max": 506.38,
+        "n": 3
+      },
+      "single_drag_hybrid_ms": {
+        "median": 1503.647,
+        "p95": 2038.627,
+        "min": 1472.746,
+        "max": 2098.069,
+        "n": 3
+      }
+    }
+  },
+  "heap_soak": null
+}

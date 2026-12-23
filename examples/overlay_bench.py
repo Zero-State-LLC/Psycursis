@@ -590,7 +590,9 @@ async def _run_benchmark(args: argparse.Namespace) -> dict[str, Any]:
             builds.append(("old_v8_2", old_js))
         builds.append(("current", _OVERLAY_RUNTIME_JS))
 
-        cdp = CdpMultiPointerBackend(cdp_url, mode="hybrid")
+        # Use mode="touch" so cdp.start() does NOT auto-inject _OVERLAY_RUNTIME_JS
+        # before bare_page or interleaved old_v8_2 runs.
+        cdp = CdpMultiPointerBackend(cdp_url, mode="touch")
         await cdp.start()
         try:
             await _reset_page(cdp, f"{base_url}/bench.html")

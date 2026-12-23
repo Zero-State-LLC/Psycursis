@@ -142,15 +142,15 @@
         if (a < 0.004) discard;
         outColor = vec4(col * a, a);
       } else {
-        // Light mode: dark metallic liquid-ink bridge (glossy obsidian/pigment mercury)
-        float shadow = exp(-max(d, 0.0) * 0.22) * 0.20;
-        vec3 inkBase = mix(vec3(0.06, 0.08, 0.14), baseCol * 0.58, 0.62);
-        float edgeDark = smoothstep(-5.0, 0.5, d) * inside;
-        vec3 metal = mix(inkBase * (0.65 + 0.45 * diff), vec3(0.04, 0.06, 0.10), edgeDark * 0.52);
-        metal += vec3(0.96, 0.98, 1.0) * (spec * 0.78);
-        metal += baseCol * (fresnel * 0.26);
-        vec3 col = mix(vec3(0.06, 0.09, 0.15) * 0.45, metal, inside);
-        float a = clamp(inside * 0.88 + shadow * (1.0 - inside), 0.0, 0.90);
+        // Light mode: translucent tinted watercolor liquid-ink bridge (keeps card text readable)
+        float shadow = exp(-max(d, 0.0) * 0.22) * 0.14;
+        vec3 inkBase = mix(baseCol * 1.12, vec3(0.18, 0.24, 0.36), 0.14);
+        float edgeRim = smoothstep(-5.5, 0.5, d) * inside;
+        vec3 metal = mix(inkBase * (0.85 + 0.22 * diff), baseCol * 0.72, edgeRim * 0.55);
+        metal += vec3(0.98, 0.99, 1.0) * (spec * 0.58);
+        metal += baseCol * (fresnel * 0.22);
+        vec3 col = mix(baseCol * 0.65, metal, inside);
+        float a = clamp(inside * 0.54 + shadow * (1.0 - inside), 0.0, 0.60);
         if (a < 0.004) discard;
         outColor = vec4(col * a, a);
       }

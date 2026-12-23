@@ -71,4 +71,22 @@ Every pluggable visual effect registers with the core engine using this interfac
 
 ## Measurements
 
-*(Populated after Stage 0 baseline and Stage 3 verification runs.)*
+Measured on WSL2 (`AMD RYZEN AI MAX+ 395`, `32` threads), Playwright Chrome-for-Testing at `1920×1080`, `GL_RENDERER: ANGLE (Mesa, llvmpipe (LLVM 22.1.2 256 bits), OpenGL ES 3.2)` (CPU software rasterizer). Hardware GPU frame time (`<= 2 ms @ 1080p`) is **`NOT MEASURED (WSL2 headless uses Mesa llvmpipe)`**; re-run `python examples/overlay_bench.py --cdp-url <url>` against a hardware-GPU Chromium/Edge instance to collect GPU timer queries.
+
+### Interleaved Comparison (`docs/benchmarks/v8_3_visual_engine_interleaved.json`, `n=3`, `duration_s=1.5`, `0` discarded blocks)
+
+| Scenario | Legacy v8.2.0 | New WebGL2 Engine | Change |
+|---|---:|---:|---:|
+| `bare_page` | — | 19.70 ms/s (p95 16.70 ms) | Reference |
+| `idle_1c` (`idle_raf=0`) | 56.58 ms/s | **0.50 ms/s** | **113× lower** |
+| `active_1c` | 70.18 ms/s (p95 66.74 ms) | **60.84 ms/s** (p95 **16.73 ms**) | **3.99× smoother p95** |
+| `active_16c` | 120.23 ms/s (p95 104.23 ms) | **64.88 ms/s** (p95 **25.05 ms**) | **1.85× faster, 4.16× smoother p95** |
+| `active_64c` | 328.12 ms/s (p95 497.48 ms) | **82.27 ms/s** (p95 **33.40 ms**) | **3.99× faster, 14.9× smoother p95** |
+| `screenshot_leak` (16c) | 5,073 px (Stage 0 baseline) | **0 px** (`agent_identical: true`, 95.46 ms) | **100% clean** |
+| `fill_form_parallel` (ON vs OFF) | — | 3572.26 ms vs 3549.12 ms | +0.65% (within noise) |
+| `parallel_drag` (ON vs OFF) | — | 381.53 ms vs 371.87 ms | +2.6% (within noise) |
+| `single_drag_hybrid` (ON vs OFF) | — | 1487.53 ms vs 1503.65 ms | -1.1% (faster ON) |
+| 60s 64-cursor JS heap soak | `NOT MEASURED` | **+0.009 MB** (1.714 → 1.723 MB, 60.04 s) | Flat |
+
+*Note:* Stage 0 standalone baseline (`docs/benchmarks/v8_2_overlay_baseline.json`) recorded `idle_1c` = 140.93 ms/s and `active_64c` = 664.91 ms/s (p95 1245.0 ms). Raw hardware GPU time remains `NOT MEASURED (WSL2 headless uses Mesa llvmpipe)`.
+
