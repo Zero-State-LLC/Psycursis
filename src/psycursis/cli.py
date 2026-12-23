@@ -22,7 +22,8 @@ from .backends.cua_driver import CuaDriverBackend
 from .backends.mock import MockMultiCursorBackend
 from .backends.multitouch import create_os_multitouch_backend
 from .backends.noca_lite import NocaLiteBackend
-from .browser_launcher import discover_running_cdp, launch_browser_cdp
+from .browser_launcher import discover_running_cdp, launch_browser_cdp, launch_engine_cdp
+from .cli_daemon import handle_do_command
 from .coordinator import MultiCursorCoordinator
 from .harness import SUPPORTED_CLIENTS, build_stdio_server_entry, render_client_config, run_doctor
 from .http_transport import StreamableHttpMcpServer
@@ -96,6 +97,12 @@ def build_parser() -> argparse.ArgumentParser:
         choices=["hybrid", "pointer", "touch"],
         default="hybrid",
         help="CDP injection mode for Chromium/Electron targets (default: hybrid).",
+    )
+    parser.add_argument(
+        "--engine",
+        choices=["chromium", "lightpanda", "remote"],
+        default="chromium",
+        help="Browser CDP engine preset (default: chromium).",
     )
     parser.add_argument(
         "--check-capabilities",
@@ -627,8 +634,12 @@ async def _run_async(args: argparse.Namespace) -> int:
     launched_proc = None
     launched_profile_dir: str | None = None
     if args.launch_browser and not args.cdp_url:
-        info = launch_browser_cdp(port=9222, headless=bool(args.headless))
-        launched_proc = info["process"]
+        eng = str(getattr(args, "engine", "chromium"))
+        if eng == "chromium":
+            info = launch_browser_cdp(port=9222, headless=bool(args.headless))
+        else:
+            info = launch_engine_cdp(engine=eng, port=9222, headless=bool(args.headless))
+        launched_proc = info.get("process")
         launched_profile_dir = str(info.get("user_data_dir") or "") or None
         args.cdp_url = str(info["cdp_url"])
 
@@ -672,8 +683,11 @@ async def _run_async(args: argparse.Namespace) -> int:
 
 
 def main(argv: Sequence[str] | None = None) -> int:
+    raw = list(argv) if argv is not None else sys.argv[1:]
+    if raw and raw[0] == "do":
+        return handle_do_command(raw[1:])
     parser = build_parser()
-    args = parser.parse_args(list(argv) if argv is not None else None)
+    args = parser.parse_args(raw)
     return asyncio.run(_run_async(args))
 
 

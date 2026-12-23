@@ -838,6 +838,9 @@ class CoordinatorQaMixin:
         include_resources: bool = True,
         max_resources: int = 10,
         target: TargetWindow | None = None,
+        capture_trace: bool = False,
+        trace_duration_ms: int = 1200,
+        capture_heap: bool = False,
     ) -> dict[str, Any]:
         """Measure parallel multi-tab Core Web Vitals and runtime perf metrics via CDP."""
         resolved = self._resolve_target(target)
@@ -1007,6 +1010,14 @@ class CoordinatorQaMixin:
             "tabs": tabs,
             "summary": summary,
         }
+        if capture_trace or capture_heap:
+            from .cdp_diagnostics import capture_cdp_heap, capture_cdp_trace
+
+            primary_cdp = targets[0][1]
+            if capture_trace:
+                payload["trace"] = await capture_cdp_trace(primary_cdp, duration_ms=trace_duration_ms)
+            if capture_heap:
+                payload["heap"] = await capture_cdp_heap(primary_cdp)
         self.tracer.record(
             "perf_audit",
             {"cdp_attached": True, "tab_count": len(tabs), **summary},

@@ -187,6 +187,12 @@ class MultiCursorMcpServer:
                 cursor_id=args.get("cursor_id"),
                 max_elements=int(args.get("max_elements", 120)),
                 all_tabs=bool(args.get("all_tabs", False)),
+                format=str(args.get("format", "json")),
+                interactive_only=bool(args.get("interactive_only", False)),
+                compact=bool(args.get("compact", False)),
+                selector=args.get("selector"),
+                save_baseline=args.get("save_baseline"),
+                diff_baseline=args.get("diff_baseline"),
             )
         if name == "cdp_list_tabs":
             return await self.coordinator.cdp_list_tabs(cdp_url=args.get("cdp_url"))
@@ -249,6 +255,7 @@ class MultiCursorMcpServer:
                 cursor_id=args.get("cursor_id"),
                 mode=str(args.get("mode", "text")),
                 max_chars=int(args.get("max_chars", 4000)),
+                schema=args.get("schema"),
             )
         if name == "cdp_screenshot":
             return await self.coordinator.cdp_screenshot(
@@ -257,6 +264,14 @@ class MultiCursorMcpServer:
                 quality=int(args.get("quality", 80)),
                 full_page=bool(args.get("full_page", False)),
                 out_path=args.get("out_path"),
+                annotate=bool(args.get("annotate", False)),
+                goal=args.get("goal"),
+                annotations=args.get("annotations"),
+                annotate_strategy=str(args.get("annotate_strategy", "auto")),
+                max_annotations=int(args.get("max_annotations", 12)),
+                show_live_annotations=bool(args.get("show_live_annotations", False)),
+                save_baseline=args.get("save_baseline"),
+                diff_baseline=args.get("diff_baseline"),
             )
         return None
 
@@ -321,6 +336,9 @@ class MultiCursorMcpServer:
                 include_resources=bool(args.get("include_resources", True)),
                 max_resources=int(args.get("max_resources", 10)),
                 target=target,
+                capture_trace=bool(args.get("capture_trace", False)),
+                trace_duration_ms=int(args.get("trace_duration_ms", 1200)),
+                capture_heap=bool(args.get("capture_heap", False)),
             )
         if name == "cdp_context_manage":
             return await self.coordinator.cdp_context_manage(
@@ -377,6 +395,8 @@ class MultiCursorMcpServer:
                 cursor_id=args.get("cursor_id"),
                 elements=args.get("elements"),
                 domain=str(args.get("domain", "default")),
+                cache_key=args.get("cache_key"),
+                use_cache=bool(args.get("use_cache", True)),
             )
         return None
 
@@ -604,9 +624,26 @@ class MultiCursorMcpServer:
         if name == "trace_control":
             action = str(args["action"])
             if action == "start":
-                return self.coordinator.tracer.start(path=args.get("path"))
+                out = self.coordinator.tracer.start(path=args.get("path"))
+                if args.get("record_video"):
+                    cdp = self.coordinator._active_cdp()
+                    if cdp is not None and cdp.is_available():
+                        from .screencast import CdpScreencastSession
+
+                        sc: Any = CdpScreencastSession(cdp, fps=float(args.get("video_fps", 30.0)))
+                        await sc.start()
+                        self._active_screencast: Any = sc
+                        self._active_video_path: str = str(args.get("video_path") or "trace_video.mp4")
+                        out["recording_video"] = True
+                return out
             if action == "stop":
-                return self.coordinator.tracer.stop()
+                out = self.coordinator.tracer.stop()
+                sc_active: Any = getattr(self, "_active_screencast", None)
+                if sc_active is not None:
+                    vpath = getattr(self, "_active_video_path", "trace_video.mp4")
+                    out["video"] = await sc_active.stop(vpath, events=self.coordinator.tracer.export_events(limit=200).get("events"))
+                    self._active_screencast = None
+                return out
             if action == "export":
                 return self.coordinator.tracer.export_events(limit=int(args.get("limit", 200)))
             return self.coordinator.tracer.status()

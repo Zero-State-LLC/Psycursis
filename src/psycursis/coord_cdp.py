@@ -3,10 +3,15 @@
 from __future__ import annotations
 
 import asyncio
+import base64
 import json
 import time
 from typing import TYPE_CHECKING, Any
 
+from .action_cache import ActionCache, extract_with_schema
+from .annotator import plan_annotations, push_live_annotations, render_annotated_png
+from .auth_profiles import AuthProfileStore
+from .ax_snapshot import fetch_cdp_ax_tree, format_ax_snapshot, merge_ax_names_into_elements
 from .backends.cdp import (
     CdpMultiPointerBackend,
     close_cdp_tab,
@@ -25,6 +30,7 @@ from .backends.cdp_extensions import (
     wait_for_download_file,
 )
 from .browser_launcher import discover_all_running_cdp
+from .diff_engine import BaselineStore, diff_screenshots, diff_snapshots
 from .healer import ElementFingerprint, resolve_against_elements
 from .models import CursorSlot, TargetWindow
 from .policy import enforce_url_policy, redact_sensitive_data
@@ -244,9 +250,18 @@ class CoordinatorCdpMixin:
         cursor_id: str | None = None,
         mode: str = "text",
         max_chars: int = 4000,
+        schema: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
         _slot, cdp = self._require_cdp(cursor_id)
         data = await cdp.extract(mode=mode, max_chars=max_chars)
+        if schema and isinstance(schema, dict):
+            snap = await cdp.snapshot_dom(max_elements=120)
+            extracted = extract_with_schema(
+                list(snap.get("elements") or []),
+                str(data.get("text") or ""),
+                schema,
+            )
+            data = {**data, "structured": extracted}
         return redact_sensitive_data(data) if self.policy.redact_secrets else data
 
     async def cdp_screenshot(
@@ -256,17 +271,74 @@ class CoordinatorCdpMixin:
         quality: int = 80,
         full_page: bool = False,
         out_path: str | None = None,
+        annotate: bool = False,
+        goal: str | None = None,
+        annotations: list[dict[str, Any]] | None = None,
+        annotate_strategy: str = "auto",
+        max_annotations: int = 12,
+        show_live_annotations: bool = False,
+        save_baseline: str | None = None,
+        diff_baseline: str | None = None,
     ) -> dict[str, Any]:
-        _slot, cdp = self._require_cdp(cursor_id)
-        return await cdp.screenshot(
+        slot, cdp = self._require_cdp(cursor_id)
+        res = await cdp.screenshot(
             fmt=fmt, quality=quality, full_page=full_page, out_path=out_path
         )
+        raw_b64 = res.get("data_base64")
+        raw_bytes = base64.b64decode(raw_b64) if isinstance(raw_b64, str) and raw_b64 else None
+        if raw_bytes is None and out_path:
+            from pathlib import Path
+
+            p = Path(out_path)
+            if p.is_file():
+                raw_bytes = p.read_bytes()
+        is_png = str(fmt or "png").lower() == "png"
+        if raw_bytes is not None and is_png and (save_baseline or diff_baseline):
+            store = BaselineStore()
+            if save_baseline:
+                store.save_screenshot(save_baseline, raw_bytes)
+                res["baseline_saved"] = save_baseline
+            if diff_baseline:
+                base_png = store.load_screenshot(diff_baseline)
+                if base_png is not None:
+                    res["diff"] = diff_screenshots(base_png, raw_bytes)
+                else:
+                    res["diff"] = {"changed": False, "error": f"baseline_not_found:{diff_baseline}"}
+        if (annotate or show_live_annotations) and raw_bytes is not None and is_png:
+            snap = await cdp.snapshot_dom(max_elements=120)
+            plan = await plan_annotations(
+                list(snap.get("elements") or []),
+                goal=goal,
+                annotations=annotations,
+                strategy=annotate_strategy,
+                max_annotations=max_annotations,
+                jev_client=getattr(self, "jev_client", None),
+            )
+            items = list(plan.get("annotations") or [])
+            res["annotation_plan"] = plan
+            if show_live_annotations:
+                push_live_annotations(cdp, slot, items)
+            if annotate and items:
+                annotated_png = render_annotated_png(raw_bytes, items, show_legend=True)
+                res["data_base64"] = base64.b64encode(annotated_png).decode("ascii")
+                res["annotated"] = True
+                if out_path:
+                    from pathlib import Path
+
+                    Path(out_path).write_bytes(annotated_png)
+        return res
 
     async def cdp_snapshot(
         self,
         cursor_id: str | None = None,
         max_elements: int = 120,
         all_tabs: bool = False,
+        format: str = "json",
+        interactive_only: bool = False,
+        compact: bool = False,
+        selector: str | None = None,
+        save_baseline: str | None = None,
+        diff_baseline: str | None = None,
     ) -> dict[str, Any]:
         """Return interactive DOM elements stamped with `data-cua-ref='e1..eN'` (single tab or all attached tabs)."""
         if all_tabs:
@@ -302,7 +374,33 @@ class CoordinatorCdpMixin:
             cdp = None
         if cdp is None:
             raise RuntimeError("No active CDP backend. Pass cdp_url to pool_init or call cdp_attach_tabs.")
-        return await cdp.snapshot_dom(max_elements=max_elements)
+        snap = await cdp.snapshot_dom(max_elements=max_elements)
+        elems = list(snap.get("elements") or [])
+        if save_baseline or diff_baseline:
+            store = BaselineStore()
+            if save_baseline:
+                store.save_snapshot(save_baseline, elems, url=str(snap.get("url") or ""))
+                snap["baseline_saved"] = save_baseline
+            if diff_baseline:
+                prev = store.load_snapshot(diff_baseline)
+                if prev is not None:
+                    snap["diff"] = diff_snapshots(list(prev.get("elements") or []), elems)
+                else:
+                    snap["diff"] = {"changed": False, "error": f"baseline_not_found:{diff_baseline}"}
+        if str(format or "json").lower() == "ax_compact" or interactive_only or compact or selector:
+            ax_nodes = await fetch_cdp_ax_tree(cdp)
+            merge_ax_names_into_elements(elems, ax_nodes)
+            ax = format_ax_snapshot(
+                elems,
+                interactive_only=bool(interactive_only or str(format).lower() == "ax_compact"),
+                compact=bool(compact or str(format).lower() == "ax_compact"),
+                selector=selector,
+                max_elements=max_elements,
+                url=str(snap.get("url") or ""),
+                title=str(snap.get("title") or ""),
+            )
+            snap.update(ax)
+        return snap
 
     async def cdp_layout_audit(
         self, cursor_id: str | None = None, highlight: bool = True
@@ -412,8 +510,26 @@ class CoordinatorCdpMixin:
                 results.append({"cursor_id": cid, "result": res})
             self.event_bus.publish("checkpoint", {"action": action, "name": name, "targets": len(results)})
             return {"restored": True, "name": name, "count": len(results), "results": results}
+        if action in {"save_profile", "load_profile", "list_profiles", "delete_profile"}:
+            pstore = AuthProfileStore()
+            if action == "list_profiles":
+                items = pstore.list_profiles()
+                return {"count": len(items), "profiles": items}
+            if not name:
+                raise ValueError(f"cdp_state_checkpoint {action} requires 'name'")
+            if action == "delete_profile":
+                return {"deleted": pstore.delete_profile(name), "profile_name": name}
+            if action == "save_profile":
+                cdp = self._active_cdp(cursor_id=cursor_id, target=target)
+                state = await cdp.capture_state() if cdp is not None else {"origin": str(self.default_target.cdp_url or "mock://local"), "cookies": [], "local_storage": {}, "session_storage": {}}
+                return pstore.save_profile(name, state)
+            loaded = pstore.load_profile(name)
+            cdp = self._active_cdp(cursor_id=cursor_id, target=target)
+            if cdp is not None:
+                await cdp.restore_state(loaded)
+            return {"loaded": True, "profile_name": name, "cookie_count": len(loaded.get("cookies") or []), "encrypted": True}
         raise ValueError(
-            f"Unsupported cdp_state_checkpoint action: {action!r} (expected save|restore|clone|list|delete)"
+            f"Unsupported cdp_state_checkpoint action: {action!r} (expected save|restore|clone|list|delete|save_profile|load_profile|list_profiles|delete_profile)"
         )
 
     async def cdp_hotfix_preview(
@@ -662,18 +778,38 @@ class CoordinatorCdpMixin:
         cursor_id: str | None = None,
         elements: list[dict[str, Any]] | None = None,
         domain: str = "default",
+        cache_key: str | None = None,
+        use_cache: bool = True,
     ) -> dict[str, Any]:
         fp = ElementFingerprint.from_dict(anchors or {})
         elems = elements
         if elems is None:
             snap = await self.cdp_snapshot(cursor_id=cursor_id)
             elems = list(snap.get("elements") or [])
-        mem_key = str(fp.testid or fp.label or fp.ref or "locator")
+        mem_key = str(cache_key or fp.testid or fp.label or fp.ref or "locator")
+        acache = ActionCache() if use_cache else None
+        cached_entry = acache.lookup(domain, mem_key) if acache is not None else None
+        cache_hit = False
         mem_hits = self.memory.query(domain=domain, key=mem_key)
-        mem_sel = None
-        if mem_hits.get("found") and isinstance(mem_hits.get("entry"), dict):
+        mem_sel = str(cached_entry.get("selector") or "") or None if cached_entry else None
+        if not mem_sel and mem_hits.get("found") and isinstance(mem_hits.get("entry"), dict):
             mem_sel = str(mem_hits["entry"].get("best_selector") or "") or None
         resolved = resolve_against_elements(elems, fp, memory_selector=mem_sel)
+        if cached_entry and resolved.get("found") and resolved.get("strategy_used") == "memory_selector":
+            cache_hit = True
+        resolved["cache_hit"] = cache_hit
+        if resolved.get("found") and acache is not None:
+            try:
+                acache.record(
+                    domain,
+                    mem_key,
+                    selector=str(resolved.get("css_path") or ""),
+                    testid=str(resolved.get("testid") or ""),
+                    label=str(resolved.get("label") or ""),
+                    healed=bool(resolved.get("healed")),
+                )
+            except OSError:
+                pass
         if resolved.get("found") and cursor_id:
             slot = self.slots.get(cursor_id)
             cdp = self._active_cdp(cursor_id=cursor_id)

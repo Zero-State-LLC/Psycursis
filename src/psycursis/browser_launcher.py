@@ -287,3 +287,55 @@ def launch_browser_cdp(
         "url": url,
         "process": proc,
     }
+
+
+def discover_lightpanda() -> str | None:
+    """Return path to a local `lightpanda` binary if installed on PATH or common dirs."""
+    found = shutil.which("lightpanda")
+    if found:
+        return found
+    for cand in (Path.home() / ".local" / "bin" / "lightpanda", Path("/usr/local/bin/lightpanda")):
+        if cand.is_file() and os.access(cand, os.X_OK):
+            return str(cand)
+    return None
+
+
+def launch_engine_cdp(
+    engine: str = "chromium",
+    *,
+    port: int = 9222,
+    cdp_url: str | None = None,
+    url: str = "about:blank",
+    headless: bool = True,
+    enable_gpu: bool = True,
+) -> dict[str, Any]:
+    """Launch or attach a CDP endpoint for `chromium`, `lightpanda`, or `remote` engines."""
+    eng = str(engine or "chromium").strip().lower()
+    if eng == "remote":
+        if not cdp_url:
+            raise ValueError("engine='remote' requires cdp_url")
+        return {"engine": "remote", "cdp_url": cdp_url.rstrip("/"), "process": None, "user_data_dir": None}
+    if eng == "lightpanda":
+        binary = discover_lightpanda()
+        if not binary:
+            raise FileNotFoundError("lightpanda binary not found on PATH; install lightpanda or use --engine chromium")
+        proc = subprocess.Popen(
+            [binary, "serve", "--host", "127.0.0.1", "--port", str(int(port))],
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+        )
+        return {
+            "engine": "lightpanda",
+            "pid": proc.pid,
+            "binary": binary,
+            "cdp_url": f"http://127.0.0.1:{int(port)}",
+            "user_data_dir": None,
+            "headless": True,
+            "url": url,
+            "process": proc,
+        }
+    if eng != "chromium":
+        raise ValueError(f"Unsupported engine {engine!r} (expected chromium|lightpanda|remote)")
+    info = launch_browser_cdp(port=port, url=url, headless=headless, enable_gpu=enable_gpu)
+    info["engine"] = "chromium"
+    return info
