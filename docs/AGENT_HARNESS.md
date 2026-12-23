@@ -1,4 +1,4 @@
-# Universal Agent Harness Guide (v8.0.0)
+# Universal Agent Harness Guide (v8.2.0+)
 
 Psycursis speaks standard **MCP JSON-RPC 2.0** (`2024-11-05`, `2025-03-26`, `2025-06-18`, and `2025-11-25`) over **stdio** and **Streamable HTTP (`Mcp-Session-Id` + `DELETE /mcp`)**, and ships a portable `SKILL.md` plus plugin manifests so it plugs cleanly into any agent harness.
 
@@ -38,9 +38,9 @@ psycursis --backend mock --doctor --tool-profile browser
 | Profile | Tools | Recommended For |
 |---|---:|---|
 | `core` | **15** | Desktop cursor pool, leases, single/batch cursor control, `cursor_parallel_drag`, minimum-jerk kinematics. |
-| `browser` | **34** | `core` + CDP multi-tab, isolated contexts, session vault, uploads/downloads, wire API capture/mock, 5-anchor self-healing locator. |
-| `qa` | **46** | `browser` + race tests, chaos swarm, layout, WCAG A11y & `cdp_perf_audit` Core Web Vitals audits, HTTP fault proxy, checkpoints, hotfix preview, matrix diffs, traces, playbook compiler, SSIM/dHash diff. |
-| `full` | **73** | Everything (default): Jev System-1 loops, Cognitive Whiteboard, DAG planner, swarm memory, Rust Boids physics, System-0 vision & ROI watchers, overlay renderer. All 73 tools emit MCP `annotations`. |
+| `browser` | **35** | `core` + CDP multi-tab & multi-window (`cdp_windows`), isolated contexts, session vault, uploads/downloads, wire API capture/mock, 5-anchor self-healing locator. |
+| `qa` | **47** | `browser` + race tests, chaos swarm, layout, WCAG A11y & `cdp_perf_audit` Core Web Vitals audits, HTTP fault proxy, checkpoints, hotfix preview, matrix diffs, traces, playbook compiler, SSIM/dHash diff. |
+| `full` | **75** | Everything (default): wormhole nexus, multi-machine fleets (`fleet_manage`), Jev System-1 loops, Cognitive Whiteboard, DAG planner, swarm memory, Rust Boids physics, System-0 vision & ROI watchers, overlay renderer. All 75 tools emit MCP `annotations`. |
 
 ---
 

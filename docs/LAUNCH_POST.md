@@ -1,6 +1,22 @@
-# Psycursis v8.1.0 ("Wormhole Fleet & Choreography") — Launch Kit
+# Psycursis — Launch Kit
 
-## 0. v8.1.0 Video Walkthrough Post (X / Twitter — 60s Trailer)
+## 0. WebGL2 Visual Engine + AG-UI 1.0 + Pawl Ratchet (Post-v8.2.0 `main`, PR #11 & #12)
+
+> Psycursis now pairs a **modular WebGL2 visual engine** with a zero-dependency **AG-UI 1.0** two-way SSE bridge and live **Pawl** ratchet containment visuals — still **75 MCP tools**, **zero required Python runtime deps**, **zero-crate Rust `abi=800` core**, and **zero `innerHTML`**.
+>
+> **Measured on RTX 5060 Ti** (`Edge 159`, `1920×1080`, `165 Hz`, Direct3D11, `n=3` medians):
+> - `64` cursors `minimal` (Tier 1): **132.28 ms/s** (**3.48× faster** vs legacy `459.88 ms/s`, `0.035 ms` GPU)
+> - `64` cursors `auto` / Tier 3 (`v8_3_rtx5060ti_edge_interleaved.json`): **202.57 ms/s** (`0.390 ms` GPU; JS script `302.09 → 104.22 ms/s`)
+> - Agent screenshot leak (`16` cursors): **0 px** (`byte_identical: true`) · 60s 64-cursor JS heap delta: **+0.047 MB**
+> - **AG-UI 1.0** ([`ag-ui-protocol/ag-ui`](https://github.com/ag-ui-protocol/ag-ui), MIT): `GET /events?format=ag-ui`, `POST /ag-ui`, `--watch-ag-ui <url>`
+> - **Pawl Ratchet** ([`Zero-State-LLC/pawl`](https://github.com/Zero-State-LLC/pawl), Apache-2.0): crimson octagonal containment cage + emerald 12-tooth notch wave (`15_effect_ratchet.js`), `pawl.toml`, `.github/workflows/pawl.yml`
+> - **Verified on `main`:** `172 passed, 1 skipped` (`pytest`), `23 + 2` Rust tests, `ruff`/`mypy` 0 errors, **13/13** CI + Pawl Ratchet checks green (`overlay_js_innerhtml_hits = 0`, `mcp_tool_count = 75`, `ui_qa_a11y_min_score = 100`, `screenshot_leak_pixels = 0`).
+
+---
+
+## Historical Snapshot: v8.1.0 ("Wormhole Fleet & Choreography")
+
+### Video Walkthrough Post (X / Twitter — 60s Trailer)
 
 > Most browser agents click one thing at a time like a slow human.
 >

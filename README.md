@@ -6,6 +6,8 @@
 
 [![Version](https://img.shields.io/badge/version-8.2.0-ec4899?style=for-the-badge)](./VERSION)
 [![CI](https://img.shields.io/github/actions/workflow/status/Zero-State-LLC/Psycursis/ci.yml?branch=main&label=CI&style=for-the-badge)](./.github/workflows/ci.yml)
+[![Pawl Ratchet](https://img.shields.io/github/actions/workflow/status/Zero-State-LLC/Psycursis/pawl.yml?branch=main&label=Pawl%20Ratchet&style=for-the-badge)](./.github/workflows/pawl.yml)
+[![AG-UI 1.0](https://img.shields.io/badge/AG--UI-1.0%20SSE-6366f1?style=for-the-badge)](./docs/AG_UI_AND_PAWL.md)
 [![MCP Tools](https://img.shields.io/badge/MCP-75%20tools%20%C2%B7%2014%20resources%20%C2%B7%205%20prompts-0ea5e9?style=for-the-badge)](./docs/MCP_TOOLS.md)
 [![Rust ABI](https://img.shields.io/badge/Rust-abi%3D800-f97316?style=for-the-badge)](./rust/psycursis-core)
 [![Platforms](https://img.shields.io/badge/platforms-Linux%20%7C%20macOS%20%7C%20Windows-14b8a6?style=for-the-badge)](./docs/ARCHITECTURE.md)
@@ -23,7 +25,7 @@ Psycursis wraps [`cua-driver`](https://cua.ai) with a 4-tier execution engine an
 
 **Official MCP Registry:** `io.github.Zero-State-LLC/psycursis` (`server.json`)
 
-[5s Quickstart](#5-second-quickstart) · [Benchmarks](#benchmarks) · [Comparison](#comparison-matrix) · [Use Cases](#use-cases) · [Architecture](./docs/ARCHITECTURE.md) · [MCP Tools](./docs/MCP_TOOLS.md) · [Launch Kit](./docs/LAUNCH_POST.md) · [Changelog](./CHANGELOG.md)
+[5s Quickstart](#5-second-quickstart) · [Benchmarks](#benchmarks) · [AG-UI & Pawl](./docs/AG_UI_AND_PAWL.md) · [Comparison](#comparison-matrix) · [Use Cases](#use-cases) · [Architecture](./docs/ARCHITECTURE.md) · [MCP Tools](./docs/MCP_TOOLS.md) · [Launch Kit](./docs/LAUNCH_POST.md) · [Changelog](./CHANGELOG.md)
 
 </div>
 
@@ -134,6 +136,9 @@ An honest look at how Psycursis fits alongside other browser and computer-use to
 | Race-Condition & Chaos Fault QA | **Yes** (`qa_race_test`, `cdp_network_fault`) | No | Network inspect | No | No |
 | Core Web Vitals Audit | **Yes** (`cdp_perf_audit`) | No | **Yes** (Perf traces) | No | No |
 | Zero-Crate Rust Vision / Physics | **Yes** (`abi=800`, Boids/SSIM/Flow/Min-Jerk) | No | No | No | No |
+| Modular WebGL2 Overlay (0 Idle rAF, Clean Vision) | **Yes** (Closed ShadowRoot, 0 px leak, light ink) | No | No | No | No |
+| AG-UI 1.0 Two-Way SSE Bridge | **Yes** (`POST /ag-ui`, `--watch-ag-ui`) | No | No | No | No |
+| Pawl Ratchet CI & Live Containment | **Yes** (`pawl-gate`, WebGL2 cage & notch) | No | No | No | No |
 | Zero Runtime Python Deps | **Yes** (`dependencies = []`) | Node.js + Playwright | Node.js + Puppeteer | Python + Playwright + LLM | Varies |
 | MCP Tool Annotations | **Yes** (all 75 tools) | Partial / varies | Partial / varies | N/A | Varies |
 | Multi-Window & 20–30+ Browser Fleet | **Yes** (`cdp_windows`, `fleet_manage`, `--worker`) | Manual | Manual | Manual | No |
@@ -286,8 +291,8 @@ See [`docs/AG_UI_AND_PAWL.md`](./docs/AG_UI_AND_PAWL.md) and [`ADR-003`](./docs/
 ## Live Decks: Obstacle Course, Playground & Trace Cinema
 
 - **9-Stage (`3×3`) Sci-Fi Obstacle Deck (`examples/obstacle_course.html`):** fits cleanly inside a single `1280×800` frame (`100/100` WCAG A11y, compact collapsible HUD pill, `0` overlap) featuring Form Gauntlet, Open Shadow DOM Vault, Orbital Iframe Lead Intercept, 4-Pointer Sync Multi-Drag, Async & Scroll Fold, Race Trap & Safety Gate, **Chaos `503` Proxy & Auto-Heal**, **3-Wave Kahn Topological DAG**, and **Region Lease & Boids Arena**.
-- **2×2 Telemetry Lab & Infinite Procedural AI Blackboard (`examples/swarm_playground.html`, `examples/swarm_blackboard.js`):** live scaling across **`8c` / `16c` / `32c` / `64c`**, WebGL2 spacetime warp shader, moving orbital target (`+120ms` lead intercept), causal `HTTP 503` Chaos → Auto-Heal weld, live measured telemetry (`n/a` when native engine absent), demo-deck-only see-through wormhole previews, and **12 crypto-seeded emergent art generators** with PNG export and full-screen **⛶ Studio** mode.
-- **Trace Cinema Flight Recorder Studio (`examples/trace_cinema.html`):** 3-column studio with 6-pane `<canvas>` Spatial Flight Map (real thermal heatmap + Ghost Diff dashed trails), filterable Event Timeline, Jev Decision & Payload Inspector (`Copy Repro`), JSONL import/export + drag-and-drop + live `:8790/events/recent` pull, annotated scrubber, and causal **6-Way Speculative Fork Arena** with **`✓ Apply Winner to Timeline`** live splicing.
+- **2×2 Telemetry Lab & Infinite Procedural AI Blackboard (`examples/swarm_playground.html`, `examples/swarm_blackboard.js`):** live scaling across **`8c` / `16c` / `32c` / `64c`**, WebGL2 spacetime warp shader, moving orbital target (`+120ms` lead intercept), causal `HTTP 503` Chaos → Auto-Heal weld, interactive **🛡 Pawl Ratchet** rogue-agent-vs-ratchet scenario, live measured telemetry (`n/a` when native engine absent), demo-deck-only see-through wormhole previews, and **12 crypto-seeded emergent art generators** with PNG export and full-screen **⛶ Studio** mode.
+- **Trace Cinema Flight Recorder Studio (`examples/trace_cinema.html`):** 3-column studio with **orbitable 3D WebGL2 `(x, y, time)` space-time sculpture** (Canvas2D fallback), **3D Pawl ratchet notch rings**, **Load Ghost Diff** dual-trace comparator, live **⚡ AG-UI** 1.0 SSE connection (`GET /events?format=ag-ui`), 6-pane `<canvas>` 2D map (thermal heatmap), filterable Event Timeline, Jev Decision & Payload Inspector (`Copy Repro`), JSONL import/export + drag-and-drop + live `:8790/events/recent` pull, annotated scrubber, and causal **6-Way Speculative Fork Arena** with **`✓ Apply Winner to Timeline`** live splicing.
 
 Run the reproducible benchmark suite or scored obstacle course from the CLI:
 
@@ -301,12 +306,16 @@ Run the reproducible benchmark suite or scored obstacle course from the CLI:
 ## Tests
 
 ```bash
-# Python unit, governance & live Chromium E2E suite (149 passed)
+# Python unit, governance & live Chromium E2E suite (172 passed, 1 skipped)
 .venv/bin/python -m pytest -v
 
-# Zero-crate Rust native core (abi=800) & overlay compositor tests (12 + 1 passed)
+# Zero-crate Rust native core (abi=800) & overlay compositor tests (23 + 2 passed)
 cargo test --manifest-path rust/psycursis-core/Cargo.toml
 cargo test --manifest-path rust/psycursis-overlay/Cargo.toml
+
+# Pawl ratchet gate (installed in isolated venv; keeps Psycursis zero-dep)
+python3 -m venv /tmp/pawl-venv && /tmp/pawl-venv/bin/pip install --quiet pawl-gate
+/tmp/pawl-venv/bin/pawl check --ci
 
 # End-to-end environment, Rust core & MCP self-test
 .venv/bin/psycursis --doctor
