@@ -69,6 +69,7 @@ fn read_line_bounded<R: BufRead>(
 }
 
 /// Convert RGBA bytes into premultiplied BGRA into `out` (zero allocation per frame).
+#[cfg(any(target_os = "windows", test))]
 fn rgba_to_premul_bgra(rgba: &[u8], out: &mut [u8]) {
     for (src, dst) in rgba
         .as_chunks::<4>()
