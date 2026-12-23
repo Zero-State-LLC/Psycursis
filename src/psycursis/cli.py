@@ -8,6 +8,7 @@ import functools
 import http.server
 import json
 import os
+import shutil
 import socketserver
 import sys
 import threading
@@ -423,107 +424,106 @@ async def _run_async(args: argparse.Namespace) -> int:
             sys.stderr.write("[psycursis] --auto-connect found no running CDP endpoint on ports 9222-9229\n")
 
     launched_proc = None
+    launched_profile_dir: str | None = None
     if args.launch_browser and not args.cdp_url:
         info = launch_browser_cdp(port=9222, headless=bool(args.headless))
         launched_proc = info["process"]
+        launched_profile_dir = str(info.get("user_data_dir") or "") or None
         args.cdp_url = str(info["cdp_url"])
 
     coordinator = _create_coordinator(args)
-
-    if getattr(args, "worker", False):
-        args.transport = "http"
-    if getattr(args, "allowed_fleet_hosts", None):
-        coordinator.mesh.allowed_hosts = {
-            h.strip().lower() for h in str(args.allowed_fleet_hosts).split(",") if h.strip()
-        } or None
-    fleet_urls = (
-        [u.strip() for u in str(args.fleet).split(",") if u.strip()]
-        if getattr(args, "fleet", None)
-        else []
-    )
-    fleet_token = (
-        args.auth_token
-        or os.environ.get("PSYCURSIS_FLEET_TOKEN")
-        or os.environ.get("PSYCURSIS_AUTH_TOKEN")
-        or ""
-    ).strip() or None
-    for idx, peer_url in enumerate(fleet_urls):
-        coordinator.mesh.register_node(
-            name=f"worker-{idx + 1}",
-            url=peer_url,
-            auth_token=fleet_token,
-            max_browsers=int(getattr(args, "browsers", None) or 10),
+    decks_httpd = None
+    http_srv = None
+    bg_stop = asyncio.Event()
+    bg_tasks: list[asyncio.Task[object]] = []
+    try:
+        if getattr(args, "worker", False):
+            args.transport = "http"
+        if getattr(args, "allowed_fleet_hosts", None):
+            coordinator.mesh.allowed_hosts = {
+                h.strip().lower() for h in str(args.allowed_fleet_hosts).split(",") if h.strip()
+            } or None
+        fleet_urls = (
+            [u.strip() for u in str(args.fleet).split(",") if u.strip()]
+            if getattr(args, "fleet", None)
+            else []
         )
-    if getattr(args, "worker", False):
-        spawn_n = int(getattr(args, "browsers", None) or 4)
-        try:
-            st = await coordinator.local_fleet.spawn(
-                count=spawn_n,
-                isolation=str(getattr(args, "browser_isolation", "context")),
-                contexts_per_browser=int(getattr(args, "contexts_per_browser", 5)),
-                headless=bool(args.headless),
+        fleet_token = (
+            args.auth_token
+            or os.environ.get("PSYCURSIS_FLEET_TOKEN")
+            or os.environ.get("PSYCURSIS_AUTH_TOKEN")
+            or ""
+        ).strip() or None
+        for idx, peer_url in enumerate(fleet_urls):
+            coordinator.mesh.register_node(
+                name=f"worker-{idx + 1}",
+                url=peer_url,
+                auth_token=fleet_token,
+                max_browsers=int(getattr(args, "browsers", None) or 10),
             )
-            if not args.cdp_url and st.get("cdp_urls"):
-                args.cdp_url = str(st["cdp_urls"][0])
-                coordinator.default_target = TargetWindow(cdp_url=args.cdp_url)
-            sys.stderr.write(
-                f"[psycursis] Worker fleet ready: {st['total_browsers']} browsers "
-                f"across {st['process_count']} Chromium process(es) ({st['isolation']})\n"
-            )
-        except Exception as exc:
-            sys.stderr.write(f"[psycursis] WARNING: Worker browser spawn failed: {exc}\n")
+        if getattr(args, "worker", False):
+            spawn_n = int(getattr(args, "browsers", None) or 4)
+            try:
+                st = await coordinator.local_fleet.spawn(
+                    count=spawn_n,
+                    isolation=str(getattr(args, "browser_isolation", "context")),
+                    contexts_per_browser=int(getattr(args, "contexts_per_browser", 5)),
+                    headless=bool(args.headless),
+                )
+                if not args.cdp_url and st.get("cdp_urls"):
+                    args.cdp_url = str(st["cdp_urls"][0])
+                    coordinator.default_target = TargetWindow(cdp_url=args.cdp_url)
+                sys.stderr.write(
+                    f"[psycursis] Worker fleet ready: {st['total_browsers']} browsers "
+                    f"across {st['process_count']} Chromium process(es) ({st['isolation']})\n"
+                )
+            except Exception as exc:
+                sys.stderr.write(f"[psycursis] WARNING: Worker browser spawn failed: {exc}\n")
 
-    if args.doctor:
-        try:
+        if args.doctor:
             report = await run_doctor(coordinator, tool_profile=args.tool_profile)
             sys.stdout.write(json.dumps(report, indent=2) + "\n")
             return 0 if report.get("ok") else 1
-        finally:
-            await coordinator.close_pool()
 
-    if args.check_capabilities:
-        caps = coordinator.capabilities()
-        sys.stdout.write(json.dumps(caps.to_dict(), indent=2) + "\n")
-        return 0
+        if args.check_capabilities:
+            caps = coordinator.capabilities()
+            sys.stdout.write(json.dumps(caps.to_dict(), indent=2) + "\n")
+            return 0
 
-    server = MultiCursorMcpServer(coordinator, tool_profile=args.tool_profile)
-    decks_httpd = None
-    if getattr(args, "serve_decks", False):
-        decks_httpd, _decks_thread, decks_url = start_decks_http_server(
-            host=args.host,
-            port=int(getattr(args, "decks_port", 8789)),
-        )
-        base = decks_url.rsplit("/", 1)[0]
-        sys.stderr.write(
-            f"[psycursis] Web decks ready:\n"
-            f"  • Obstacle Deck: {base}/obstacle_course.html\n"
-            f"  • Playground:    {base}/swarm_playground.html\n"
-            f"  • Trace Cinema:  {base}/trace_cinema.html\n"
-        )
-    bg_stop = asyncio.Event()
-    bg_tasks: list[asyncio.Task[object]] = []
-    if getattr(args, "watch_ag_ui", None):
-        from .ag_ui import AgUiVisualBridge
+        server = MultiCursorMcpServer(coordinator, tool_profile=args.tool_profile)
+        if getattr(args, "serve_decks", False):
+            decks_httpd, _decks_thread, decks_url = start_decks_http_server(
+                host=args.host,
+                port=int(getattr(args, "decks_port", 8789)),
+            )
+            base = decks_url.rsplit("/", 1)[0]
+            sys.stderr.write(
+                f"[psycursis] Web decks ready:\n"
+                f"  • Obstacle Deck: {base}/obstacle_course.html\n"
+                f"  • Playground:    {base}/swarm_playground.html\n"
+                f"  • Trace Cinema:  {base}/trace_cinema.html\n"
+            )
+        if getattr(args, "watch_ag_ui", None):
+            from .ag_ui import AgUiVisualBridge
 
-        ag_tok = (
-            args.ag_ui_token or os.environ.get("PSYCURSIS_AG_UI_TOKEN") or ""
-        ).strip() or None
-        ag_bridge = AgUiVisualBridge(coordinator)
-        bg_tasks.append(
-            asyncio.create_task(
-                ag_bridge.watch_url(
-                    str(args.watch_ag_ui),
-                    auth_token=ag_tok,
-                    stop_event=bg_stop,
+            ag_tok = (
+                args.ag_ui_token or os.environ.get("PSYCURSIS_AG_UI_TOKEN") or ""
+            ).strip() or None
+            ag_bridge = AgUiVisualBridge(coordinator)
+            bg_tasks.append(
+                asyncio.create_task(
+                    ag_bridge.watch_url(
+                        str(args.watch_ag_ui),
+                        auth_token=ag_tok,
+                        stop_event=bg_stop,
+                    )
                 )
             )
-        )
-    if getattr(args, "watch_pawl", None):
-        from .pawl_bridge import PawlReportWatcher
+        if getattr(args, "watch_pawl", None):
+            from .pawl_bridge import PawlReportWatcher
 
-        pawl_watcher = PawlReportWatcher(coordinator, Path(str(args.watch_pawl)))
-        bg_tasks.append(asyncio.create_task(pawl_watcher.run(stop_event=bg_stop)))
-    try:
+            pawl_watcher = PawlReportWatcher(coordinator, Path(str(args.watch_pawl)))
+            bg_tasks.append(asyncio.create_task(pawl_watcher.run(stop_event=bg_stop)))
         if args.transport == "http":
             allowed_origins = (
                 [o.strip() for o in args.allowed_origins.split(",") if o.strip()]
@@ -613,6 +613,11 @@ async def _run_async(args: argparse.Namespace) -> int:
                 await t
             except (asyncio.CancelledError, Exception):
                 pass
+        if http_srv is not None and hasattr(http_srv, "stop"):
+            try:
+                await http_srv.stop()
+            except Exception:
+                pass
         await coordinator.close_pool()
         if getattr(args, "worker", False):
             await coordinator.close_local_fleet()
@@ -621,6 +626,8 @@ async def _run_async(args: argparse.Namespace) -> int:
             decks_httpd.server_close()
         if launched_proc is not None:
             launched_proc.terminate()
+        if launched_profile_dir is not None:
+            shutil.rmtree(launched_profile_dir, ignore_errors=True)
     return 0
 
 

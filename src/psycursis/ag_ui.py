@@ -570,6 +570,8 @@ class AgUiVisualBridge:
         request_body: dict[str, Any] | None = None,
         allowed_hosts: Iterable[str] | None = None,
         stop_event: asyncio.Event | None = None,
+        connect_timeout_s: float = 15.0,
+        max_chunk_bytes: int = 4 * 1024 * 1024,
     ) -> int:
         """Connect to an AG-UI 1.0 SSE endpoint and stream events until EOF or stop."""
         parsed = _validate_ag_ui_url(url, allowed_hosts=allowed_hosts)
@@ -581,7 +583,10 @@ class AgUiVisualBridge:
             target_path = f"{target_path}?{parsed.query}"
 
         ssl_ctx = ssl.create_default_context() if is_tls else None
-        reader, writer = await asyncio.open_connection(host, port, ssl=ssl_ctx)
+        reader, writer = await asyncio.wait_for(
+            asyncio.open_connection(host, port, ssl=ssl_ctx),
+            timeout=max(0.05, float(connect_timeout_s)),
+        )
         applied = 0
         try:
             method = "POST" if request_body is not None else "GET"
@@ -634,6 +639,7 @@ class AgUiVisualBridge:
 
             if is_chunked:
                 line_acc = b""
+                chunk_cap = max(1, int(max_chunk_bytes))
                 while stop_event is None or not stop_event.is_set():
                     size_line = await reader.readline()
                     if not size_line:
@@ -641,7 +647,14 @@ class AgUiVisualBridge:
                     size_str = size_line.split(b";", 1)[0].strip()
                     if not size_str:
                         continue
-                    chunk_len = int(size_str, 16)
+                    try:
+                        chunk_len = int(size_str, 16)
+                    except ValueError as exc:
+                        raise ValueError(f"Invalid HTTP chunk size: {size_str!r}") from exc
+                    if chunk_len < 0 or chunk_len > chunk_cap:
+                        raise ValueError(
+                            f"HTTP chunk size {chunk_len} exceeds max_chunk_bytes ({chunk_cap})"
+                        )
                     if chunk_len == 0:
                         break
                     chunk = await reader.readexactly(chunk_len)

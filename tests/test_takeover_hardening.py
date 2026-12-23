@@ -282,3 +282,190 @@ def test_mjpeg_stream_honors_cors_and_stops_on_sse_stop() -> None:
         assert dt < 0.5, f"MJPEG stream did not stop promptly: {dt:.2f}s"
 
     asyncio.run(_run())
+
+
+def test_ws_closes_on_bad_handshake_and_bounds_frames() -> None:
+    from psycursis.backends.cdp_ws import AsyncWebSocketClient
+
+    async def _run() -> None:
+        async def _bad_handler(reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
+            await reader.readuntil(b"\r\n\r\n")
+            writer.write(b"HTTP/1.1 403 Forbidden\r\nContent-Length: 0\r\n\r\n")
+            await writer.drain()
+            writer.close()
+
+        srv = await asyncio.start_server(_bad_handler, "127.0.0.1", 0)
+        port = srv.sockets[0].getsockname()[1]
+        ws = AsyncWebSocketClient(f"ws://127.0.0.1:{port}/ws", max_frame_bytes=16, connect_timeout_s=2.0)
+        try:
+            try:
+                await ws.connect()
+                raise AssertionError("expected RuntimeError on 403 handshake")
+            except RuntimeError:
+                pass
+            assert ws.is_connected is False
+        finally:
+            srv.close()
+            await srv.wait_closed()
+
+        # Frame exceeding max_frame_bytes & MSB-set 64-bit length must raise ValueError
+        import struct
+
+        ws2 = AsyncWebSocketClient("ws://127.0.0.1:1/ws", max_frame_bytes=16)
+        reader_big = asyncio.StreamReader()
+        reader_big.feed_data(bytes([0x81, 32]) + b"a" * 32)
+        reader_big.feed_eof()
+        ws2._reader = reader_big
+        try:
+            await ws2.recv_text()
+            raise AssertionError("expected ValueError for oversized WS frame")
+        except ValueError:
+            pass
+
+        ws3 = AsyncWebSocketClient("ws://127.0.0.1:1/ws", max_frame_bytes=16)
+        reader_msb = asyncio.StreamReader()
+        reader_msb.feed_data(bytes([0x81, 127]) + struct.pack("!Q", 1 << 63))
+        reader_msb.feed_eof()
+        ws3._reader = reader_msb
+        try:
+            await ws3.recv_text()
+            raise AssertionError("expected ValueError for MSB-set 64-bit WS length")
+        except ValueError:
+            pass
+
+    asyncio.run(_run())
+
+
+def test_ag_ui_watch_url_rejects_oversized_and_invalid_chunks() -> None:
+    from psycursis.ag_ui import AgUiVisualBridge
+
+    async def _run(chunk_hdr: bytes) -> None:
+        async def _handler(reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
+            await reader.readuntil(b"\r\n\r\n")
+            writer.write(
+                b"HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nTransfer-Encoding: chunked\r\n\r\n"
+                + chunk_hdr
+            )
+            await writer.drain()
+            writer.close()
+
+        srv = await asyncio.start_server(_handler, "127.0.0.1", 0)
+        port = srv.sockets[0].getsockname()[1]
+        coord = MultiCursorCoordinator(primary_backend=MockMultiCursorBackend())
+        bridge = AgUiVisualBridge(coord)
+        try:
+            try:
+                await bridge.watch_url(
+                    f"http://127.0.0.1:{port}/ag-ui",
+                    max_chunk_bytes=32,
+                    connect_timeout_s=2.0,
+                )
+                raise AssertionError("expected ValueError for hostile chunked stream")
+            except ValueError:
+                pass
+        finally:
+            await coord.close_pool()
+            srv.close()
+            await srv.wait_closed()
+
+    asyncio.run(_run(b"1000\r\n" + b"x" * 16))
+    asyncio.run(_run(b"zzzz\r\n"))
+
+
+def test_provision_fleet_targets_exact_allocated_node(monkeypatch: Any) -> None:
+    async def _run() -> None:
+        coord = MultiCursorCoordinator(primary_backend=MockMultiCursorBackend())
+        coord.mesh.register_node("n1-sick", "http://127.0.0.1:19101", weight=1, max_browsers=5)
+        coord.mesh.register_node("n2-ok", "http://127.0.0.1:19102", weight=1, max_browsers=5)
+        raw1 = coord.mesh.get_raw_node("n1-sick")
+        assert raw1 is not None
+        raw1["healthy"] = False
+
+        sent: list[tuple[str, dict[str, Any]]] = []
+
+        def _fake_post(url: str, payload: dict[str, Any], timeout: float = 8.0, auth_token: str | None = None) -> dict[str, Any]:
+            sent.append((url, payload))
+            return {"jsonrpc": "2.0", "id": 1, "result": {}}
+
+        import psycursis.mesh as mesh_mod
+
+        monkeypatch.setattr(mesh_mod, "_post_json_rpc", _fake_post)
+        res = await coord.fleet_manage(action="provision_fleet", count=4)
+        await coord.close_pool()
+
+        assert res["allocation"] == {"n2-ok": 4}
+        assert len(sent) == 1
+        assert sent[0][0] == "http://127.0.0.1:19102/mcp"
+        assert sent[0][1]["params"]["arguments"]["count"] == 4
+
+    asyncio.run(_run())
+
+
+def test_launch_browser_cdp_excludes_wsl_host_on_auto_select(monkeypatch: Any) -> None:
+    import psycursis.browser_launcher as bl
+
+    monkeypatch.setattr(
+        bl,
+        "discover_browsers",
+        lambda: [
+            {"name": "Win Chrome", "path": "/mnt/c/chrome.exe", "platform": "wsl_host", "is_snap_stub": False}
+        ],
+    )
+    try:
+        bl.launch_browser_cdp(port=0, headless=True)
+        raise AssertionError("expected RuntimeError when only wsl_host binary exists")
+    except RuntimeError:
+        pass
+
+
+def test_cli_check_capabilities_closes_pool_and_cleans_launched_browser(monkeypatch: Any, tmp_path: Any) -> None:
+    import psycursis.cli as cli_mod
+
+    closed = {"pool": 0, "proc": 0}
+    prof_dir = tmp_path / "cdp-prof"
+    prof_dir.mkdir()
+
+    class _FakeProc:
+        def terminate(self) -> None:
+            closed["proc"] += 1
+
+    class _FakeCoord:
+        async def close_pool(self) -> None:
+            closed["pool"] += 1
+
+        def capabilities(self) -> Any:
+            class _Caps:
+                def to_dict(self) -> dict[str, Any]:
+                    return {"parallel_drag_mode": "serialized_fallback"}
+
+            return _Caps()
+
+    monkeypatch.setattr(cli_mod, "_create_coordinator", lambda _args: _FakeCoord())
+    monkeypatch.setattr(
+        cli_mod,
+        "launch_browser_cdp",
+        lambda **kwargs: {"process": _FakeProc(), "cdp_url": "http://127.0.0.1:9222", "user_data_dir": str(prof_dir)},
+    )
+    args = cli_mod.build_parser().parse_args(["--backend", "mock", "--launch-browser", "--check-capabilities"])
+    rc = asyncio.run(cli_mod._run_async(args))
+    assert rc == 0
+    assert closed["pool"] == 1
+    assert closed["proc"] == 1
+    assert not prof_dir.exists()
+
+
+def test_cdp_telemetry_buffers_are_bounded() -> None:
+    from psycursis.backends.cdp import CdpMultiPointerBackend
+
+    cdp = CdpMultiPointerBackend("http://127.0.0.1:9222", mode="hybrid")
+    for i in range(600):
+        cdp.console_errors.append({"text": f"e{i}"})
+        cdp.network_errors.append({"status": 500, "url": f"http://x/{i}"})
+        cdp.dialog_events.append({"type": "alert", "message": f"m{i}"})
+    assert len(cdp.console_errors) == 500
+    assert len(cdp.network_errors) == 500
+    assert len(cdp.dialog_events) == 500
+    snap = cdp.get_telemetry(clear=True)
+    assert len(snap["console_errors"]) == 500
+    assert snap["console_errors"][0]["text"] == "e100"
+    assert len(cdp.console_errors) == 0
