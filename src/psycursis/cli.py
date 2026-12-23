@@ -263,6 +263,12 @@ def build_parser() -> argparse.ArgumentParser:
         default=30.0,
         help="Seconds between --join heartbeats (0 disables periodic heartbeats; default: 30).",
     )
+    parser.add_argument(
+        "--visual-profile",
+        choices=("auto", "off", "minimal", "standard", "spectacle"),
+        default="auto",
+        help="Overlay visual engine profile (default: auto).",
+    )
     return parser
 
 
@@ -343,8 +349,12 @@ def _create_coordinator(args: argparse.Namespace) -> MultiCursorCoordinator:
         if args.enable_multitouch
         else None
     )
+    vp = getattr(args, "visual_profile", "auto")
+    overlay_cfg = {"profile": vp} if vp and vp != "auto" else None
     cdp_backend = (
-        CdpMultiPointerBackend(args.cdp_url, mode=args.cdp_mode) if args.cdp_url else None
+        CdpMultiPointerBackend(args.cdp_url, mode=args.cdp_mode, overlay_config=overlay_cfg)
+        if args.cdp_url
+        else None
     )
     coordinator = MultiCursorCoordinator(
         primary_backend=primary,

@@ -232,6 +232,7 @@ def launch_browser_cdp(
     headless: bool = True,
     binary: str | None = None,
     user_data_dir: str | None = None,
+    enable_gpu: bool = False,
 ) -> dict[str, Any]:
     """Launch a Chromium-family browser configured for remote CDP debugging."""
     chosen = binary
@@ -256,7 +257,12 @@ def launch_browser_cdp(
         "--disable-renderer-backgrounding",
     ]
     if headless:
-        cmd.extend(["--headless=new", "--disable-gpu"])
+        cmd.append("--headless=new")
+        if enable_gpu:
+            if sys.platform.startswith("linux"):
+                cmd.extend(["--use-gl=angle", "--use-angle=gl", "--ignore-gpu-blocklist"])
+        else:
+            cmd.append("--disable-gpu")
     if sys.platform.startswith("linux") and (
         headless or (hasattr(os, "geteuid") and os.geteuid() == 0)
     ):
