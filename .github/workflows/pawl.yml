@@ -45,6 +45,9 @@ jobs:
           python -m venv /tmp/pawl-venv
           /tmp/pawl-venv/bin/pip install --quiet pawl-gate
 
+      - name: Warm up the browser (its first start can be slower than the tests allow)
+        run: python .github/scripts/warm_up_browser.py
+
       # Approval: a person adds the `pawl-approved` label. Pawl reads it from the event and accepts it
       # only for the commit it was added to. It refuses --approved in CI, so do not pass that here.
       - name: Run Pawl ratchet check
