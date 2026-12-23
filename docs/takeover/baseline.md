@@ -89,3 +89,28 @@ Actual DAG has **0 circular imports** (verified by `test_zero_circular_imports_i
 - `ag_ui.py` (`689`), `pawl_bridge.py` (`363`), `backends/cdp_extensions.py` (`387`), `backends/noca_lite.py` (`747`), `harness.py` (`311`) have `—` instead of LOC.
 - `cdp.py` listed as `1,499` (actual `1,616`); `coord_qa.py` `810` (actual `1,007`); `coord_cdp.py` `606` (actual `833`); `coord_vision.py` `434` (actual `532`); `wormhole.py` `205` (actual `327`); `mesh.py` `304` (actual `405`); `fleet.py` `250` (actual `379`).
 - `test_module_loc_budgets()` does not cover `mcp_schemas.py` (`1,681`), `backends/cdp.py` (`1,616`), or `native_bridge.py` (`1,483`).
+
+## 6. Before vs After Comparison (`4fb920a` → `8495dc4` + Unit 5 docs)
+
+| Metric | Baseline (`4fb920a`) | Final (`refactor/takeover-debt-paydown`) | Delta |
+|---|---:|---:|---:|
+| `ruff check src tests` | 0 (0.07s) | 0 (0.06s) | 0 |
+| `ruff` high-signal (`B023,RUF021,UP035,B010,C416,C420,RUF100` in `src/`) | 14 | **0** (0.03s) | **-14** |
+| `ruff` extended (`B,UP,C4,PIE,SIM,PERF,RUF` in `src tests`) | 132 | **120** | **-12** |
+| `mypy src/psycursis` | 0 (0.20s) | 0 (0.17s) | 0 |
+| `pytest` unit (excl. E2E/overlay) | `163 passed, 1 skipped` (12.28s) | **`174 passed, 1 skipped`** (11.46s) | **+11 tests** |
+| `pytest` E2E + overlay | `11 passed` (15.72s) | `11 passed` (15.86s) | 0 |
+| `cargo test` (`core` / `overlay`) | `23` / `4` | `23` / `4` | 0 |
+| Stdlib `trace` statement coverage (unit) | `73.6%` (`6,496 / 8,829`) | **`75.9%` (`6,779 / 8,929`)** | **+2.3 pp** |
+| `src/psycursis/**/*.py` LOC | 21,346 | 21,442 | +96 (hardening guards) |
+| `tests/**/*.py` LOC | 9,325 | 9,796 | +471 (11 regression tests) |
+| `http_transport.py` LOC / max CC | `930` / **`115`** | **`858`** / **`18`** | **-72 LOC / -84% CC** |
+| `cli.py` LOC / max CC | `634` / **`63`** | `681` / **`18`** | **-71% CC** |
+| `# noqa` in `src/` | 1 | **0** | **-1** |
+| `# type: ignore` in `src/` | 3 | 3 | 0 |
+| `cast()` in `src/` | 0 | 0 | 0 |
+| `Any` refs in `src/` | 753 | 758 | +5 |
+| Silent `except ...: pass/continue` in `src/` | 60 | 63 | +3 (cleanup teardown guards) |
+| Required runtime deps / external crates | `0` / `0` | `0` / `0` | 0 |
+| `pawl guard --base origin/main --replay` | `PASS` | **`PASS`** | No tampering |
+| `pawl check` | `PASS` | `UNBASELINED_TESTS` only (11 new tests, 0 failures, 0 regressions) | Needs `pawl update` approval |

@@ -42,15 +42,19 @@ To intentionally update `pawl.baseline.json` after tightening tests or metrics, 
 
 ## Versioning & Release Checklist
 
-Psycursis follows [Semantic Versioning](https://semver.org/). Keep all five locations in sync on every release:
+Psycursis follows [Semantic Versioning](https://semver.org/). Runtime Python code reads `VERSION` through `src/psycursis/_version.py` (single source of truth). Keep all release locations in sync:
 
 1. `VERSION`
 2. `pyproject.toml` (`[project].version`)
-3. `src/psycursis/__init__.py` (`__version__`)
-4. `src/psycursis/mcp_server.py` (`serverInfo.version`)
-5. `CHANGELOG.md` (add the dated release section)
+3. `src/psycursis/_version.py` (`_FALLBACK_VERSION`)
+4. `server.json` (root + both package entries)
+5. `openclaw.plugin.json` and `.claude-plugin/plugin.json`
+6. `skills/psycursis/SKILL.md` (`version:`)
+7. `Dockerfile` (`org.opencontainers.image.version`)
+8. `rust/psycursis-core/Cargo.toml`, `rust/psycursis-core/src/lib.rs`, `rust/psycursis-core/src/main.rs`, and `rust/psycursis-overlay/Cargo.toml`
+9. `CHANGELOG.md` (promote `[Unreleased]` into a dated release section)
 
-Also update the version badge in `README.md`, then tag the release commit:
+Also update the version badge, highlight banner, and Docker tags in `README.md`, then tag the release commit:
 
 ```bash
 git tag -a vX.Y.Z -m "Psycursis vX.Y.Z"

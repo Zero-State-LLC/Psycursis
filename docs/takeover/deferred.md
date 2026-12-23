@@ -12,8 +12,8 @@ Items intentionally **not** changed in this pass, with explicit reasons grounded
    - *Reason:* Pawl tracks tests by ID; renaming/moving triggers `REMOVED_TEST`, and editing existing test files triggers `TEST_MODIFIED` in `pawl guard`.
 4. **`F-019` / `GAP-015` — Add macOS/Windows `e2e-chromium` matrix to CI:**
    - *Reason:* `.github/workflows/ci.yml` is Pawl-protected.
-5. **`F-020` / `GAP-016` — Update `docs/architecture/ADR-001-entropy-reduction.md` pending section:**
-   - *Reason:* `docs/architecture/ADR-*.md` is Pawl-protected.
+5. **`F-020` / `GAP-016` — Update `docs/architecture/ADR-001-entropy-reduction.md`, `docs/AG_UI_AND_PAWL.md`, `.github/workflows/pawl.yml` (`upload-artifact@v4` → `@v7`), and run `pawl update` for 11 new tests:**
+   - *Reason:* All are Pawl-protected / `[guard].extra_contracts` (`SPEC_AUTHORITY_CHANGED` confirmed by `pawl guard` when we briefly touched `docs/AG_UI_AND_PAWL.md`, immediately reverted). Requires owner approval before editing or updating `pawl.baseline.json`.
 6. **`F-021` — Restrict `portal_teleport` / `materialize_file_artifact(..., dest_dir=...)` to an allowlisted root:**
    - *Reason:* Public API contract change; needs explicit user decision before restricting callers.
 7. **`F-023` — Mass cleanup of 60 silent `except ...: pass/continue`, 753 `Any` refs, and secondary hotspots (`coord_qa.py:823`, `coord_swarm.py:23`):**
