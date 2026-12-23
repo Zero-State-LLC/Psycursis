@@ -7,7 +7,10 @@ import json
 import socket
 import threading
 import time
+from pathlib import Path
 from typing import Any
+
+import pytest
 
 from psycursis.backends.mock import MockMultiCursorBackend
 from psycursis.coordinator import MultiCursorCoordinator
@@ -469,3 +472,49 @@ def test_cdp_telemetry_buffers_are_bounded() -> None:
     assert len(snap["console_errors"]) == 500
     assert snap["console_errors"][0]["text"] == "e100"
     assert len(cdp.console_errors) == 0
+
+
+def test_wormhole_materialize_restricts_dest_dir_to_allowed_roots(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import tempfile
+
+    from psycursis.wormhole import encode_file_artifact, materialize_file_artifact
+
+    allowed_tmp = tmp_path / "allowed_tmp"
+    allowed_tmp.mkdir()
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    monkeypatch.setattr(tempfile, "gettempdir", lambda: str(allowed_tmp))
+    monkeypatch.delenv("PSYCURSIS_DOWNLOAD_DIR", raising=False)
+    monkeypatch.delenv("PSYCURSIS_ALLOWED_ARTIFACT_DIRS", raising=False)
+
+    src_file = allowed_tmp / "src.bin"
+    src_file.write_bytes(b"safe-payload")
+    art = encode_file_artifact(src_file)
+
+    disallowed = outside / "psy-outside-disallowed"
+    with pytest.raises(ValueError, match="allowed"):
+        materialize_file_artifact(art, dest_dir=disallowed)
+    assert not disallowed.exists()
+
+    escape_link = allowed_tmp / "escape_link"
+    escape_link.symlink_to(outside)
+    with pytest.raises(ValueError, match="allowed"):
+        materialize_file_artifact(art, dest_dir=escape_link / "sub")
+
+    ok_tmp = materialize_file_artifact(art, dest_dir=allowed_tmp / "ok_tmp")
+    assert ok_tmp["verified"] is True
+    assert Path(ok_tmp["path"]).read_bytes() == b"safe-payload"
+
+    env_root = outside / "psy-allowed-env"
+    monkeypatch.setenv("PSYCURSIS_ALLOWED_ARTIFACT_DIRS", str(env_root))
+    ok_env = materialize_file_artifact(art, dest_dir=env_root / "sub")
+    assert ok_env["verified"] is True
+    assert Path(ok_env["path"]).is_relative_to(env_root.resolve())
+
+    monkeypatch.delenv("PSYCURSIS_ALLOWED_ARTIFACT_DIRS", raising=False)
+    arg_root = outside / "psy-allowed-arg"
+    ok_arg = materialize_file_artifact(art, dest_dir=arg_root / "sub", allowed_roots=[arg_root])
+    assert ok_arg["verified"] is True
+    assert Path(ok_arg["path"]).is_relative_to(arg_root.resolve())

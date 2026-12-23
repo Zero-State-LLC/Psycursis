@@ -10,6 +10,7 @@ import re
 import tempfile
 import time
 from collections import deque
+from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
 
@@ -65,12 +66,30 @@ def encode_file_artifact(
     }
 
 
+def _allowed_artifact_roots(allowed_roots: Sequence[str | Path] | None = None) -> list[Path]:
+    """Return resolved root directories permitted for materialized wormhole file artifacts."""
+    roots: list[Path] = [Path(tempfile.gettempdir()).resolve()]
+    dl_dir = os.environ.get("PSYCURSIS_DOWNLOAD_DIR", "").strip()
+    if dl_dir:
+        roots.append(Path(dl_dir).expanduser().resolve())
+    extra_env = os.environ.get("PSYCURSIS_ALLOWED_ARTIFACT_DIRS", "")
+    for item in extra_env.split(os.pathsep):
+        cleaned = item.strip()
+        if cleaned:
+            roots.append(Path(cleaned).expanduser().resolve())
+    if allowed_roots:
+        for root_item in allowed_roots:
+            roots.append(Path(root_item).expanduser().resolve())
+    return roots
+
+
 def materialize_file_artifact(
     artifact: dict[str, Any],
     *,
     dest_dir: str | Path | None = None,
     dest_filename: str | None = None,
     max_bytes: int = DEFAULT_MAX_FILE_BYTES,
+    allowed_roots: Sequence[str | Path] | None = None,
 ) -> dict[str, Any]:
     """Decode, verify SHA-256, sanitize filename, and write a teleported file artifact safely."""
     if not isinstance(artifact, dict) or artifact.get("kind") != "file_artifact":
@@ -109,8 +128,11 @@ def materialize_file_artifact(
             else Path(tempfile.gettempdir()) / "psycursis_wormhole_files"
         )
     )
-    target_root.mkdir(parents=True, exist_ok=True)
-    resolved_root = target_root.resolve()
+    resolved_root = target_root.expanduser().resolve()
+    roots = _allowed_artifact_roots(allowed_roots)
+    if not any(resolved_root.is_relative_to(root) for root in roots):
+        raise ValueError(f"Refusing wormhole artifact destination outside allowed roots: {resolved_root}")
+    resolved_root.mkdir(parents=True, exist_ok=True)
     out_path = (resolved_root / safe_name).resolve()
     if out_path.parent != resolved_root:
         raise ValueError(f"Refusing path traversal destination: {safe_name!r}")
