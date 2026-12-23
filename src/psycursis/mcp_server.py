@@ -57,8 +57,7 @@ class MultiCursorMcpServer:
             "error": {"code": code, "message": message},
         }
 
-    async def _call_tool(self, name: str, args: dict[str, Any]) -> dict[str, Any]:
-        target = TargetWindow.from_dict(args.get("target"))
+    async def _call_pool_cursor_tool(self, name: str, args: dict[str, Any], target: TargetWindow | None) -> dict[str, Any] | None:
         if name == "pool_init":
             return await self.coordinator.init_pool(
                 count=int(args.get("count", 5)),
@@ -148,6 +147,33 @@ class MultiCursorMcpServer:
                 preferred_tier=str(args.get("preferred_tier", "auto")),
                 observe=bool(args.get("observe", False)),
             )
+        if name == "cursor_lease":
+            return self.coordinator.lease_cursor(
+                cursor_id=args.get("cursor_id"),
+                owner=str(args["owner"]),
+                pane=args.get("pane"),
+                bounds=RegionBounds.from_dict(args.get("bounds")),
+                target=target,
+            )
+        if name == "cursor_release":
+            return self.coordinator.release_cursor(
+                cursor_id=args.get("cursor_id"),
+                owner=args.get("owner"),
+            )
+        if name == "cursor_trajectory_plan":
+            return await self.coordinator.cursor_trajectory_plan(
+                cursor_id=str(args["cursor_id"]),
+                x=float(args["x"]),
+                y=float(args["y"]),
+                steps=int(args.get("steps", 16)),
+                curvature=float(args.get("curvature", 0.14)),
+                duration_ms=int(args.get("duration_ms", 180)),
+                avoid_human_bubble=bool(args.get("avoid_human_bubble", True)),
+                apply=bool(args.get("apply", False)),
+            )
+        return None
+
+    async def _call_cdp_core_tool(self, name: str, args: dict[str, Any], target: TargetWindow | None) -> dict[str, Any] | None:
         if name == "window_state":
             return await self.coordinator.window_state(
                 cursor_id=args.get("cursor_id"),
@@ -177,49 +203,6 @@ class MultiCursorMcpServer:
                 fields=list(args.get("fields", [])),
                 target=target,
                 observe=bool(args.get("observe", False)),
-            )
-        if name == "cursor_lease":
-            return self.coordinator.lease_cursor(
-                cursor_id=args.get("cursor_id"),
-                owner=str(args["owner"]),
-                pane=args.get("pane"),
-                bounds=RegionBounds.from_dict(args.get("bounds")),
-                target=target,
-            )
-        if name == "cursor_release":
-            return self.coordinator.release_cursor(
-                cursor_id=args.get("cursor_id"),
-                owner=args.get("owner"),
-            )
-        if name == "qa_race_test":
-            return await self.coordinator.qa_race_test(
-                scenario=str(args["scenario"]),
-                targets=list(args.get("targets", [])),
-                cursor_ids=args.get("cursor_ids"),
-                iterations=int(args.get("iterations", 1)),
-                target=target,
-                observe=bool(args.get("observe", True)),
-            )
-        if name == "host_bridge_status":
-            ports = args.get("probe_ports") or [9222, 9223, 9229]
-            return await get_host_bridge_status(probe_ports=[int(p) for p in ports])
-        if name == "swarm_step":
-            return await self.coordinator.swarm_step(
-                goals=list(args.get("goals", [])),
-                confidence_threshold=float(args.get("confidence_threshold", 0.65)),
-                allow_destructive=bool(args.get("allow_destructive", False)),
-                allowed_hosts=args.get("allowed_hosts"),
-                target=target,
-                step_index=int(args.get("step_index", 0)),
-            )
-        if name == "swarm_run":
-            return await self.coordinator.swarm_run(
-                goals=list(args.get("goals", [])),
-                max_steps=int(args.get("max_steps", 6)),
-                confidence_threshold=float(args.get("confidence_threshold", 0.65)),
-                allow_destructive=bool(args.get("allow_destructive", False)),
-                allowed_hosts=args.get("allowed_hosts"),
-                target=target,
             )
         if name == "cdp_navigate":
             return await self.coordinator.cdp_navigate(
@@ -275,132 +258,13 @@ class MultiCursorMcpServer:
                 full_page=bool(args.get("full_page", False)),
                 out_path=args.get("out_path"),
             )
-        if name == "tuning_set":
-            return self.coordinator.set_tuning(
-                preset=args.get("preset"),
-                overrides=args.get("overrides"),
-            )
-        if name == "course_benchmark":
-            return await self.coordinator.course_benchmark(
-                cdp_url=args.get("cdp_url"),
-                preset=args.get("preset"),
-                target=target,
-            )
-        if name == "policy_set":
-            return self.coordinator.set_policy(
-                allowed_hosts=args.get("allowed_hosts"),
-                block_destructive=args.get("block_destructive"),
-                redact_secrets=args.get("redact_secrets"),
-                default_lease_ttl_s=args.get("default_lease_ttl_s"),
-            )
-        if name == "swarm_resume":
-            return await self.coordinator.swarm_resume(
-                cursor_id=str(args["cursor_id"]),
-                decision=str(args["decision"]),
-                override_action=args.get("override_action"),
-                reason=args.get("reason"),
-                target=target,
-            )
-        if name == "trace_control":
-            action = str(args["action"])
-            if action == "start":
-                return self.coordinator.tracer.start(path=args.get("path"))
-            if action == "stop":
-                return self.coordinator.tracer.stop()
-            if action == "export":
-                return self.coordinator.tracer.export_events(limit=int(args.get("limit", 200)))
-            return self.coordinator.tracer.status()
-        if name == "swarm_fork":
-            return await self.coordinator.swarm_fork(
-                branches=list(args.get("branches", [])),
-                collapse_on_win=bool(args.get("collapse_on_win", True)),
-                confidence_threshold=float(args.get("confidence_threshold", 0.65)),
-                target=target,
-            )
-        if name == "swarm_relay":
-            return await self.coordinator.swarm_relay(
-                stages=list(args.get("stages", [])),
-                target=target,
-            )
-        if name == "qa_chaos_swarm":
-            return await self.coordinator.qa_chaos_swarm(
-                url=args.get("url"),
-                targets=args.get("targets"),
-                cursor_count=int(args.get("cursor_count", 6)),
-                duration_ms=int(args.get("duration_ms", 800)),
-                network_chaos=bool(args.get("network_chaos", False)),
-                layout_audit=bool(args.get("layout_audit", True)),
-                target=target,
-            )
+        return None
+
+    async def _call_cdp_advanced_tool(self, name: str, args: dict[str, Any], target: TargetWindow | None) -> dict[str, Any] | None:
         if name == "cdp_layout_audit":
             return await self.coordinator.cdp_layout_audit(
                 cursor_id=args.get("cursor_id"),
                 highlight=bool(args.get("highlight", True)),
-            )
-        if name == "coop_set_human_bubble":
-            return await self.coordinator.coop_set_human_bubble(
-                x=float(args["x"]),
-                y=float(args["y"]),
-                radius=float(args.get("radius", 110.0)),
-                active=bool(args.get("active", True)),
-                target=target,
-            )
-        if name == "reflex_manage":
-            return await self.coordinator.reflex_manage(
-                action=str(args["action"]),
-                name=args.get("name"),
-                steps=args.get("steps"),
-                fallback_to_jev=bool(args.get("fallback_to_jev", True)),
-                target=target,
-            )
-        if name == "swarm_command":
-            return await self.coordinator.swarm_command(
-                utterance=str(args["utterance"]),
-                x=float(args["x"]) if args.get("x") is not None else None,
-                y=float(args["y"]) if args.get("y") is not None else None,
-                target=target,
-            )
-        if name == "portal_teleport":
-            return await self.coordinator.portal_teleport(
-                source_cursor_id=str(args["source_cursor_id"]),
-                dest_cursor_id=str(args["dest_cursor_id"]),
-                key=str(args["key"]),
-                value=args.get("value"),
-                payload_type=str(args.get("payload_type", "auto")),
-                channel=args.get("channel"),
-                dest_node=args.get("dest_node"),
-                pull_channel=bool(args.get("pull_channel", False)),
-                extract_mode=args.get("extract_mode"),
-                paste_dest=bool(args.get("paste_dest", False)),
-                dest_ref=args.get("dest_ref"),
-                source_path=args.get("source_path"),
-                dest_filename=args.get("dest_filename"),
-                dest_dir=args.get("dest_dir"),
-                max_file_bytes=int(args.get("max_file_bytes", 10 * 1024 * 1024)),
-                upload_dest_ref=args.get("upload_dest_ref"),
-                target=target,
-            )
-        if name == "ghost_compare":
-            return self.coordinator.ghost_compare(
-                baseline_name=str(args["baseline_name"]),
-                current_events=args.get("current_events"),
-                tolerance_px=float(args.get("tolerance_px", 24.0)),
-                tolerance_ms=float(args.get("tolerance_ms", 50.0)),
-            )
-        if name == "mesh_dispatch":
-            return await self.coordinator.mesh_dispatch(
-                action=str(args["action"]),
-                name=args.get("name"),
-                url=args.get("url"),
-                auth_token=args.get("auth_token"),
-                weight=int(args.get("weight", 1)),
-                max_browsers=int(args.get("max_browsers", 10)),
-                tags=args.get("tags"),
-                strategy=str(args.get("strategy", "capacity")),
-                retry_failover=bool(args.get("retry_failover", True)),
-                required_tag=args.get("required_tag"),
-                tool_name=args.get("tool_name"),
-                calls=args.get("calls"),
             )
         if name == "cdp_windows":
             return await self.coordinator.cdp_windows(
@@ -419,34 +283,6 @@ class MultiCursorMcpServer:
                 bounds=args.get("bounds"),
                 target_id=args.get("target_id"),
             )
-        if name == "fleet_manage":
-            return await self.coordinator.fleet_manage(
-                action=str(args.get("action", "status")),
-                count=int(args["count"]) if args.get("count") is not None else None,
-                isolation=str(args.get("isolation", "context")),
-                contexts_per_browser=int(args.get("contexts_per_browser", 5)),
-                headless=bool(args.get("headless", True)),
-                base_url=str(args.get("base_url", "about:blank")),
-                name=args.get("name"),
-                url=args.get("url"),
-                auth_token=args.get("auth_token"),
-                weight=int(args.get("weight", 1)),
-                max_browsers=int(args.get("max_browsers", 10)),
-                tags=args.get("tags"),
-                tool_name=args.get("tool_name"),
-                calls=args.get("calls"),
-                urls=args.get("urls"),
-                strategy=str(args.get("strategy", "capacity")),
-                retry_failover=bool(args.get("retry_failover", True)),
-            )
-        if name == "blackboard_sketch":
-            return self.coordinator.blackboard_sketch(
-                action=str(args.get("action", "draw")),
-                title=args.get("title"),
-                nodes=args.get("nodes"),
-                edges=args.get("edges"),
-                callouts=args.get("callouts"),
-            )
         if name == "cdp_network_fault":
             return await self.coordinator.cdp_network_fault(
                 action=str(args.get("action", "list")),
@@ -461,13 +297,6 @@ class MultiCursorMcpServer:
                 cursor_id=args.get("cursor_id"),
                 dest_cursor_ids=args.get("dest_cursor_ids"),
                 target=target,
-            )
-        if name == "swarm_matrix":
-            return await self.coordinator.swarm_matrix(
-                realities=list(args.get("realities", [])),
-                actions=args.get("actions"),
-                target=target,
-                capture_ssim=bool(args.get("capture_ssim", True)),
             )
         if name == "cdp_hotfix_preview":
             return await self.coordinator.cdp_hotfix_preview(
@@ -492,93 +321,6 @@ class MultiCursorMcpServer:
                 include_resources=bool(args.get("include_resources", True)),
                 max_resources=int(args.get("max_resources", 10)),
                 target=target,
-            )
-        if name == "playbook_manage":
-            return await self.coordinator.playbook_manage(
-                action=str(args.get("action", "list")),
-                name=args.get("name"),
-                steps=args.get("steps"),
-                params=args.get("params"),
-                description=str(args.get("description", "")),
-                fallback_to_jev=bool(args.get("fallback_to_jev", True)),
-                target=target,
-            )
-        if name == "mission_control_status":
-            return self.coordinator.mission_control_status()
-        if name == "native_engine_status":
-            return self.coordinator.native_engine_status(
-                run_bench=bool(args.get("run_bench", False)),
-                cursors=int(args.get("cursors", 64)),
-                frames=int(args.get("frames", 40)),
-            )
-        if name == "swarm_physics_plan":
-            return await self.coordinator.swarm_physics_plan(
-                targets=list(args.get("targets", [])),
-                steps=int(args.get("steps", 4)),
-                repulsion_radius=float(args.get("repulsion_radius", 44.0)),
-                step_fraction=float(args.get("step_fraction", 0.4)),
-                apply=bool(args.get("apply", False)),
-                target=target,
-            )
-        if name == "vision_diff_hotspots":
-            return await self.coordinator.vision_diff_hotspots(
-                image_a_path=args.get("image_a_path"),
-                image_b_path=args.get("image_b_path"),
-                image_a_b64=args.get("image_a_b64"),
-                image_b_b64=args.get("image_b_b64"),
-                cursor_id=args.get("cursor_id"),
-                delay_ms=int(args.get("delay_ms", 250)),
-                threshold=int(args.get("threshold", 24)),
-                cell_size=int(args.get("cell_size", 16)),
-            )
-        if name == "vision_locate_template":
-            return await self.coordinator.vision_locate_template(
-                template_path=args.get("template_path"),
-                template_b64=args.get("template_b64"),
-                screen_path=args.get("screen_path"),
-                screen_b64=args.get("screen_b64"),
-                cursor_id=args.get("cursor_id"),
-                min_score=float(args.get("min_score", 0.75)),
-                click=bool(args.get("click", False)),
-                target=target,
-            )
-        if name == "vision_predict_intercept":
-            return await self.coordinator.vision_predict_intercept(
-                image_a_b64=args.get("image_a_b64"),
-                image_b_b64=args.get("image_b_b64"),
-                image_a_path=args.get("image_a_path"),
-                image_b_path=args.get("image_b_path"),
-                roi=args.get("roi"),
-                search_radius=int(args.get("search_radius", 24)),
-                dt_ms=float(args.get("dt_ms", 100.0)),
-                lead_ms=float(args.get("lead_ms", 100.0)),
-                cursor_id=args.get("cursor_id"),
-                click=bool(args.get("click", False)),
-                target=target,
-            )
-        if name == "swarm_plan_dag":
-            return await self.coordinator.swarm_plan_dag(
-                nodes=list(args.get("nodes", [])),
-                title=str(args.get("title", "Swarm DAG")),
-                execute=bool(args.get("execute", True)),
-                sketch=bool(args.get("sketch", True)),
-                target=target,
-            )
-        if name == "memory_manage":
-            return self.coordinator.memory_manage(
-                action=str(args.get("action", "list")),
-                domain=args.get("domain"),
-                key=args.get("key"),
-                success=bool(args.get("success", True)),
-                latency_ms=float(args.get("latency_ms", 0.0)),
-                selector=args.get("selector"),
-                note=str(args.get("note", "")),
-            )
-        if name == "overlay_render_frame":
-            return self.coordinator.overlay_render_frame(
-                width=int(args.get("width", 640)),
-                height=int(args.get("height", 360)),
-                include_png_b64=bool(args.get("include_png_b64", True)),
             )
         if name == "cdp_context_manage":
             return await self.coordinator.cdp_context_manage(
@@ -636,11 +378,184 @@ class MultiCursorMcpServer:
                 elements=args.get("elements"),
                 domain=str(args.get("domain", "default")),
             )
-        if name == "trace_compile_playbook":
-            return await self.coordinator.trace_compile_playbook(
-                name=str(args["name"]),
-                events=args.get("events"),
-                parameterize=bool(args.get("parameterize", True)),
+        return None
+
+    async def _call_swarm_tool(self, name: str, args: dict[str, Any], target: TargetWindow | None) -> dict[str, Any] | None:
+        if name == "swarm_step":
+            return await self.coordinator.swarm_step(
+                goals=list(args.get("goals", [])),
+                confidence_threshold=float(args.get("confidence_threshold", 0.65)),
+                allow_destructive=bool(args.get("allow_destructive", False)),
+                allowed_hosts=args.get("allowed_hosts"),
+                target=target,
+                step_index=int(args.get("step_index", 0)),
+            )
+        if name == "swarm_run":
+            return await self.coordinator.swarm_run(
+                goals=list(args.get("goals", [])),
+                max_steps=int(args.get("max_steps", 6)),
+                confidence_threshold=float(args.get("confidence_threshold", 0.65)),
+                allow_destructive=bool(args.get("allow_destructive", False)),
+                allowed_hosts=args.get("allowed_hosts"),
+                target=target,
+            )
+        if name == "swarm_resume":
+            return await self.coordinator.swarm_resume(
+                cursor_id=str(args["cursor_id"]),
+                decision=str(args["decision"]),
+                override_action=args.get("override_action"),
+                reason=args.get("reason"),
+                target=target,
+            )
+        if name == "swarm_fork":
+            return await self.coordinator.swarm_fork(
+                branches=list(args.get("branches", [])),
+                collapse_on_win=bool(args.get("collapse_on_win", True)),
+                confidence_threshold=float(args.get("confidence_threshold", 0.65)),
+                target=target,
+            )
+        if name == "swarm_relay":
+            return await self.coordinator.swarm_relay(
+                stages=list(args.get("stages", [])),
+                target=target,
+            )
+        if name == "swarm_command":
+            return await self.coordinator.swarm_command(
+                utterance=str(args["utterance"]),
+                x=float(args["x"]) if args.get("x") is not None else None,
+                y=float(args["y"]) if args.get("y") is not None else None,
+                target=target,
+            )
+        if name == "swarm_matrix":
+            return await self.coordinator.swarm_matrix(
+                realities=list(args.get("realities", [])),
+                actions=args.get("actions"),
+                target=target,
+                capture_ssim=bool(args.get("capture_ssim", True)),
+            )
+        if name == "swarm_physics_plan":
+            return await self.coordinator.swarm_physics_plan(
+                targets=list(args.get("targets", [])),
+                steps=int(args.get("steps", 4)),
+                repulsion_radius=float(args.get("repulsion_radius", 44.0)),
+                step_fraction=float(args.get("step_fraction", 0.4)),
+                apply=bool(args.get("apply", False)),
+                target=target,
+            )
+        if name == "swarm_plan_dag":
+            return await self.coordinator.swarm_plan_dag(
+                nodes=list(args.get("nodes", [])),
+                title=str(args.get("title", "Swarm DAG")),
+                execute=bool(args.get("execute", True)),
+                sketch=bool(args.get("sketch", True)),
+                target=target,
+            )
+        if name == "coop_set_human_bubble":
+            return await self.coordinator.coop_set_human_bubble(
+                x=float(args["x"]),
+                y=float(args["y"]),
+                radius=float(args.get("radius", 110.0)),
+                active=bool(args.get("active", True)),
+                target=target,
+            )
+        if name == "portal_teleport":
+            return await self.coordinator.portal_teleport(
+                source_cursor_id=str(args["source_cursor_id"]),
+                dest_cursor_id=str(args["dest_cursor_id"]),
+                key=str(args["key"]),
+                value=args.get("value"),
+                payload_type=str(args.get("payload_type", "auto")),
+                channel=args.get("channel"),
+                dest_node=args.get("dest_node"),
+                pull_channel=bool(args.get("pull_channel", False)),
+                extract_mode=args.get("extract_mode"),
+                paste_dest=bool(args.get("paste_dest", False)),
+                dest_ref=args.get("dest_ref"),
+                source_path=args.get("source_path"),
+                dest_filename=args.get("dest_filename"),
+                dest_dir=args.get("dest_dir"),
+                max_file_bytes=int(args.get("max_file_bytes", 10 * 1024 * 1024)),
+                upload_dest_ref=args.get("upload_dest_ref"),
+                target=target,
+            )
+        if name == "blackboard_sketch":
+            return self.coordinator.blackboard_sketch(
+                action=str(args.get("action", "draw")),
+                title=args.get("title"),
+                nodes=args.get("nodes"),
+                edges=args.get("edges"),
+                callouts=args.get("callouts"),
+            )
+        return None
+
+    async def _call_qa_vision_tool(self, name: str, args: dict[str, Any], target: TargetWindow | None) -> dict[str, Any] | None:
+        if name == "qa_race_test":
+            return await self.coordinator.qa_race_test(
+                scenario=str(args["scenario"]),
+                targets=list(args.get("targets", [])),
+                cursor_ids=args.get("cursor_ids"),
+                iterations=int(args.get("iterations", 1)),
+                target=target,
+                observe=bool(args.get("observe", True)),
+            )
+        if name == "qa_chaos_swarm":
+            return await self.coordinator.qa_chaos_swarm(
+                url=args.get("url"),
+                targets=args.get("targets"),
+                cursor_count=int(args.get("cursor_count", 6)),
+                duration_ms=int(args.get("duration_ms", 800)),
+                network_chaos=bool(args.get("network_chaos", False)),
+                layout_audit=bool(args.get("layout_audit", True)),
+                target=target,
+            )
+        if name == "course_benchmark":
+            return await self.coordinator.course_benchmark(
+                cdp_url=args.get("cdp_url"),
+                preset=args.get("preset"),
+                target=target,
+            )
+        if name == "ghost_compare":
+            return self.coordinator.ghost_compare(
+                baseline_name=str(args["baseline_name"]),
+                current_events=args.get("current_events"),
+                tolerance_px=float(args.get("tolerance_px", 24.0)),
+                tolerance_ms=float(args.get("tolerance_ms", 50.0)),
+            )
+        if name == "vision_diff_hotspots":
+            return await self.coordinator.vision_diff_hotspots(
+                image_a_path=args.get("image_a_path"),
+                image_b_path=args.get("image_b_path"),
+                image_a_b64=args.get("image_a_b64"),
+                image_b_b64=args.get("image_b_b64"),
+                cursor_id=args.get("cursor_id"),
+                delay_ms=int(args.get("delay_ms", 250)),
+                threshold=int(args.get("threshold", 24)),
+                cell_size=int(args.get("cell_size", 16)),
+            )
+        if name == "vision_locate_template":
+            return await self.coordinator.vision_locate_template(
+                template_path=args.get("template_path"),
+                template_b64=args.get("template_b64"),
+                screen_path=args.get("screen_path"),
+                screen_b64=args.get("screen_b64"),
+                cursor_id=args.get("cursor_id"),
+                min_score=float(args.get("min_score", 0.75)),
+                click=bool(args.get("click", False)),
+                target=target,
+            )
+        if name == "vision_predict_intercept":
+            return await self.coordinator.vision_predict_intercept(
+                image_a_b64=args.get("image_a_b64"),
+                image_b_b64=args.get("image_b_b64"),
+                image_a_path=args.get("image_a_path"),
+                image_b_path=args.get("image_b_path"),
+                roi=args.get("roi"),
+                search_radius=int(args.get("search_radius", 24)),
+                dt_ms=float(args.get("dt_ms", 100.0)),
+                lead_ms=float(args.get("lead_ms", 100.0)),
+                cursor_id=args.get("cursor_id"),
+                click=bool(args.get("click", False)),
+                target=target,
             )
         if name == "vision_ssim_diff":
             return await self.coordinator.vision_ssim_diff(
@@ -662,17 +577,131 @@ class MultiCursorMcpServer:
                 auto_poll=bool(args.get("auto_poll", False)),
                 interval_ms=int(args.get("interval_ms", 500)),
             )
-        if name == "cursor_trajectory_plan":
-            return await self.coordinator.cursor_trajectory_plan(
-                cursor_id=str(args["cursor_id"]),
-                x=float(args["x"]),
-                y=float(args["y"]),
-                steps=int(args.get("steps", 16)),
-                curvature=float(args.get("curvature", 0.14)),
-                duration_ms=int(args.get("duration_ms", 180)),
-                avoid_human_bubble=bool(args.get("avoid_human_bubble", True)),
-                apply=bool(args.get("apply", False)),
+        if name == "overlay_render_frame":
+            return self.coordinator.overlay_render_frame(
+                width=int(args.get("width", 640)),
+                height=int(args.get("height", 360)),
+                include_png_b64=bool(args.get("include_png_b64", True)),
             )
+        return None
+
+    async def _call_ops_fleet_tool(self, name: str, args: dict[str, Any], target: TargetWindow | None) -> dict[str, Any] | None:
+        if name == "host_bridge_status":
+            ports = args.get("probe_ports") or [9222, 9223, 9229]
+            return await get_host_bridge_status(probe_ports=[int(p) for p in ports])
+        if name == "tuning_set":
+            return self.coordinator.set_tuning(
+                preset=args.get("preset"),
+                overrides=args.get("overrides"),
+            )
+        if name == "policy_set":
+            return self.coordinator.set_policy(
+                allowed_hosts=args.get("allowed_hosts"),
+                block_destructive=args.get("block_destructive"),
+                redact_secrets=args.get("redact_secrets"),
+                default_lease_ttl_s=args.get("default_lease_ttl_s"),
+            )
+        if name == "trace_control":
+            action = str(args["action"])
+            if action == "start":
+                return self.coordinator.tracer.start(path=args.get("path"))
+            if action == "stop":
+                return self.coordinator.tracer.stop()
+            if action == "export":
+                return self.coordinator.tracer.export_events(limit=int(args.get("limit", 200)))
+            return self.coordinator.tracer.status()
+        if name == "reflex_manage":
+            return await self.coordinator.reflex_manage(
+                action=str(args["action"]),
+                name=args.get("name"),
+                steps=args.get("steps"),
+                fallback_to_jev=bool(args.get("fallback_to_jev", True)),
+                target=target,
+            )
+        if name == "mesh_dispatch":
+            return await self.coordinator.mesh_dispatch(
+                action=str(args["action"]),
+                name=args.get("name"),
+                url=args.get("url"),
+                auth_token=args.get("auth_token"),
+                weight=int(args.get("weight", 1)),
+                max_browsers=int(args.get("max_browsers", 10)),
+                tags=args.get("tags"),
+                strategy=str(args.get("strategy", "capacity")),
+                retry_failover=bool(args.get("retry_failover", True)),
+                required_tag=args.get("required_tag"),
+                tool_name=args.get("tool_name"),
+                calls=args.get("calls"),
+            )
+        if name == "fleet_manage":
+            return await self.coordinator.fleet_manage(
+                action=str(args.get("action", "status")),
+                count=int(args["count"]) if args.get("count") is not None else None,
+                isolation=str(args.get("isolation", "context")),
+                contexts_per_browser=int(args.get("contexts_per_browser", 5)),
+                headless=bool(args.get("headless", True)),
+                base_url=str(args.get("base_url", "about:blank")),
+                name=args.get("name"),
+                url=args.get("url"),
+                auth_token=args.get("auth_token"),
+                weight=int(args.get("weight", 1)),
+                max_browsers=int(args.get("max_browsers", 10)),
+                tags=args.get("tags"),
+                tool_name=args.get("tool_name"),
+                calls=args.get("calls"),
+                urls=args.get("urls"),
+                strategy=str(args.get("strategy", "capacity")),
+                retry_failover=bool(args.get("retry_failover", True)),
+            )
+        if name == "playbook_manage":
+            return await self.coordinator.playbook_manage(
+                action=str(args.get("action", "list")),
+                name=args.get("name"),
+                steps=args.get("steps"),
+                params=args.get("params"),
+                description=str(args.get("description", "")),
+                fallback_to_jev=bool(args.get("fallback_to_jev", True)),
+                target=target,
+            )
+        if name == "mission_control_status":
+            return self.coordinator.mission_control_status()
+        if name == "native_engine_status":
+            return self.coordinator.native_engine_status(
+                run_bench=bool(args.get("run_bench", False)),
+                cursors=int(args.get("cursors", 64)),
+                frames=int(args.get("frames", 40)),
+            )
+        if name == "memory_manage":
+            return self.coordinator.memory_manage(
+                action=str(args.get("action", "list")),
+                domain=args.get("domain"),
+                key=args.get("key"),
+                success=bool(args.get("success", True)),
+                latency_ms=float(args.get("latency_ms", 0.0)),
+                selector=args.get("selector"),
+                note=str(args.get("note", "")),
+            )
+        if name == "trace_compile_playbook":
+            return await self.coordinator.trace_compile_playbook(
+                name=str(args["name"]),
+                events=args.get("events"),
+                parameterize=bool(args.get("parameterize", True)),
+            )
+        return None
+
+    async def _call_tool(self, name: str, args: dict[str, Any]) -> dict[str, Any]:
+        target = TargetWindow.from_dict(args.get("target"))
+        for dispatcher in (
+            self._call_pool_cursor_tool,
+            self._call_cdp_core_tool,
+            self._call_cdp_advanced_tool,
+            self._call_swarm_tool,
+            self._call_qa_vision_tool,
+            self._call_ops_fleet_tool,
+        ):
+            res = await dispatcher(name, args, target)
+            if res is not None:
+                return res
         raise KeyError(f"Unknown tool: {name!r}")
 
     def _read_resource(self, uri: str) -> dict[str, Any]:

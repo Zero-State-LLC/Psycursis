@@ -181,31 +181,58 @@ def test_mcp_tools_resources_prompts_parity() -> None:
     tool_names = [str(t["name"]) for t in TOOL_DEFINITIONS]
     assert len(tool_names) == len(set(tool_names)), "Duplicate tool names in TOOL_DEFINITIONS"
 
-    handled_tools: set[str] = set()
+    server_cls = next(
+        node
+        for node in tree.body
+        if isinstance(node, ast.ClassDef) and node.name == "MultiCursorMcpServer"
+    )
+    methods: dict[str, ast.AsyncFunctionDef | ast.FunctionDef] = {
+        node.name: node
+        for node in server_cls.body
+        if isinstance(node, (ast.AsyncFunctionDef, ast.FunctionDef))
+    }
+    call_tool = methods["_call_tool"]
+    helper_names: set[str] = set()
+    for sub in ast.walk(call_tool):
+        if (
+            isinstance(sub, ast.Attribute)
+            and isinstance(sub.value, ast.Name)
+            and sub.value.id == "self"
+            and sub.attr.startswith("_call_")
+            and sub.attr.endswith("_tool")
+        ):
+            assert sub.attr in methods, f"Missing tool dispatch helper: {sub.attr!r}"
+            helper_names.add(sub.attr)
+
+    handled_tool_list: list[str] = []
+    for fn in [call_tool, *[methods[h] for h in sorted(helper_names)]]:
+        for sub in ast.walk(fn):
+            if (
+                isinstance(sub, ast.Compare)
+                and isinstance(sub.left, ast.Name)
+                and sub.left.id == "name"
+                and sub.comparators
+                and isinstance(sub.comparators[0], ast.Constant)
+                and isinstance(sub.comparators[0].value, str)
+            ):
+                handled_tool_list.append(sub.comparators[0].value)
+
+    assert len(handled_tool_list) == len(set(handled_tool_list)), (
+        f"Duplicate tool dispatch branches found: {handled_tool_list}"
+    )
+    handled_tools = set(handled_tool_list)
+
     handled_resources: set[str] = set()
-    for node in ast.walk(tree):
-        if isinstance(node, ast.AsyncFunctionDef) and node.name == "_call_tool":
-            for sub in ast.walk(node):
-                if (
-                    isinstance(sub, ast.Compare)
-                    and isinstance(sub.left, ast.Name)
-                    and sub.left.id == "name"
-                    and sub.comparators
-                    and isinstance(sub.comparators[0], ast.Constant)
-                    and isinstance(sub.comparators[0].value, str)
-                ):
-                    handled_tools.add(sub.comparators[0].value)
-        elif isinstance(node, ast.FunctionDef) and node.name == "_read_resource":
-            for sub in ast.walk(node):
-                if (
-                    isinstance(sub, ast.Compare)
-                    and isinstance(sub.left, ast.Name)
-                    and sub.left.id == "uri"
-                    and sub.comparators
-                    and isinstance(sub.comparators[0], ast.Constant)
-                    and isinstance(sub.comparators[0].value, str)
-                ):
-                    handled_resources.add(sub.comparators[0].value)
+    for sub in ast.walk(methods["_read_resource"]):
+        if (
+            isinstance(sub, ast.Compare)
+            and isinstance(sub.left, ast.Name)
+            and sub.left.id == "uri"
+            and sub.comparators
+            and isinstance(sub.comparators[0], ast.Constant)
+            and isinstance(sub.comparators[0].value, str)
+        ):
+            handled_resources.add(sub.comparators[0].value)
 
     assert set(tool_names) == handled_tools, (
         f"tool mismatch: missing={set(tool_names) - handled_tools}, extra={handled_tools - set(tool_names)}"
@@ -235,11 +262,21 @@ def test_module_loc_budgets() -> None:
     swarm_loc = len((SRC_ROOT / "coord_swarm.py").read_text(encoding="utf-8").splitlines())
     fleet_loc = len((SRC_ROOT / "coord_fleet.py").read_text(encoding="utf-8").splitlines())
     qa_loc = len((SRC_ROOT / "coord_qa.py").read_text(encoding="utf-8").splitlines())
+    schemas_loc = len((SRC_ROOT / "mcp_schemas.py").read_text(encoding="utf-8").splitlines())
+    cdp_loc = len((SRC_ROOT / "backends" / "cdp.py").read_text(encoding="utf-8").splitlines())
+    native_loc = len((SRC_ROOT / "native_bridge.py").read_text(encoding="utf-8").splitlines())
+    http_loc = len((SRC_ROOT / "http_transport.py").read_text(encoding="utf-8").splitlines())
+    cli_loc = len((SRC_ROOT / "cli.py").read_text(encoding="utf-8").splitlines())
     assert coord_loc < 1200, f"coordinator.py exceeded LOC budget: {coord_loc} >= 1200"
     assert mcp_loc < 1000, f"mcp_server.py exceeded LOC budget: {mcp_loc} >= 1000"
     assert swarm_loc < 1200, f"coord_swarm.py exceeded LOC budget: {swarm_loc} >= 1200"
     assert fleet_loc < 1200, f"coord_fleet.py exceeded LOC budget: {fleet_loc} >= 1200"
     assert qa_loc < 1200, f"coord_qa.py exceeded LOC budget: {qa_loc} >= 1200"
+    assert schemas_loc < 1800, f"mcp_schemas.py exceeded LOC budget: {schemas_loc} >= 1800"
+    assert cdp_loc < 1800, f"backends/cdp.py exceeded LOC budget: {cdp_loc} >= 1800"
+    assert native_loc < 1600, f"native_bridge.py exceeded LOC budget: {native_loc} >= 1600"
+    assert http_loc < 1000, f"http_transport.py exceeded LOC budget: {http_loc} >= 1000"
+    assert cli_loc < 800, f"cli.py exceeded LOC budget: {cli_loc} >= 800"
 
 
 def test_static_code_quality_ast_gate() -> None:
