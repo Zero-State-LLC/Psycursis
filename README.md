@@ -4,14 +4,14 @@
 
 ### Cross-platform multi-cursor AI swarm MCP server
 
-[![Version](https://img.shields.io/badge/version-8.1.0-ec4899?style=for-the-badge)](./VERSION)
+[![Version](https://img.shields.io/badge/version-8.2.0-ec4899?style=for-the-badge)](./VERSION)
 [![CI](https://img.shields.io/github/actions/workflow/status/Zero-State-LLC/Psycursis/ci.yml?branch=main&label=CI&style=for-the-badge)](./.github/workflows/ci.yml)
 [![MCP Tools](https://img.shields.io/badge/MCP-75%20tools%20%C2%B7%2014%20resources%20%C2%B7%205%20prompts-0ea5e9?style=for-the-badge)](./docs/MCP_TOOLS.md)
 [![Rust ABI](https://img.shields.io/badge/Rust-abi%3D750-f97316?style=for-the-badge)](./rust/psycursis-core)
 [![Platforms](https://img.shields.io/badge/platforms-Linux%20%7C%20macOS%20%7C%20Windows-14b8a6?style=for-the-badge)](./docs/ARCHITECTURE.md)
 [![License](https://img.shields.io/badge/license-Apache%202.0-22c55e?style=for-the-badge)](./LICENSE)
 
-<img src="docs/assets/demo.gif" alt="Psycursis v8.1 multi-cursor swarm live demo" width="800" />
+<img src="docs/assets/demo.gif" alt="Psycursis v8.2 multi-cursor swarm live demo" width="800" />
 
 <br />
 
@@ -51,7 +51,7 @@ psycursis --print-config openclaw --transport http --port 8790
 psycursis --doctor
 ```
 
-> **v8.1.0 Wormhole Fleet & Choreography:** Starts as a single prime cursor (`AI-01`) with **Singularity → Mitosis → Convergence** Canvas2D minimum-jerk ribbons, auto-materializes a **functional gravitational wormhole nexus** (cookies/`localStorage`/`sessionStorage`, `form_map`, work-stealing queues, cross-node relay), orchestrates **multiple OS windows** (`cdp_windows`), scales to **20–30+ isolated browsers across multiple machines** (`fleet_manage`, `--worker`, `--browsers`, `--fleet`), and connects directly to **NOCA Lite + Hermes** (`4.63×` coalesced `/actions`, `0.011 ms` inline PNG reuse). All **75 MCP tools** carry MCP `annotations`, with Origin/Bearer/`Mcp-Protocol-Version` hardening on Streamable HTTP.
+> **v8.2.0 Apex Hardened:** Zero-crate Rust **`abi=800`** PNG scanline acceleration (`psy_png_unfilter_to_rgb` / `psy_png_pack_scanlines`), **WebGL2 wormhole gravity-well coupling**, **SHA-256 chunked file artifact teleportation** (`payload_type="file"`), **public liveness `GET /health`** + **`FleetMesh` SSRF/plaintext-token guards**, **self-healing `LocalBrowserFleet`** (`fleet_manage(action="heal")`) + worker **`--join`** auto-registration, concurrent **`cdp_snapshot(all_tabs=True)`**, modular `coord_fleet.py` + `cdp_windows.py`, Node 24 CI actions, and guarded PyPI OIDC publishing. All **75 MCP tools** (`core: 15 · browser: 35 · qa: 47 · full: 75`) carry MCP `annotations`.
 
 ---
 
@@ -86,7 +86,7 @@ Reproduce locally with `python examples/benchmark_suite.py` (stdlib + `psycursis
 
 An honest look at how Psycursis fits alongside other browser and computer-use tools:
 
-| Capability | **Psycursis v8.1** | Playwright MCP | Chrome DevTools MCP | Browser-Use | Single-Cursor CUA |
+| Capability | **Psycursis v8.2** | Playwright MCP | Chrome DevTools MCP | Browser-Use | Single-Cursor CUA |
 |---|:---:|:---:|:---:|:---:|:---:|
 | True Multi-Cursor Swarm (`AI-01`..`AI-64`) | **Yes** (1–64) | No (1) | No (1) | No (1) | No (1) |
 | 1-Turn Parallel Form Fill / Multi-Drag | **Yes** (`fill_form_parallel` / `cursor_parallel_drag`) | Sequential | Sequential | Agent loop | Sequential |
@@ -197,8 +197,8 @@ cargo build --release --manifest-path rust/psycursis-overlay/Cargo.toml
 ### Docker
 
 ```bash
-docker build -t psycursis:8.1.0 .
-docker run --rm -p 8790:8790 psycursis:8.1.0
+docker build -t psycursis:8.2.0 .
+docker run --rm -p 8790:8790 psycursis:8.2.0
 ```
 
 Paste the generated block into your MCP client (`mcp_config.json`, `~/.cursor/mcp.json`, Claude Code, etc.):

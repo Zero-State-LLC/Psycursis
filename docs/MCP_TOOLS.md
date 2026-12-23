@@ -1,4 +1,4 @@
-# MCP Tools, Resources & Prompts Reference (v8.1.0)
+# MCP Tools, Resources & Prompts Reference (v8.2.0)
 
 Psycursis exposes **75 tools**, **14 live MCP resources**, and **5 workflow prompts** over both newline-delimited JSON-RPC 2.0 (`stdio`) and Streamable HTTP/SSE (`--transport http`). All tool arguments are validated against `TOOL_DEFINITIONS` schemas before execution, and every tool carries MCP `annotations` (`readOnlyHint`, `destructiveHint`, `idempotentHint`, `openWorldHint`). Use `--tool-profile core|browser|qa|full` (**15 / 35 / 47 / 75** tools) to trim prompt tokens.
 
@@ -18,7 +18,7 @@ Psycursis exposes **75 tools**, **14 live MCP resources**, and **5 workflow prom
 | | `cursor_batch` | Fan out heterogeneous actions across cursors concurrently (+ `observe: true`) |
 | | `cursor_parallel_drag` | 4-tier parallel drags across 2–64 cursors (+ `observe: true`) |
 | **Observation** | `window_state` | Native AX tree snapshot with optional `since=<snapshot_id>` diff & screenshot |
-| | `cdp_snapshot` | Stamp interactive DOM elements with `data-cua-ref="e1..eN"` and bounding boxes |
+| | `cdp_snapshot` | Stamp interactive DOM elements with `data-cua-ref="e1..eN"` and bounding boxes (`all_tabs: true` snapshots all attached tabs concurrently) |
 | **Browser / Tabs** | `cdp_list_tabs` | List open Chromium/Electron page targets on a CDP endpoint |
 | | `cdp_new_tab` | Open a new Chromium/Electron tab via `/json/new` and optionally bind a cursor |
 | | `cdp_close_tab` | Close a Chromium/Electron tab and detach any bound cursor |

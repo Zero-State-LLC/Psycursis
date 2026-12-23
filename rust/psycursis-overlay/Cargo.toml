@@ -1,9 +1,9 @@
 [package]
 name = "psycursis-overlay"
-version = "8.1.0"
+version = "8.2.0"
 edition = "2021"
 rust-version = "1.88"
-description = "Zero-dependency native desktop click-through overlay daemon for Psycursis v8.1.0 Wormhole Fleet & Choreography"
+description = "Zero-dependency native desktop click-through overlay daemon for Psycursis v8.2.0 Apex Hardened"
 license = "Apache-2.0"
 authors = ["Zero-State LLC"]
 repository = "https://github.com/Zero-State-LLC/Psycursis"

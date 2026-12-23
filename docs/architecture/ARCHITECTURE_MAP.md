@@ -10,7 +10,7 @@ Updated by the entropy-reduction refactor on branch `refactor/entropy-reduction`
 | **Foundation** | `src/psycursis/models.py` | 251 | Shared dataclasses & enums (`BackendTier`, `Capabilities`, `ConflictPolicy`, `CursorSlot`, `CursorLease`, `DragSpec`, `RegionBounds`, `SwarmTuning`, `TargetWindow`). |
 | **Foundation** | `src/psycursis/storage.py` | 35 | Canonical PID-scoped atomic JSON persistence (`atomic_write_json`, `read_json_safe`). |
 | **Foundation** | `src/psycursis/vision.py` | 134 | Zero-dep stdlib PNG codec (`encode_rgb_png`, `encode_rgba_png`, `decode_png_to_rgb`). |
-| **Native Bridge** | `src/psycursis/native_bridge.py` | 963+ | `ctypes` auto-loader for `libpsycursis_core` (`abi=750`, minimum-jerk kinematics, SSIM/dHash/ROI delta) with exact Python fallbacks. |
+| **Native Bridge** | `src/psycursis/native_bridge.py` | 1,485+ | `ctypes` auto-loader for `libpsycursis_core` (`abi=800`, PNG scanlines, minimum-jerk kinematics, SSIM/dHash/ROI delta) with exact Python fallbacks. |
 | **Foundation** | `src/psycursis/conductor.py` | 201 | Natural-language swarm intent parser & ghost trace comparator. |
 | **Foundation** | `src/psycursis/browser_launcher.py` | 138 | Local Chromium/Chrome CDP launcher discovery. |
 | **Foundation** | `src/psycursis/wsl_bridge.py` | 205 | WSL2 networking & Windows host CDP bridge detection. |
@@ -27,7 +27,8 @@ Updated by the entropy-reduction refactor on branch `refactor/entropy-reduction`
 | **Domain Primitives** | `src/psycursis/fleet.py` | 250 | `LocalBrowserFleet` (`context`/`process` isolation, 1–32 local browsers) & weighted `plan_fleet_allocation()`. |
 | **Backends** | `src/psycursis/backends/base.py` | 157 | `CursorBackend` abstract base contract. |
 | **Backends** | `src/psycursis/backends/cdp_ws.py` | 194 | Zero-dep RFC 6455 WebSocket client. |
-| **Backends** | `src/psycursis/backends/cdp.py` | 1,819 | Chromium/Electron CDP multi-pointer/touch, multi-window (`create_cdp_window`, `attach_windows`), session export/import, OOPIF, Fetch fault proxy, checkpoints, hotfixes, A11y audit. |
+| **Backends** | `src/psycursis/backends/cdp_windows.py` | 355 | Leaf browser-level/window CDP helpers (`list_cdp_targets`, `create_cdp_window`, `send_browser_cdp`, zero circular imports). |
+| **Backends** | `src/psycursis/backends/cdp.py` | 1,499 | Chromium/Electron CDP multi-pointer/touch, session export/import, OOPIF, Fetch fault proxy, checkpoints, hotfixes, A11y audit. |
 | **Backends** | `src/psycursis/backends/cdp_overlay_js.py` | 1,566 | Externalized CSP-safe Canvas2D Singularity→Mitosis→Convergence & spinning wormhole nexus runtime (zero `.innerHTML`). |
 | **Backends** | `src/psycursis/backends/cdp_extensions.py` | — | Isolated contexts, `SessionVault`, upload/download helpers, network capture & mock registries. |
 | **Backends** | `src/psycursis/backends/cua_driver.py` | 579 | `cua-driver` SDK / stdio MCP / CLI adapter (uses `.._version`). |
@@ -38,7 +39,8 @@ Updated by the entropy-reduction refactor on branch `refactor/entropy-reduction`
 | **Capabilities** | `src/psycursis/capabilities.py` | 150 | Honest host/target tier & parallel-drag capability probe. |
 | **Orchestration** | `src/psycursis/coordinator.py` | 848 | Slim core `MultiCursorCoordinator` (pool, leases, policy, primitive ops, live pause gate) inheriting 3 domain mixins. |
 | **Orchestration** | `src/psycursis/coord_cdp.py` | 606 | `CoordinatorCdpMixin`: CDP tabs, DOM, audits, contexts, vault, uploads, network mock/capture, self-healing locators. |
-| **Orchestration** | `src/psycursis/coord_swarm.py` | 1,003 | `CoordinatorSwarmMixin`: Jev loops (honoring pause gate), fork/relay, closed-loop self-healing reflexes, DAGs (pause gate), memory, mesh. |
+| **Orchestration** | `src/psycursis/coord_swarm.py` | 911 | `CoordinatorSwarmMixin`: Jev loops (honoring pause gate), fork/relay, closed-loop self-healing reflexes, DAGs (pause gate), memory. |
+| **Orchestration** | `src/psycursis/coord_fleet.py` | 315 | `CoordinatorFleetMixin`: `portal_teleport` (incl. chunked SHA-256 `file`), `mesh_dispatch`, `fleet_manage` (incl. `heal`). |
 | **Orchestration** | `src/psycursis/coord_qa.py` | 810 | `CoordinatorQaMixin`: benchmarks, race/chaos QA, SSIM `swarm_matrix`, playbooks, trace compiler, whiteboard, ghost diff. |
 | **Orchestration** | `src/psycursis/coord_vision.py` | 434 | `CoordinatorVisionMixin`: Rust System-0 physics, vision diff/flow/SSIM, auto-polling `vision_watch`, overlay, window state. |
 | **Protocol** | `src/psycursis/mcp_server.py` | 858 | JSON-RPC 2.0 `MultiCursorMcpServer` (`_call_tool`, `_read_resource`, stdio loop) re-exporting schemas. |
@@ -64,14 +66,14 @@ Updated by the entropy-reduction refactor on branch `refactor/entropy-reduction`
 
 ## Native Crates & Web Decks
 
-- `rust/psycursis-core/` (`lib.rs`, `main.rs`, `json.rs`, `net_engine.rs`) — zero external crates, `abi=750`, RFC 8259 JSON parser, bounded HTTP/WS/SSE server.
+- `rust/psycursis-core/` (`lib.rs`, `main.rs`, `json.rs`, `net_engine.rs`) — zero external crates, `abi=800`, PNG scanlines, RFC 8259 JSON parser, bounded HTTP/WS/SSE server.
 - `rust/psycursis-overlay/` (`main.rs`) — zero external crates click-through overlay daemon.
 - `server.json` — Official MCP Registry descriptor (`io.github.Zero-State-LLC/psycursis`).
-- `.github/workflows/release.yml` — automated v8.1.0 release workflow.
-- `examples/benchmark_suite.py` — stdlib-only reproducible Rust `abi=750` + headless Chromium speedup benchmark suite.
+- `.github/workflows/release.yml` — automated v8.2.0 release workflow (Node 24 actions + guarded PyPI OIDC publish job).
+- `examples/benchmark_suite.py` — stdlib-only reproducible Rust `abi=800` + headless Chromium speedup benchmark suite.
 - `examples/psycursis_chrome.css` (shared tokens/header/brand chrome), `examples/psycursis_fx.js`, `examples/psycursis_webgl.js`, `examples/swarm_blackboard.js`, `examples/swarm_playground.html`, `examples/obstacle_course.html`, `examples/trace_cinema.html`.
 - `docs/assets/demo.gif` — looping `800×450` animated showcase captured live from the v8.0 decks.
-- Note: `cdp_perf_audit` (tool #73), `cdp_windows` (tool #74), and `fleet_manage` (tool #75) ship in `v8.1.0` (`core: 15 · browser: 35 · qa: 47 · full: 75`).
+- Note: `cdp_perf_audit` (tool #73), `cdp_windows` (tool #74), and `fleet_manage` (tool #75) ship in `v8.2.0` (`core: 15 · browser: 35 · qa: 47 · full: 75`).
 
 ## Machine-Enforced Invariants (`tests/test_architecture_governance.py`)
 

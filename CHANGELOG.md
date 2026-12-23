@@ -4,6 +4,33 @@ All notable changes to **Psycursis** are documented in this file.
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [8.2.0] — 2026-12-23 ("Apex Hardened")
+
+### Added
+- **Zero-Crate Rust `abi=800` PNG Scanline Acceleration (`rust/psycursis-core/src/lib.rs`, `native_bridge.py`, `vision.py`, PR #10):**
+  - Bumped `PSY_ABI_VERSION` / `EXPECTED_ABI_VERSION` to **`800`** while keeping zero external Rust crates and zero required Python runtime deps.
+  - Added `psy_png_unfilter_to_rgb` (all 5 PNG filter modes `0..=4`, inline RGBA→RGB strip, `-2` unsupported filter error) and `psy_png_pack_scanlines` with transparent pure-Python fallback.
+- **Public Liveness `/health` & `FleetMesh` SSRF Guards (`http_transport.py`, `mesh.py`, `cli.py`, PR #7):**
+  - Moved `GET /health` ahead of the global Bearer auth gate: unauthenticated probes receive minimal `{"ok": true, "name": "psycursis", "version": ..., "authenticated": false}` while authorized calls return full telemetry.
+  - Added strict URL validation (`http`/`https`, no embedded credentials), optional `allowed_fleet_hosts` / `--allowed-fleet-hosts` (`PSYCURSIS_ALLOWED_FLEET_HOSTS`), and loopback-only protection refusing to forward Bearer tokens over plaintext remote `http://` unless opted in (`allow_insecure_remote_token=True`).
+- **Self-Healing `LocalBrowserFleet` & Worker `--join` Auto-Registration (`fleet.py`, `coord_fleet.py`, `cli.py`, PR #8):**
+  - Added `max_processes` cap (pre-checked before mutating saved isolation state), `is_proc_alive()`, `check_and_heal()` (reaping crashed Chromium processes and respawning lost slots), `fleet_manage(action="heal")`, and enriched `status()`.
+  - Added `--join`, `--worker-name`, `--advertise-url`, and `--heartbeat-interval` CLI flags with `register_with_hub()` and a cancellable background heartbeat loop.
+- **WebGL2 Gravity-Well Coupling & SHA-256 Chunked File Teleportation (`cdp_overlay_js.py`, `examples/psycursis_webgl.js`, `wormhole.py`, `coord_fleet.py`, `mesh.py`, PR #9):**
+  - Coupled live `wormholeNexus` and active satellite cursor positions into `window.PsyWebGL.setWells(...)` (throttled ~50ms, `clearExternalWells()` on implosion, zero `.innerHTML`).
+  - Added `payload_type="file"` artifact teleportation (`encode_file_artifact()`, `materialize_file_artifact()`, `sanitize_artifact_filename()`) with 10 MiB default size cap, 256 KiB base64 chunks, SHA-256 verification, path-traversal neutralization, metadata-only previews, cross-node relay, and optional `upload_dest_ref` chaining into `cdp_upload_files`.
+- **Concurrent Multi-Tab Snapshots (`cdp_snapshot(all_tabs=True)`, PR #10):**
+  - Added `all_tabs: bool = False` gathering DOM snapshots concurrently across all attached `cdp_pool` cursors via `asyncio.gather` (preserving the 75-tool count).
+- **CI Node 24 Upgrades, Guarded PyPI OIDC & Fault-Injection Suite (PR #10):**
+  - Upgraded GitHub Actions to `actions/checkout@v7`, `actions/setup-python@v7`, `actions/upload-artifact@v7`, and `actions/download-artifact@v8`.
+  - Added a guarded `publish-pypi` job (`pypa/gh-action-pypi-publish@release/v1`, gated on `vars.PYPI_PUBLISH == 'true'`).
+  - Added `tests/test_v8_2_hardening_and_resilience.py` covering Rust `abi=800` PNG filter parity (`0..4`, RGB/RGBA), `NocaLiteBackend` fault injection, and concurrent `cdp_snapshot(all_tabs=True)`.
+
+### Changed
+- Extracted `CoordinatorFleetMixin` (`src/psycursis/coord_fleet.py`, `< 1,200` LOC governance gate) from `coord_swarm.py` (PR #7).
+- Extracted pure browser-level/window CDP helpers into leaf module `src/psycursis/backends/cdp_windows.py` (zero circular imports) and added structured logging/narrowed exceptions in `cdp.py` (PR #8).
+- Bumped package, registry, plugin, skill, Docker, Rust crate, and web deck manifests to **`8.2.0`** and Rust **`PSY_ABI_VERSION = 800`**.
+
 ## [8.1.0] — 2026-12-22 ("Wormhole Fleet & Choreography")
 
 ### Added

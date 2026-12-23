@@ -88,6 +88,15 @@ Subagents sharing a single window can claim exclusive ownership via `cursor_leas
 - **Zero-Friction Attach (`--auto-connect`):** Auto-discovers and connects to a running Chrome/Chromium DevTools endpoint on startup.
 - **Registry & Release Distribution:** Official MCP Registry descriptor (`server.json` for `io.github.Zero-State-LLC/psycursis`) and automated release pipeline (`.github/workflows/release.yml`), plus stdlib-only `examples/benchmark_suite.py`.
 
+## Apex Hardened (v8.2.0)
+
+- **Rust `abi=800` PNG Scanlines (`rust/psycursis-core/src/lib.rs`, `native_bridge.py`, `vision.py`):** Native `psy_png_unfilter_to_rgb` (all 5 filter modes `0..=4`, inline RGBA→RGB strip) and `psy_png_pack_scanlines` with transparent pure-Python fallback; zero external crates.
+- **Public Liveness & SSRF Guards (`http_transport.py`, `mesh.py`, `cli.py`):** `GET /health` serves minimal unauthenticated liveness while protecting telemetry behind Bearer auth; `FleetMesh` validates URL schemes, rejects embedded credentials, enforces optional `--allowed-fleet-hosts` / `PSYCURSIS_ALLOWED_FLEET_HOSTS`, and blocks plaintext remote `http://` Bearer tokens by default.
+- **Modular Extraction (`coord_fleet.py`, `backends/cdp_windows.py`):** `CoordinatorFleetMixin` relieves `coord_swarm.py` LOC pressure; leaf module `cdp_windows.py` isolates browser-level/window CDP helpers with zero circular imports and structured logging.
+- **Self-Healing Fleet & `--join` (`fleet.py`, `cli.py`):** `max_processes` budget pre-check, `check_and_heal()` / `fleet_manage(action="heal")`, and `--join` worker auto-registration with cancellable heartbeats.
+- **WebGL2 Gravity Sync & File Teleportation (`cdp_overlay_js.py`, `wormhole.py`):** Live `wormholeNexus` feeds `PsyWebGL.setWells(...)` (zero `.innerHTML`); `payload_type="file"` teleports SHA-256-verified chunked artifacts across cursors, windows, and remote workers.
+- **Concurrent Multi-Tab Snapshots:** `cdp_snapshot(all_tabs=True)` gathers DOM snapshots across all attached `cdp_pool` cursors concurrently.
+
 ## Wormhole Fleet & Choreography (v8.1.0)
 
 - **Singularity → Mitosis → Convergence (`cdp_overlay_js.py`, `cdp.py`):** DPR-scaled Canvas2D choreographer with `AI-01` (`PRIME_PID = 101`) breathing singularity, C¹ cubic Bézier + minimum-jerk ribbons, idle convergence, and `0%` idle CPU (zero `.innerHTML`).
