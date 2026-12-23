@@ -7,6 +7,7 @@ import hmac
 import json
 import urllib.parse
 import uuid
+from collections import OrderedDict
 from typing import Any
 
 from . import __version__
@@ -39,6 +40,10 @@ class StreamableHttpMcpServer:
         port: int = 8790,
         allowed_origins: list[str] | tuple[str, ...] | set[str] | None = None,
         auth_token: str | None = None,
+        max_body_bytes: int = 16 * 1024 * 1024,
+        max_sessions: int = 4096,
+        body_read_timeout_s: float = 15.0,
+        max_header_lines: int = 128,
     ) -> None:
         self.mcp_server = mcp_server
         self.host = host
@@ -49,11 +54,15 @@ class StreamableHttpMcpServer:
         self.auth_token: str | None = (
             (auth_token.strip() or None) if auth_token is not None else None
         )
+        self.max_body_bytes = max(1, int(max_body_bytes))
+        self.max_sessions = max(1, int(max_sessions))
+        self.body_read_timeout_s = max(0.05, float(body_read_timeout_s))
+        self.max_header_lines = max(8, int(max_header_lines))
         self._server: asyncio.AbstractServer | None = None
         self.bound_port: int | None = None
         self._sse_stop = asyncio.Event()
         self._sse_writers: set[asyncio.StreamWriter] = set()
-        self._sessions: set[str] = set()
+        self._sessions: OrderedDict[str, None] = OrderedDict()
         self._session_protocols: dict[str, str] = {}
         self._http_requests_total: int = 0
 
@@ -250,6 +259,7 @@ class StreamableHttpMcpServer:
         cursor_id: str,
         fps: float = 5.0,
         max_frames: int = 0,
+        cors_origin: str = "*",
     ) -> None:
         import base64 as _b64
 
@@ -263,12 +273,12 @@ class StreamableHttpMcpServer:
                 "HTTP/1.1 200 OK\r\n"
                 "Content-Type: multipart/x-mixed-replace; boundary=psyframe\r\n"
                 "Cache-Control: no-store\r\n"
-                "Access-Control-Allow-Origin: *\r\n"
+                f"Access-Control-Allow-Origin: {cors_origin}\r\n"
                 "Connection: close\r\n\r\n"
             ).encode("ascii")
             writer.write(head)
             await writer.drain()
-            while max_frames <= 0 or sent < max_frames:
+            while not self._sse_stop.is_set() and (max_frames <= 0 or sent < max_frames):
                 cdp = coord.cdp_pool.backend_for_cursor(cursor_id) or coord.cdp_backend
                 if cdp is None or not cdp.is_available():
                     break
@@ -292,7 +302,11 @@ class StreamableHttpMcpServer:
                     break
                 if max_frames > 0 and sent >= max_frames:
                     break
-                await asyncio.sleep(interval)
+                try:
+                    await asyncio.wait_for(self._sse_stop.wait(), timeout=interval)
+                    break
+                except asyncio.TimeoutError:
+                    pass
         except (ConnectionError, BrokenPipeError, asyncio.CancelledError):
             pass
         finally:
@@ -319,13 +333,61 @@ class StreamableHttpMcpServer:
             self._http_requests_total += 1
             path = raw_path.split("?", 1)[0]
             headers: dict[str, str] = {}
+            content_length_val: int | None = None
+            header_count = 0
             for line in lines[1:]:
                 if ":" in line:
+                    header_count += 1
+                    if header_count > self.max_header_lines:
+                        await self._write_response(
+                            writer,
+                            431,
+                            "Request Header Fields Too Large",
+                            "application/json",
+                            b'{"error":"Too many headers"}',
+                            cors_origin=resp_cors_origin,
+                        )
+                        return
                     k, v = line.split(":", 1)
-                    headers[k.strip().lower()] = v.strip()
-
-            content_length = int(headers.get("content-length", "0") or "0")
-            body = await reader.readexactly(content_length) if content_length > 0 else b""
+                    key = k.strip().lower()
+                    val = v.strip()
+                    if key == "content-length":
+                        try:
+                            parsed_len = int(val)
+                        except ValueError:
+                            parsed_len = -1
+                        if parsed_len < 0:
+                            await self._write_response(
+                                writer,
+                                400,
+                                "Bad Request",
+                                "application/json",
+                                b'{"error":"Invalid Content-Length"}',
+                                cors_origin=resp_cors_origin,
+                            )
+                            return
+                        if content_length_val is not None and content_length_val != parsed_len:
+                            await self._write_response(
+                                writer,
+                                400,
+                                "Bad Request",
+                                "application/json",
+                                b'{"error":"Conflicting Content-Length headers"}',
+                                cors_origin=resp_cors_origin,
+                            )
+                            return
+                        content_length_val = parsed_len
+                    elif key == "transfer-encoding" and "chunked" in val.lower():
+                        await self._write_response(
+                            writer,
+                            501,
+                            "Not Implemented",
+                            "application/json",
+                            b'{"error":"Chunked Transfer-Encoding not supported"}',
+                            cors_origin=resp_cors_origin,
+                        )
+                        return
+                    headers[key] = val
 
             has_origin = "origin" in headers
             origin = headers.get("origin")
@@ -402,6 +464,45 @@ class StreamableHttpMcpServer:
                     cors_origin=resp_cors_origin,
                 )
                 return
+
+            content_length = content_length_val or 0
+            if content_length > self.max_body_bytes:
+                await self._write_response(
+                    writer,
+                    413,
+                    "Payload Too Large",
+                    "application/json",
+                    b'{"error":"Payload Too Large"}',
+                    cors_origin=resp_cors_origin,
+                )
+                return
+            if content_length > 0:
+                try:
+                    body = await asyncio.wait_for(
+                        reader.readexactly(content_length), timeout=self.body_read_timeout_s
+                    )
+                except asyncio.TimeoutError:
+                    await self._write_response(
+                        writer,
+                        408,
+                        "Request Timeout",
+                        "application/json",
+                        b'{"error":"Request body read timeout"}',
+                        cors_origin=resp_cors_origin,
+                    )
+                    return
+                except asyncio.IncompleteReadError:
+                    await self._write_response(
+                        writer,
+                        400,
+                        "Bad Request",
+                        "application/json",
+                        b'{"error":"Truncated request body"}',
+                        cors_origin=resp_cors_origin,
+                    )
+                    return
+            else:
+                body = b""
 
             if method == "GET" and path == "/":
                 nst = native_status()
@@ -564,7 +665,13 @@ class StreamableHttpMcpServer:
                     max_frames = int(qs.get("max_frames", ["0"])[0])
                 except ValueError:
                     max_frames = 0
-                await self._stream_mjpeg(writer, cid, fps=fps, max_frames=max(0, max_frames))
+                await self._stream_mjpeg(
+                    writer,
+                    cid,
+                    fps=fps,
+                    max_frames=max(0, max_frames),
+                    cors_origin=resp_cors_origin or "*",
+                )
                 return
 
             if method == "GET" and path_only.startswith("/stream/"):
@@ -621,7 +728,29 @@ class StreamableHttpMcpServer:
             if method == "POST" and path.startswith("/control/"):
                 coord = self.mcp_server.coordinator
                 sub = path.split("/control/", 1)[1].strip()
-                data = json.loads(body.decode("utf-8")) if body else {}
+                try:
+                    data = json.loads(body.decode("utf-8")) if body else {}
+                except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+                    err_ctrl = json.dumps({"error": f"Invalid JSON: {exc}"}).encode("utf-8")
+                    await self._write_response(
+                        writer,
+                        400,
+                        "Bad Request",
+                        "application/json",
+                        err_ctrl,
+                        cors_origin=resp_cors_origin,
+                    )
+                    return
+                if not isinstance(data, dict):
+                    await self._write_response(
+                        writer,
+                        400,
+                        "Bad Request",
+                        "application/json",
+                        b'{"error":"Expected JSON object"}',
+                        cors_origin=resp_cors_origin,
+                    )
+                    return
                 if sub == "pause":
                     res = coord.set_paused(True)
                 elif sub == "resume":
@@ -780,7 +909,7 @@ class StreamableHttpMcpServer:
                     return
                 sid = headers.get("mcp-session-id", "").strip()
                 if sid:
-                    self._sessions.discard(sid)
+                    self._sessions.pop(sid, None)
                     self._session_protocols.pop(sid, None)
                 payload = json.dumps({"closed": True, "session_id": sid or None}).encode("utf-8")
                 await self._write_response(
@@ -816,7 +945,7 @@ class StreamableHttpMcpServer:
                     )
                     return
                 try:
-                    msg: dict[str, Any] = json.loads(body.decode("utf-8"))
+                    msg_raw: Any = json.loads(body.decode("utf-8"))
                 except (UnicodeDecodeError, json.JSONDecodeError) as exc:
                     err = json.dumps(
                         {
@@ -834,6 +963,24 @@ class StreamableHttpMcpServer:
                         cors_origin=resp_cors_origin,
                     )
                     return
+                if not isinstance(msg_raw, dict):
+                    err = json.dumps(
+                        {
+                            "jsonrpc": "2.0",
+                            "id": None,
+                            "error": {"code": -32600, "message": "Invalid Request: expected JSON object"},
+                        }
+                    ).encode("utf-8")
+                    await self._write_response(
+                        writer,
+                        400,
+                        "Bad Request",
+                        "application/json",
+                        err,
+                        cors_origin=resp_cors_origin,
+                    )
+                    return
+                msg: dict[str, Any] = msg_raw
 
                 extra_headers: dict[str, str] = {}
                 req_sid = headers.get("mcp-session-id", "").strip()
@@ -841,9 +988,13 @@ class StreamableHttpMcpServer:
                 sid = ""
                 if is_initialize:
                     sid = uuid.uuid4().hex
-                    self._sessions.add(sid)
+                    while len(self._sessions) >= self.max_sessions:
+                        evicted, _ = self._sessions.popitem(last=False)
+                        self._session_protocols.pop(evicted, None)
+                    self._sessions[sid] = None
                     extra_headers["Mcp-Session-Id"] = sid
                 elif req_sid and req_sid in self._sessions:
+                    self._sessions.move_to_end(req_sid)
                     extra_headers["Mcp-Session-Id"] = req_sid
 
                 resp = await self.mcp_server.handle_message(msg)

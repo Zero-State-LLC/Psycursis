@@ -719,6 +719,8 @@ class MultiCursorMcpServer:
 
     async def handle_message(self, msg: dict[str, Any]) -> dict[str, Any] | None:
         """Process one decoded JSON-RPC 2.0 request or notification."""
+        if not isinstance(msg, dict):
+            return self._err(None, -32600, "Invalid Request: expected JSON object")
         method = msg.get("method")
         req_id = msg.get("id")
         params = msg.get("params") or {}
