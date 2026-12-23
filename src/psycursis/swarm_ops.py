@@ -75,7 +75,7 @@ class ReflexCompiler:
             if not isinstance(item, dict):
                 continue
             # Support both explicit action dicts and TraceRecorder event dicts.
-            if "action" in item or "type" in item and item.get("type") in {"click", "type", "move", "scroll", "drag"}:
+            if "action" in item or ("type" in item and item.get("type") in {"click", "type", "move", "scroll", "drag"}):
                 step = dict(item)
                 step.setdefault("action", step.get("type"))
                 compiled_steps.append(redact_sensitive_data(step))
