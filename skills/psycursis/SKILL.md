@@ -24,7 +24,8 @@ Pass `--tool-profile` when launching the MCP server to minimize prompt token cos
 2. **Inspect honesty:** Call `pool_capabilities` to confirm whether true parallel drags (`cdp_pointer`/`cdp_touch`, `x11_mpx`, `os_multitouch`) or `serialized_fallback` is active.
 3. **Snapshot compact refs:** Call `cdp_snapshot` once to stamp stable DOM refs (`e1`, `e2`, ...).
 4. **Batch in one turn:** Dispatch concurrent clicks, drags, scrolls, and typing using `cursor_batch` (with `observe: true` for deltas) or `fill_form_parallel`.
-5. **Clean up:** Always call `pool_close` when finished.
+5. **Check in the same call:** Add `expect` to clicks, typing, key presses, selections, navigation, or batch actions, e.g. `"expect": {"text": "1 item in cart"}`, or `{"change": true}` when you only need to know that something happened. Read `check.ok`; if it is `false`, `check.missing` says why. Do not trust a condition listed in `check.already_true`.
+6. **Clean up:** Always call `pool_close` when finished.
 
 ## High-Value Swarm Capabilities
 

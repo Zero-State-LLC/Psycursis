@@ -38,6 +38,7 @@ Updated by the entropy-reduction refactor on branch `refactor/entropy-reduction`
 | **Backends** | `src/psycursis/backends/multitouch.py` | 413 | Windows `PT_TOUCH` / Linux `/dev/uinput` MT Protocol B backend. |
 | **Capabilities** | `src/psycursis/capabilities.py` | 158 | Honest host/target tier & parallel-drag capability probe. |
 | **Orchestration** | `src/psycursis/coordinator.py` | 986 | Slim core `MultiCursorCoordinator` (pool, leases, policy, primitive ops, live pause gate) inheriting **5 domain mixins**. |
+| **Domain Primitives** | `src/psycursis/action_checks.py` | 275 | Self-checking actions: `parse_expect` and `run_checked` (look, act once, wait for the visible result, report what changed). |
 | **Browser-Beast v9** | `src/psycursis/ax_snapshot.py` | 182 | Compact/interactive/scoped AXTree formatter & CDP `Accessibility.getFullAXTree` merger. |
 | **Browser-Beast v9** | `src/psycursis/annotator.py` | 457 | Jev/LLM/direct/heuristic screenshot annotation planner, 5×7 bitmap PNG renderer, live overlay push. |
 | **Browser-Beast v9** | `src/psycursis/diff_engine.py` | 173 | Named `BaselineStore`, structural `diff_snapshots`, and SSIM/hotspot `diff_screenshots`. |
