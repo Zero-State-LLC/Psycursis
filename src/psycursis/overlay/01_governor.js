@@ -11,10 +11,15 @@
     let themeOverride = null; // null | 'dark' | 'light'
     let theme = 'dark';
     let reducedMotion = false;
+    const GPU_WIN_LEN = 16;
+    const gpuSamples = new Float32Array(GPU_WIN_LEN);
+    let gpuHead = 0;
+    let gpuCount = 0;
     let gpuMs = null;
     let gpuQuerySupported = false;
     let gpuQueryExt = null;
     let gpuPendingQuery = null;
+    let gpuQueryActive = false;
     let gpuIsSoftware = false;
     let lastTierChangeAt = 0;
     let flashTimestamps = [];
@@ -100,10 +105,26 @@
       }
     }
 
+    function recordGpuSample(ms) {
+      if (!Number.isFinite(ms) || ms < 0 || ms > 500) return;
+      gpuSamples[gpuHead] = ms;
+      gpuHead = (gpuHead + 1) % GPU_WIN_LEN;
+      if (gpuCount < GPU_WIN_LEN) gpuCount++;
+      const tmp = [];
+      for (let i = 0; i < gpuCount; i++) tmp.push(gpuSamples[i]);
+      tmp.sort((a, b) => a - b);
+      const mid = tmp.length >> 1;
+      const med = (tmp.length & 1) ? tmp[mid] : (tmp[mid - 1] + tmp[mid]) * 0.5;
+      gpuMs = Math.round(med * 1000) / 1000;
+    }
+
     function initGpuTimer(gl) {
       gpuQueryExt = null;
       gpuQuerySupported = false;
       gpuPendingQuery = null;
+      gpuQueryActive = false;
+      gpuHead = 0;
+      gpuCount = 0;
       gpuMs = null;
       if (!gl) return;
       try {
@@ -122,26 +143,30 @@
     }
 
     function beginGpuFrame(gl) {
+      gpuQueryActive = false;
       if (!gl || !gpuQueryExt || gpuPendingQuery) return;
       try {
         const q = gl.createQuery();
         if (!q) return;
         gl.beginQuery(gpuQueryExt.TIME_ELAPSED_EXT, q);
         gpuPendingQuery = q;
+        gpuQueryActive = true;
       } catch (_) {
         gpuPendingQuery = null;
+        gpuQueryActive = false;
       }
     }
 
     function endGpuFrame(gl) {
-      if (!gl || !gpuQueryExt || !gpuPendingQuery) return;
+      if (!gl || !gpuQueryExt || !gpuPendingQuery || !gpuQueryActive) return;
+      gpuQueryActive = false;
       try {
         gl.endQuery(gpuQueryExt.TIME_ELAPSED_EXT);
         const avail = gl.getQueryParameter(gpuPendingQuery, gl.QUERY_RESULT_AVAILABLE);
         const disjoint = gl.getParameter(gpuQueryExt.GPU_DISJOINT_EXT);
         if (avail && !disjoint) {
           const ns = gl.getQueryParameter(gpuPendingQuery, gl.QUERY_RESULT);
-          gpuMs = Math.round((Number(ns) / 1e6) * 1000) / 1000;
+          recordGpuSample(Number(ns) / 1e6);
           gl.deleteQuery(gpuPendingQuery);
           gpuPendingQuery = null;
         } else if (disjoint) {
@@ -161,7 +186,7 @@
         if (avail) {
           if (!disjoint) {
             const ns = gl.getQueryParameter(gpuPendingQuery, gl.QUERY_RESULT);
-            gpuMs = Math.round((Number(ns) / 1e6) * 1000) / 1000;
+            recordGpuSample(Number(ns) / 1e6);
           }
           gl.deleteQuery(gpuPendingQuery);
           gpuPendingQuery = null;
@@ -265,6 +290,9 @@
       resetStats() {
         ftHead = 0;
         ftCount = 0;
+        gpuHead = 0;
+        gpuCount = 0;
+        gpuQueryActive = false;
         gpuMs = null;
       },
     };

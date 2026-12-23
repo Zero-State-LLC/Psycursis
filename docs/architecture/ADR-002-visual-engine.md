@@ -71,9 +71,34 @@ Every pluggable visual effect registers with the core engine using this interfac
 
 ## Measurements
 
-Measured on WSL2 (`AMD RYZEN AI MAX+ 395`, `32` threads), Playwright Chrome-for-Testing at `1920×1080`, `GL_RENDERER: ANGLE (Mesa, llvmpipe (LLVM 22.1.2 256 bits), OpenGL ES 3.2)` (CPU software rasterizer). Hardware GPU frame time (`<= 2 ms @ 1080p`) is **`NOT MEASURED (WSL2 headless uses Mesa llvmpipe)`**; re-run `python examples/overlay_bench.py --cdp-url <url>` against a hardware-GPU Chromium/Edge instance to collect GPU timer queries.
+### 1. Hardware GPU — NVIDIA GeForce RTX 5060 Ti (`docs/benchmarks/v8_3_rtx5060ti_edge_interleaved.json` & `v8_3_rtx5060ti_edge_tiers.json`)
 
-### Interleaved Comparison (`docs/benchmarks/v8_3_visual_engine_interleaved.json`, `n=3`, `duration_s=1.5`, `0` discarded blocks)
+Measured on Windows `Microsoft Edge 159` (`headless=new`, `1920×1080`, `165 Hz`, `p95 = 6.2 ms`), `GL_RENDERER: ANGLE (NVIDIA, NVIDIA GeForce RTX 5060 Ti (0x00002D04) Direct3D11 vs_5_0 ps_5_0, D3D11)`, `EXT_disjoint_timer_query_webgl2: true` (16-sample rolling median, `n=3`).
+
+| Scenario | Legacy v8.2.0 | New WebGL2 Engine (`auto` / Tier 3) | GPU Time (median) | Change |
+|---|---:|---:|---:|---:|
+| `bare_page` | — | 25.74 ms/s (p95 6.2 ms) | — | Reference |
+| `idle_1c` (`idle_raf=0`) | 57.84 ms/s | **29.50 ms/s** | — | +3.76 ms/s vs bare |
+| `active_1c` (165 fps) | 94.79 ms/s (script 25.05) | 124.38 ms/s (script 62.23) | 2.633 ms *(0.090 ms rep 2)* | Full Tier 3 FX |
+| `active_16c` (165 fps) | 214.04 ms/s (script 122.91) | **187.85 ms/s** (script 77.28) | **0.352 ms** | 1.14× mt / 1.59× JS |
+| `active_64c` (165 fps) | 459.88 ms/s (script 302.09) | **202.57 ms/s** (script **104.22**) | **0.390 ms** | **2.27× mt / 2.90× JS** |
+| `screenshot_leak` (16c) | 469,110 px (raw CDP) | **0 px** (`agent_identical: true`, 56.89 ms) | — | **100% clean** |
+| `fill_form_parallel` (ON vs OFF) | — | 79.04 ms vs 69.63 ms | — | +9.4 ms (8 inputs) |
+| `parallel_drag` (ON vs OFF) | — | 182.21 ms vs 183.09 ms | — | -0.88 ms |
+| `single_drag_hybrid` (ON vs OFF) | — | 166.82 ms vs 168.97 ms | — | -2.15 ms |
+| 60s 64-cursor JS heap soak | `NOT MEASURED` | **+0.047 MB** (~10k frames @ 165 Hz) | — | Flat |
+
+**Per-Tier Breakdown (RTX 5060 Ti, 165 Hz, `n=3`, `duration_s=1.5`):**
+
+| Profile | Active 1c | Active 16c | Active 64c | GPU ms/frame (1c / 16c / 64c) |
+|---|---:|---:|---:|---:|
+| `minimal` (Tier 1: core + mitosis + futures) | **81.47 ms/s** | **95.32 ms/s** | **132.28 ms/s** (`0.80 ms/frame`) | **0.012 / 0.015 / 0.035 ms** |
+| `standard` (Tier 2: + lens + light) | 102.03 ms/s | 192.28 ms/s | 218.23 ms/s | 0.589 / 0.119 / 0.143 ms |
+| `spectacle` (Tier 3: + ink FBO fluid) | 119.99 ms/s | 199.99 ms/s | 223.93 ms/s | 0.088 / 2.263 / 2.486 ms |
+
+### 2. WSL2 Software WebGL2 (`docs/benchmarks/v8_3_visual_engine_interleaved.json`)
+
+Measured on WSL2 (`AMD RYZEN AI MAX+ 395`, `32` threads), Playwright Chrome-for-Testing at `1920×1080`, `GL_RENDERER: ANGLE (Mesa, llvmpipe (LLVM 22.1.2 256 bits), OpenGL ES 3.2)` (CPU software rasterizer; hardware GPU time `NOT MEASURED`).
 
 | Scenario | Legacy v8.2.0 | New WebGL2 Engine | Change |
 |---|---:|---:|---:|
@@ -88,5 +113,5 @@ Measured on WSL2 (`AMD RYZEN AI MAX+ 395`, `32` threads), Playwright Chrome-for-
 | `single_drag_hybrid` (ON vs OFF) | — | 1487.53 ms vs 1503.65 ms | -1.1% (faster ON) |
 | 60s 64-cursor JS heap soak | `NOT MEASURED` | **+0.009 MB** (1.714 → 1.723 MB, 60.04 s) | Flat |
 
-*Note:* Stage 0 standalone baseline (`docs/benchmarks/v8_2_overlay_baseline.json`) recorded `idle_1c` = 140.93 ms/s and `active_64c` = 664.91 ms/s (p95 1245.0 ms). Raw hardware GPU time remains `NOT MEASURED (WSL2 headless uses Mesa llvmpipe)`.
+*Note:* Stage 0 standalone baseline (`docs/benchmarks/v8_2_overlay_baseline.json`) recorded `idle_1c` = 140.93 ms/s and `active_64c` = 664.91 ms/s (p95 1245.0 ms).
 

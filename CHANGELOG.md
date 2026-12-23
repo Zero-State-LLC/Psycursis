@@ -16,6 +16,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - **Stdlib Overlay Benchmark & CI Regression Checks (`examples/overlay_bench.py`, `tests/test_overlay_engine.py`, `.github/workflows/ci.yml`):** Interleaved benchmark suite with `/proc/stat` spike discarding and `--cdp-url` support, plus automated unit + Chromium overlay matrix tests.
 
 ### Changed
+- Fixed `EXT_disjoint_timer_query_webgl2` active-query tracking in `01_governor.js` (prevents unmatched `gl.endQuery`) and added a 16-sample rolling median GPU timer; benchmarked on hardware **RTX 5060 Ti** (`Edge 159`, `1920×1080`, `165 Hz`, `Direct3D11`: `minimal` 64c `132.28 ms/s` / `0.035 ms` GPU, `auto`/Tier 3 64c `202.57 ms/s` / `0.390 ms` GPU vs legacy `459.88 ms/s`; `0 px` agent screenshot leak; `+0.047 MB` 60s heap soak).
 - Hybrid-mode visual updates in `backends/cdp.py` now dispatch via a bounded, ordered fire-and-forget `asyncio.Queue` so real input never waits on visuals (`pointer` mode remains awaited).
 - Fixed duplicate click ripple and `c.phase` → `c.state === 'active'` gravity-well check; removed infinite `psyPrimeBreathe` CSS keyframe.
 - Updated `README.md` and `docs/ARCHITECTURE.md` Rust ABI references from `abi=750` to `abi=800`.

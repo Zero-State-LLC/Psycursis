@@ -80,22 +80,45 @@ Reproduce locally with `python examples/benchmark_suite.py` (stdlib + `psycursis
 
 *Saved artifacts: [`docs/benchmarks/v8_0_benchmark_results.json`](./docs/benchmarks/v8_0_benchmark_results.json) · [`docs/benchmarks/v8_0_dogfood_report.json`](./docs/benchmarks/v8_0_dogfood_report.json) (`overall_ok: true`, all 3 decks `100/100` A11y, `0` layout overlaps at `780×437` & `1280×800`, `0` console errors, `cdp_perf_audit` grade `A`).*
 
-### Modular WebGL2 Visual Overlay Engine (WSL2, Interleaved Medians, `n=3`)
+### Modular WebGL2 Visual Overlay Engine (Hardware GPU & WSL2)
 
-Reproduce with `python examples/overlay_bench.py --compare-old-js <old.js> --repeats 3` (pass `--cdp-url <url>` to measure on a hardware GPU host). Measured on WSL2 Chrome-for-Testing at `1920×1080` (`GL_RENDERER: ANGLE (Mesa, llvmpipe (LLVM 22.1.2 256 bits), OpenGL ES 3.2)` — CPU software rasterizer; hardware GPU frame time `<= 2 ms` is `NOT MEASURED`).
+Reproduce locally with `python examples/overlay_bench.py --compare-old-js <old.js> --repeats 3` (add `--cdp-url http://127.0.0.1:9222` to target an external Chromium/Edge instance). Configure profiles with `--visual-profile {auto,off,minimal,standard,spectacle}`.
+
+#### Hardware GPU — NVIDIA GeForce RTX 5060 Ti (`Edge 159`, `1920×1080`, `165 Hz`, Direct3D11, `n=3` medians)
+
+*`GL_RENDERER: ANGLE (NVIDIA, NVIDIA GeForce RTX 5060 Ti (0x00002D04) Direct3D11 vs_5_0 ps_5_0, D3D11)` — GPU time measured via `EXT_disjoint_timer_query_webgl2` (rolling median). Note that headless Edge runs at **165 Hz** (`6.2 ms/frame`, 2.75× more frames/sec than 60 Hz); `minimal` uses **0.49–0.80 ms main-thread per frame**.*
+
+| Scenario / Profile | Legacy v8.2.0 | `minimal` (Tier 1) | `standard` (Tier 2) | `spectacle` (Tier 3) |
+|---|---:|---:|---:|---:|
+| Bare page (no overlay) | — | **25.74 ms/s** (p95 6.2 ms) | — | — |
+| Idle 1 cursor (`0` rAF) | 57.84 ms/s | — | — | **29.50 ms/s** *(auto, +3.76 ms/s vs bare)* |
+| Active 1 cursor (165 fps) | 94.79 ms/s (p95 6.2 ms) | **81.47 ms/s** (`0.012 ms` GPU) | 102.03 ms/s (`0.589 ms` GPU) | 119.99 ms/s (`0.088 ms` GPU) |
+| Active 16 cursors (165 fps) | 214.04 ms/s (p95 6.2 ms) | **95.32 ms/s** (**2.25× faster**, `0.015 ms` GPU) | 192.28 ms/s (`0.119 ms` GPU) | 199.99 ms/s (`2.263 ms` GPU)* |
+| Active 64 cursors (165 fps) | 459.88 ms/s (p95 6.2 ms) | **132.28 ms/s** (**3.48× faster**, `0.035 ms` GPU) | 218.23 ms/s (**2.11× faster**, `0.143 ms` GPU) | 223.93 ms/s (**2.05× faster**, `2.486 ms` GPU)* |
+
+*\*In the separate interleaved run (`v8_3_rtx5060ti_edge_interleaved.json`), `current` (Tier 3 `spectacle`) measured **187.85 ms/s** (`0.352 ms` GPU) at 16c and **202.57 ms/s** (`0.390 ms` GPU, JS `script` 302.09 → **104.22 ms/s**, **2.90× lower**) at 64c.*
+
+| Safety & Action-Path Check (RTX 5060 Ti, Edge 159) | Legacy / Raw | New WebGL2 Engine | Result |
+|---|---:|---:|---|
+| Agent screenshot leak (16c) | 469,110 changed px (raw CDP) | **0 px** (`byte_identical: true`, 56.89 ms) | **100% clean** |
+| 60s 64-cursor JS heap delta | NOT MEASURED | **+0.047 MB** (~10k frames @ 165 Hz) | Flat |
+| `fill_form_parallel` (ON vs OFF) | — | 79.04 ms vs 69.63 ms | +9.4 ms (8 inputs) |
+| `parallel_drag` (ON vs OFF) | — | 182.21 ms vs 183.09 ms | **-0.88 ms** |
+| `single_drag_hybrid` (ON vs OFF) | — | 166.82 ms vs 168.97 ms | **-2.15 ms** |
+
+#### WSL2 Software WebGL2 (`Chrome 159`, `Mesa llvmpipe`, `1920×1080`, `60 Hz`, `n=3` medians)
 
 | Scenario | Legacy v8.2.0 | New WebGL2 Engine | Change |
 |---|---:|---:|---:|
 | Bare page | — | **19.70 ms/s** (p95 16.70 ms) | Reference |
 | Idle 1 cursor (`0` rAF) | 56.58 ms/s | **0.50 ms/s** | **113× lower** |
-| Active 1 cursor | 70.18 ms/s (p95 66.74 ms) | **60.84 ms/s** (p95 **16.73 ms**) | **4.0× smoother p95** |
 | Active 16 cursors | 120.23 ms/s (p95 104.23 ms) | **64.88 ms/s** (p95 **25.05 ms**) | **1.85× faster, 4.16× smoother p95** |
 | Active 64 cursors | 328.12 ms/s (p95 497.48 ms) | **82.27 ms/s** (p95 **33.40 ms**) | **3.99× faster, 14.9× smoother p95** |
 | Agent screenshot leak (16c) | 5,073 px (Stage 0) | **0 px** (`byte_identical: true`, 95.46 ms) | **100% clean** |
 | 60s 64-cursor JS heap delta | NOT MEASURED | **+0.009 MB** (1.714 → 1.723 MB) | Flat |
-| Action latency (ON vs OFF) | — | `fill_form_parallel` 3572 vs 3549 ms · `parallel_drag` 382 vs 372 ms · `single_drag_hybrid` 1488 vs 1504 ms | Within noise |
+| Hardware GPU time | NOT MEASURED | NOT MEASURED | Mesa `llvmpipe` (CPU) |
 
-*Saved artifacts: [`docs/benchmarks/v8_2_overlay_baseline.json`](./docs/benchmarks/v8_2_overlay_baseline.json) · [`docs/benchmarks/v8_3_visual_engine_interleaved.json`](./docs/benchmarks/v8_3_visual_engine_interleaved.json) · Design ADR: [`docs/architecture/ADR-002-visual-engine.md`](./docs/architecture/ADR-002-visual-engine.md).* Configure profiles via `--visual-profile {auto,off,minimal,standard,spectacle}`.
+*Saved artifacts: [`docs/benchmarks/v8_3_rtx5060ti_edge_interleaved.json`](./docs/benchmarks/v8_3_rtx5060ti_edge_interleaved.json) · [`docs/benchmarks/v8_3_rtx5060ti_edge_tiers.json`](./docs/benchmarks/v8_3_rtx5060ti_edge_tiers.json) · [`docs/benchmarks/v8_2_overlay_baseline.json`](./docs/benchmarks/v8_2_overlay_baseline.json) · [`docs/benchmarks/v8_3_visual_engine_interleaved.json`](./docs/benchmarks/v8_3_visual_engine_interleaved.json) · Design ADR: [`docs/architecture/ADR-002-visual-engine.md`](./docs/architecture/ADR-002-visual-engine.md).*
 
 ---
 
