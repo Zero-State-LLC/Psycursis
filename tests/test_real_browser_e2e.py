@@ -23,6 +23,11 @@ from psycursis.coordinator import MultiCursorCoordinator
 EXAMPLES_DIR = Path(__file__).resolve().parent.parent / "examples"
 
 
+class _ThreadingHttpServer(socketserver.ThreadingTCPServer):
+    allow_reuse_address = True
+    daemon_threads = True
+
+
 def _find_runnable_browser() -> str | None:
     candidates = [b for b in discover_browsers() if not b["is_snap_stub"] and b["platform"] != "wsl_host"]
     return str(candidates[0]["path"]) if candidates else None
@@ -45,7 +50,7 @@ def test_real_chromium_hybrid_cdp_obstacle_course() -> None:
     assert binary is not None
 
     handler = functools.partial(http.server.SimpleHTTPRequestHandler, directory=str(EXAMPLES_DIR))
-    httpd = socketserver.TCPServer(("127.0.0.1", 0), handler)
+    httpd = _ThreadingHttpServer(("127.0.0.1", 0), handler)
     port = httpd.server_address[1]
     thread = threading.Thread(target=httpd.serve_forever, daemon=True)
     thread.start()
@@ -109,7 +114,7 @@ def test_real_chromium_apex_contexts_mock_capture_upload_and_healer() -> None:
     assert binary is not None
 
     handler = functools.partial(http.server.SimpleHTTPRequestHandler, directory=str(EXAMPLES_DIR))
-    httpd = socketserver.TCPServer(("127.0.0.1", 0), handler)
+    httpd = _ThreadingHttpServer(("127.0.0.1", 0), handler)
     port = httpd.server_address[1]
     thread = threading.Thread(target=httpd.serve_forever, daemon=True)
     thread.start()
@@ -231,7 +236,7 @@ def test_real_chromium_isolated_persona_tabs_and_live_ssim_matrix() -> None:
     assert binary is not None
 
     handler = functools.partial(http.server.SimpleHTTPRequestHandler, directory=str(EXAMPLES_DIR))
-    httpd = socketserver.TCPServer(("127.0.0.1", 0), handler)
+    httpd = _ThreadingHttpServer(("127.0.0.1", 0), handler)
     port = httpd.server_address[1]
     thread = threading.Thread(target=httpd.serve_forever, daemon=True)
     thread.start()
@@ -269,14 +274,21 @@ def test_real_chromium_isolated_persona_tabs_and_live_ssim_matrix() -> None:
                 b2 = coord.cdp_pool.backend_for_cursor("c2")
                 assert b1 is not None and b2 is not None
 
-                # Wait briefly for both isolated tabs to finish loading the HTTP origin
+                # Wait for both isolated tabs to finish loading the HTTP origin
+                expected_state = f"http://127.0.0.1:{port}|complete"
                 for b in (b1, b2):
-                    for _ in range(25):
-                        r = await b.send("Runtime.evaluate", {"expression": "location.origin", "returnByValue": True})
-                        origin = str(r.get("result", {}).get("value") or "")
-                        if origin.startswith(f"http://127.0.0.1:{port}"):
+                    loaded = False
+                    for _ in range(100):
+                        r = await b.send(
+                            "Runtime.evaluate",
+                            {"expression": "location.origin + '|' + document.readyState", "returnByValue": True},
+                        )
+                        state = str(r.get("result", {}).get("value") or "")
+                        if state == expected_state:
+                            loaded = True
                             break
                         await asyncio.sleep(0.1)
+                    assert loaded, f"Isolated tab failed to reach {expected_state!r} within 10s (last={state!r})"
 
                 # Write distinct cookie + localStorage per cursor
                 await b1.send(
