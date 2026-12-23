@@ -253,6 +253,7 @@ class CdpMultiPointerBackend:
                     await asyncio.sleep(delay_ms / 1000.0)
                 fail_reason = matched.get("fail_reason")
                 if fail_reason:
+                    self.send_visual_signal(None, {"fault_level": 0.85, "ttl_ms": 2200})
                     await self.send(
                         "Fetch.failRequest",
                         {"requestId": req_id, "errorReason": str(fail_reason)},
@@ -260,6 +261,8 @@ class CdpMultiPointerBackend:
                     return
                 status = matched.get("status")
                 if status is not None:
+                    if int(status) >= 500:
+                        self.send_visual_signal(None, {"fault_level": 0.85, "ttl_ms": 2200})
                     body_raw = str(matched.get("body", "")).encode("utf-8")
                     headers = [
                         {
@@ -623,6 +626,16 @@ class CdpMultiPointerBackend:
 
     def _pointer_id(self, slot: CursorSlot) -> int:
         return 101 + slot.index
+
+    def send_visual_signal(self, slot: CursorSlot | None, signal: dict[str, Any]) -> None:
+        """Queue a non-blocking semantic signal update for the WebGL2 overlay."""
+        if not self._runtime_injected or not self.is_available():
+            return
+        pid_js = str(self._pointer_id(slot)) if slot is not None else "null"
+        self._enqueue_visual(
+            f"window.__psycursis && typeof window.__psycursis.setSignal === 'function' "
+            f"&& window.__psycursis.setSignal({pid_js}, {json.dumps(signal)})"
+        )
 
     async def _eval_runtime(self, js_expr: str) -> dict[str, Any]:
         await self.ensure_pointer_runtime()

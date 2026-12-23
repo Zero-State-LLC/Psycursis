@@ -371,6 +371,49 @@ def test_live_chromium_overlay_matrix() -> None:
                 await cdp.ensure_pointer_runtime()
                 assert (await _eval(cdp, "window.__psycursis.initSingularity(640, 360, '#E53935', 'AI-01')"))["ok"] is True
 
+                # 6b. Semantic visual feedback channels & zero idle rAF on WebGL2
+                await cdp.send(
+                    "Emulation.setDeviceMetricsOverride",
+                    {"width": 1280, "height": 720, "deviceScaleFactor": 1, "mobile": False},
+                )
+                await cdp.navigate(f"{base_url}/dark")
+                await cdp.ensure_pointer_runtime()
+                await _eval(
+                    cdp,
+                    """(() => {
+                        window.__psycursis.initSingularity(320, 240, '#22d3ee', 'AI-01');
+                        window.__psycursis.visualMove(102, 460, 240, '#a78bfa', 'AI-02');
+                        window.__psycursis.setHumanBubble(520, 320, 90, true);
+                        window.__psycursis.setSignal(101, { kind: 'heal', confidence: 0.62, healed: true, ttl_ms: 450 });
+                        window.__psycursis.setSignal(102, { lease_ttl_ms: 500, load: 0.8, stress: 0.9, ttl_ms: 450, guarded_rects: [{ x: 100, y: 100, w: 120, h: 60 }] });
+                        window.__psycursis.setSignal(null, { fault_level: 0.7, ttl_ms: 450, ink_pulse: { x: 320, y: 240, vx: 200, vy: -80, color: '#22d3ee' } });
+                        window.__psycursis.setCursorMeta(101, { state: 'escalated', confidence: 0.55, latency_ms: 680 }, '#f59e0b', 'AI-01');
+                    })()""",
+                )
+                sem = await _eval(cdp, "window.__psycursis.semanticState()")
+                assert sem["signals_seen"] >= 3
+                assert sem["human_bubble"] is True
+                assert sem["guarded_rects"] == 1
+                assert sem["lens_focus_cursors"] >= 1
+                assert sem["leased_cursors"] >= 1
+                assert sem["stressed_cursors"] >= 2
+                assert sem["loaded_cursors"] >= 1
+                assert sem["fault_level"] >= 0.69
+                await _eval(
+                    cdp,
+                    """(() => {
+                        window.__psycursis.setHumanBubble(0, 0, 90, false);
+                        window.__psycursis.setSignal(102, { load: 0, lease_ttl_ms: 0, clear_guarded: true });
+                        window.__psycursis.converge(0);
+                    })()""",
+                )
+                # Let any async lens CSP probeTimer settle before asserting idle rAF == 0
+                await asyncio.sleep(0.35)
+                sem_r0 = await _wait_idle(timeout_s=5.5)
+                await asyncio.sleep(0.6)
+                sem_r1 = (await _eval(cdp, "window.__psycursis.getVisualStats()"))["raf_count"]
+                assert sem_r1 == sem_r0, f"Semantic overlay kept scheduling rAF after expiry ({sem_r0} -> {sem_r1})"
+
                 # 7. WEBGL_lose_context recovery & no-WebGL2 Canvas2D fallback
                 await cdp.send(
                     "Emulation.setDeviceMetricsOverride",

@@ -459,7 +459,29 @@ class MultiCursorCoordinator(
         slot.owner = owner
         if pane is not None:
             slot.pane = pane
+        self._sync_lease_visual(slot, lease)
         return lease.to_dict()
+
+    def _sync_lease_visual(self, slot: CursorSlot, lease: CursorLease | None) -> None:
+        cdp = self._cdp_for_cursor(slot, self.default_target)
+        if cdp is None:
+            return
+        rects = [
+            {
+                "x": item.bounds.x,
+                "y": item.bounds.y,
+                "w": item.bounds.width,
+                "h": item.bounds.height,
+                "kind": "lease",
+            }
+            for item in self.leases.values()
+            if item.bounds is not None
+        ]
+        if lease is not None:
+            ttl_ms = int(max(1000.0, (lease.expires_at - time.time()) * 1000.0)) if lease.expires_at is not None else 15000
+            cdp.send_visual_signal(slot, {"lease_ttl_ms": ttl_ms, "load": 0.65, "guarded_rects": rects})
+        else:
+            cdp.send_visual_signal(slot, {"lease_ttl_ms": 0, "load": 0.0, "guarded_rects": rects, "clear_guarded": not rects})
 
     def release_cursor(
         self,
@@ -493,6 +515,10 @@ class MultiCursorCoordinator(
                 if cid in self.slots:
                     self.slots[cid].owner = None
                 released.append(cid)
+        for cid in released:
+            rel_slot = self.slots.get(cid)
+            if rel_slot is not None:
+                self._sync_lease_visual(rel_slot, None)
         return {"released": released}
 
     def get_tuning(self) -> dict[str, Any]:
