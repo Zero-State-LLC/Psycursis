@@ -24,3 +24,7 @@ file. A human reviews every entry marked LOOSENED.
 - tightened overlay_idle_raf_delta: recorded 0
 - tightened overlay_gl_draw_sites: recorded 14
 - tightened overlay_dom_nodes_16c: recorded 20
+
+## 2026-12-22 22:58 PST: update (tightened)
+
+- tightened python-unit: collected 164 -> 176
