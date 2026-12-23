@@ -301,15 +301,61 @@ def export_ui_qa_metrics(results: dict[str, Any], out_path: Path | str) -> Path:
         "layout_overlap_total": int(results.get("layout_overlap_total", 0)),
         "screenshot_leak_pixels": int(results.get("screenshot_leak_pixels", 0)),
         "overlay_idle_raf_delta": int(results.get("overlay_idle_raf_delta", 0)),
+        "overlay_active_draw_calls_16c": int(results.get("overlay_active_draw_calls_16c", 0)),
+        "overlay_dom_nodes_16c": int(results.get("overlay_dom_nodes_16c", 0)),
         "matrix_min_ssim": float(results.get("matrix_min_ssim", 1.0)),
     }
     return atomic_write_json(out_path, metrics)
+
+
+def export_trace_cinema_bundle(
+    candidate_events: list[dict[str, Any]],
+    *,
+    baseline_events: list[dict[str, Any]] | None = None,
+    pawl_report: dict[str, Any] | None = None,
+    out_path: Path | str,
+    label: str = "Pawl Diff Bundle",
+) -> Path:
+    """Write a redacted 1-click Trace Cinema Ghost Diff bundle (`.psycursis-diff.json`)."""
+    safe_cand: list[dict[str, Any]] = [
+        redact_sensitive_data(ev) for ev in (candidate_events or []) if isinstance(ev, dict)
+    ]
+    safe_base: list[dict[str, Any]] = [
+        redact_sensitive_data(ev) for ev in (baseline_events or []) if isinstance(ev, dict)
+    ]
+    safe_pawl: dict[str, Any] | None = None
+    if isinstance(pawl_report, dict):
+        safe_pawl = normalize_pawl_report(pawl_report)
+        safe_cand.append(
+            {
+                "type": "pawl_gate",
+                "action": "pawl_gate",
+                "agent": "PAWL",
+                "status": "fail" if safe_pawl["blocked"] else "pass",
+                "blocked": safe_pawl["blocked"],
+                "tightened": safe_pawl["tightened"],
+                "rules": safe_pawl["rules"],
+                "conf": 1.0,
+                "latency_ms": 0,
+                "x": 0.5,
+                "y": 0.5,
+            }
+        )
+    bundle = {
+        "format": "psycursis-diff-bundle-v1",
+        "meta": {"label": redact_sensitive_text(str(label))[:80], "created_at": round(time.time(), 4)},
+        "candidate": safe_cand,
+        "baseline": safe_base,
+        "pawl_report": safe_pawl,
+    }
+    return atomic_write_json(out_path, bundle)
 
 
 __all__ = [
     "PAWL_REPO_URL",
     "PAWL_SCHEMA_VERSION",
     "PawlReportWatcher",
+    "export_trace_cinema_bundle",
     "export_ui_qa_junit",
     "export_ui_qa_metrics",
     "normalize_pawl_report",

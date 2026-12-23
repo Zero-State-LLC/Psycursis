@@ -180,5 +180,25 @@ def test_ui_qa_junit_and_metrics_exporters(tmp_path: Path) -> None:
         "layout_overlap_total": 0,
         "screenshot_leak_pixels": 0,
         "overlay_idle_raf_delta": 0,
+        "overlay_active_draw_calls_16c": 0,
+        "overlay_dom_nodes_16c": 0,
         "matrix_min_ssim": 0.99,
     }
+
+
+def test_export_trace_cinema_bundle(tmp_path: Path) -> None:
+    from psycursis.pawl_bridge import export_trace_cinema_bundle
+
+    out = export_trace_cinema_bundle(
+        [{"agent": "AI-01", "action": "click", "x": 0.2, "y": 0.3, "note": "Bearer secret1234567890"}],
+        baseline_events=[{"agent": "AI-01", "action": "click", "x": 0.21, "y": 0.31}],
+        pawl_report={"schema_version": 1, "kind": "guard", "status": "fail", "problems": [{"code": "SKIP_ADDED"}]},
+        out_path=tmp_path / "diff.psycursis-diff.json",
+        label="PR Guard Diff",
+    )
+    data = json.loads(out.read_text(encoding="utf-8"))
+    assert data["format"] == "psycursis-diff-bundle-v1"
+    assert "secret1234567890" not in json.dumps(data)
+    assert len(data["baseline"]) == 1
+    assert data["candidate"][-1]["type"] == "pawl_gate"
+    assert data["candidate"][-1]["blocked"] is True

@@ -83,6 +83,29 @@ extract = "json:screenshot_leak_pixels"
 ci_only = true
 tolerance = 0
 
+[[metric]]
+name = "overlay_idle_raf_delta"
+command = "python3 examples/pawl_ui_qa_check.py --metric overlay_idle_raf_delta"
+direction = "down"
+extract = "json:overlay_idle_raf_delta"
+ci_only = true
+tolerance = 0
+
+[[metric]]
+name = "overlay_gl_draw_sites"
+command = "python3 -c \"from pathlib import Path; print(sum(p.read_text(encoding='utf-8').count('gl.drawArrays') for p in Path('src/psycursis/overlay').glob('*.js')))\""
+direction = "down"
+extract = "regex:([0-9]+)"
+tolerance = 0
+
+[[metric]]
+name = "overlay_dom_nodes_16c"
+command = "python3 examples/pawl_ui_qa_check.py --metric overlay_dom_nodes_16c"
+direction = "down"
+extract = "json:overlay_dom_nodes_16c"
+ci_only = true
+tolerance = 4
+
 [guard]
 extra_protected = [
   "tests/test_architecture_governance.py",
