@@ -10,9 +10,19 @@ import uuid
 from typing import Any
 
 from . import __version__
+from .ag_ui import (
+    AG_UI_PROTOCOL_VERSION,
+    build_state_snapshot,
+    format_ag_ui_sse,
+    make_run_finished,
+    make_run_started,
+    make_state_snapshot,
+    translate_bus_event_to_ag_ui,
+)
 from .mcp_schemas import _PROMPT_DEFINITIONS, _RESOURCE_DEFINITIONS, _SUPPORTED_PROTOCOLS
 from .mcp_server import MultiCursorMcpServer
 from .native_bridge import native_status
+from .pawl_bridge import publish_pawl_verdict
 
 
 def _prom_escape(val: Any) -> str:
@@ -149,20 +159,63 @@ class StreamableHttpMcpServer:
         writer.write(header + body)
         await writer.drain()
 
-    async def _stream_events(self, writer: asyncio.StreamWriter) -> None:
+    async def _stream_events(
+        self,
+        writer: asyncio.StreamWriter,
+        *,
+        ag_ui_format: bool = False,
+        thread_id: str | None = None,
+        run_id: str | None = None,
+        oneshot: bool = False,
+        command_text: str | None = None,
+        cors_origin: str = "*",
+    ) -> None:
         coord = self.mcp_server.coordinator
         bus = coord.event_bus
         queue = bus.subscribe()
         self._sse_writers.add(writer)
+        tid = str(thread_id or "psycursis-default")
+        rid = str(run_id or uuid.uuid4().hex[:12])
         try:
             head = (
                 "HTTP/1.1 200 OK\r\n"
                 "Content-Type: text/event-stream\r\n"
                 "Cache-Control: no-cache\r\n"
-                "Access-Control-Allow-Origin: *\r\n"
+                f"Access-Control-Allow-Origin: {cors_origin}\r\n"
                 "Connection: keep-alive\r\n\r\n"
             ).encode("ascii")
             writer.write(head)
+            if ag_ui_format:
+                writer.write(format_ag_ui_sse(make_run_started(tid, rid)))
+                writer.write(format_ag_ui_sse(make_state_snapshot(build_state_snapshot(coord))))
+                await writer.drain()
+                if command_text:
+                    res = await coord.swarm_command(command_text)
+                    ev = bus.publish("swarm_step", {"name": command_text, "result": res})
+                    for ag_ev in translate_bus_event_to_ag_ui(ev, thread_id=tid, run_id=rid):
+                        writer.write(format_ag_ui_sse(ag_ev))
+                    await writer.drain()
+                if oneshot:
+                    while not queue.empty():
+                        ev = queue.get_nowait()
+                        for ag_ev in translate_bus_event_to_ag_ui(ev, thread_id=tid, run_id=rid):
+                            writer.write(format_ag_ui_sse(ag_ev))
+                    writer.write(format_ag_ui_sse(make_run_finished(tid, rid)))
+                    await writer.drain()
+                    return
+                while not self._sse_stop.is_set():
+                    try:
+                        ev = await asyncio.wait_for(queue.get(), timeout=15.0)
+                        for ag_ev in translate_bus_event_to_ag_ui(ev, thread_id=tid, run_id=rid):
+                            writer.write(format_ag_ui_sse(ag_ev))
+                        await writer.drain()
+                    except asyncio.TimeoutError:
+                        writer.write(b": keepalive\n\n")
+                        await writer.drain()
+                writer.write(format_ag_ui_sse(make_run_finished(tid, rid)))
+                await writer.drain()
+                return
+
             hello_payload = json.dumps(
                 {
                     "ok": True,
@@ -368,6 +421,8 @@ class StreamableHttpMcpServer:
                             "GET /health",
                             "GET /metrics",
                             "GET /events",
+                            "GET /events?format=ag-ui",
+                            "POST /ag-ui",
                             "GET /stream",
                             "GET /stream/<cursor_id>",
                             "GET /stream/<cursor_id>/mjpeg",
@@ -375,9 +430,11 @@ class StreamableHttpMcpServer:
                             "POST /control/pause",
                             "POST /control/resume",
                             "POST /control/escalations",
+                            "POST /control/pawl",
                             "POST /control/playbook",
                             "POST /mcp",
                         ],
+                        "ag_ui_protocol_version": AG_UI_PROTOCOL_VERSION,
                     }
                 ).encode("utf-8")
                 await self._write_response(
@@ -584,6 +641,24 @@ class StreamableHttpMcpServer:
                 elif sub == "command":
                     text = str(data.get("text") or "").strip()
                     res = await coord.swarm_command(text)
+                elif sub == "pawl":
+                    report_raw = data.get("report")
+                    report: dict[str, Any] = (
+                        report_raw
+                        if isinstance(report_raw, dict)
+                        else (data if isinstance(data, dict) else {})
+                    )
+                    pawl_cid: str | None = (
+                        str(data["cursor_id"]) if data.get("cursor_id") else None
+                    )
+                    pawl_pid: int | None = (
+                        int(data["pointer_id"])
+                        if isinstance(data.get("pointer_id"), int)
+                        else None
+                    )
+                    res = await publish_pawl_verdict(
+                        coord, report, cursor_id=pawl_cid, pointer_id=pawl_pid
+                    )
                 elif sub == "playbook":
                     res = await coord.playbook_manage(
                         action=str(data.get("action") or "list"),
@@ -628,7 +703,57 @@ class StreamableHttpMcpServer:
                 return
 
             if method == "GET" and path == "/events":
-                await self._stream_events(writer)
+                qs_ev = urllib.parse.parse_qs(query_str)
+                req_fmt = (qs_ev.get("format", [""])[0] or "").lower()
+                is_ag_ui = req_fmt in {"ag-ui", "agui"}
+                oneshot = (qs_ev.get("oneshot", [""])[0] or "").lower() in {"1", "true", "yes"}
+                await self._stream_events(
+                    writer,
+                    ag_ui_format=is_ag_ui,
+                    thread_id=qs_ev.get("threadId", [None])[0],
+                    run_id=qs_ev.get("runId", [None])[0],
+                    oneshot=oneshot,
+                    cors_origin=resp_cors_origin or "*",
+                )
+                return
+
+            if method == "POST" and path == "/ag-ui":
+                try:
+                    ag_input = json.loads(body.decode("utf-8")) if body else {}
+                except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+                    err_ag = json.dumps({"error": f"Invalid JSON: {exc}"}).encode("utf-8")
+                    await self._write_response(
+                        writer,
+                        400,
+                        "Bad Request",
+                        "application/json",
+                        err_ag,
+                        cors_origin=resp_cors_origin,
+                    )
+                    return
+                if not isinstance(ag_input, dict):
+                    await self._write_response(
+                        writer,
+                        400,
+                        "Bad Request",
+                        "application/json",
+                        b'{"error":"Expected JSON object RunAgentInput"}',
+                        cors_origin=resp_cors_origin,
+                    )
+                    return
+                fwd_raw = ag_input.get("forwardedProps")
+                fwd: dict[str, Any] = fwd_raw if isinstance(fwd_raw, dict) else {}
+                cmd_text = str(fwd["psycursis_command"]).strip() if fwd.get("psycursis_command") else None
+                oneshot = bool(ag_input.get("oneshot", False) or fwd.get("oneshot", False))
+                await self._stream_events(
+                    writer,
+                    ag_ui_format=True,
+                    thread_id=str(ag_input.get("threadId") or "psycursis-default"),
+                    run_id=str(ag_input.get("runId") or uuid.uuid4().hex[:12]),
+                    oneshot=oneshot,
+                    command_text=cmd_text,
+                    cors_origin=resp_cors_origin or "*",
+                )
                 return
 
             if method == "DELETE" and path == "/mcp":

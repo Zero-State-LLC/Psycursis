@@ -269,6 +269,21 @@ def build_parser() -> argparse.ArgumentParser:
         default="auto",
         help="Overlay visual engine profile (default: auto).",
     )
+    parser.add_argument(
+        "--watch-ag-ui",
+        default=None,
+        help="Optional AG-UI 1.0 SSE endpoint URL to mirror onto the live WebGL2 overlay.",
+    )
+    parser.add_argument(
+        "--ag-ui-token",
+        default=None,
+        help="Optional Bearer token for --watch-ag-ui (falls back to PSYCURSIS_AG_UI_TOKEN).",
+    )
+    parser.add_argument(
+        "--watch-pawl",
+        default=None,
+        help="Optional directory to watch for Pawl JSON reports (.pawl/last-report.json, pawl-check.json).",
+    )
     return parser
 
 
@@ -485,6 +500,29 @@ async def _run_async(args: argparse.Namespace) -> int:
             f"  • Playground:    {base}/swarm_playground.html\n"
             f"  • Trace Cinema:  {base}/trace_cinema.html\n"
         )
+    bg_stop = asyncio.Event()
+    bg_tasks: list[asyncio.Task[object]] = []
+    if getattr(args, "watch_ag_ui", None):
+        from .ag_ui import AgUiVisualBridge
+
+        ag_tok = (
+            args.ag_ui_token or os.environ.get("PSYCURSIS_AG_UI_TOKEN") or ""
+        ).strip() or None
+        ag_bridge = AgUiVisualBridge(coordinator)
+        bg_tasks.append(
+            asyncio.create_task(
+                ag_bridge.watch_url(
+                    str(args.watch_ag_ui),
+                    auth_token=ag_tok,
+                    stop_event=bg_stop,
+                )
+            )
+        )
+    if getattr(args, "watch_pawl", None):
+        from .pawl_bridge import PawlReportWatcher
+
+        pawl_watcher = PawlReportWatcher(coordinator, Path(str(args.watch_pawl)))
+        bg_tasks.append(asyncio.create_task(pawl_watcher.run(stop_event=bg_stop)))
     try:
         if args.transport == "http":
             allowed_origins = (
@@ -567,6 +605,14 @@ async def _run_async(args: argparse.Namespace) -> int:
         else:
             await server.run_stdio()
     finally:
+        bg_stop.set()
+        for t in bg_tasks:
+            t.cancel()
+        for t in bg_tasks:
+            try:
+                await t
+            except (asyncio.CancelledError, Exception):
+                pass
         await coordinator.close_pool()
         if getattr(args, "worker", False):
             await coordinator.close_local_fleet()
