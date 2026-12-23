@@ -59,7 +59,9 @@ class _FakePage:
             raise state
         return {"result": {"type": "object", "value": state}}
 
-    async def click(self, slot: CursorSlot, x: float, y: float) -> dict[str, Any]:
+    async def click(
+        self, slot: CursorSlot, x: float, y: float, button: str = "left", clicks: int = 1
+    ) -> dict[str, Any]:
         self.clicks += 1
         return {"ok": True, "x": x, "y": y}
 
