@@ -4,4 +4,4 @@ version = 4
 
 [[package]]
 name = "psycursis-core"
-version = "8.2.0"
+version = "8.3.0"

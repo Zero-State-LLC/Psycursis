@@ -71,7 +71,7 @@ Updated by the entropy-reduction refactor on branch `refactor/entropy-reduction`
 - `rust/psycursis-core/` (`lib.rs`, `main.rs`, `json.rs`, `net_engine.rs`) — zero external crates, `abi=800`, PNG scanlines, RFC 8259 JSON parser, bounded HTTP/WS/SSE server.
 - `rust/psycursis-overlay/` (`main.rs`) — zero external crates click-through overlay daemon.
 - `server.json` — Official MCP Registry descriptor (`io.github.Zero-State-LLC/psycursis`).
-- `.github/workflows/release.yml` — automated v8.2.0 release workflow (Node 24 actions + guarded PyPI OIDC publish job).
+- `.github/workflows/release.yml` — automated v8.3.0 release workflow (Node 24 actions + guarded PyPI OIDC publish job).
 - `src/psycursis/overlay/` (`01_governor.js`, `02_core.js`, `03_dom_api.js`, `10_effect_lens.js`, `11_effect_light.js`, `12_effect_ink.js`, `13_effect_mitosis.js`, `14_effect_futures.js`, `15_effect_ratchet.js`) — zero-dep modular WebGL2 overlay runtime (`ADR-002`, `ADR-003`).
 - `pawl.toml`, `.github/workflows/pawl.yml`, `pawl.baseline.json`, `PAWL_DEBT.md`, `examples/pawl_ui_qa_check.py` — Pawl ratchet CI gate and live UI-QA metric runner.
 - `examples/benchmark_suite.py` — stdlib-only reproducible Rust `abi=800` + headless Chromium speedup benchmark suite.
