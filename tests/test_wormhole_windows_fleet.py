@@ -321,6 +321,110 @@ def test_local_browser_fleet_heal_and_worker_join(monkeypatch: pytest.MonkeyPatc
     assert args.heartbeat_interval == 15.0
 
 
+def test_wormhole_file_artifact_teleport_and_security() -> None:
+    import hashlib
+    from pathlib import Path
+
+    from psycursis.backends.cdp_overlay_js import _OVERLAY_RUNTIME_JS
+    from psycursis.wormhole import (
+        encode_file_artifact,
+        materialize_file_artifact,
+        sanitize_artifact_filename,
+    )
+
+    # WebGL2 gravity-well coupling present & zero .innerHTML preserved
+    assert "window.PsyWebGL.setWells" in _OVERLAY_RUNTIME_JS
+    assert "window.PsyWebGL.clearExternalWells" in _OVERLAY_RUNTIME_JS
+    assert ".innerHTML" not in _OVERLAY_RUNTIME_JS
+
+    # Filename traversal sanitization
+    assert sanitize_artifact_filename("../../etc/passwd") == "passwd"
+    assert sanitize_artifact_filename(r"C:\tmp\evil.txt") == "evil.txt"
+    with pytest.raises(ValueError):
+        sanitize_artifact_filename("../../../")
+
+    src_dir = Path(tempfile.mkdtemp(prefix="psy-wh-src-"))
+    dst_dir = Path(tempfile.mkdtemp(prefix="psy-wh-dst-"))
+    try:
+        payload = b"psycursis-wormhole-binary-\x00\xff" * 4000  # >100 KiB multi-chunk
+        src_file = src_dir / "artifact.bin"
+        src_file.write_bytes(payload)
+        expected_sha = hashlib.sha256(payload).hexdigest()
+
+        art = encode_file_artifact(src_file, max_bytes=1024 * 1024, chunk_bytes=32 * 1024)
+        assert art["chunk_count"] >= 4
+        assert art["sha256"] == expected_sha
+
+        # Oversized rejection
+        with pytest.raises(ValueError, match="max_file_bytes"):
+            encode_file_artifact(src_file, max_bytes=1024)
+
+        # Tampered SHA-256 rejection
+        bad_art = {**art, "sha256": "0" * 64}
+        with pytest.raises(ValueError, match="SHA-256 mismatch"):
+            materialize_file_artifact(bad_art, dest_dir=dst_dir)
+
+        # Malicious traversal filename neutralized on receipt
+        trav_art = {**art, "filename": "../../escape.bin"}
+        mat = materialize_file_artifact(trav_art, dest_dir=dst_dir)
+        assert mat["verified"] is True
+        assert Path(mat["path"]).parent == dst_dir.resolve()
+        assert Path(mat["path"]).name == "escape.bin"
+        assert Path(mat["path"]).read_bytes() == payload
+
+        # Live local + cross-node portal_teleport file transfer
+        async def _run() -> None:
+            hub = MultiCursorCoordinator(MockMultiCursorBackend(latency_ms=0.0))
+            await hub.init_pool(count=2, target=TargetWindow(pid=10))
+            worker = MultiCursorCoordinator(MockMultiCursorBackend(latency_ms=0.0))
+            await worker.init_pool(count=2, target=TargetWindow(pid=11))
+            token = "file-wh-tok"
+            wsrv = StreamableHttpMcpServer(
+                MultiCursorMcpServer(worker), host="127.0.0.1", port=0, auth_token=token
+            )
+            w_host, w_port = await wsrv.start()
+            remote_dst = dst_dir / "remote"
+            try:
+                # Local file teleportation
+                local_res = await hub.portal_teleport(
+                    source_cursor_id="c1",
+                    dest_cursor_id="c2",
+                    key="local_blob",
+                    source_path=str(src_file),
+                    dest_dir=str(dst_dir / "local"),
+                    dest_filename="copied.bin",
+                )
+                assert local_res["teleported"] is True
+                assert local_res["payload_type"] == "file"
+                assert "chunks" not in local_res["value"]  # preview must omit raw base64 chunks
+                assert local_res["value"]["sha256"] == expected_sha
+                assert Path(local_res["file_materialized"]["path"]).read_bytes() == payload
+
+                # Remote cross-node file relay
+                hub.mesh.register_node("w-file", f"http://{w_host}:{w_port}", auth_token=token)
+                relay_res = await hub.portal_teleport(
+                    source_cursor_id="c1",
+                    dest_cursor_id="c1",
+                    key="remote_blob",
+                    source_path=str(src_file),
+                    dest_node="w-file",
+                    dest_dir=str(remote_dst),
+                    dest_filename="landed.bin",
+                )
+                assert relay_res["teleported"] is True
+                assert relay_res["relay_result"]["relayed"] is True
+                assert (remote_dst / "landed.bin").read_bytes() == payload
+            finally:
+                await wsrv.stop()
+                await worker.close_pool()
+                await hub.close_pool()
+
+        asyncio.run(_run())
+    finally:
+        shutil.rmtree(src_dir, ignore_errors=True)
+        shutil.rmtree(dst_dir, ignore_errors=True)
+
+
 def test_multi_node_authenticated_fleet_failover_and_wormhole_relay() -> None:
     async def _run() -> None:
         token = "test-fleet-token-xyz"

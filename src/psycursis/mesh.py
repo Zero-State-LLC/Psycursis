@@ -357,6 +357,9 @@ class FleetMesh:
         channel: str | None = None,
         paste_dest: bool = False,
         dest_ref: str | None = None,
+        dest_filename: str | None = None,
+        dest_dir: str | None = None,
+        max_file_bytes: int | None = None,
         timeout: float = 10.0,
     ) -> dict[str, Any]:
         """Relay a wormhole packet directly to a remote worker node's `portal_teleport`."""
@@ -375,6 +378,12 @@ class FleetMesh:
             args["channel"] = str(channel)
         if dest_ref:
             args["dest_ref"] = str(dest_ref)
+        if dest_filename:
+            args["dest_filename"] = str(dest_filename)
+        if dest_dir:
+            args["dest_dir"] = str(dest_dir)
+        if max_file_bytes is not None:
+            args["max_file_bytes"] = int(max_file_bytes)
         rpc = {
             "jsonrpc": "2.0",
             "id": 1,

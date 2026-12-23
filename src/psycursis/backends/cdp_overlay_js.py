@@ -75,6 +75,7 @@ _OVERLAY_RUNTIME_JS = r"""
   let rafId = null;
   let convergeTimer = null;
   let trailLenScale = 1;
+  let lastWebglWellPush = 0;
   const ripples = [];
   const tethers = [];
   const portals = [];
@@ -667,6 +668,9 @@ _OVERLAY_RUNTIME_JS = r"""
         wormholeNexus.scale *= 0.80;
         if (wormholeNexus.scale <= 0.02) {
           wormholeNexus.scale = 0;
+          if (window.PsyWebGL && typeof window.PsyWebGL.clearExternalWells === 'function') {
+            try { window.PsyWebGL.clearExternalWells(); } catch (_) {}
+          }
         } else {
           keepAlive = true;
         }
@@ -680,6 +684,31 @@ _OVERLAY_RUNTIME_JS = r"""
           34 * wormholeNexus.scale + Math.min(14, activeSatCount * 1.4),
           now, wormholeNexus.color, nxLabel, Math.min(1, wormholeNexus.scale), 1
         );
+        if (
+          wormholeNexus.scale > 0.05 &&
+          now - lastWebglWellPush >= 50 &&
+          window.PsyWebGL &&
+          typeof window.PsyWebGL.setWells === 'function'
+        ) {
+          lastWebglWellPush = now;
+          try {
+            const vw = Math.max(1, window.innerWidth || 1280);
+            const vh = Math.max(1, window.innerHeight || 720);
+            const nx = Math.max(0, Math.min(1, wormholeNexus.x / vw));
+            const ny = Math.max(0, Math.min(1, wormholeNexus.y / vh));
+            const wellPts = [{ x: nx, y: ny }, { x: nx, y: ny }];
+            for (const c of cursors.values()) {
+              if (wellPts.length >= 8) break;
+              if (!c.isPrime && c.phase !== 'hidden') {
+                wellPts.push({
+                  x: Math.max(0, Math.min(1, c.rx / vw)),
+                  y: Math.max(0, Math.min(1, c.ry / vh)),
+                });
+              }
+            }
+            window.PsyWebGL.setWells(wellPts);
+          } catch (_) {}
+        }
       }
 
       // Draw transient entry/exit wormhole portals
