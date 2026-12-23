@@ -510,7 +510,7 @@
         for (const c of map.values()) {
           const isVis = c.isPrime ? c.state === 'active' : c.state !== 'dormant';
           const hasFocus = nowMs < (c.sigFocusUntil || 0);
-          if ((!isVis || c.opacity <= 0.04) && !hasFocus) continue;
+          if (!isVis || c.opacity <= 0.04) continue;
           const speed = Math.hypot(c.vx || 0, c.vy || 0);
           const recentlyActive = (nowMs - (c.lastActiveAt || 0)) < LENS_IDLE_MS;
           if (!hasFocus && !c.anim && speed < 0.6 && !recentlyActive) continue;

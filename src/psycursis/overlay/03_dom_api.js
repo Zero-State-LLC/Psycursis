@@ -428,21 +428,25 @@
         if(c){
           if(s.confidence!=null)c.sigConfidence=cl(s.confidence);
           if(s.kind==='heal'||s.kind==='inspect'||s.kind==='vision'||(s.confidence!=null&&c.sigConfidence<.92)){c.sigFocusUntil=now+cl(s.ttl_ms||1500,250,6000);c.sigHealMode=(s.healed||s.kind==='heal')?1:0;}
-          if(s.lease_ttl_ms!=null){const t=cl(s.lease_ttl_ms,0,60000);c.sigLeaseDur=t;c.sigLeaseUntil=t>0?now+t:0;}
-          if(s.load!=null)c.sigLoad=cl(s.load);
+          if(s.lease_ttl_ms!=null){const t=cl(s.lease_ttl_ms,0,864e5);c.sigLeaseDur=t&&Math.max(t,cl(s.lease_dur_ms,0,864e5));c.sigLeaseUntil=t>0?now+t:0;}
+          if(s.load!=null){c.sigLoad=cl(s.load);c.sigLoadUntil=s.lease_ttl_ms!=null?c.sigLeaseUntil:Infinity;}
           if(s.stress!=null||s.latency_ms!=null){const st=cl(s.stress!=null?s.stress:(+s.latency_ms-220)/780);c.sigStress=st;c.sigStressUntil=st>.02?now+cl(s.ttl_ms||1600,300,5000):0;}
         }
       }
       if(s.clear_guarded)sw.guardedRects.length=0;
-      if(Array.isArray(s.guarded_rects)){sw.guardedRects.length=0;for(let i=0;i<s.guarded_rects.length&&i<16;i++){const r=s.guarded_rects[i];if(r&&+r.w>0&&+r.h>0)sw.guardedRects.push({x:+r.x||0,y:+r.y||0,w:+r.w,h:+r.h,kind:String(r.kind||'lease'),pid:r.pid==null?null:+r.pid});}}
-      if(s.fault_level!=null){const fl=cl(s.fault_level);sw.faultLevel=fl;sw.faultUntil=fl>.01?now+cl(s.ttl_ms||2600,400,8000):0;}
+      if(Array.isArray(s.guarded_rects)){sw.guardedRects.length=0;for(let i=0;i<s.guarded_rects.length&&i<16;i++){const r=s.guarded_rects[i];if(r&&+r.w>0&&+r.h>0)sw.guardedRects.push({x:+r.x||0,y:+r.y||0,w:+r.w,h:+r.h,kind:String(r.kind||'lease'),pid:r.pid==null?null:+r.pid,until:r.ttl_ms>0?now+ +r.ttl_ms:Infinity});}}
+      if(s.fault_level!=null){
+        const fl=cl(s.fault_level);
+        // A new or worse fault shows even if cursors are still; repeats do not flash.
+        if(fl>(sw.faultUntil>now?sw.faultLevel:0)){const p=primeRenderPos();addCanvasRipple(p.x,p.y,'#f55738',64,620);if(sw.inkPulses.length<8)sw.inkPulses.push({x:p.x,y:p.y,vx:0,vy:0,color:'#f55738',radius:.095,stress:fl*.75});}
+        sw.faultLevel=fl;sw.faultUntil=fl>.01?now+cl(s.ttl_ms||2600,400,8000):0;}
       if(s.ink_pulse&&typeof s.ink_pulse==='object'&&sw.inkPulses.length<8){const p=s.ink_pulse;sw.inkPulses.push({x:+p.x||0,y:+p.y||0,vx:+p.vx||0,vy:+p.vy||0,color:String(p.color||'#22d3ee'),radius:cl(p.radius||.055,.02,.12),stress:cl(p.stress)});}
       scheduleFrame();return{ok:true,pointer_id:pointerId==null?null:+pointerId,signals_seen:sw.signalsSeen};
     },
     semanticState() {
       const now=performance.now(),sw=semanticWorld;let f=0,l=0,st=0,ld=0;
-      for(const c of cursors.values()){if(now<(c.sigFocusUntil||0))f++;if(c.sigLeaseUntil>now&&c.sigLeaseDur>0)l++;if(now<(c.sigStressUntil||0)&&c.sigStress>.02)st++;if(c.sigLoad>.05)ld++;}
-      return{signals_seen:sw.signalsSeen,fault_level:sw.faultUntil>now?sw.faultLevel:0,human_bubble:Boolean(sw.humanBubble),guarded_rects:sw.guardedRects.length,lens_focus_cursors:f,leased_cursors:l,stressed_cursors:st,loaded_cursors:ld};
+      for(const c of cursors.values()){if(now<(c.sigFocusUntil||0))f++;if(c.sigLeaseUntil>now&&c.sigLeaseDur>0)l++;if(now<(c.sigStressUntil||0)&&c.sigStress>.02)st++;if(c.sigLoad>.05&&now<c.sigLoadUntil)ld++;}
+      return{signals_seen:sw.signalsSeen,fault_level:sw.faultUntil>now?sw.faultLevel:0,human_bubble:Boolean(sw.humanBubble),guarded_rects:sw.guardedRects.filter(r=>now<r.until).length,lens_focus_cursors:f,leased_cursors:l,stressed_cursors:st,loaded_cursors:ld};
     },
     updateHud(stats = {}) {
       if (!hudEl) {

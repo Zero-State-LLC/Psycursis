@@ -3,13 +3,14 @@
 from __future__ import annotations
 
 import asyncio
+import json
 from typing import Any
 
 from psycursis.backends.cdp import CdpMultiPointerBackend
 from psycursis.backends.cdp_overlay_js import _OVERLAY_RUNTIME_JS
 from psycursis.backends.mock import MockMultiCursorBackend
 from psycursis.coordinator import MultiCursorCoordinator
-from psycursis.models import CursorSlot, RegionBounds
+from psycursis.models import CursorSlot, RegionBounds, TargetWindow
 from psycursis.overlay import load_overlay_modules, load_overlay_runtime_js
 
 PAWL_BUNDLE_CEILING = 245915 + 8192
@@ -184,3 +185,177 @@ def test_network_fault_race_and_portal_emit_signals() -> None:
         assert sum('"ink_pulse"' in q for q in queued) >= 2
 
     asyncio.run(_run())
+
+
+# ---------------------------------------------------------------------------
+# Lease visual lifecycle, routing & resilience regressions
+# ---------------------------------------------------------------------------
+
+
+def _signals(queued: list[str]) -> list[tuple[str, dict[str, Any]]]:
+    """Decode queued `setSignal(pointer, {...})` calls into (pointer, payload) pairs."""
+    out: list[tuple[str, dict[str, Any]]] = []
+    for expr in queued:
+        if "setSignal(" in expr:
+            pointer, _, payload = expr.rsplit("setSignal(", 1)[1].partition(", ")
+            out.append((pointer, json.loads(payload[:-1])))
+    return out
+
+
+def _rect_origins(signal: dict[str, Any]) -> list[tuple[int, int]]:
+    return [(r["x"], r["y"]) for r in signal["guarded_rects"]]
+
+
+def test_expired_and_reset_leases_clear_their_visuals() -> None:
+    async def _run() -> None:
+        cdp, queued = _make_stub_cdp()
+        coord = MultiCursorCoordinator(MockMultiCursorBackend(latency_ms=0.0), cdp_backend=cdp)
+        await coord.init_pool(count=2)
+        coord.lease_cursor(cursor_id="c1", owner="a", bounds=RegionBounds(1, 2, 30, 40), ttl_s=0.05)
+        coord.lease_cursor(cursor_id="c2", owner="b", bounds=RegionBounds(500, 2, 30, 40), ttl_s=60)
+        # The overlay gets each region's own lifetime, so it can drop one without another call.
+        rects = _signals(queued)[-1][1]["guarded_rects"]
+        assert 0 < rects[0]["ttl_ms"] <= 50
+        assert 50_000 < rects[1]["ttl_ms"] <= 60_000
+
+        await asyncio.sleep(0.08)
+        queued.clear()
+        assert [lease["cursor_id"] for lease in coord.status()["leases"]] == ["c2"]
+        ((pointer, sig),) = _signals(queued)
+        assert pointer == "101"
+        assert (sig["lease_ttl_ms"], sig["load"]) == (0, 0.0)
+        assert _rect_origins(sig) == [(500, 2)]
+
+        queued.clear()
+        await coord.init_pool(count=2)
+        ((pointer, sig),) = _signals(queued)
+        assert pointer == "102"
+        assert sig["clear_guarded"] is True
+
+    asyncio.run(_run())
+
+
+def test_lease_visuals_stay_on_their_own_window_and_page() -> None:
+    async def _run() -> None:
+        cdp, queued = _make_stub_cdp()
+        coord = MultiCursorCoordinator(MockMultiCursorBackend(latency_ms=0.0), cdp_backend=cdp)
+        await coord.init_pool(count=4)
+        coord.lease_cursor(cursor_id="c1", bounds=RegionBounds(1, 1, 30, 30), target=TargetWindow(window_id=11))
+        coord.lease_cursor(cursor_id="c2", bounds=RegionBounds(2, 2, 30, 30), target=TargetWindow(window_id=22))
+        assert _rect_origins(_signals(queued)[-1][1]) == [(2, 2)]
+
+        # A lease aimed at another browser must not draw on this one.
+        queued.clear()
+        coord.lease_cursor(
+            cursor_id="c3", bounds=RegionBounds(3, 3, 30, 30), target=TargetWindow(cdp_url="http://127.0.0.1:2")
+        )
+        coord.release_cursor(cursor_id="c3")
+        assert queued == []
+
+        # Cursors with their own tab share a window key but not a page.
+        tab, tab_queued = _make_stub_cdp()
+        coord.cdp_pool._backends["tab-4"] = tab
+        coord.cdp_pool._cursor_to_target["c4"] = "tab-4"
+        coord.lease_cursor(cursor_id="c4", bounds=RegionBounds(4, 4, 30, 30), target=TargetWindow(window_id=22))
+        assert queued == []
+        assert _rect_origins(_signals(tab_queued)[-1][1]) == [(4, 4)]
+
+    asyncio.run(_run())
+
+
+def test_signals_can_create_cursors_that_have_not_moved() -> None:
+    cdp, queued = _make_stub_cdp()
+    slot = CursorSlot(index=1, cursor_id="c2", label="AI-02", color="#a78bfa", session_name="s2")
+    cdp.send_visual_signal(slot, {"stress": 0.5})
+    cdp.send_visual_signal(None, {"fault_level": 0.5})
+    assert _signals(queued) == [
+        ("102", {"create": True, "color": "#a78bfa", "label": "AI-02", "stress": 0.5}),
+        ("null", {"fault_level": 0.5}),
+    ]
+
+
+def test_lease_visuals_are_resent_when_the_overlay_is_injected_again() -> None:
+    async def _run() -> None:
+        cdp, queued = _make_stub_cdp()
+
+        async def _fake_send(method: str, params: dict[str, Any] | None = None, **kwargs: Any) -> dict[str, Any]:
+            return {}
+
+        cdp.send = _fake_send  # type: ignore[method-assign]
+        coord = MultiCursorCoordinator(MockMultiCursorBackend(latency_ms=0.0), cdp_backend=cdp)
+        await coord.init_pool(count=3)
+        coord.lease_cursor(cursor_id="c1", bounds=RegionBounds(1, 1, 30, 30), ttl_s=60)
+        cdp._runtime_injected = False  # what a navigation does
+        coord.lease_cursor(cursor_id="c2", bounds=RegionBounds(50, 1, 30, 30), ttl_s=60)
+        coord.lease_cursor(cursor_id="c3", owner="b", ttl_s=0.02)
+        await asyncio.sleep(0.04)
+        queued.clear()
+
+        await cdp.ensure_pointer_runtime()
+        resent = {p: s for p, s in _signals(queued) if s["lease_ttl_ms"] > 0}
+        assert sorted(resent) == ["101", "102"]
+        assert all(_rect_origins(s) == [(1, 1), (50, 1)] for s in resent.values())
+        assert all(s["lease_ttl_ms"] <= s["lease_dur_ms"] == 60_000 for s in resent.values())
+
+        queued.clear()
+        await cdp.ensure_pointer_runtime()
+        assert queued == []
+
+    asyncio.run(_run())
+
+
+def test_locate_result_never_depends_on_its_visuals(tmp_path: Any) -> None:
+    async def _run() -> None:
+        cdp, queued = _make_stub_cdp()
+        coord = MultiCursorCoordinator(MockMultiCursorBackend(latency_ms=0.0), cdp_backend=cdp)
+        coord.memory.storage_path = tmp_path / "swarm_memory.json"
+        await coord.init_pool(count=1)
+        no_xy = [{"ref": "e1", "testid": "pay", "label": "Pay"}]
+        for cursor_id in ("c1", "not-a-cursor"):
+            res = await coord.cdp_locate_healed(anchors={"testid": "pay"}, cursor_id=cursor_id, elements=no_xy)
+            assert (res["found"], res["ref"]) == (True, "e1")
+        assert queued == []
+
+        with_xy = [{**no_xy[0], "x": 40.0, "y": 50.0}]
+        res = await coord.cdp_locate_healed(anchors={"testid": "pay"}, cursor_id="AI-01", elements=with_xy)
+        assert res["found"] is True
+        assert len(queued) == 2
+
+        def _boom(expr: str) -> None:
+            raise RuntimeError("visual queue is gone")
+
+        cdp._enqueue_visual = _boom  # type: ignore[method-assign]
+        res = await coord.cdp_locate_healed(anchors={"testid": "pay"}, cursor_id="c1", elements=with_xy)
+        assert res["found"] is True
+
+    asyncio.run(_run())
+
+
+def test_teleport_ink_points_from_one_window_to_the_other() -> None:
+    async def _jets(src_left: int, dst_left: int) -> tuple[float, float]:
+        coord = MultiCursorCoordinator(MockMultiCursorBackend(latency_ms=0.0))
+        await coord.init_pool(count=2)
+        queues: list[list[str]] = []
+        for idx, left in enumerate((src_left, dst_left)):
+            page, queued = _make_stub_cdp()
+
+            async def _fake_eval(expr: str) -> dict[str, Any]:
+                return {"result": {"value": {"ok": True}}}
+
+            page._eval_runtime = _fake_eval  # type: ignore[method-assign]
+            coord.cdp_pool._backends[f"t{idx}"] = page
+            coord.cdp_pool._cursor_to_target[f"c{idx + 1}"] = f"t{idx}"
+            coord.cdp_pool.update_window_meta(
+                f"t{idx}", window_id=idx, bounds={"left": left, "top": 0, "width": 800, "height": 600}
+            )
+            queues.append(queued)
+        await coord.portal_teleport(source_cursor_id="c1", dest_cursor_id="c2", key="k", value="v")
+        out, back = (_signals(q)[-1][1]["ink_pulse"] for q in queues)
+        assert out["vy"] == back["vy"] == 0
+        return out["vx"], back["vx"]
+
+    # The jet leaves toward the other window, and the arrival faces back at the source.
+    out, back = asyncio.run(_jets(0, 808))
+    assert out > 0 > back
+    out, back = asyncio.run(_jets(808, 0))
+    assert out < 0 < back

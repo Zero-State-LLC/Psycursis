@@ -127,6 +127,7 @@ class CursorLease:
     bounds: RegionBounds | None = None
     acquired_at: float = 0.0
     expires_at: float | None = None
+    target: TargetWindow | None = None
 
     def is_expired(self, now: float | None = None) -> bool:
         if self.expires_at is None:
