@@ -29,7 +29,7 @@ def test_rust_native_cdylib_loaded_and_cli_binary() -> None:
     st = native_status()
     assert st["native_loaded"] is True
     assert st["backend"] == "rust_cdylib"
-    assert st["abi_version"] == 750
+    assert st["abi_version"] == 800
     assert st["cli_binary_path"] is not None
 
     probe = subprocess.run(
@@ -43,7 +43,7 @@ def test_rust_native_cdylib_loaded_and_cli_binary() -> None:
     from psycursis import __version__
 
     assert pdata["version"] == __version__
-    assert pdata["abi_version"] == 750
+    assert pdata["abi_version"] == 800
 
     bench = subprocess.run(
         [st["cli_binary_path"], "bench", "--cursors", "32", "--frames", "20"],

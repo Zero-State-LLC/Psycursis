@@ -1,4 +1,4 @@
-"""Automatic ctypes bridge to `libpsycursis_core` (Rust abi=750) with pure-Python fallback."""
+"""Automatic ctypes bridge to `libpsycursis_core` (Rust abi=800) with pure-Python fallback."""
 
 from __future__ import annotations
 
@@ -11,7 +11,7 @@ from collections import deque
 from pathlib import Path
 from typing import Any
 
-EXPECTED_ABI_VERSION = 750
+EXPECTED_ABI_VERSION = 800
 MAX_OVERLAY_DIM = 16384
 MAX_OVERLAY_PIXELS = 67_108_864
 _CHECKED_FFI_SYMBOLS: set[str] = set()
@@ -265,6 +265,32 @@ def _load_native_lib() -> tuple[ctypes.CDLL | None, str | None, str | None]:
                         ctypes.c_uint32,
                         ctypes.c_uint32,
                         ctypes.POINTER(_PsyRoiDeltaResult),
+                    ],
+                    ctypes.c_int32,
+                ),
+                (
+                    "psy_png_unfilter_to_rgb",
+                    [
+                        ctypes.c_char_p,
+                        ctypes.c_size_t,
+                        ctypes.c_uint32,
+                        ctypes.c_uint32,
+                        ctypes.c_uint32,
+                        ctypes.c_char_p,
+                        ctypes.c_size_t,
+                    ],
+                    ctypes.c_int32,
+                ),
+                (
+                    "psy_png_pack_scanlines",
+                    [
+                        ctypes.c_char_p,
+                        ctypes.c_size_t,
+                        ctypes.c_uint32,
+                        ctypes.c_uint32,
+                        ctypes.c_uint32,
+                        ctypes.c_char_p,
+                        ctypes.c_size_t,
                     ],
                     ctypes.c_int32,
                 ),
@@ -1389,3 +1415,69 @@ def smooth_trajectory(
         "elapsed_ms": round((time.perf_counter() - t0) * 1000.0, 3),
         "waypoints": [{"x": round(x, 3), "y": round(y, 3), "t": round(t, 5)} for x, y, t in pts],
     }
+
+
+def png_unfilter_to_rgb(
+    raw: bytes,
+    width: int,
+    height: int,
+    bpp: int,
+    *,
+    force_python: bool = False,
+) -> bytes | None:
+    """Unfilter raw PNG scanlines into packed 8-bit RGB via Rust `abi=800` when available."""
+    if _NATIVE_LIB is None or force_python or "psy_png_unfilter_to_rgb" not in _CHECKED_FFI_SYMBOLS:
+        return None
+    w, h, b = int(width), int(height), int(bpp)
+    if w <= 0 or h <= 0 or b not in (3, 4):
+        return None
+    out_len = w * h * 3
+    out_buf = ctypes.create_string_buffer(out_len)
+    rc = int(
+        _NATIVE_LIB.psy_png_unfilter_to_rgb(
+            raw,
+            len(raw),
+            w,
+            h,
+            b,
+            out_buf,
+            out_len,
+        )
+    )
+    if rc == -2:
+        raise ValueError("Unsupported PNG filter type")
+    if rc != 0:
+        return None
+    return out_buf.raw
+
+
+def png_pack_scanlines(
+    pixels: bytes,
+    width: int,
+    height: int,
+    bpp: int,
+    *,
+    force_python: bool = False,
+) -> bytes | None:
+    """Prepend filter byte 0 to each RGB/RGBA row via Rust `abi=800` when available."""
+    if _NATIVE_LIB is None or force_python or "psy_png_pack_scanlines" not in _CHECKED_FFI_SYMBOLS:
+        return None
+    w, h, b = int(width), int(height), int(bpp)
+    if w <= 0 or h <= 0 or b not in (3, 4):
+        return None
+    out_len = h * (1 + w * b)
+    out_buf = ctypes.create_string_buffer(out_len)
+    rc = int(
+        _NATIVE_LIB.psy_png_pack_scanlines(
+            pixels,
+            len(pixels),
+            w,
+            h,
+            b,
+            out_buf,
+            out_len,
+        )
+    )
+    if rc != 0:
+        return None
+    return out_buf.raw

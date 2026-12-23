@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import time
 from typing import TYPE_CHECKING, Any
 
@@ -264,8 +265,31 @@ class CoordinatorCdpMixin:
         self,
         cursor_id: str | None = None,
         max_elements: int = 120,
+        all_tabs: bool = False,
     ) -> dict[str, Any]:
-        """Return interactive DOM elements stamped with `data-cua-ref='e1..eN'`."""
+        """Return interactive DOM elements stamped with `data-cua-ref='e1..eN'` (single tab or all attached tabs)."""
+        if all_tabs:
+            cursor_ids = list(self.slots.keys())
+            targets: list[tuple[str, CdpMultiPointerBackend]] = []
+            for cid in cursor_ids:
+                b = self.cdp_pool.backend_for_cursor(cid)
+                if b is not None:
+                    targets.append((cid, b))
+            if not targets and self.cdp_backend is not None and self.cdp_backend.is_available():
+                targets.append(("default", self.cdp_backend))
+            if not targets:
+                raise RuntimeError("No active CDP backend. Pass cdp_url to pool_init or call cdp_attach_tabs.")
+
+            async def _snap_one(cid: str, backend: CdpMultiPointerBackend) -> tuple[str, dict[str, Any]]:
+                try:
+                    return cid, await backend.snapshot_dom(max_elements=max_elements)
+                except Exception as exc:
+                    return cid, {"ok": False, "error": str(exc)}
+
+            results = await asyncio.gather(*(_snap_one(cid, b) for cid, b in targets))
+            tabs = {cid: data for cid, data in results}
+            return {"all_tabs": True, "count": len(tabs), "tabs": tabs}
+
         if cursor_id is not None:
             slot = self._resolve_slot(cursor_id)
             cdp = self._cdp_for_cursor(slot, self.default_target)

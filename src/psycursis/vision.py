@@ -7,6 +7,8 @@ import struct
 import zlib
 from pathlib import Path
 
+from .native_bridge import png_pack_scanlines, png_unfilter_to_rgb
+
 _PNG_SIG = b"\x89PNG\r\n\x1a\n"
 MAX_PNG_WIDTH = 16384
 MAX_PNG_HEIGHT = 16384
@@ -36,13 +38,16 @@ def encode_rgb_png(rgb_bytes: bytes, width: int, height: int) -> bytes:
     w, h = int(width), int(height)
     if len(rgb_bytes) != w * h * 3:
         raise ValueError(f"Expected {w * h * 3} RGB bytes, got {len(rgb_bytes)}")
-    raw = bytearray()
-    row_stride = w * 3
-    for y in range(h):
-        raw.append(0)  # filter type 0 (None)
-        raw.extend(rgb_bytes[y * row_stride : (y + 1) * row_stride])
+    packed = png_pack_scanlines(rgb_bytes, w, h, 3)
+    if packed is None:
+        raw = bytearray()
+        row_stride = w * 3
+        for y in range(h):
+            raw.append(0)  # filter type 0 (None)
+            raw.extend(rgb_bytes[y * row_stride : (y + 1) * row_stride])
+        packed = bytes(raw)
     ihdr = struct.pack(">IIBBBBB", w, h, 8, 2, 0, 0, 0)
-    idat = zlib.compress(bytes(raw), level=6)
+    idat = zlib.compress(packed, level=6)
     return _PNG_SIG + _chunk(b"IHDR", ihdr) + _chunk(b"IDAT", idat) + _chunk(b"IEND", b"")
 
 
@@ -51,13 +56,16 @@ def encode_rgba_png(rgba_bytes: bytes, width: int, height: int) -> bytes:
     w, h = int(width), int(height)
     if len(rgba_bytes) != w * h * 4:
         raise ValueError(f"Expected {w * h * 4} RGBA bytes, got {len(rgba_bytes)}")
-    raw = bytearray()
-    row_stride = w * 4
-    for y in range(h):
-        raw.append(0)
-        raw.extend(rgba_bytes[y * row_stride : (y + 1) * row_stride])
+    packed = png_pack_scanlines(rgba_bytes, w, h, 4)
+    if packed is None:
+        raw = bytearray()
+        row_stride = w * 4
+        for y in range(h):
+            raw.append(0)
+            raw.extend(rgba_bytes[y * row_stride : (y + 1) * row_stride])
+        packed = bytes(raw)
     ihdr = struct.pack(">IIBBBBB", w, h, 8, 6, 0, 0, 0)
-    idat = zlib.compress(bytes(raw), level=6)
+    idat = zlib.compress(packed, level=6)
     return _PNG_SIG + _chunk(b"IHDR", ihdr) + _chunk(b"IDAT", idat) + _chunk(b"IEND", b"")
 
 
@@ -164,6 +172,10 @@ def decode_png_to_rgb(
         raise ValueError(
             f"Truncated PNG image data: expected {expected_raw} bytes, got {len(raw)}"
         )
+
+    native_rgb = png_unfilter_to_rgb(raw, width, height, bpp)
+    if native_rgb is not None:
+        return native_rgb, width, height
 
     out_rows = bytearray(height * row_len)
     prev = bytearray(row_len)

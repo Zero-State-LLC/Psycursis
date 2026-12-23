@@ -43,11 +43,11 @@ def _paint_rect(buf: bytes, w: int, h: int, x0: int, y0: int, x1: int, y1: int, 
     return bytes(arr)
 
 
-def test_version_and_abi_750() -> None:
+def test_version_and_abi_800() -> None:
     from pathlib import Path
 
     assert __version__ == (Path(__file__).resolve().parent.parent / "VERSION").read_text(encoding="utf-8").strip()
-    assert EXPECTED_ABI_VERSION == 750
+    assert EXPECTED_ABI_VERSION == 800
     assert len(TOOL_DEFINITIONS) == 75
 
 

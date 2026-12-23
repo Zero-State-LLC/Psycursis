@@ -409,6 +409,7 @@ TOOL_DEFINITIONS: list[dict[str, Any]] = [
             "properties": {
                 "cursor_id": {"type": "string"},
                 "max_elements": {"type": "integer", "minimum": 1, "maximum": 500, "default": 120},
+                "all_tabs": {"type": "boolean", "default": False},
             },
         },
     },
@@ -1336,7 +1337,7 @@ TOOL_DEFINITIONS: list[dict[str, Any]] = [
     },
     {
         "name": "vision_ssim_diff",
-        "description": "Compute perceptual 8x8 luminance SSIM, 64-bit dHash Hamming distance, and changed bbox (Rust abi=750).",
+        "description": "Compute perceptual 8x8 luminance SSIM, 64-bit dHash Hamming distance, and changed bbox (Rust abi=800).",
         "inputSchema": {
             "type": "object",
             "properties": {
@@ -1368,7 +1369,7 @@ TOOL_DEFINITIONS: list[dict[str, Any]] = [
     },
     {
         "name": "cursor_trajectory_plan",
-        "description": "Plan (and optionally execute) a Flash & Hogan 5th-order minimum-jerk curved cursor path with Co-Op Human Bubble deflection (Rust abi=750).",
+        "description": "Plan (and optionally execute) a Flash & Hogan 5th-order minimum-jerk curved cursor path with Co-Op Human Bubble deflection (Rust abi=800).",
         "inputSchema": {
             "type": "object",
             "required": ["cursor_id", "x", "y"],

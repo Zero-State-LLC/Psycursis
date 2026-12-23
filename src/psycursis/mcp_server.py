@@ -160,6 +160,7 @@ class MultiCursorMcpServer:
             return await self.coordinator.cdp_snapshot(
                 cursor_id=args.get("cursor_id"),
                 max_elements=int(args.get("max_elements", 120)),
+                all_tabs=bool(args.get("all_tabs", False)),
             )
         if name == "cdp_list_tabs":
             return await self.coordinator.cdp_list_tabs(cdp_url=args.get("cdp_url"))

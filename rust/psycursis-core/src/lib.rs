@@ -1,6 +1,6 @@
 //! Psycursis v8.1.0 ("Wormhole Fleet & Choreography") zero-dependency Rust native engine.
 //!
-//! Exports a stable C ABI (`psy_abi_version() == 750`) loaded by Python `ctypes`:
+//! Exports a stable C ABI (`psy_abi_version() == 800`) loaded by Python `ctypes`:
 //! - `psy_plan_swarm_step`: Boids inter-cursor separation + Co-Op Shield deflection + lease clamping
 //! - `psy_smooth_trajectory`: Flash & Hogan 5th-order minimum-jerk curved trajectory + Human Bubble avoidance
 //! - `psy_frame_diff_hotspots`: System-0 RGB frame-diff motion hotspot detector (BFS connected components)
@@ -10,13 +10,15 @@
 //! - `psy_render_overlay_rgba`: Software RGBA desktop overlay compositor (arrows + halos + Co-Op Shield)
 //! - `psy_ssim_diff`: Perceptual 8×8 windowed luminance SSIM + 64-bit dHash Hamming distance + changed bbox
 //! - `psy_roi_delta`: Sub-millisecond ROI MAD & changed-pixel ratio for visual watchers
+//! - `psy_png_unfilter_to_rgb`: Native PNG scanline unfiltering (None/Sub/Up/Avg/Paeth) + RGBA->RGB strip
+//! - `psy_png_pack_scanlines`: Native PNG scanline packer (prepends filter byte 0 per row)
 
 pub mod json;
 pub mod net_engine;
 
 use std::collections::VecDeque;
 
-pub const PSY_ABI_VERSION: u32 = 750;
+pub const PSY_ABI_VERSION: u32 = 800;
 
 /// C-ABI output struct for `psy_ssim_diff`.
 #[repr(C)]
@@ -1426,13 +1428,250 @@ pub unsafe extern "C" fn psy_smooth_trajectory(
     count
 }
 
+#[inline]
+fn paeth_predictor(a: u8, b: u8, c: u8) -> u8 {
+    let ai = i32::from(a);
+    let bi = i32::from(b);
+    let ci = i32::from(c);
+    let p = ai + bi - ci;
+    let pa = (p - ai).abs();
+    let pb = (p - bi).abs();
+    let pc = (p - ci).abs();
+    if pa <= pb && pa <= pc {
+        a
+    } else if pb <= pc {
+        b
+    } else {
+        c
+    }
+}
+
+/// Unfilter raw PNG scanlines (filter bytes 0..=4) into packed 8-bit RGB bytes.
+/// Returns `0` on success, `-1` on invalid dimensions/buffer sizes, `-2` on invalid filter byte.
+pub fn png_unfilter_to_rgb_into(
+    raw: &[u8],
+    width: usize,
+    height: usize,
+    bpp: usize,
+    out_rgb: &mut [u8],
+) -> i32 {
+    if width == 0 || height == 0 || (bpp != 3 && bpp != 4) {
+        return -1;
+    }
+    let Some(row_len) = width.checked_mul(bpp) else {
+        return -1;
+    };
+    let Some(stride) = row_len.checked_add(1) else {
+        return -1;
+    };
+    let Some(expected_raw) = height.checked_mul(stride) else {
+        return -1;
+    };
+    let Some(expected_rgb) = width.checked_mul(height).and_then(|px| px.checked_mul(3)) else {
+        return -1;
+    };
+    if raw.len() < expected_raw || out_rgb.len() < expected_rgb {
+        return -1;
+    }
+
+    let mut prev = vec![0u8; row_len];
+    let mut cur = vec![0u8; row_len];
+    for y in 0..height {
+        let src_base = y * stride;
+        let flt = raw[src_base];
+        cur.copy_from_slice(&raw[src_base + 1..src_base + 1 + row_len]);
+        match flt {
+            0 => {}
+            1 => {
+                for i in bpp..row_len {
+                    cur[i] = cur[i].wrapping_add(cur[i - bpp]);
+                }
+            }
+            2 => {
+                for (c, p) in cur.iter_mut().zip(prev.iter()) {
+                    *c = c.wrapping_add(*p);
+                }
+            }
+            3 => {
+                for i in 0..row_len {
+                    let left = if i >= bpp { u16::from(cur[i - bpp]) } else { 0 };
+                    let avg = ((left + u16::from(prev[i])) >> 1) as u8;
+                    cur[i] = cur[i].wrapping_add(avg);
+                }
+            }
+            4 => {
+                for i in 0..row_len {
+                    let left = if i >= bpp { cur[i - bpp] } else { 0 };
+                    let up = prev[i];
+                    let up_left = if i >= bpp { prev[i - bpp] } else { 0 };
+                    cur[i] = cur[i].wrapping_add(paeth_predictor(left, up, up_left));
+                }
+            }
+            _ => return -2,
+        }
+        let dst_base = y * width * 3;
+        if bpp == 3 {
+            out_rgb[dst_base..dst_base + row_len].copy_from_slice(&cur);
+        } else {
+            let out_row = &mut out_rgb[dst_base..dst_base + width * 3];
+            for (px_out, px_in) in out_row.chunks_exact_mut(3).zip(cur.chunks_exact(4)) {
+                px_out[0] = px_in[0];
+                px_out[1] = px_in[1];
+                px_out[2] = px_in[2];
+            }
+        }
+        std::mem::swap(&mut prev, &mut cur);
+    }
+    0
+}
+
+/// Pack raw RGB/RGBA pixels into PNG scanlines with filter byte `0` prepended per row.
+/// Returns `0` on success, `-1` on invalid dimensions/buffer sizes.
+pub fn png_pack_scanlines_into(
+    pixels: &[u8],
+    width: usize,
+    height: usize,
+    bpp: usize,
+    out_raw: &mut [u8],
+) -> i32 {
+    if width == 0 || height == 0 || (bpp != 3 && bpp != 4) {
+        return -1;
+    }
+    let Some(row_len) = width.checked_mul(bpp) else {
+        return -1;
+    };
+    let Some(expected_pixels) = height.checked_mul(row_len) else {
+        return -1;
+    };
+    let Some(stride) = row_len.checked_add(1) else {
+        return -1;
+    };
+    let Some(expected_raw) = height.checked_mul(stride) else {
+        return -1;
+    };
+    if pixels.len() < expected_pixels || out_raw.len() < expected_raw {
+        return -1;
+    }
+    for y in 0..height {
+        let src = y * row_len;
+        let dst = y * stride;
+        out_raw[dst] = 0;
+        out_raw[dst + 1..dst + 1 + row_len].copy_from_slice(&pixels[src..src + row_len]);
+    }
+    0
+}
+
+/// C-ABI entry point for native PNG scanline unfiltering into packed RGB.
+///
+/// # Safety
+/// Caller must ensure `raw_ptr` points to `raw_len` readable bytes and `out_rgb_ptr` points
+/// to `out_rgb_len` writable bytes.
+#[no_mangle]
+pub unsafe extern "C" fn psy_png_unfilter_to_rgb(
+    raw_ptr: *const u8,
+    raw_len: usize,
+    width: u32,
+    height: u32,
+    bpp: u32,
+    out_rgb_ptr: *mut u8,
+    out_rgb_len: usize,
+) -> i32 {
+    if raw_ptr.is_null() || out_rgb_ptr.is_null() || raw_len == 0 || out_rgb_len == 0 {
+        return -1;
+    }
+    let raw = unsafe { std::slice::from_raw_parts(raw_ptr, raw_len) };
+    let out_rgb = unsafe { std::slice::from_raw_parts_mut(out_rgb_ptr, out_rgb_len) };
+    png_unfilter_to_rgb_into(raw, width as usize, height as usize, bpp as usize, out_rgb)
+}
+
+/// C-ABI entry point for packing RGB/RGBA rows into PNG scanlines (filter byte `0`).
+///
+/// # Safety
+/// Caller must ensure `pixels_ptr` points to `pixels_len` readable bytes and `out_raw_ptr`
+/// points to `out_raw_len` writable bytes.
+#[no_mangle]
+pub unsafe extern "C" fn psy_png_pack_scanlines(
+    pixels_ptr: *const u8,
+    pixels_len: usize,
+    width: u32,
+    height: u32,
+    bpp: u32,
+    out_raw_ptr: *mut u8,
+    out_raw_len: usize,
+) -> i32 {
+    if pixels_ptr.is_null() || out_raw_ptr.is_null() || pixels_len == 0 || out_raw_len == 0 {
+        return -1;
+    }
+    let pixels = unsafe { std::slice::from_raw_parts(pixels_ptr, pixels_len) };
+    let out_raw = unsafe { std::slice::from_raw_parts_mut(out_raw_ptr, out_raw_len) };
+    png_pack_scanlines_into(pixels, width as usize, height as usize, bpp as usize, out_raw)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
 
     #[test]
     fn test_abi_version() {
-        assert_eq!(psy_abi_version(), 750);
+        assert_eq!(psy_abi_version(), 800);
+    }
+
+    #[test]
+    fn test_png_pack_and_unfilter_all_modes_rgb_and_rgba() {
+        let w = 4usize;
+        let h = 5usize;
+        for bpp in [3usize, 4usize] {
+            let row_len = w * bpp;
+            let mut pixels = vec![0u8; h * row_len];
+            for (idx, byte) in pixels.iter_mut().enumerate() {
+                *byte = ((idx * 37 + 13) & 0xFF) as u8;
+            }
+            let mut packed = vec![0u8; h * (1 + row_len)];
+            assert_eq!(png_pack_scanlines_into(&pixels, w, h, bpp, &mut packed), 0);
+
+            // Apply filter modes 0, 1, 2, 3, 4 on rows 0..5 respectively.
+            let mut filtered = vec![0u8; h * (1 + row_len)];
+            for y in 0..h {
+                let flt = y as u8;
+                let dst = y * (1 + row_len);
+                filtered[dst] = flt;
+                let cur = &pixels[y * row_len..(y + 1) * row_len];
+                let prev = if y > 0 {
+                    &pixels[(y - 1) * row_len..y * row_len]
+                } else {
+                    &[][..]
+                };
+                for i in 0..row_len {
+                    let left = if i >= bpp { cur[i - bpp] } else { 0 };
+                    let up = if y > 0 { prev[i] } else { 0 };
+                    let up_left = if y > 0 && i >= bpp { prev[i - bpp] } else { 0 };
+                    let pred = match flt {
+                        0 => 0,
+                        1 => left,
+                        2 => up,
+                        3 => ((u16::from(left) + u16::from(up)) >> 1) as u8,
+                        4 => paeth_predictor(left, up, up_left),
+                        _ => unreachable!(),
+                    };
+                    filtered[dst + 1 + i] = cur[i].wrapping_sub(pred);
+                }
+            }
+
+            let mut out_rgb = vec![0u8; w * h * 3];
+            assert_eq!(png_unfilter_to_rgb_into(&filtered, w, h, bpp, &mut out_rgb), 0);
+            for y in 0..h {
+                for x in 0..w {
+                    let si = (y * w + x) * bpp;
+                    let di = (y * w + x) * 3;
+                    assert_eq!(&out_rgb[di..di + 3], &pixels[si..si + 3]);
+                }
+            }
+
+            // Invalid filter byte returns -2; short output returns -1.
+            filtered[0] = 9;
+            assert_eq!(png_unfilter_to_rgb_into(&filtered, w, h, bpp, &mut out_rgb), -2);
+            assert_eq!(png_unfilter_to_rgb_into(&packed, w, h, bpp, &mut out_rgb[..2]), -1);
+        }
     }
 
     #[test]
