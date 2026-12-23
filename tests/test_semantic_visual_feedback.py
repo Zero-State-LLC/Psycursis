@@ -346,6 +346,12 @@ def test_lease_visuals_come_back_when_a_page_navigates_by_itself() -> None:
         await _replay(cdp, ready)
         assert len(queued) == 1
 
+        # Touch sessions run without the overlay, so nothing may load it there.
+        cdp.mode = "touch"
+        queued.clear()
+        await _replay(cdp, navigated, ready)
+        assert queued == []
+
     asyncio.run(_run())
 
 

@@ -464,7 +464,11 @@ class CdpMultiPointerBackend:
                 elif method == "Page.domContentEventFired":
                     # The page may have navigated by itself (a link or a redirect). Any queued visual
                     # reloads the overlay first, which restores what this page was showing.
-                    if not self._runtime_injected and self.on_runtime_injected is not None:
+                    if (
+                        self.mode in {"pointer", "hybrid"}
+                        and not self._runtime_injected
+                        and self.on_runtime_injected is not None
+                    ):
                         self._enqueue_visual("undefined")
                 elif method == "Page.loadEventFired":
                     self._load_event.set()
