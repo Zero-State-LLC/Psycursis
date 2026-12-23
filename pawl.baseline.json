@@ -23,7 +23,7 @@
     "python-unit": {
       "failures": 0,
       "failing_ids": [],
-      "collected": 199,
+      "collected": 203,
       "identity": "ids",
       "confirmed_orders": 1,
       "collected_ids": [
@@ -93,6 +93,10 @@
         "tests/test_hardening_and_parity.py::test_png_rejects_interlaced_bad_crc_and_corrupt_zlib",
         "tests/test_hardening_and_parity.py::test_png_rejects_oversized_dimensions_and_pixel_cap",
         "tests/test_hardening_and_parity.py::test_png_roundtrip_rgb_and_rgba",
+        "tests/test_http_early_reject.py::test_every_early_rejection_delivers_its_reply_when_the_body_arrives_late",
+        "tests/test_http_early_reject.py::test_rejected_client_cannot_make_the_server_read_unlimited_data",
+        "tests/test_http_early_reject.py::test_rejected_client_that_never_sends_its_body_is_disconnected_quickly",
+        "tests/test_http_early_reject.py::test_unauthorized_posts_with_body_always_get_clean_401",
         "tests/test_jev_swarm.py::test_destructive_action_guardrail_and_scope_filtering",
         "tests/test_jev_swarm.py::test_jev_client_typesafe_wire_protocol_and_guardrails",
         "tests/test_jev_swarm.py::test_swarm_run_escalates_only_blocked_cursor_and_emits_visual_hud",
