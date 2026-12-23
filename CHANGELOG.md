@@ -6,6 +6,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [8.4.0] — 2026-12-23 ("Browser-Beast")
+
 ### Added
 - **Browser-Beast v9 Capabilities & Jev/LLM Automated Annotation (`feat/browser-beast-v9`):** Added 9 zero-dependency pure-stdlib modules with additive optional parameters on 7 existing MCP tools (keeping **75 MCP tools** and zero overlay bundle bloat):
   - `src/psycursis/ax_snapshot.py`: Compact/interactive/scoped AXTree snapshot formatter (`format_ax_snapshot`, `fetch_cdp_ax_tree`, `merge_ax_names_into_elements`) exposed via `cdp_snapshot(format="ax_compact", interactive_only, compact, selector)`.
@@ -22,8 +24,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - **Semantic Visual Feedback Across All 6 WebGL2 Effects (`PR #17`, `5f522de`):** Wired every WebGL2 effect (`lens`, `light`, `ink`, `mitosis`, `futures`, `ratchet`) to live coordinator signals (healing confidence, lease TTL/guarded rects, contention stress, network fault level, and Co-op bubble), plus RTX 5060 Ti v2 showcase recordings.
 
 ### Fixed
-- **Lease Markers That Stay Until the Lease Ends (`PR #20`, `4325a7f`, and follow-up):** Markers for leased cursors and areas come back by themselves when a page follows a link or redirect, and leases without an expiry keep their markers on pages left open for more than 24 hours.
-- **Clean Replies for Early-Rejected HTTP Requests (`src/psycursis/http_transport.py`):** Requests rejected before their body is read (`401`, `403`, `400`/`431`/`501` header errors, `413`) no longer reset the connection on Windows (WinError 10053/10054) before the client can read the reply. The server now half-closes and discards at most 256 KiB of the unread body for at most 1 second in total before closing; `max_body_bytes` and `body_read_timeout_s` are unchanged. Added 4 tests in `tests/test_http_early_reject.py` (`python-unit: 200 -> 204`).
+- **Lease Markers That Stay Until the Lease Ends (`PR #20`, `4325a7f`; `PR #22`, `fe6f0d3`):** Markers for leased cursors and areas come back by themselves when a page follows a link or redirect, and leases without an expiry keep their markers on pages left open for more than 24 hours.
+- **Clean Replies for Early-Rejected HTTP Requests (`src/psycursis/http_transport.py`, `PR #21`, `0edc3d6`):** Requests rejected before their body is read (`401`, `403`, `400`/`431`/`501` header errors, `413`) no longer reset the connection on Windows (WinError 10053/10054) before the client can read the reply. The server now half-closes and discards at most 256 KiB of the unread body for at most 1 second in total before closing; `max_body_bytes` and `body_read_timeout_s` are unchanged. Added 4 tests in `tests/test_http_early_reject.py` (`python-unit: 200 -> 204`).
 - **Lease & Fault Visual Idle-Safety & Correctness (`PR #18`, `7efff98`):** Live leases no longer keep the overlay rendering while idle; expired/reset leases clear guarded rects and load; lease visuals stay scoped to their own window/page and re-sync on overlay reinjection; signals reach unmoved cursors; network faults stay visible while idle; `_show_located_element` errors never break `cdp_locate_healed`; teleport ink follows screen window offsets; software WebGL2 renders full size.
 
 ### Changed
