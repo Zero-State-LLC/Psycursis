@@ -1333,21 +1333,54 @@
     if (wormholeNexus.scale > 0.02) {
       drawSpinningWormhole(ctx, wormholeNexus.x, wormholeNexus.y, 32 * wormholeNexus.scale, now, wormholeNexus.color, wormholeNexus.label, Math.min(1, wormholeNexus.scale), 1);
     }
+    for (let i = tethers.length - 1; i >= 0; i--) {
+      const te = tethers[i];
+      const sat = cursors.get(te.toId);
+      if (!sat) continue;
+      const age = now - te.born;
+      ctx.strokeStyle = te.color;
+      ctx.globalAlpha = Math.max(0, (1 - age / te.dur) * 0.72);
+      ctx.lineWidth = 1.8;
+      ctx.beginPath();
+      ctx.moveTo(te.fromX, te.fromY);
+      ctx.lineTo(sat.rx, sat.ry);
+      ctx.stroke();
+    }
+    for (let i = packetArcs.length - 1; i >= 0; i--) {
+      const arc = packetArcs[i];
+      const t = minJerk(Math.max(0, Math.min(1, (now - arc.born) / arc.dur)));
+      const mx = (arc.fromX + arc.toX) * 0.5;
+      const my = (arc.fromY + arc.toY) * 0.5 - 56;
+      const u = 1 - t;
+      const px = u * u * arc.fromX + 2 * u * t * mx + t * t * arc.toX;
+      const py = u * u * arc.fromY + 2 * u * t * my + t * t * arc.toY;
+      ctx.strokeStyle = arc.color;
+      ctx.globalAlpha = (1 - t * 0.4) * 0.85;
+      ctx.lineWidth = 2.6;
+      const prevT = Math.max(0, t - 0.14);
+      const pu = 1 - prevT;
+      ctx.beginPath();
+      ctx.moveTo(pu * pu * arc.fromX + 2 * pu * prevT * mx + prevT * prevT * arc.toX, pu * pu * arc.fromY + 2 * pu * prevT * my + prevT * prevT * arc.toY);
+      ctx.lineTo(px, py);
+      ctx.stroke();
+      ctx.fillStyle = arc.color;
+      ctx.beginPath();
+      ctx.arc(px, py, 5.5, 0, Math.PI * 2);
+      ctx.fill();
+    }
     for (let i = portals.length - 1; i >= 0; i--) {
       const pt = portals[i];
       const age = now - pt.born;
-      if (age >= pt.dur) { portals.splice(i, 1); continue; }
-      const p = age / pt.dur;
+      const p = Math.max(0, Math.min(1, age / pt.dur));
       const env = p < 0.2 ? minJerk(p / 0.2) : (p > 0.72 ? (1 - minJerk((p - 0.72) / 0.28)) : 1.0);
       drawSpinningWormhole(ctx, pt.x, pt.y, Math.max(8, 28 + p * 14), now, pt.color, pt.label, env, pt.direction === 'in' ? -1.4 : 1.4);
     }
     for (let i = ripples.length - 1; i >= 0; i--) {
       const rp = ripples[i];
       const age = now - rp.born;
-      if (age >= rp.dur) { ripples.splice(i, 1); continue; }
-      const p = minJerk(age / rp.dur);
+      const p = minJerk(Math.max(0, Math.min(1, age / rp.dur)));
       ctx.strokeStyle = rp.color;
-      ctx.globalAlpha = (1 - age / rp.dur) * 0.8;
+      ctx.globalAlpha = Math.max(0, (1 - age / rp.dur) * 0.8);
       ctx.lineWidth = Math.max(0.8, 2.4 * (1 - p));
       ctx.beginPath();
       ctx.arc(rp.x, rp.y, 6 + p * rp.maxR, 0, Math.PI * 2);
@@ -1500,6 +1533,21 @@
           if (eff.update(dtMs, now, frameState)) keepAlive = true;
         } catch (_) {}
       }
+    }
+
+    // Prune expired transient lists before checking keepAlive and branching
+    // between WebGL2 and Canvas2D so fallback never leaks infinite idle rAF.
+    for (let i = ripples.length - 1; i >= 0; i--) {
+      if (now - ripples[i].born >= ripples[i].dur) ripples.splice(i, 1);
+    }
+    for (let i = tethers.length - 1; i >= 0; i--) {
+      if (now - tethers[i].born >= tethers[i].dur) tethers.splice(i, 1);
+    }
+    for (let i = portals.length - 1; i >= 0; i--) {
+      if (now - portals[i].born >= portals[i].dur) portals.splice(i, 1);
+    }
+    for (let i = packetArcs.length - 1; i >= 0; i--) {
+      if (now - packetArcs[i].born >= packetArcs[i].dur) packetArcs.splice(i, 1);
     }
 
     if (ripples.length || tethers.length || portals.length || packetArcs.length) keepAlive = true;

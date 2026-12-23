@@ -362,6 +362,13 @@ def test_live_chromium_overlay_matrix() -> None:
                 await _eval(cdp, "window.__psycursis.visualMove(102, 420, 260, '#22d3ee', 'AI-02')")
                 await asyncio.sleep(0.15)
                 assert cdp.get_telemetry()["console_errors"] == []
+                # Canvas2D fallback must also stop scheduling rAF when idle
+                await _eval(cdp, "window.__psycursis.converge(0)")
+                await asyncio.sleep(0.95)
+                fb_r0 = (await _eval(cdp, "window.__psycursis.getVisualStats()"))["raf_count"]
+                await asyncio.sleep(1.2)
+                fb_r1 = (await _eval(cdp, "window.__psycursis.getVisualStats()"))["raf_count"]
+                assert fb_r1 == fb_r0, f"Canvas2D fallback kept scheduling rAF while idle ({fb_r0} -> {fb_r1})"
             finally:
                 await cdp.close()
 
