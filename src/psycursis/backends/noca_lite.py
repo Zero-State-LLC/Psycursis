@@ -3,7 +3,7 @@
 Wraps the local `noca` CLI's Lite mode (`noca task view`, `noca task send`,
 `noca task session status|start|terminate`) to provide audited desktop control,
 accessibility snapshots, 20-action batching, and VM PNG captures feeding straight
-into Psycursis's Rust `abi=750` System-0 vision kernels.
+into Psycursis's Rust `abi=800` System-0 vision kernels.
 """
 
 from __future__ import annotations

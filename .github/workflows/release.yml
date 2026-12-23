@@ -14,10 +14,10 @@ jobs:
     name: Build Python sdist & wheel
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Set up Python 3.12
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v7
         with:
           python-version: "3.12"
 
@@ -27,7 +27,7 @@ jobs:
           python -m build
 
       - name: Upload Python artifacts
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: python-dist
           path: dist/*
@@ -68,7 +68,7 @@ jobs:
             overlay_bin: psycursis-overlay.exe
             bin_ext: .exe
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Build psycursis-core and psycursis-overlay (release)
         shell: bash
@@ -94,7 +94,7 @@ jobs:
           ls -lh release-assets
 
       - name: Upload Rust artifacts
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: rust-${{ matrix.platform }}
           path: release-assets/*
@@ -107,7 +107,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Download all release artifacts
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           path: release-assets
           merge-multiple: true
@@ -131,3 +131,21 @@ jobs:
           else
             gh release create "${GITHUB_REF_NAME}" release-assets/* --title "Psycursis ${GITHUB_REF_NAME}" --generate-notes
           fi
+
+  publish-pypi:
+    name: Publish to PyPI (OIDC)
+    needs: [build-python, publish-release]
+    if: startsWith(github.ref, 'refs/tags/v') && vars.PYPI_PUBLISH == 'true'
+    runs-on: ubuntu-latest
+    environment: pypi
+    permissions:
+      id-token: write
+    steps:
+      - name: Download Python distributions
+        uses: actions/download-artifact@v8
+        with:
+          name: python-dist
+          path: dist/
+
+      - name: Publish package distributions to PyPI
+        uses: pypa/gh-action-pypi-publish@release/v1

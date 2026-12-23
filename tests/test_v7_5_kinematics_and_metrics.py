@@ -1,4 +1,4 @@
-"""Tests for Psycursis v7.5.0: Rust ABI 750 minimum-jerk kinematics, cursor_trajectory_plan, GET / and GET /metrics."""
+"""Tests for Psycursis v7.5.0/v8.2.0: Rust ABI 800 minimum-jerk kinematics, cursor_trajectory_plan, GET / and GET /metrics."""
 
 from __future__ import annotations
 
@@ -29,8 +29,8 @@ def test_rust_smooth_trajectory_parity_and_human_bubble_deflection() -> None:
     st = native_status()
     assert st["native_loaded"] is True
     assert st["backend"] == "rust_cdylib"
-    assert st["abi_version"] == 750
-    assert EXPECTED_ABI_VERSION == 750
+    assert st["abi_version"] == 800
+    assert EXPECTED_ABI_VERSION == 800
 
     cases = [
         (100.0, 200.0, 500.0, 200.0, 21, 0.15, 0.0, 0.0, 0.0, False),
@@ -44,7 +44,7 @@ def test_rust_smooth_trajectory_parity_and_human_bubble_deflection() -> None:
 
         assert rs["ok"] is True
         assert rs["backend"] == "rust_cdylib"
-        assert rs["abi_version"] == 750
+        assert rs["abi_version"] == 800
         assert py["backend"] == "python_fallback"
         assert len(rs["waypoints"]) == steps
         assert len(py["waypoints"]) == steps
@@ -127,7 +127,7 @@ def test_cursor_trajectory_plan_mcp_tool_and_apply() -> None:
                 assert pdata["avoided_bubble"] is True
                 assert pdata["steps"] == 17
                 assert pdata["backend"] == "rust_cdylib"
-                assert pdata["abi_version"] == 750
+                assert pdata["abi_version"] == 800
                 assert coord.slots["c1"].x == 100.0
 
                 apply_resp = await srv.handle_message(
@@ -180,7 +180,7 @@ def test_http_discovery_index_and_prometheus_metrics() -> None:
                 idx = json.loads(raw)
                 assert idx["ok"] is True
                 assert idx["version"] == __version__
-                assert idx["abi_version"] == 750
+                assert idx["abi_version"] == 800
                 assert idx["tools"] == 75
                 assert idx["resources"] == 14
                 assert idx["prompts"] == 5
@@ -191,7 +191,7 @@ def test_http_discovery_index_and_prometheus_metrics() -> None:
                 assert hdrs1.get("content-type", "").startswith("text/plain; version=0.0.4")
                 assert hdrs1.get("cache-control", "") == "no-store"
                 assert "# TYPE psycursis_http_requests_total counter" in text1
-                assert f'psycursis_info{{version="{__version__}",abi="750",profile="full"}} 1' in text1
+                assert f'psycursis_info{{version="{__version__}",abi="800",profile="full"}} 1' in text1
                 assert "psycursis_active_cursors 2" in text1
 
                 def _req_count(body: str) -> int:
