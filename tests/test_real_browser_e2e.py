@@ -44,6 +44,30 @@ def _wait_for_cdp(port: int, proc: subprocess.Popen[Any], timeout_s: float = 15.
     raise TimeoutError(f"Timed out waiting {timeout_s}s for Chromium CDP on port {port}")
 
 
+async def _wait_for_page_loaded(
+    backend: CdpMultiPointerBackend,
+    expected_origin: str,
+    *,
+    require_psyfx: bool = False,
+    timeout_s: float = 10.0,
+) -> None:
+    deadline = time.monotonic() + timeout_s
+    last = ""
+    expr = (
+        "location.origin + '|' + document.readyState + '|' + String(Boolean(window.PsyFx))"
+        if require_psyfx
+        else "location.origin + '|' + document.readyState"
+    )
+    target = f"{expected_origin}|complete|true" if require_psyfx else f"{expected_origin}|complete"
+    while time.monotonic() < deadline:
+        r = await backend.send("Runtime.evaluate", {"expression": expr, "returnByValue": True})
+        last = str(r.get("result", {}).get("value") or "")
+        if last == target:
+            return
+        await asyncio.sleep(0.1)
+    raise AssertionError(f"Tab failed to reach {target!r} within {timeout_s}s (last={last!r})")
+
+
 @pytest.mark.skipif(_find_runnable_browser() is None, reason="No runnable native Chromium/Chrome binary installed")
 def test_real_chromium_hybrid_cdp_obstacle_course() -> None:
     binary = _find_runnable_browser()
@@ -70,14 +94,7 @@ def test_real_chromium_hybrid_cdp_obstacle_course() -> None:
             coord = MultiCursorCoordinator(primary_backend=MockMultiCursorBackend(), cdp_backend=cdp)
             try:
                 await coord.init_pool(count=4, cdp_url=browser["cdp_url"], cdp_mode="hybrid")
-                for _ in range(40):
-                    r = await cdp.send(
-                        "Runtime.evaluate",
-                        {"expression": "document.readyState === 'complete' && Boolean(window.PsyFx)", "returnByValue": True},
-                    )
-                    if r.get("result", {}).get("value") is True:
-                        break
-                    await asyncio.sleep(0.1)
+                await _wait_for_page_loaded(cdp, f"http://127.0.0.1:{port}", require_psyfx=True)
                 await asyncio.sleep(0.35)
                 snap = await coord.cdp_snapshot()
                 assert len(snap["elements"]) >= 5
@@ -138,6 +155,7 @@ def test_real_chromium_apex_contexts_mock_capture_upload_and_healer() -> None:
                 coord.memory = SwarmMemory(storage_path=Path(mem_dir) / "memory.json")
                 try:
                     await coord.init_pool(count=4, cdp_url=browser["cdp_url"], cdp_mode="hybrid")
+                    await _wait_for_page_loaded(cdp, f"http://127.0.0.1:{port}")
 
                     # 1. Real isolated browser contexts via Target.createBrowserContext
                     ctx1 = await coord.cdp_context_manage(action="create", label="alice", cursor_id="c1")
@@ -275,20 +293,8 @@ def test_real_chromium_isolated_persona_tabs_and_live_ssim_matrix() -> None:
                 assert b1 is not None and b2 is not None
 
                 # Wait for both isolated tabs to finish loading the HTTP origin
-                expected_state = f"http://127.0.0.1:{port}|complete"
                 for b in (b1, b2):
-                    loaded = False
-                    for _ in range(100):
-                        r = await b.send(
-                            "Runtime.evaluate",
-                            {"expression": "location.origin + '|' + document.readyState", "returnByValue": True},
-                        )
-                        state = str(r.get("result", {}).get("value") or "")
-                        if state == expected_state:
-                            loaded = True
-                            break
-                        await asyncio.sleep(0.1)
-                    assert loaded, f"Isolated tab failed to reach {expected_state!r} within 10s (last={state!r})"
+                    await _wait_for_page_loaded(b, f"http://127.0.0.1:{port}")
 
                 # Write distinct cookie + localStorage per cursor
                 await b1.send(
