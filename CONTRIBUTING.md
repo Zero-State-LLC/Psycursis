@@ -22,6 +22,24 @@ python3 -m venv --system-site-packages .venv
 
 Tests run cleanly offline without a live display server (`tests/test_live_cua_driver.py` automatically skips if `cua_driver` is not installed).
 
+## Pawl Ratchet Gate
+
+Psycursis uses [Pawl](https://github.com/Zero-State-LLC/pawl) (`pawl-gate`, configured in [`pawl.toml`](./pawl.toml) and [`.github/workflows/pawl.yml`](./.github/workflows/pawl.yml)) to prevent test tampering and metric regressions.
+
+```bash
+# Install in an isolated venv (keeps Psycursis at zero runtime dependencies):
+python3 -m venv /tmp/pawl-venv
+/tmp/pawl-venv/bin/pip install pawl-gate
+
+# Verify tests & fail-closed metrics locally:
+/tmp/pawl-venv/bin/pawl check
+
+# Check diff for test skips/weakening or protected-file edits:
+/tmp/pawl-venv/bin/pawl guard --base origin/main --replay
+```
+
+To intentionally update `pawl.baseline.json` after tightening tests or metrics, run `/tmp/pawl-venv/bin/pawl update` and commit the updated baseline. Loosening the baseline requires human approval via the `pawl-approved` PR label and a documented `--reason` written to `PAWL_DEBT.md`. See [`docs/AG_UI_AND_PAWL.md`](./docs/AG_UI_AND_PAWL.md).
+
 ## Versioning & Release Checklist
 
 Psycursis follows [Semantic Versioning](https://semver.org/). Keep all five locations in sync on every release:
