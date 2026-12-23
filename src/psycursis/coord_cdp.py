@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import json
 import time
 from typing import TYPE_CHECKING, Any
 
@@ -343,8 +344,10 @@ class CoordinatorCdpMixin:
             return {"active": False, "rule_count": 0, "total_hits": 0, "rules": [], "cdp_attached": False}
         if action == "set":
             res = await cdp.set_network_faults(list(rules or []))
+            cdp.send_visual_signal(None, {"fault_level": 0.45 if res["active"] else 0.0, "ttl_ms": 3000})
         elif action == "clear":
             res = await cdp.clear_network_faults()
+            cdp.send_visual_signal(None, {"fault_level": 0.0})
         elif action == "list":
             res = cdp.list_network_faults()
         else:
@@ -671,6 +674,38 @@ class CoordinatorCdpMixin:
         if mem_hits.get("found") and isinstance(mem_hits.get("entry"), dict):
             mem_sel = str(mem_hits["entry"].get("best_selector") or "") or None
         resolved = resolve_against_elements(elems, fp, memory_selector=mem_sel)
+        if resolved.get("found") and cursor_id:
+            slot = self.slots.get(cursor_id)
+            cdp = self._active_cdp(cursor_id=cursor_id)
+            if slot is not None and cdp is not None and cdp._runtime_injected:
+                conf = float(resolved.get("confidence", 0.95))
+                rx, ry = float(resolved["x"]), float(resolved["y"])
+                raw_b = resolved.get("bounds")
+                c_bounds = raw_b if isinstance(raw_b, dict) else {"x": rx - 32.0, "y": ry - 16.0, "width": 64.0, "height": 32.0}
+                cands: list[dict[str, Any]] = [
+                    {"bounds": c_bounds, "probability": conf, "chosen": True, "label": str(resolved.get("strategy_used") or "locate")}
+                ]
+                for el in elems:
+                    if len(cands) >= 3:
+                        break
+                    if el.get("ref") == resolved.get("ref"):
+                        continue
+                    eb = el.get("bounds")
+                    if isinstance(eb, dict):
+                        cands.append({"bounds": eb, "probability": 0.18, "chosen": False, "label": str(el.get("label") or el.get("ref") or "alt")[:18]})
+                cdp._enqueue_visual(
+                    f"window.__psycursis && typeof window.__psycursis.showCandidates === 'function' "
+                    f"&& window.__psycursis.showCandidates({cdp._pointer_id(slot)}, {json.dumps(slot.color)}, {json.dumps(cands)})"
+                )
+                cdp.send_visual_signal(
+                    slot,
+                    {
+                        "kind": "heal" if resolved.get("healed") else "inspect",
+                        "confidence": conf,
+                        "healed": bool(resolved.get("healed")),
+                        "ttl_ms": 1800,
+                    },
+                )
         if resolved.get("found") and resolved.get("healed"):
             self.memory.record(
                 domain=domain,

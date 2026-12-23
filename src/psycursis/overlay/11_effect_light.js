@@ -292,12 +292,13 @@
         const map = (state && state.cursors) || cursors;
         for (const c of map.values()) {
           const isVis = c.isPrime ? c.state === 'active' : c.state !== 'dormant';
-          if (!isVis || c.opacity <= 0.04) continue;
+          const leaseRem = (c.sigLeaseUntil > nowMs && c.sigLeaseDur > 0) ? Math.min(1, (c.sigLeaseUntil - nowMs) / c.sigLeaseDur) : 0;
+          if ((!isVis || c.opacity <= 0.04) && leaseRem <= 0) continue;
           const speed = Math.hypot(c.vx || 0, c.vy || 0);
           const recentlyActive = (nowMs - (c.lastActiveAt || 0)) < LIGHT_IDLE_MS;
-          if (!c.anim && speed < 0.5 && !recentlyActive) continue;
+          if (leaseRem <= 0 && !c.anim && speed < 0.5 && !recentlyActive) continue;
 
-          const score = speed + (c.anim ? 16 : 0) + (c.isPrime ? 6 : 0) + (recentlyActive ? 2 : 0);
+          const score = (leaseRem > 0 ? 45 : 0) + speed + (c.anim ? 16 : 0) + (c.isPrime ? 6 : 0) + (recentlyActive ? 2 : 0);
           if (picked < MAX_LIGHTS) {
             let ins = picked;
             while (ins > 0 && score > pickScores[ins - 1]) {
@@ -344,7 +345,8 @@
 
           const speed = Math.hypot(c.vx || 0, c.vy || 0);
           const speedBoost = Math.min(1, speed / 420);
-          const targetRad = (c.isPrime ? 290 : 230) + speedBoost * 95;
+          const leaseRem = (c.sigLeaseUntil > nowMs && c.sigLeaseDur > 0) ? Math.min(1, (c.sigLeaseUntil - nowMs) / c.sigLeaseDur) : 0;
+          const targetRad = leaseRem > 0 ? (250 + leaseRem * 120) : ((c.isPrime ? 290 : 230) + speedBoost * 95);
           slotX[slot] += (c.rx - slotX[slot]) * 0.5;
           slotY[slot] += (c.ry - slotY[slot]) * 0.5;
           if (slotEnergy[slot] < 0.02) {
@@ -352,7 +354,8 @@
           } else {
             slotRad[slot] += (targetRad - slotRad[slot]) * 0.2;
           }
-          const targetE = Math.min(1, (c.opacity || 1) * (c.anim || speed > 0.5 ? 1.0 : 0.78));
+          const baseOp = c.opacity || (leaseRem > 0 ? 0.9 : 1);
+          const targetE = Math.min(1, baseOp * (leaseRem > 0 ? (0.42 + leaseRem * 0.58) : (c.anim || speed > 0.5 ? 1.0 : 0.78)));
           slotEnergy[slot] += (targetE - slotEnergy[slot]) * fadeInRate;
           engineCtx.parseHexColor(c.color, rgbTmp, 0);
           const co = slot * 3;
@@ -400,13 +403,17 @@
           return false;
         }
 
-        // 4. Select up to 32 closest cached occluder rects (zero per-frame layout reads)
+        // 4. Prioritize semantic occluders (Human Bubble + leased/guarded rects), then closest cached DOM rects
         const avgX = sumX / lCount;
         const avgY = sumY / lCount;
         const rects = engineCtx.getCachedRects(1200);
         let rCount = 0;
         const vw = engineCtx.width;
         const vh = engineCtx.height;
+        const sem=state&&state.semantic,addOcc=(cx,cy,hw,hh,d)=>{const o=rCount*4;rectData[o]=cx;rectData[o+1]=cy;rectData[o+2]=hw;rectData[o+3]=hh;rectDist[rCount++]=d;};
+        if(sem&&sem.humanBubble&&rCount<MAX_RECTS)addOcc(sem.humanBubble.x,sem.humanBubble.y,sem.humanBubble.r*.78,sem.humanBubble.r*.78,-2);
+        if(sem&&Array.isArray(sem.guardedRects))for(let g=0;g<sem.guardedRects.length&&rCount<MAX_RECTS;g++){const gr=sem.guardedRects[g];if(gr&&gr.w>=4&&gr.h>=4)addOcc(gr.x+gr.w*.5,gr.y+gr.h*.5,gr.w*.5,gr.h*.5,-1);}
+        const fixedOccluders=rCount;
 
         for (let i = 0; i < rects.length; i++) {
           const r = rects[i];
@@ -420,7 +427,7 @@
 
           if (rCount < MAX_RECTS) {
             let ins = rCount;
-            while (ins > 0 && d2 < rectDist[ins - 1]) {
+            while (ins > fixedOccluders && d2 < rectDist[ins - 1]) {
               const dst = ins * 4;
               const src = (ins - 1) * 4;
               rectData[dst] = rectData[src];
@@ -437,9 +444,9 @@
             rectData[o + 3] = r.h * 0.5;
             rectDist[ins] = d2;
             rCount++;
-          } else if (d2 < rectDist[MAX_RECTS - 1]) {
+          } else if (fixedOccluders < MAX_RECTS && d2 < rectDist[MAX_RECTS - 1]) {
             let ins = MAX_RECTS - 1;
-            while (ins > 0 && d2 < rectDist[ins - 1]) {
+            while (ins > fixedOccluders && d2 < rectDist[ins - 1]) {
               const dst = ins * 4;
               const src = (ins - 1) * 4;
               rectData[dst] = rectData[src];

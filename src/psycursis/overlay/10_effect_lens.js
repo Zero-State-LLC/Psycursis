@@ -10,6 +10,7 @@
     const lensCursors = new Array(MAX_LENSES);
     const lensScores = new Float32Array(MAX_LENSES);
     const lensEnergy = new Float32Array(MAX_LENSES);
+    const lensDisp = new Float32Array(MAX_LENSES);
     const lensLastX = new Float32Array(MAX_LENSES);
     const lensLastY = new Float32Array(MAX_LENSES);
     const lensRad = new Float32Array(MAX_LENSES);
@@ -508,12 +509,13 @@
         const map = (state && state.cursors) || cursors;
         for (const c of map.values()) {
           const isVis = c.isPrime ? c.state === 'active' : c.state !== 'dormant';
-          if (!isVis || c.opacity <= 0.04) continue;
+          const hasFocus = nowMs < (c.sigFocusUntil || 0);
+          if ((!isVis || c.opacity <= 0.04) && !hasFocus) continue;
           const speed = Math.hypot(c.vx || 0, c.vy || 0);
           const recentlyActive = (nowMs - (c.lastActiveAt || 0)) < LENS_IDLE_MS;
-          if (!c.anim && speed < 0.6 && !recentlyActive) continue;
+          if (!hasFocus && !c.anim && speed < 0.6 && !recentlyActive) continue;
 
-          const score = speed + (c.anim ? 14 : 0) + (c.state === 'active' ? 1.5 : 0.25) + (c.isPrime ? 0.5 : 0);
+          const score = (hasFocus ? 60 : 0) + speed + (c.anim ? 14 : 0) + (c.state === 'active' ? 1.5 : 0.25) + (c.isPrime ? 0.5 : 0);
           if (picked < MAX_LENSES) {
             let ins = picked;
             while (ins > 0 && score > lensScores[ins - 1]) {
@@ -561,7 +563,10 @@
 
           const speed = Math.hypot(c.vx || 0, c.vy || 0);
           const speedNorm = Math.min(1, speed / 380);
-          const targetR = (c.isPrime ? 44 : 34) + speedNorm * 22;
+          const hasFocus = nowMs < (c.sigFocusUntil || 0);
+          const unc = Math.max(0, Math.min(1, 1.0 - (c.sigConfidence == null ? 1 : c.sigConfidence))) + (c.sigHealMode ? 0.35 : 0);
+          const targetR = (c.isPrime ? 44 : 34) + speedNorm * 22 + (hasFocus ? 12 * Math.min(1, unc + 0.35) : 0);
+          lensDisp[slot] = hasFocus ? Math.min(1, 0.14 + unc * 0.9) : Math.min(1, 0.25 + speedNorm * 0.55);
           lensLastX[slot] += (c.rx - lensLastX[slot]) * 0.45;
           lensLastY[slot] += (c.ry - lensLastY[slot]) * 0.45;
           if (lensEnergy[slot] < 0.02) {
@@ -569,7 +574,7 @@
           } else {
             lensRad[slot] += (targetR - lensRad[slot]) * 0.25;
           }
-          const targetE = Math.min(1, (c.opacity || 1) * (c.anim || speed > 0.6 ? 1.0 : 0.72));
+          const targetE = Math.min(1, (c.opacity || (hasFocus ? 0.9 : 1)) * (hasFocus || c.anim || speed > 0.6 ? 1.0 : 0.72));
           lensEnergy[slot] += (targetE - lensEnergy[slot]) * fadeInRate;
           engineCtx.parseHexColor(c.color, lensRgbTmp, 0);
           const co = slot * 3;
@@ -600,7 +605,7 @@
             lensData[off] = lensLastX[s];
             lensData[off + 1] = lensLastY[s];
             lensData[off + 2] = r;
-            lensData[off + 3] = Math.min(1, e * 1.15);
+            lensData[off + 3] = Math.min(1, lensDisp[s] * Math.max(0.4, e));
             lensData[off + 4] = lensCol[co];
             lensData[off + 5] = lensCol[co + 1];
             lensData[off + 6] = lensCol[co + 2];

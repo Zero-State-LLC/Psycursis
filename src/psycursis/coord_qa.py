@@ -405,6 +405,12 @@ class CoordinatorQaMixin:
             else list(self.slots.keys())
         )
         total_iters = max(1, int(iterations))
+        for cid in cids:
+            slot = self.slots.get(cid)
+            if slot is not None:
+                cdp = self._cdp_for_cursor(slot, resolved)
+                if cdp is not None:
+                    cdp.send_visual_signal(slot, {"stress": 0.85, "ttl_ms": 1800})
         obs_token = await self._begin_observation(resolved) if observe else None
         t0 = time.monotonic()
         all_results: list[dict[str, Any]] = []

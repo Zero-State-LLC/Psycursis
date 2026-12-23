@@ -976,9 +976,8 @@
       histCount: 0,
       lastActiveAt: performance.now(),
       spawnedAt: performance.now(),
-      scale: isPrime ? 1 : 0.28,
-      tilt: 0,
-      opacity: isPrime ? 1 : 0,
+      scale:isPrime?1:.28,tilt:0,opacity:isPrime?1:0,
+      sigConfidence:1,sigFocusUntil:0,sigHealMode:0,sigLeaseUntil:0,sigLeaseDur:0,sigLoad:0,sigStress:0,sigStressUntil:0,
     };
     cursors.set(id, entry);
     return entry;
@@ -1476,7 +1475,8 @@
     ctx.restore();
   }
 
-  const frameState = { cursors, primeAnchor, activeSatCount: 0, wormholeNexus, ripples, tethers, portals, packetArcs };
+  const semanticWorld={humanBubble:null,guardedRects:[],inkPulses:[],faultLevel:0,faultUntil:0,signalsSeen:0};
+  const frameState={cursors,primeAnchor,activeSatCount:0,wormholeNexus,ripples,tethers,portals,packetArcs,semantic:semanticWorld};
 
   function renderFrame(now) {
     rafId = null;
@@ -1610,6 +1610,10 @@
     }
 
     frameState.activeSatCount = activeSatCount;
+    if (semanticWorld.faultUntil > 0 && now >= semanticWorld.faultUntil) {
+      semanticWorld.faultLevel = 0;
+      semanticWorld.faultUntil = 0;
+    }
 
     // Update registered effects
     for (let i = 0; i < registeredEffects.length; i++) {

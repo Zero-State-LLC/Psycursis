@@ -59,6 +59,7 @@
     let frameStamp = 0;
     let simTime = 0;
     let lastDtScale = 1.0;
+    let frameMaxStress = 0;
 
     const splatPos = new Float32Array(MAX_SPLATS * 4); // x(uv), y(uv), vx(norm), vy(norm)
     const splatCol = new Float32Array(MAX_SPLATS * 4); // r, g, b, radiusUv
@@ -647,7 +648,12 @@
         const dtSec = clampedDt * 0.001;
 
         splatCount = 0;
+        frameMaxStress = 0;
         let injected = 0;
+        const sem = state && state.semantic;
+        const globalFault = (sem && sem.faultUntil > nowMs) ? (sem.faultLevel || 0) : 0;
+
+        if(sem&&Array.isArray(sem.inkPulses))while(sem.inkPulses.length&&splatCount<MAX_SPLATS){const p=sem.inkPulses.shift(),o=splatCount*4;if(!p)continue;splatPos[o]=Math.max(0,Math.min(1,p.x/w));splatPos[o+1]=Math.max(0,Math.min(1,1-p.y/h));splatPos[o+2]=Math.max(-1,Math.min(1,p.vx/420));splatPos[o+3]=Math.max(-1,Math.min(1,-p.vy/420));engineCtx.parseHexColor(p.color,splatCol,o);splatCol[o+3]=Math.max(.025,Math.min(.095,p.radius||.055));splatCount++;injected+=.85;if(p.stress>frameMaxStress)frameMaxStress=p.stress;}
 
         for (const c of state.cursors.values()) {
           const isVis = c.isPrime ? c.state === 'active' : c.state !== 'dormant';
@@ -672,20 +678,23 @@
             const pOff = splatCount * 4;
             const cOff = splatCount * 4;
             // Invert Y because DOM coordinates are top-down while GL textures are bottom-up
-            splatPos[pOff] = Math.max(0, Math.min(1, c.rx / w));
-            splatPos[pOff + 1] = Math.max(0, Math.min(1, 1.0 - c.ry / h));
+            const ux = Math.max(0, Math.min(1, c.rx / w));
+            const uy = Math.max(0, Math.min(1, 1.0 - c.ry / h));
+            splatPos[pOff] = ux;
+            splatPos[pOff + 1] = uy;
             const nvx = Math.max(-1.0, Math.min(1.0, vxPx / 460.0));
             const nvy = Math.max(-1.0, Math.min(1.0, -vyPx / 460.0));
             splatPos[pOff + 2] = nvx;
             splatPos[pOff + 3] = nvy;
 
             engineCtx.parseHexColor(c.color, splatCol, cOff);
-            const radius = Math.min(0.068, Math.max(0.026, 0.028 + Math.min(speed, 900) * 0.000042));
-            splatCol[cOff + 3] = radius;
-            splatCount++;
-
-            const mag = Math.min(1.0, Math.max(speed / 550.0, deltaMove / 18.0));
-            injected += mag;
+            const cs=Math.max(nowMs<(c.sigStressUntil||0)?(c.sigStress||0):0,globalFault*.75);
+            if(cs>.05){const b=cs*.75;splatCol[cOff]+=(.96-splatCol[cOff])*b;splatCol[cOff+1]+=(.34-splatCol[cOff+1])*b;splatCol[cOff+2]+=(.22-splatCol[cOff+2])*b;if(cs>frameMaxStress)frameMaxStress=cs;}
+            let hit=false;for(let k=0;k<splatCount;k++){const dxu=splatPos[k*4]-ux,dyu=splatPos[k*4+1]-uy;if(dxu*dxu+dyu*dyu<.005625){hit=true;break;}}
+            let radius=Math.min(.068,Math.max(.026,.028+Math.min(speed,900)*.000042));
+            if(cs>.05)radius=Math.min(.088,radius*(1+cs*.3));if(hit)radius=Math.min(.095,radius*1.25);
+            splatCol[cOff+3]=radius;splatCount++;
+            const mag=Math.min(1,Math.max(speed/550,deltaMove/18));injected+=hit?mag*1.35:mag;
           }
         }
 
@@ -712,7 +721,7 @@
         const texX = 1.0 / simW;
         const texY = 1.0 / simH;
         const velDecay = Math.pow(VEL_DECAY_BASE, lastDtScale);
-        const dyeDecay = Math.pow(DECAY_BASE, lastDtScale);
+        const dyeDecay = Math.pow(Math.min(0.986, DECAY_BASE + frameMaxStress * 0.026), lastDtScale);
         const isLight = ctx.governor.getTheme() === 'light' ? 1.0 : 0.0;
 
         gl.bindVertexArray(vao);

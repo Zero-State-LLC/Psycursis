@@ -410,23 +410,39 @@
       return { locked: false, pointer_id: PRIME_PID, waves_live: 0, status: 'idle', tightened: false, rules: [] };
     },
     setCursorMeta(pointerId, meta = {}, color = '#38bdf8', label = 'AI') {
-      const c = ensureCursor(pointerId, color, label);
-      const state = String(meta.state || 'running');
-      const conf = meta.confidence != null ? `${Math.round(Number(meta.confidence) * 100)}%` : '';
-      const ms = meta.latency_ms != null ? `${Math.round(Number(meta.latency_ms))}ms` : '';
-      c.metaText = state;
-      if (state === 'done') {
-        c.badgeBg = '#10b981';
-        c.badgeText = `${label} · DONE`;
-      } else if (state === 'escalated') {
-        c.badgeBg = '#f59e0b';
-        c.badgeText = [label, conf, 'ESC'].filter(Boolean).join(' · ');
-      } else {
-        c.badgeBg = color;
-        c.badgeText = [label, conf, ms].filter(Boolean).join(' · ');
+      const c=ensureCursor(pointerId,color,label),now=performance.now(),st=String(meta.state||'running');
+      const cf=meta.confidence!=null?`${Math.round(+meta.confidence*100)}%`:'',ms=meta.latency_ms!=null?`${Math.round(+meta.latency_ms)}ms`:'';
+      if(meta.confidence!=null&&Number.isFinite(+meta.confidence)){c.sigConfidence=Math.max(0,Math.min(1,+meta.confidence));if(c.sigConfidence<.9)c.sigFocusUntil=Math.max(c.sigFocusUntil,now+1500);}
+      if(meta.latency_ms!=null&&Number.isFinite(+meta.latency_ms)){const s=Math.max(0,Math.min(1,(+meta.latency_ms-220)/780));if(s>.02){c.sigStress=s;c.sigStressUntil=Math.max(c.sigStressUntil,now+1400);}}
+      c.metaText=st;
+      if(st==='done'){c.badgeBg='#10b981';c.badgeText=`${label} · DONE`;}
+      else if(st==='escalated'){c.badgeBg='#f59e0b';c.badgeText=[label,cf,'ESC'].filter(Boolean).join(' · ');c.sigFocusUntil=Math.max(c.sigFocusUntil,now+1800);c.sigStress=Math.max(c.sigStress,.72);c.sigStressUntil=Math.max(c.sigStressUntil,now+1800);}
+      else{c.badgeBg=color;c.badgeText=[label,cf,ms].filter(Boolean).join(' · ');}
+      scheduleFrame();return{ok:true,pointerId,state:st};
+    },
+    setSignal(pointerId, sig = {}) {
+      const now=performance.now(),cl=(v,a=0,b=1)=>Math.max(a,Math.min(b,Number.isFinite(+v)?+v:0)),s=sig&&typeof sig==='object'?sig:{},sw=semanticWorld;
+      sw.signalsSeen++;
+      if(pointerId!=null&&Number.isFinite(+pointerId)){
+        const pid=+pointerId,c=cursors.get(pid)||(s.create?ensureCursor(pid,s.color,s.label):null);
+        if(c){
+          if(s.confidence!=null)c.sigConfidence=cl(s.confidence);
+          if(s.kind==='heal'||s.kind==='inspect'||s.kind==='vision'||(s.confidence!=null&&c.sigConfidence<.92)){c.sigFocusUntil=now+cl(s.ttl_ms||1500,250,6000);c.sigHealMode=(s.healed||s.kind==='heal')?1:0;}
+          if(s.lease_ttl_ms!=null){const t=cl(s.lease_ttl_ms,0,60000);c.sigLeaseDur=t;c.sigLeaseUntil=t>0?now+t:0;}
+          if(s.load!=null)c.sigLoad=cl(s.load);
+          if(s.stress!=null||s.latency_ms!=null){const st=cl(s.stress!=null?s.stress:(+s.latency_ms-220)/780);c.sigStress=st;c.sigStressUntil=st>.02?now+cl(s.ttl_ms||1600,300,5000):0;}
+        }
       }
-      scheduleFrame();
-      return { ok: true, pointerId, state };
+      if(s.clear_guarded)sw.guardedRects.length=0;
+      if(Array.isArray(s.guarded_rects)){sw.guardedRects.length=0;for(let i=0;i<s.guarded_rects.length&&i<16;i++){const r=s.guarded_rects[i];if(r&&+r.w>0&&+r.h>0)sw.guardedRects.push({x:+r.x||0,y:+r.y||0,w:+r.w,h:+r.h,kind:String(r.kind||'lease'),pid:r.pid==null?null:+r.pid});}}
+      if(s.fault_level!=null){const fl=cl(s.fault_level);sw.faultLevel=fl;sw.faultUntil=fl>.01?now+cl(s.ttl_ms||2600,400,8000):0;}
+      if(s.ink_pulse&&typeof s.ink_pulse==='object'&&sw.inkPulses.length<8){const p=s.ink_pulse;sw.inkPulses.push({x:+p.x||0,y:+p.y||0,vx:+p.vx||0,vy:+p.vy||0,color:String(p.color||'#22d3ee'),radius:cl(p.radius||.055,.02,.12),stress:cl(p.stress)});}
+      scheduleFrame();return{ok:true,pointer_id:pointerId==null?null:+pointerId,signals_seen:sw.signalsSeen};
+    },
+    semanticState() {
+      const now=performance.now(),sw=semanticWorld;let f=0,l=0,st=0,ld=0;
+      for(const c of cursors.values()){if(now<(c.sigFocusUntil||0))f++;if(c.sigLeaseUntil>now&&c.sigLeaseDur>0)l++;if(now<(c.sigStressUntil||0)&&c.sigStress>.02)st++;if(c.sigLoad>.05)ld++;}
+      return{signals_seen:sw.signalsSeen,fault_level:sw.faultUntil>now?sw.faultLevel:0,human_bubble:Boolean(sw.humanBubble),guarded_rects:sw.guardedRects.length,lens_focus_cursors:f,leased_cursors:l,stressed_cursors:st,loaded_cursors:ld};
     },
     updateHud(stats = {}) {
       if (!hudEl) {
@@ -813,9 +829,12 @@
     },
     setHumanBubble(x, y, radius = 110, active = true) {
       if (!active) {
+        semanticWorld.humanBubble = null;
         if (humanBubbleEl) { humanBubbleEl.remove(); humanBubbleEl = null; }
+        scheduleFrame();
         return { ok: true, active: false };
       }
+      semanticWorld.humanBubble = { x: Number(x) || 0, y: Number(y) || 0, r: Math.max(20, Number(radius) || 110) };
       if (!humanBubbleEl) {
         humanBubbleEl = document.createElement('div');
         humanBubbleEl.id = '__psy_human_bubble';
@@ -831,36 +850,47 @@
       humanBubbleEl.style.top = `${y - radius}px`;
       humanBubbleEl.style.width = `${d}px`;
       humanBubbleEl.style.height = `${d}px`;
+      scheduleFrame();
       return { ok: true, active: true, x, y, radius };
     },
     openPortal(x, y, direction = 'out', label = 'PORTAL', color = '#a78bfa', opts = null) {
       const dur = Math.max(450, Math.min(4000, Number((opts && opts.duration_ms) || 1250)));
       const cleanLabel = String(label).slice(0, 22);
+      const px = Number(x) || 0, py = Number(y) || 0;
+      const dir = direction === 'in' ? 'in' : 'out';
       portals.push({
-        x: Number(x) || 0,
-        y: Number(y) || 0,
-        direction: direction === 'in' ? 'in' : 'out',
+        x: px,
+        y: py,
+        direction: dir,
         label: cleanLabel,
         color: color || '#a78bfa',
         born: performance.now(),
         dur,
       });
+      if (semanticWorld.inkPulses.length < 8) {
+        semanticWorld.inkPulses.push({ x: px, y: py, vx: dir === 'in' ? 180 : -180, vy: 0, color: color || '#a78bfa', radius: 0.055, stress: 0 });
+      }
       wormholeNexus.packets += 1;
-      addCanvasRipple(Number(x) || 0, Number(y) || 0, color || '#a78bfa', 52, 460);
+      addCanvasRipple(px, py, color || '#a78bfa', 52, 460);
       scheduleFrame();
-      return { ok: true, x, y, direction: direction === 'in' ? 'in' : 'out', label: cleanLabel, portals_live: portals.length };
+      return { ok: true, x, y, direction: dir, label: cleanLabel, portals_live: portals.length };
     },
     wormholePulse(fromX, fromY, toX, toY, label = 'PKT', color = '#a78bfa') {
+      const fx = Number(fromX) || 0, fy = Number(fromY) || 0;
+      const tx = Number(toX) || 0, ty = Number(toY) || 0;
       packetArcs.push({
-        fromX: Number(fromX) || 0,
-        fromY: Number(fromY) || 0,
-        toX: Number(toX) || 0,
-        toY: Number(toY) || 0,
+        fromX: fx,
+        fromY: fy,
+        toX: tx,
+        toY: ty,
         label: String(label).slice(0, 18),
         color: color || '#a78bfa',
         born: performance.now(),
         dur: 520,
       });
+      if (semanticWorld.inkPulses.length < 8) {
+        semanticWorld.inkPulses.push({ x: fx, y: fy, vx: tx - fx, vy: ty - fy, color: color || '#a78bfa', radius: 0.058, stress: 0 });
+      }
       wormholeNexus.packets += 1;
       scheduleFrame();
       return { ok: true, packets: wormholeNexus.packets };

@@ -97,6 +97,10 @@ class CoordinatorFleetMixin:
                 await src_cdp.set_wormhole_nexus(
                     True, sx, sy, {"label": f"WH:{ch_id}", "packets": wh_stats["packets_transferred"], "links": wh_stats["active_links"]}
                 )
+                src_cdp.send_visual_signal(
+                    src,
+                    {"ink_pulse": {"x": sx, "y": sy, "vx": dx - sx, "vy": dy - sy, "color": "#a78bfa", "radius": 0.06, "stress": 0.0}},
+                )
             except Exception:
                 pass
 
@@ -118,6 +122,10 @@ class CoordinatorFleetMixin:
             if dst_cdp is not None:
                 try:
                     await dst_cdp.open_portal(dx, dy, "in", f"IN:{key}", "#22d3ee")
+                    dst_cdp.send_visual_signal(
+                        dst,
+                        {"ink_pulse": {"x": dx, "y": dy, "vx": sx - dx, "vy": sy - dy, "color": "#22d3ee", "radius": 0.06, "stress": 0.0}},
+                    )
                     if src_cdp is dst_cdp:
                         await dst_cdp.wormhole_pulse(sx, sy, dx, dy, label=f"WH:{key}", color="#a78bfa")
                 except Exception:

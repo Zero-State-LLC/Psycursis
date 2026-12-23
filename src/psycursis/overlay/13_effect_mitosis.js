@@ -229,8 +229,10 @@
           const isReturning = c.state === 'returning';
           const dist = Math.hypot(c.rx - px, c.ry - py);
           const isNearby = dist < MERGE_RADIUS_PX;
+          const load = Math.max(0, Math.min(1, c.sigLoad || 0));
+          const isLoaded = load > 0.05 && dist < BRIDGE_MAX_DIST;
 
-          if (!isSpawning && !isReturning && !isNearby) continue;
+          if (!isSpawning && !isReturning && !isNearby && !isLoaded) continue;
 
           // Compute liquid bridge weight for smooth stretch -> neck -> pinch-off
           let weight = 0;
@@ -249,9 +251,13 @@
             const coh = proxW * proxW * 0.92;
             if (coh > weight) weight = coh;
           }
+          if (isLoaded) {
+            const loadW = load * 0.78 * (1 - dist / (BRIDGE_MAX_DIST * 1.15));
+            if (loadW > weight) weight = loadW;
+          }
           if (weight < 0.04) continue;
 
-          const rad = Math.max(7.5, 13.5 * Math.max(0.35, c.scale));
+          const rad = Math.max(7.5, 13.5 * Math.max(0.35, c.scale) * (1 + load * 0.28));
           const off = count * 4;
           ballPosRad[off] = c.rx;
           ballPosRad[off + 1] = c.ry;
