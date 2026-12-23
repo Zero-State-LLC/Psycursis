@@ -259,6 +259,16 @@ def test_live_chromium_overlay_matrix() -> None:
         async def _run() -> None:
             cdp = CdpMultiPointerBackend(browser["cdp_url"], mode="hybrid")
             await cdp.start()
+            async def _wait_idle(timeout_s: float = 3.5) -> int:
+                deadline = time.monotonic() + timeout_s
+                while time.monotonic() < deadline:
+                    st = await _eval(cdp, "window.__psycursis.getVisualStats()")
+                    if st and st.get("idle") is True:
+                        return int(st["raf_count"])
+                    await asyncio.sleep(0.08)
+                st = await _eval(cdp, "window.__psycursis.getVisualStats()")
+                raise AssertionError(f"Overlay never reached idle within {timeout_s}s: {st}")
+
             try:
                 await cdp.send(
                     "Emulation.setDeviceMetricsOverride",
@@ -300,8 +310,7 @@ def test_live_chromium_overlay_matrix() -> None:
 
                 # 2. Idle shutdown: zero rAF callbacks after convergence
                 await _eval(cdp, "window.__psycursis.converge(0)")
-                await asyncio.sleep(0.95)
-                r0 = (await _eval(cdp, "window.__psycursis.getVisualStats()"))["raf_count"]
+                r0 = await _wait_idle()
                 await asyncio.sleep(1.2)
                 r1 = (await _eval(cdp, "window.__psycursis.getVisualStats()"))["raf_count"]
                 assert r1 == r0, f"Overlay kept scheduling rAF while idle ({r0} -> {r1})"
@@ -364,8 +373,7 @@ def test_live_chromium_overlay_matrix() -> None:
                 assert cdp.get_telemetry()["console_errors"] == []
                 # Canvas2D fallback must also stop scheduling rAF when idle
                 await _eval(cdp, "window.__psycursis.converge(0)")
-                await asyncio.sleep(0.95)
-                fb_r0 = (await _eval(cdp, "window.__psycursis.getVisualStats()"))["raf_count"]
+                fb_r0 = await _wait_idle()
                 await asyncio.sleep(1.2)
                 fb_r1 = (await _eval(cdp, "window.__psycursis.getVisualStats()"))["raf_count"]
                 assert fb_r1 == fb_r0, f"Canvas2D fallback kept scheduling rAF while idle ({fb_r0} -> {fb_r1})"
