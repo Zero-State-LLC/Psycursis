@@ -22,6 +22,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - **Semantic Visual Feedback Across All 6 WebGL2 Effects (`PR #17`, `5f522de`):** Wired every WebGL2 effect (`lens`, `light`, `ink`, `mitosis`, `futures`, `ratchet`) to live coordinator signals (healing confidence, lease TTL/guarded rects, contention stress, network fault level, and Co-op bubble), plus RTX 5060 Ti v2 showcase recordings.
 
 ### Fixed
+- **Clean Replies for Early-Rejected HTTP Requests (`src/psycursis/http_transport.py`):** Requests rejected before their body is read (`401`, `403`, `400`/`431`/`501` header errors, `413`) no longer reset the connection on Windows (WinError 10053/10054) before the client can read the reply. The server now half-closes and discards at most 256 KiB of the unread body for at most 1 second in total before closing; `max_body_bytes` and `body_read_timeout_s` are unchanged. Added 4 tests in `tests/test_http_early_reject.py` (`python-unit: 199 -> 203`).
 - **Lease & Fault Visual Idle-Safety & Correctness (`PR #18`, `7efff98`):** Live leases no longer keep the overlay rendering while idle; expired/reset leases clear guarded rects and load; lease visuals stay scoped to their own window/page and re-sync on overlay reinjection; signals reach unmoved cursors; network faults stay visible while idle; `_show_located_element` errors never break `cdp_locate_healed`; teleport ink follows screen window offsets; software WebGL2 renders full size.
 
 ### Changed

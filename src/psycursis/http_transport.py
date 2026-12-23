@@ -27,6 +27,11 @@ from .mcp_server import MultiCursorMcpServer
 from .native_bridge import native_status
 from .pawl_bridge import publish_pawl_verdict
 
+# Limits for discarding the unread body of a rejected request. They bound what an unauthenticated
+# client can cost us, so they are fixed totals per connection, not per read.
+_REJECT_DRAIN_MAX_BYTES = 256 * 1024
+_REJECT_DRAIN_TIMEOUT_S = 1.0
+
 
 def _prom_escape(val: Any) -> str:
     return str(val).replace("\\", "\\\\").replace('"', '\\"').replace("\n", "\\n")
@@ -367,6 +372,39 @@ class StreamableHttpMcpServer:
                 b'{"error":"Truncated request body"}', cors_origin=cors_origin,
             )
             return None
+
+    async def _drain_rejected_body(
+        self, reader: asyncio.StreamReader, writer: asyncio.StreamWriter, unread: int | None
+    ) -> None:
+        """Discard the unread body of a request that was already answered, within strict limits.
+
+        Closing a socket while body bytes are unread or still arriving resets the connection, and
+        Windows then drops the reply before the client can read it. `unread` is the declared body
+        size, or None when the request framing was invalid and the size is unknown.
+        """
+
+        async def _discard() -> None:
+            limit = _REJECT_DRAIN_MAX_BYTES
+            remaining = limit if unread is None else min(unread, limit)
+            while remaining > 0:
+                chunk = await reader.read(min(remaining, 65536))
+                if not chunk:
+                    return
+                remaining -= len(chunk)
+            if unread is None or unread > limit:
+                # More is coming than we are willing to read. Stop reading, but leave the socket
+                # open until the timeout so the client can pick up the reply before the reset.
+                await asyncio.sleep(_REJECT_DRAIN_TIMEOUT_S)
+
+        try:
+            # Half-close first: the client sees the end of the reply without waiting for the drain.
+            if writer.can_write_eof():
+                writer.write_eof()
+            await asyncio.wait_for(
+                _discard(), timeout=min(_REJECT_DRAIN_TIMEOUT_S, self.body_read_timeout_s)
+            )
+        except (asyncio.TimeoutError, OSError):
+            pass
 
     async def _handle_health(
         self, writer: asyncio.StreamWriter, headers: dict[str, str], cors_origin: str
@@ -815,6 +853,7 @@ class StreamableHttpMcpServer:
             return
 
         resp_cors_origin: str | None = "*"
+        unread: int | None = None  # Body bytes still owed by the client; None = size unknown.
         try:
             lines = header_bytes.decode("latin1").split("\r\n")
             req_parts = lines[0].split(" ")
@@ -830,6 +869,7 @@ class StreamableHttpMcpServer:
                 st, rsn, msg = hdr_err
                 await self._write_response(writer, st, rsn, "application/json", msg, cors_origin=resp_cors_origin)
                 return
+            unread = content_length_val or 0
 
             has_origin = "origin" in headers
             origin = headers.get("origin")
@@ -852,6 +892,8 @@ class StreamableHttpMcpServer:
                 )
                 return
 
+            if unread <= self.max_body_bytes:
+                unread = 0  # `_read_body` consumes it, under its own `body_read_timeout_s`.
             body = await self._read_body(reader, writer, content_length_val or 0, resp_cors_origin)
             if body is None:
                 return
@@ -863,8 +905,12 @@ class StreamableHttpMcpServer:
             except Exception:
                 pass
         finally:
-            writer.close()
             try:
-                await writer.wait_closed()
-            except Exception:
-                pass
+                if unread != 0:
+                    await self._drain_rejected_body(reader, writer, unread)
+            finally:
+                writer.close()
+                try:
+                    await writer.wait_closed()
+                except Exception:
+                    pass
