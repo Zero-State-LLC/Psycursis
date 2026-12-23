@@ -10,7 +10,7 @@ from psycursis.backends.cdp import CdpMultiPointerBackend
 from psycursis.backends.cdp_overlay_js import _OVERLAY_RUNTIME_JS
 from psycursis.backends.mock import MockMultiCursorBackend
 from psycursis.coordinator import MultiCursorCoordinator
-from psycursis.models import CursorSlot, RegionBounds, TargetWindow
+from psycursis.models import CursorSlot, RegionBounds
 from psycursis.overlay import load_overlay_modules, load_overlay_runtime_js
 
 PAWL_BUNDLE_CEILING = 245915 + 8192
@@ -236,6 +236,8 @@ def test_expired_and_reset_leases_clear_their_visuals() -> None:
 
 
 def test_lease_visuals_stay_on_their_own_window_and_page() -> None:
+    from psycursis.models import TargetWindow
+
     async def _run() -> None:
         cdp, queued = _make_stub_cdp()
         coord = MultiCursorCoordinator(MockMultiCursorBackend(latency_ms=0.0), cdp_backend=cdp)
