@@ -17,3 +17,15 @@ not grant permission to use these trade names, trademarks, service marks,
 or product names except as required for reasonable and customary use in
 describing the origin of the Work and reproducing the content of this
 NOTICE file.
+
+Third-Party Protocol & Ecosystem Integrations (Referenced, Zero Vendored Runtime Code):
+- AG-UI Protocol v1.0 (MIT License)
+  https://github.com/ag-ui-protocol/ag-ui
+  JSON Schema: https://ag-ui.com/spec/1.0/schema.json
+  Psycursis implements a clean-room, zero-dependency Python stdlib SSE bridge
+  (`src/psycursis/ag_ui.py`) conforming to the AG-UI 1.0 wire specification.
+- Pawl Ratchet Gate / pawl-gate (Apache License, Version 2.0)
+  https://github.com/Zero-State-LLC/pawl
+  https://pypi.org/project/pawl-gate/
+  Psycursis integrates Pawl via `pawl.toml`, `.github/workflows/pawl.yml`
+  (isolated CI venv), and `src/psycursis/pawl_bridge.py` (`schema_version: 1`).

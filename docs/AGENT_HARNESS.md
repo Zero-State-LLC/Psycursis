@@ -78,8 +78,22 @@ psycursis --transport http --host 127.0.0.1 --port 8790 --tool-profile full
 - `POST /mcp` (`initialize`) mints and returns an `Mcp-Session-Id` response header (exposed via CORS `Access-Control-Expose-Headers`).
 - `DELETE /mcp` closes the session named by `Mcp-Session-Id` and returns `{"closed": true, "session_id": ...}`.
 - `GET /events` streams live Mission Control SSE events into the web decks.
+- `GET /events?format=ag-ui` and `POST /ag-ui` expose a spec-compliant zero-dependency [**AG-UI 1.0**](https://github.com/ag-ui-protocol/ag-ui) (`https://ag-ui.com/spec/1.0/schema.json`, MIT) SSE stream for CopilotKit, LangGraph, CrewAI, PydanticAI, and custom frontends.
+- `POST /control/pawl` accepts [**Pawl**](https://github.com/Zero-State-LLC/pawl) (`pawl-gate`, Apache-2.0) `schema_version: 1` JSON reports (`check`/`guard`/`mutate`) and locks offending cursors in the WebGL2 ratchet containment cage.
 - `POST /control/approve-esc`, `/control/pause`, `/control/resume`, `/control/bubble`, `/control/command` provide bi-directional human takeover.
 - `GET /stream/<cursor_id>` returns a live JPEG screenshot from the cursor's attached CDP tab.
+
+### Mirroring External AG-UI 1.0 Agents & Pawl Reports
+
+```bash
+# Drive the live WebGL2 overlay from any AG-UI 1.0 SSE backend:
+psycursis --launch-browser --watch-ag-ui http://127.0.0.1:8000/ag-ui
+
+# Watch local Pawl reports (.pawl/last-report.json, .pawl/last-guard.json):
+psycursis --auto-connect --transport http --port 8790 --watch-pawl /path/to/repo
+```
+
+Remote `--watch-ag-ui` hosts require `PSYCURSIS_ALLOWED_AG_UI_HOSTS` and optionally `--ag-ui-token` / `PSYCURSIS_AG_UI_TOKEN`. See [`docs/AG_UI_AND_PAWL.md`](./AG_UI_AND_PAWL.md).
 
 ---
 

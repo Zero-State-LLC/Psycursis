@@ -366,8 +366,14 @@
     <div class="drawer-sec-title">Live Sources &amp; State</div>
     <div class="drawer-grid">
       <button class="btn" id="btn-pull-mcp" style="grid-column:1 / span 2;">📡 Pull Live MCP (:8790)</button>
+      <button class="btn" id="btn-load-ghost">📂 Load Ghost Diff</button>
       <button class="btn" id="btn-load-sample">Load Sample</button>
-      <button class="btn" id="btn-clear-cp">Clear Orbs</button>
+      <button class="btn" id="btn-clear-cp" style="grid-column:1 / span 2;">Clear Orbs</button>
+    </div>
+    <input type="file" id="file-ghost-trace" accept=".jsonl,.json,.txt" style="display:none;" aria-label="Upload base branch trace for Ghost Diff" />
+    <div class="row" style="margin-top:6px;">
+      <input type="url" class="btn" id="input-ag-ui-url" value="http://127.0.0.1:8790/events?format=ag-ui" aria-label="AG-UI 1.0 SSE stream URL" style="flex:1;min-width:120px;text-align:left;cursor:text;" />
+      <button class="btn" id="btn-ag-ui-connect">⚡ AG-UI</button>
     </div>
   </div>
   <div class="drawer-sec">
@@ -886,17 +892,40 @@
       );
     }
 
-    // Ghost Diff baseline 3D ribbon + drift connectors
+    // Ghost Diff baseline 3D ribbon + drift connectors (cyan translucent base branch)
     if (ghostDiffOn && baselineTrace.length > 1) {
       for (let i = 1; i < baselineTrace.length; i++) {
         const a = eventPos3d(baselineTrace[i - 1], i - 1, baselineTrace.length);
         const b = eventPos3d(baselineTrace[i], i, baselineTrace.length);
-        pushLine(lines, a, b, 0.58, 0.64, 0.72, 0.52);
+        pushRibbonQuad(tris, a, b, 0.013, up, 0.13, 0.83, 0.93, 0.24);
+        pushLine(lines, a, b, 0.13, 0.83, 0.93, 0.58);
       }
       if (trace[idx] && baselineTrace[idx]) {
         const ca = eventPos3d(baselineTrace[idx], idx, baselineTrace.length);
         const cb = eventPos3d(trace[idx], idx, trace.length);
         pushLine(lines, ca, cb, 0.98, 0.75, 0.14, 0.95);
+      }
+    }
+
+    // 3D Pawl Ratchet Notches along time axis (crimson = fail/tamper, emerald = pass/tightened)
+    for (let i = 0; i < trace.length; i++) {
+      const ev = trace[i];
+      if (!ev.pawlKind) continue;
+      const z = eventPos3d(ev, i, trace.length)[2];
+      const isFail = ev.pawlKind === 'fail';
+      const pr = isFail ? 0.94 : 0.06;
+      const pg = isFail ? 0.27 : 0.73;
+      const pb = isFail ? 0.27 : 0.51;
+      const sides = isFail ? 8 : 12;
+      const radX = isFail ? 0.78 : 0.62;
+      const radY = isFail ? 0.52 : 0.42;
+      for (let s = 0; s < sides; s++) {
+        const a0 = (s / sides) * Math.PI * 2;
+        const a1 = ((s + 1) / sides) * Math.PI * 2;
+        const tooth = isFail ? 1.0 : ((s % 2 === 0) ? 1.09 : 0.96);
+        const p0 = [Math.cos(a0) * radX * tooth, Math.sin(a0) * radY * tooth, z];
+        const p1 = [Math.cos(a1) * radX * tooth, Math.sin(a1) * radY * tooth, z];
+        pushLine(lines, p0, p1, pr, pg, pb, i <= idx ? 0.92 : 0.36);
       }
     }
 
@@ -1035,6 +1064,24 @@
       ctx.stroke();
     }
 
+    // 3D Pawl Ratchet Notches fallback
+    for (let i = 0; i < trace.length; i++) {
+      const ev = trace[i];
+      if (!ev.pawlKind) continue;
+      const z = eventPos3d(ev, i, trace.length)[2];
+      const isFail = ev.pawlKind === 'fail';
+      ctx.strokeStyle = isFail ? 'rgba(239,68,68,0.85)' : 'rgba(16,185,129,0.85)';
+      ctx.lineWidth = isFail ? 2 : 1.6;
+      const sides = isFail ? 8 : 12;
+      ctx.beginPath();
+      for (let s = 0; s <= sides; s++) {
+        const a = (s / sides) * Math.PI * 2;
+        const p = proj([Math.cos(a) * (isFail ? 0.78 : 0.62), Math.sin(a) * (isFail ? 0.52 : 0.42), z]);
+        if (s === 0) ctx.moveTo(p.x, p.y); else ctx.lineTo(p.x, p.y);
+      }
+      ctx.stroke();
+    }
+
     // Main ribbon & nodes sorted back-to-front
     for (let i = 1; i < trace.length; i++) {
       const a = proj(eventPos3d(trace[i - 1], i - 1, trace.length));
@@ -1145,7 +1192,11 @@
       : (status === 'escalated'
           ? { [action]: Number(conf.toFixed(2)), escalate: Number(Math.max(0.42, 1 - conf).toFixed(2)), cancel: 0.06 }
           : { [action]: Number(conf.toFixed(2)), alt: Number(Math.max(0.01, (1 - conf) * 0.7).toFixed(2)), escalate: Number(Math.max(0.01, (1 - conf) * 0.3).toFixed(2)) });
-    return { ...obj, agent, action, pane, status, conf, latency_ms: latency, x, y, probs };
+    const isPawl = action.includes('pawl') || obj.type === 'pawl_gate' || obj.tool === 'pawl';
+    const pawlKind = isPawl
+      ? ((obj.blocked || statusRaw.includes('fail') || statusRaw.includes('err')) ? 'fail' : 'pass')
+      : null;
+    return { ...obj, agent, action, pane, status, conf, latency_ms: latency, x, y, probs, pawlKind };
   }
 
   function buildBaselineFrom(items) {
@@ -1918,6 +1969,74 @@
       loadTrace(events, 'Live MCP (:8790)');
     } catch (err) {
       log(`Live MCP pull unavailable (${err.message}). Start server with: psycursis --transport http --port 8790`);
+    }
+  });
+
+  // Base vs Branch Ghost Diff dual-trace loader (for pawl guard --replay & swarm_matrix)
+  const fileGhostInput = document.getElementById('file-ghost-trace');
+  document.getElementById('btn-load-ghost').addEventListener('click', () => fileGhostInput.click());
+  fileGhostInput.addEventListener('change', async () => {
+    const file = fileGhostInput.files && fileGhostInput.files[0];
+    if (!file) return;
+    try {
+      const rawText = await file.text();
+      const parsed = parseTraceText(rawText).map((ev, i) => normalizeEvent(ev, i));
+      if (!parsed.length) {
+        log(`Ghost Diff file "${file.name}" contained no valid events.`);
+        return;
+      }
+      baselineTrace = parsed;
+      ghostDiffOn = true;
+      document.getElementById('btn-ghost-diff').classList.add('psy-v2-active');
+      updateMapStateLabel();
+      drawStageMap(currentIdx);
+      drawSpaceTime3d(currentIdx);
+      log(`👻 Loaded ${parsed.length} base-branch events from "${file.name}" into 3D Ghost Diff.`);
+    } catch (err) {
+      log(`Ghost Diff load failed: ${err.message}`);
+    } finally {
+      fileGhostInput.value = '';
+    }
+  });
+
+  // Live AG-UI 1.0 SSE consumer (GET /events?format=ag-ui)
+  let agUiSource = null;
+  const btnAgUi = document.getElementById('btn-ag-ui-connect');
+  const inputAgUi = document.getElementById('input-ag-ui-url');
+  const stopAgUi = (msg) => {
+    if (agUiSource) { try { agUiSource.close(); } catch (_) {} agUiSource = null; }
+    btnAgUi.classList.remove('psy-v2-active');
+    btnAgUi.textContent = '⚡ AG-UI';
+    if (msg) log(msg);
+  };
+  btnAgUi.addEventListener('click', () => {
+    if (agUiSource) { stopAgUi('Disconnected from AG-UI 1.0 SSE stream.'); return; }
+    const url = (inputAgUi.value || 'http://127.0.0.1:8790/events?format=ag-ui').trim();
+    try {
+      agUiSource = new EventSource(url);
+      btnAgUi.classList.add('psy-v2-active');
+      btnAgUi.textContent = '⏹ AG-UI';
+      log(`⚡ Connecting to AG-UI 1.0 SSE: ${url}`);
+      agUiSource.onmessage = (msg) => {
+        try {
+          const ev = JSON.parse(msg.data);
+          if (!ev || typeof ev !== 'object') return;
+          if (ev.type === 'RUN_STARTED' || ev.type === 'STATE_SNAPSHOT' || ev.type === 'RUN_FINISHED') return;
+          const isPawlCustom = ev.type === 'CUSTOM' && ev.name === 'psycursis.pawl_gate';
+          const rawItem = isPawlCustom
+            ? { ...(ev.value || {}), type: 'pawl_gate', action: 'pawl_gate', agent: 'PAWL' }
+            : { action: ev.toolCallName || ev.stepName || ev.name || ev.type, type: ev.type, status: ev.type === 'RUN_ERROR' ? 'fail' : 'acted' };
+          trace.push(normalizeEvent(rawItem, trace.length));
+          scrubber.max = String(Math.max(0, trace.length - 1));
+          currentIdx = trace.length - 1;
+          renderKpis();
+          renderEventFeed();
+          renderFrame(currentIdx);
+        } catch (_) {}
+      };
+      agUiSource.onerror = () => stopAgUi('AG-UI 1.0 SSE stream disconnected.');
+    } catch (err) {
+      stopAgUi(`AG-UI connect failed: ${err.message}`);
     }
   });
 

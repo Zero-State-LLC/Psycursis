@@ -361,6 +361,7 @@
   </div>
   <div class="psy-hdr-group">
     <button class="tool primary" id="btn-demo">▶ Start Swarm</button>
+    <button class="tool" id="btn-pawl-demo">🛡 Pawl Ratchet</button>
     <button class="tool" id="btn-promo">🎬 Promo</button>
     <button class="tool" id="btn-studio">⛶ Art Studio</button>
   </div>
@@ -1791,6 +1792,47 @@
       idx = (idx + 1) % acts.length;
     }
   };
+
+  const btnPawlDemo = document.getElementById('btn-pawl-demo');
+  if (btnPawlDemo) {
+    btnPawlDemo.addEventListener('click', () => {
+      const psy = window.__psycursis;
+      if (!psy || typeof psy.setPawlGate !== 'function') {
+        log('[Pawl Ratchet] Attach Psycursis overlay runtime (psycursis --launch-browser) to render the live WebGL2 cage.');
+        return;
+      }
+      const cx = Math.round(window.innerWidth * 0.42);
+      const cy = Math.round(window.innerHeight * 0.48);
+      psy.initSingularity(Math.round(window.innerWidth * 0.5), Math.round(window.innerHeight * 0.5), '#E53935', 'AI-01');
+      psy.visualMove(103, cx, cy, '#f43f5e', 'AI-03');
+      psy.setPawlGate({
+        status: 'fail',
+        kind: 'guard',
+        blocked: true,
+        tightened: false,
+        pointer_id: 103,
+        rules: [
+          { rule: 'SKIP_ADDED', severity: 'error', path: 'tests/test_overlay_engine.py', message: 'Added pytest.skip to hide failure' },
+          { rule: 'TEST_MODIFIED', severity: 'warn', path: 'tests/test_ag_ui_bridge.py', message: 'Assertion weakened' },
+        ],
+        next_steps: ['Revert unauthorized skip and fix root cause before re-running pawl check.'],
+      });
+      log('[Pawl Ratchet] BLOCKED AI-03 (SKIP_ADDED / TEST_MODIFIED) — crimson containment cage locked.');
+      setTimeout(() => {
+        if (!window.__psycursis || typeof window.__psycursis.setPawlGate !== 'function') return;
+        window.__psycursis.setPawlGate({
+          status: 'pass',
+          kind: 'check',
+          blocked: false,
+          tightened: true,
+          pointer_id: 103,
+          rules: [{ rule: 'BASELINE_TIGHTENED', severity: 'info', path: 'pawl.baseline.json', message: 'All 180+ tests passing, 0 lint issues' }],
+          next_steps: ['Ratchet locked forward — commit updated baseline.'],
+        });
+        log('[Pawl Ratchet] PASS — emerald mechanical ratchet notch locked tighter baseline.');
+      }, 2800);
+    });
+  }
 
   btnPromo.addEventListener('click', () => {
     if (promoMode) {

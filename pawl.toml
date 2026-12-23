@@ -1,0 +1,96 @@
+# Pawl ratchet configuration for Psycursis
+# Spec & tool: https://github.com/Zero-State-LLC/pawl (pawl-gate, Apache-2.0)
+# Docs: https://github.com/Zero-State-LLC/Psycursis/blob/main/docs/AG_UI_AND_PAWL.md
+
+[pawl]
+baseline = "pawl.baseline.json"
+debt_log = "PAWL_DEBT.md"
+lock_in_ci = true
+quarantine_max_days = 14
+
+[preflight]
+python = "python3"
+commands = [
+  "python3 -c \"import psycursis, psycursis.overlay, psycursis.ag_ui, psycursis.pawl_bridge\"",
+]
+
+[[suite]]
+name = "python-unit"
+adapter = "pytest"
+command = "pytest -q --ignore=tests/test_real_browser_e2e.py --ignore=tests/test_overlay_engine.py"
+identity = "ids"
+
+[[suite]]
+name = "overlay-browser-e2e"
+adapter = "pytest"
+command = "pytest -q tests/test_overlay_engine.py"
+identity = "ids"
+ci_only = true
+
+[[suite]]
+name = "rust-core"
+adapter = "cargo"
+command = "cargo test --manifest-path rust/psycursis-core/Cargo.toml"
+identity = "ids"
+
+[[suite]]
+name = "rust-overlay"
+adapter = "cargo"
+command = "cargo test --manifest-path rust/psycursis-overlay/Cargo.toml"
+identity = "ids"
+
+[[metric]]
+name = "overlay_js_innerhtml_hits"
+command = "python3 -c \"from pathlib import Path; print(sum(p.read_text(encoding='utf-8').count('innerHTML') for p in Path('src/psycursis/overlay').glob('*.js')))\""
+direction = "down"
+extract = "regex:([0-9]+)"
+tolerance = 0
+
+[[metric]]
+name = "mcp_tool_count"
+command = "python3 -c \"from psycursis.mcp_schemas import TOOL_DEFINITIONS; print(len(TOOL_DEFINITIONS))\""
+direction = "up"
+extract = "regex:([0-9]+)"
+tolerance = 0
+
+[[metric]]
+name = "ruff_lint_issues"
+command = "python3 -c \"import json, subprocess; r = subprocess.run(['ruff', 'check', 'src', 'tests', '--output-format=json'], capture_output=True, text=True); data = json.loads(r.stdout or '[]'); print(len(data))\""
+direction = "down"
+extract = "regex:([0-9]+)"
+tolerance = 0
+
+[[metric]]
+name = "overlay_bundle_bytes"
+command = "python3 -c \"from psycursis.overlay import load_overlay_runtime_js; print(len(load_overlay_runtime_js().encode('utf-8')))\""
+direction = "down"
+extract = "regex:([0-9]+)"
+tolerance = 8192
+
+[[metric]]
+name = "ui_qa_a11y_min_score"
+command = "python3 examples/pawl_ui_qa_check.py --metric a11y_min_score"
+direction = "up"
+extract = "json:a11y_min_score"
+ci_only = true
+tolerance = 0
+
+[[metric]]
+name = "screenshot_leak_pixels"
+command = "python3 examples/pawl_ui_qa_check.py --metric screenshot_leak_pixels"
+direction = "down"
+extract = "json:screenshot_leak_pixels"
+ci_only = true
+tolerance = 0
+
+[guard]
+extra_protected = [
+  "tests/test_architecture_governance.py",
+  "docs/architecture/ADR-*.md",
+  "examples/pawl_ui_qa_check.py",
+]
+extra_contracts = [
+  "docs/architecture/ADR-*.md",
+  "docs/AG_UI_AND_PAWL.md",
+]
+approval_label = "pawl-approved"

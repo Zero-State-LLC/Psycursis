@@ -271,6 +271,18 @@ See [docs/AGENT_HARNESS.md](./docs/AGENT_HARNESS.md) for the full setup matrix, 
 
 ---
 
+## AG-UI 1.0 & Pawl Ratchet Visualizer
+
+Psycursis integrates [**AG-UI 1.0**](https://github.com/ag-ui-protocol/ag-ui) (MIT, [schema v1.0](https://ag-ui.com/spec/1.0/schema.json)) and [**Pawl**](https://github.com/Zero-State-LLC/pawl) (`pawl-gate`, Apache-2.0) with **zero added runtime dependencies** and the same **75 MCP tools**:
+
+- **Outbound & Inbound AG-UI 1.0 (`src/psycursis/ag_ui.py`):** Stream Psycursis events from `GET /events?format=ag-ui` or `POST /ag-ui` (CopilotKit, LangGraph, CrewAI, PydanticAI), or drive Psycursis as a live WebGL2 visual body for any AG-UI 1.0 backend via `--watch-ag-ui <url>` (SSRF allowlist + Bearer auth + secret redaction).
+- **Live Pawl × WebGL2 Ratchet Gate (`pawl.toml`, `.github/workflows/pawl.yml`, `src/psycursis/pawl_bridge.py`, `src/psycursis/overlay/15_effect_ratchet.js`):** Failed/tampered verdicts (`SKIP_ADDED`, `TEST_MODIFIED`, `METRIC_REGRESSION`) lock the offending cursor inside a crimson **octagonal mechanical ratchet containment cage** with a closed-ShadowRoot escalation card; tightened passes fire an expanding emerald 12-tooth ratchet notch wave and settle back to `0` idle rAF.
+- **UI-QA & 3D Trace Cinema (`examples/pawl_ui_qa_check.py`, `examples/trace_cinema.html`, `examples/swarm_playground.html`):** Ratchet-gates `a11y_min_score`, `screenshot_leak_pixels`, `overlay_js_innerhtml_hits`, `mcp_tool_count`, `ruff_lint_issues`, and `overlay_bundle_bytes`, while rendering 3D Pawl ratchet notches, **Load Ghost Diff** base-vs-branch ribbons, live **⚡ AG-UI** SSE playback, and an interactive **🛡 Pawl Ratchet** scenario.
+
+See [`docs/AG_UI_AND_PAWL.md`](./docs/AG_UI_AND_PAWL.md) and [`ADR-003`](./docs/architecture/ADR-003-ag-ui-and-pawl.md) for full protocol mapping and security details.
+
+---
+
 ## Live Decks: Obstacle Course, Playground & Trace Cinema
 
 - **9-Stage (`3×3`) Sci-Fi Obstacle Deck (`examples/obstacle_course.html`):** fits cleanly inside a single `1280×800` frame (`100/100` WCAG A11y, compact collapsible HUD pill, `0` overlap) featuring Form Gauntlet, Open Shadow DOM Vault, Orbital Iframe Lead Intercept, 4-Pointer Sync Multi-Drag, Async & Scroll Fold, Race Trap & Safety Gate, **Chaos `503` Proxy & Auto-Heal**, **3-Wave Kahn Topological DAG**, and **Region Lease & Boids Arena**.
@@ -309,6 +321,9 @@ cargo test --manifest-path rust/psycursis-overlay/Cargo.toml
 - [Architecture & 4-Tier Model](./docs/ARCHITECTURE.md)
 - [Architecture Map](./docs/architecture/ARCHITECTURE_MAP.md)
 - [ADR-001: Architectural Entropy Reduction](./docs/architecture/ADR-001-entropy-reduction.md)
+- [ADR-002: Modular WebGL2 Visual Engine](./docs/architecture/ADR-002-visual-engine.md)
+- [ADR-003: AG-UI 1.0 Bridge & Pawl Ratchet](./docs/architecture/ADR-003-ag-ui-and-pawl.md)
+- [AG-UI 1.0 & Pawl Ratchet Guide](./docs/AG_UI_AND_PAWL.md)
 - [MCP Tools, Resources & Prompts Reference](./docs/MCP_TOOLS.md)
 - [Universal Agent Harness Guide](./docs/AGENT_HARNESS.md)
 - [NOCA Lite + Hermes Integration Guide](./docs/NOCA_HERMES.md)

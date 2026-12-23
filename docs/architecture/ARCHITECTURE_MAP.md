@@ -45,7 +45,9 @@ Updated by the entropy-reduction refactor on branch `refactor/entropy-reduction`
 | **Orchestration** | `src/psycursis/coord_vision.py` | 434 | `CoordinatorVisionMixin`: Rust System-0 physics, vision diff/flow/SSIM, auto-polling `vision_watch`, overlay, window state. |
 | **Protocol** | `src/psycursis/mcp_server.py` | 858 | JSON-RPC 2.0 `MultiCursorMcpServer` (`_call_tool`, `_read_resource`, stdio loop) re-exporting schemas. |
 | **Protocol** | `src/psycursis/mcp_schemas.py` | 1,674 | `TOOL_DEFINITIONS` (75, annotated), `TOOL_PROFILES` (`15/35/47/75`), `filter_tools`, `_RESOURCE_DEFINITIONS` (14), `_PROMPT_DEFINITIONS` (5), validation. |
-| **Protocol** | `src/psycursis/http_transport.py` | 271 | `StreamableHttpMcpServer` (`GET /`, `/health`, `/metrics`, `/events`, `/events/recent`, `POST/DELETE /mcp`, `Mcp-Session-Id`, `Mcp-Protocol-Version`, Origin/Bearer hardening). |
+| **Protocol** | `src/psycursis/ag_ui.py` | — | Zero-dep [AG-UI 1.0](https://github.com/ag-ui-protocol/ag-ui) (MIT, [schema v1.0](https://ag-ui.com/spec/1.0/schema.json)) SSE encoder/decoder, `EventBus` translator & inbound `AgUiVisualBridge` (`--watch-ag-ui`). |
+| **Protocol** | `src/psycursis/pawl_bridge.py` | — | Zero-dep [Pawl](https://github.com/Zero-State-LLC/pawl) (`pawl-gate`, Apache-2.0) `schema_version: 1` normalizer, `PawlReportWatcher` (`--watch-pawl`), and UI-QA JUnit/metrics exporter. |
+| **Protocol** | `src/psycursis/http_transport.py` | 916 | `StreamableHttpMcpServer` (`GET /`, `/health`, `/metrics`, `/events`, `/events?format=ag-ui`, `/events/recent`, `POST /ag-ui`, `POST /control/pawl`, `POST/DELETE /mcp`, `Mcp-Session-Id`, `Mcp-Protocol-Version`, Origin/Bearer hardening). |
 | **Harness & CLI** | `src/psycursis/harness.py` | — | `build_stdio_server_entry`, `render_client_config` (9 clients incl. `hermes-noca`), `detect_installed_harnesses`, `run_doctor` (imports `TOOL_PROFILES`/`filter_tools` one-way from `mcp_server`). |
 | **Harness & CLI** | `src/psycursis/cli.py` | 290 | `psycursis` CLI entrypoint (`--auto-connect`, `--serve-decks`, delegates `build_mcp_config` to `harness.build_stdio_server_entry`). |
 
@@ -70,6 +72,8 @@ Updated by the entropy-reduction refactor on branch `refactor/entropy-reduction`
 - `rust/psycursis-overlay/` (`main.rs`) — zero external crates click-through overlay daemon.
 - `server.json` — Official MCP Registry descriptor (`io.github.Zero-State-LLC/psycursis`).
 - `.github/workflows/release.yml` — automated v8.2.0 release workflow (Node 24 actions + guarded PyPI OIDC publish job).
+- `src/psycursis/overlay/` (`01_governor.js`, `02_core.js`, `03_dom_api.js`, `10_effect_lens.js`, `11_effect_light.js`, `12_effect_ink.js`, `13_effect_mitosis.js`, `14_effect_futures.js`, `15_effect_ratchet.js`) — zero-dep modular WebGL2 overlay runtime (`ADR-002`, `ADR-003`).
+- `pawl.toml`, `.github/workflows/pawl.yml`, `pawl.baseline.json`, `PAWL_DEBT.md`, `examples/pawl_ui_qa_check.py` — Pawl ratchet CI gate and live UI-QA metric runner.
 - `examples/benchmark_suite.py` — stdlib-only reproducible Rust `abi=800` + headless Chromium speedup benchmark suite.
 - `examples/psycursis_chrome.css` (shared tokens/header/brand chrome), `examples/psycursis_fx.js`, `examples/psycursis_webgl.js`, `examples/swarm_blackboard.js`, `examples/swarm_playground.html`, `examples/obstacle_course.html`, `examples/trace_cinema.html`.
 - `docs/assets/demo.gif` — looping `800×450` animated showcase captured live from the v8.0 decks.

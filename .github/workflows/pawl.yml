@@ -1,0 +1,92 @@
+# Pawl Ratchet Gate workflow
+# Powered by Zero-State-LLC/pawl (pawl-gate, Apache-2.0): https://github.com/Zero-State-LLC/pawl
+name: Pawl Ratchet
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+    types: [opened, synchronize, reopened, labeled, unlabeled]
+
+permissions:
+  contents: read
+
+jobs:
+  pawl-gate:
+    name: Pawl check & guard
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+
+      - name: Install Chromium for overlay & UI-QA metrics
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends chromium-browser || sudo apt-get install -y --no-install-recommends chromium
+
+      - name: Install Psycursis dev environment
+        run: |
+          python -m pip install --upgrade pip
+          pip install -e ".[dev]"
+
+      - name: Build Rust native core & overlay
+        run: |
+          cargo build --release --manifest-path rust/psycursis-core/Cargo.toml
+          cargo build --release --manifest-path rust/psycursis-overlay/Cargo.toml
+
+      - name: Install pawl-gate in isolated venv
+        run: |
+          python -m venv /tmp/pawl-venv
+          /tmp/pawl-venv/bin/pip install --quiet pawl-gate
+
+      - name: Run Pawl ratchet check
+        id: check
+        env:
+          BASE_REF: ${{ github.event.pull_request.base.sha || github.event.before }}
+          HAS_APPROVED: ${{ contains(github.event.pull_request.labels.*.name, 'pawl-approved') }}
+        run: |
+          set -euo pipefail
+          EXTRA=()
+          if [ "${{ github.event_name }}" = "pull_request" ]; then
+            if git cat-file -e "${BASE_REF}:pawl.toml" 2>/dev/null; then
+              EXTRA+=(--trusted-ref "${BASE_REF}")
+            else
+              EXTRA+=(--bootstrap)
+            fi
+            if [ "${HAS_APPROVED}" = "true" ]; then
+              EXTRA+=(--approved)
+            fi
+          fi
+          /tmp/pawl-venv/bin/pawl check --ci --json "${EXTRA[@]}" > pawl-check.json
+
+      - name: Run Pawl tamper guard on pull requests
+        if: always() && github.event_name == 'pull_request'
+        env:
+          BASE_REF: ${{ github.event.pull_request.base.sha }}
+          HAS_APPROVED: ${{ contains(github.event.pull_request.labels.*.name, 'pawl-approved') }}
+        run: |
+          set -euo pipefail
+          EXTRA=(--base "${BASE_REF}" --replay --ci --json)
+          if ! git cat-file -e "${BASE_REF}:pawl.toml" 2>/dev/null; then
+            EXTRA+=(--bootstrap)
+          fi
+          if [ "${HAS_APPROVED}" = "true" ]; then
+            EXTRA+=(--approved)
+          fi
+          /tmp/pawl-venv/bin/pawl guard "${EXTRA[@]}" > pawl-guard.json
+
+      - name: Upload Pawl JSON reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: pawl-reports
+          path: |
+            pawl-check.json
+            pawl-guard.json
+          if-no-files-found: ignore

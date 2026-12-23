@@ -316,6 +316,97 @@
       }
       return { ok: true, rendered: candidates.length };
     },
+    setPawlGate(verdict = null) {
+      if (!verdict || verdict.clear) {
+        if (typeof __psyOnPawlGate === 'function') __psyOnPawlGate({ clear: true });
+        if (pawlCardEl) { pawlCardEl.remove(); pawlCardEl = null; }
+        return { ok: true, locked: false, status: 'clear' };
+      }
+      const status = String(verdict.status || 'pass').toLowerCase();
+      const blocked = Boolean(verdict.blocked || (status !== 'pass' && status !== 'ok'));
+      const pid = Number(verdict.pointer_id) || PRIME_PID;
+      const effRes = typeof __psyOnPawlGate === 'function' ? __psyOnPawlGate(verdict) : { locked: blocked, status, pointer_id: pid };
+
+      // Update target cursor badge to reflect Pawl verdict truthfully
+      const c = cursors.get(pid);
+      if (c) {
+        c.metaText = blocked ? 'pawl_lock' : 'pawl_pass';
+        c.badgeBg = blocked ? '#dc2626' : '#059669';
+        c.badgeText = blocked ? `${c.label} · PAWL LOCK` : `${c.label} · RATCHET ✓`;
+      }
+
+      // Render/update closed-ShadowRoot Pawl Ratchet Card (zero HTML string injection)
+      if (!pawlCardEl) {
+        pawlCardEl = document.createElement('div');
+        pawlCardEl.id = '__psy_pawl_card';
+        shadowHostRoot.appendChild(pawlCardEl);
+      }
+      while (pawlCardEl.firstChild) pawlCardEl.removeChild(pawlCardEl.firstChild);
+      pawlCardEl.classList.toggle('psy-pass', !blocked);
+      pawlCardEl.classList.toggle('psy-light', __psyGovernor.getTheme() === 'light');
+
+      const head = document.createElement('div');
+      head.className = 'psy-pawl-head';
+      const title = document.createElement('span');
+      const kindTag = String(verdict.kind || 'check').toUpperCase();
+      title.textContent = blocked
+        ? `PAWL ${kindTag} · BLOCKED`
+        : (verdict.tightened ? `PAWL ${kindTag} · RATCHET TIGHTENED ✓` : `PAWL ${kindTag} · PASS ✓`);
+      const closeBtn = document.createElement('button');
+      closeBtn.type = 'button';
+      closeBtn.className = 'psy-pawl-close';
+      closeBtn.setAttribute('aria-label', 'Dismiss Pawl gate card');
+      closeBtn.textContent = '×';
+      closeBtn.addEventListener('click', () => {
+        if (typeof __psyOnPawlGate === 'function') __psyOnPawlGate({ clear: true });
+        if (pawlCardEl) { pawlCardEl.remove(); pawlCardEl = null; }
+        scheduleFrame();
+      });
+      head.appendChild(title);
+      head.appendChild(closeBtn);
+      pawlCardEl.appendChild(head);
+
+      const rules = Array.isArray(verdict.rules) ? verdict.rules : [];
+      if (rules.length > 0) {
+        for (const r of rules.slice(0, 3)) {
+          const line = document.createElement('div');
+          line.className = 'psy-pawl-rule';
+          const parts = [String(r.rule || 'RULE')];
+          if (r.path) parts.push(String(r.path));
+          if (r.message && r.message !== r.rule) parts.push(String(r.message));
+          line.textContent = parts.join(' · ').slice(0, 120);
+          pawlCardEl.appendChild(line);
+        }
+      } else {
+        const line = document.createElement('div');
+        line.className = 'psy-pawl-rule';
+        line.textContent = blocked ? 'Ratchet regression detected.' : 'All baseline checks and metrics passed.';
+        pawlCardEl.appendChild(line);
+      }
+
+      const metrics = Array.isArray(verdict.metrics) ? verdict.metrics : [];
+      if (metrics.length > 0) {
+        const mEl = document.createElement('div');
+        mEl.className = 'psy-pawl-next';
+        mEl.textContent = metrics.slice(0, 2).map((m) => `${m.name}: ${m.current ?? 'n/a'} (base ${m.baseline ?? 'n/a'})`).join(' · ');
+        pawlCardEl.appendChild(mEl);
+      }
+
+      const steps = Array.isArray(verdict.next_steps) ? verdict.next_steps : [];
+      if (steps.length > 0) {
+        const nEl = document.createElement('div');
+        nEl.className = 'psy-pawl-next';
+        nEl.textContent = `Next: ${String(steps[0]).slice(0, 110)}`;
+        pawlCardEl.appendChild(nEl);
+      }
+
+      scheduleFrame();
+      return Object.assign({ ok: true }, effRes);
+    },
+    pawlState() {
+      if (typeof __psyGetPawlState === 'function') return __psyGetPawlState();
+      return { locked: false, pointer_id: PRIME_PID, waves_live: 0, status: 'idle', tightened: false, rules: [] };
+    },
     setCursorMeta(pointerId, meta = {}, color = '#38bdf8', label = 'AI') {
       const c = ensureCursor(pointerId, color, label);
       const state = String(meta.state || 'running');
