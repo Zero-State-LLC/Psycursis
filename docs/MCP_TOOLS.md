@@ -160,7 +160,7 @@ Works on `cursor_click`, `cursor_type`, `cdp_navigate`, `cdp_press_key`, `cdp_se
 | `selector` / `no_selector` | A visible element matches / none does (`#agree:checked` works for checkboxes) |
 | `url` | The address contains this |
 | `value` | The field that was used, or else the focused one, holds exactly this |
-| `change: true` | Anything visible changed: text, address, or the state of a field or button |
+| `change: true` | Visible text, the address, or the state of a field or button changed. Images, colors and layout are not compared |
 | `timeout_ms` | How long to wait for all of them (default 3000, at most 30000) |
 
 - **Only what a person could see counts.** Hidden markup and scripts do not. Shadow DOM and same-origin frames do; frames from other sites are not read.

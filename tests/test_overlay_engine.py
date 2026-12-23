@@ -633,7 +633,7 @@ def _check_self_checking_actions(cdp_url: str) -> None:
 
             # Silent failures are caught, with the reason
             check = await _do("dead", {"change": True, "timeout_ms": 300})
-            assert check["ok"] is False and check["missing"] == {"change": "nothing visible changed"}, check
+            assert check["ok"] is False and check["missing"] == {"change": "no visible text, address or field changed"}, check
             check = await _do("boom", {"change": True, "timeout_ms": 300})
             assert check["ok"] is False and "missingFunction is not defined" in check["page_errors"][0]["text"], check
             check = await _do("dead", {"text": "Order confirmed", "timeout_ms": 0})
@@ -667,6 +667,11 @@ def _check_self_checking_actions(cdp_url: str) -> None:
             assert (await _do("dead", {"text": "Frame words"}))["ok"] is True
             with pytest.raises(ValueError, match="invalid CSS selector. Nothing was done"):
                 await _do("add", {"selector": "##"})
+            click = {"cursor_id": "c1", "action": "click", **await _at("agree")}
+            with pytest.raises(ValueError, match="invalid CSS selector. Nothing was done"):
+                await coord.batch([{**click, "expect": {"change": True}}, {**click, "expect": {"no_selector": "##"}}])
+            still = await cdp.send("Runtime.evaluate", {"expression": "agree.checked", "returnByValue": True})
+            assert still["result"]["value"] is True, "a bad selector must stop the batch before the first click"
             check = await _do("next", {"text": "Page two", "url": "/next"})
             assert check["ok"] is True and check["changes"]["url"] == f"{base_url}/next", check
         finally:

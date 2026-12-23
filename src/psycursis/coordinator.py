@@ -997,14 +997,8 @@ class MultiCursorCoordinator(
     ) -> dict[str, Any]:
         """Fan out heterogeneous actions across multiple cursors (coalescing NOCA Lite `/actions`)."""
         resolved = self._resolve_target(target)
-        for act in actions:
-            if act.get("expect") is not None:
-                # One bad `expect` must stop the whole batch before any cursor acts.
-                self._prepare_check(
-                    act["expect"],
-                    str(act["cursor_id"]),
-                    TargetWindow.from_dict(act.get("target")) or target,
-                )
+        # One bad `expect` must stop the whole batch before any cursor acts.
+        await self._prepare_batch_checks(actions, target)
         obs_token = await self._begin_observation(resolved) if observe else None
         if (
             self.primary_backend.name == BackendTier.NOCA_LITE.value

@@ -40,6 +40,7 @@ class _FakePage:
         self.states = list(states)
         self.clicks = 0
         self.looks = 0
+        self.selector_problem = ""
         self.dialog_events: deque[dict[str, Any]] = deque()
         self.console_errors: deque[dict[str, Any]] = deque([{"text": "an old error"}])
         self.network_errors: deque[dict[str, Any]] = deque()
@@ -50,6 +51,8 @@ class _FakePage:
 
     async def send(self, method: str, params: dict[str, Any], timeout: float | None = None) -> dict[str, Any]:
         assert method == "Runtime.evaluate" and timeout is not None, "a stuck page must not hang the action"
+        if "createDocumentFragment" in params["expression"]:
+            return {"result": {"type": "string", "value": self.selector_problem}}
         self.looks += 1
         state = self.states.pop(0) if len(self.states) > 1 else self.states[0]
         if isinstance(state, Exception):
@@ -116,7 +119,7 @@ def test_failure_is_reported_once_and_never_retried() -> None:
     page = _FakePage(_page("Cart", text=False))
     check = _run(page, {"text": "1 item", "change": True, "timeout_ms": 250})
     assert check["ok"] is False and page.clicks == 1, "a second click could buy twice"
-    assert check["missing"] == {"text": "not on the page", "change": "nothing visible changed"}
+    assert check["missing"] == {"text": "not on the page", "change": "no visible text, address or field changed"}
     assert check["changes"] == {} and 200 <= check["waited_ms"] < 2000
 
 
@@ -197,6 +200,12 @@ def test_server_refuses_before_acting() -> None:
     ):
         failed, reply = _call(coord, tool, **({"cursor_id": "c1"} if tool != "cursor_batch" else {}), **args)
         assert failed is True and "expect" in reply["error"], (tool, reply)
+    page.selector_problem = "'##' is not a valid selector"
+    failed, reply = _call(coord, "cursor_batch", actions=[
+        {"cursor_id": "c1", "action": "click", "x": 5, "y": 5, "expect": {"text": "x"}},
+        {"cursor_id": "c2", "action": "click", "x": 9, "y": 9, "expect": {"selector": "##"}},
+    ])
+    assert failed is True and "invalid CSS selector. Nothing was done" in reply["error"]
     assert page.clicks == 0, "one bad expect stops the whole batch before any cursor acts"
     failed, reply = _call(_coordinator(None), "cursor_click", cursor_id="c1", x=5, y=5, expect={"text": "a"})
     assert failed is True and "needs a browser page, so nothing was done" in reply["error"]

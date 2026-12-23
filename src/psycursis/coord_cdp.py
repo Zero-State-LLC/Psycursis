@@ -11,7 +11,7 @@ from collections.abc import Awaitable, Callable
 from typing import TYPE_CHECKING, Any
 
 from .action_cache import ActionCache, extract_with_schema
-from .action_checks import Expectation, parse_expect, run_checked
+from .action_checks import Expectation, check_page_first, parse_expect, run_checked
 from .annotator import plan_annotations, push_live_annotations, render_annotated_png
 from .auth_profiles import AuthProfileStore
 from .ax_snapshot import fetch_cdp_ax_tree, format_ax_snapshot, merge_ax_names_into_elements
@@ -172,6 +172,18 @@ class CoordinatorCdpMixin:
                 "Pass cdp_url to pool_init or call cdp_attach_tabs, or leave out expect."
             )
         return wanted, cdp
+
+    async def _prepare_batch_checks(
+        self, actions: list[dict[str, Any]], target: TargetWindow | None
+    ) -> None:
+        """Check every `expect` of a batch against its page. Raises before anything is done."""
+        pages: dict[int, tuple[CdpMultiPointerBackend, list[Expectation]]] = {}
+        for act in actions:
+            if act.get("expect") is not None:
+                own_target = TargetWindow.from_dict(act.get("target")) or target
+                wanted, cdp = self._prepare_check(act["expect"], str(act["cursor_id"]), own_target)
+                pages.setdefault(id(cdp), (cdp, []))[1].append(wanted)
+        await asyncio.gather(*(check_page_first(cdp, wanted) for cdp, wanted in pages.values()))
 
     async def act_and_check(
         self,

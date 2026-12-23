@@ -128,7 +128,7 @@ _EXPECT_SCHEMA: dict[str, Any] = {
     "type": "object",
     "description": (
         "Wait until the page visibly shows all of this, then add `check`: ok, missing, changes. "
-        "value: what the field holds. change: anything visible."
+        "value: what the field holds. change: any visible text, address or field state."
     ),
     "properties": {
         **{k: {"type": "string"} for k in ("text", "no_text", "selector", "no_selector", "url", "value")},

@@ -22,6 +22,8 @@ _LOOK_TIMEOUT_S = 5.0
 _MAX_LINES = 8
 _MAX_LINE_CHARS = 120
 _MAX_PROBLEMS = 3
+_NO_ANSWER = "The page did not respond, so its state could not be checked. Nothing was done."
+_BAD_SELECTOR = "expect has an invalid CSS selector. Nothing was done."
 
 _TEXT_CONDITIONS = ("text", "no_text", "selector", "no_selector", "url", "value")
 CONDITIONS = (*_TEXT_CONDITIONS, "change")
@@ -120,6 +122,12 @@ _PROBE_JS = r"""((want, ref, full) => {
   return out;
 })"""
 
+_SELECTORS_JS = """((list) => {
+  const page = document.createDocumentFragment();
+  for (const sel of list) try { page.querySelector(sel); } catch (e) { return String((e && e.message) || e).slice(0, 200); }
+  return '';
+})"""
+
 
 @dataclass(frozen=True, slots=True)
 class Expectation:
@@ -151,17 +159,35 @@ def parse_expect(raw: Any) -> Expectation:
     return Expectation(given, timeout_ms)
 
 
+async def _evaluate(cdp: Any, call: str, timeout_s: float) -> Any:
+    """Run a script in the page. None means that it could not answer, for example while it navigates."""
+    try:
+        resp = await cdp.send("Runtime.evaluate", {"expression": call, "returnByValue": True}, timeout=timeout_s)
+    except (asyncio.TimeoutError, OSError, RuntimeError):
+        return None
+    return (resp.get("result") or {}).get("value")
+
+
+async def check_page_first(cdp: Any, wanted: Iterable[Expectation]) -> None:
+    """Raise unless the page answers and can use every selector.
+
+    For several actions at once: one that fails on its own look would be too late to stop the others.
+    """
+    selectors = {c[k] for c in (w.conditions for w in wanted) for k in ("selector", "no_selector") if k in c}
+    invalid = await _evaluate(cdp, f"{_SELECTORS_JS}({json.dumps(sorted(selectors))})", _LOOK_TIMEOUT_S)
+    if invalid is None:
+        raise RuntimeError(_NO_ANSWER)
+    if invalid:
+        raise ValueError(f"{_BAD_SELECTOR} {invalid}")
+
+
 async def _look(
     cdp: Any, wanted: Expectation, ref: str | None, *, full: bool, timeout_s: float = _LOOK_TIMEOUT_S
 ) -> dict[str, Any] | None:
     """Read the page once. None means that it could not answer, for example while it navigates."""
     want = {k: v for k, v in wanted.conditions.items() if k != "change"}
     call = f"{_PROBE_JS}({json.dumps(want)},{json.dumps(ref)},{json.dumps(full)})"
-    try:
-        resp = await cdp.send("Runtime.evaluate", {"expression": call, "returnByValue": True}, timeout=timeout_s)
-    except (asyncio.TimeoutError, OSError, RuntimeError):
-        return None
-    value = (resp.get("result") or {}).get("value")
+    value = await _evaluate(cdp, call, timeout_s)
     return value if isinstance(value, dict) else None
 
 
@@ -170,7 +196,7 @@ def _unmet(look: dict[str, Any], before: dict[str, Any] | None, wanted: Expectat
     if "change" in wanted.conditions and before is not None:
         keys = ("url", "text_sig", "controls_sig")
         if all(look.get(k) == before.get(k) for k in keys):
-            missing["change"] = "nothing visible changed"
+            missing["change"] = "no visible text, address or field changed"
     return missing
 
 
@@ -226,9 +252,9 @@ async def run_checked(
     """
     before = await _look(cdp, wanted, ref, full=True)
     if before is None and not leaves_page:
-        raise RuntimeError("The page did not respond, so its state could not be checked. Nothing was done.")
+        raise RuntimeError(_NO_ANSWER)
     if before is not None and before.get("invalid"):
-        raise ValueError(f"expect has an invalid CSS selector. Nothing was done. {before['invalid']}")
+        raise ValueError(f"{_BAD_SELECTOR} {before['invalid']}")
     problems_before = _problems(cdp)
 
     result = await act()
