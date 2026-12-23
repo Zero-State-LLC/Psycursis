@@ -6,6 +6,24 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Added
+- **Browser-Beast v9 Capabilities & Jev/LLM Automated Annotation (`feat/browser-beast-v9`):** Added 9 zero-dependency pure-stdlib modules with additive optional parameters on 7 existing MCP tools (keeping **75 MCP tools** and zero overlay bundle bloat):
+  - `src/psycursis/ax_snapshot.py`: Compact/interactive/scoped AXTree snapshot formatter (`format_ax_snapshot`, `fetch_cdp_ax_tree`, `merge_ax_names_into_elements`) exposed via `cdp_snapshot(format="ax_compact", interactive_only, compact, selector)`.
+  - `src/psycursis/annotator.py`: Automated screenshot annotation steered by `direct`, **Jev** (`JevClient.decide_action`), OpenAI-compatible **LLM** (loopback proxy-safe), or calibrated heuristics, rendered directly in pure Python via an embedded 5×7 bitmap font (`render_annotated_png`) with optional live WebGL2 overlay push (`push_live_annotations`) on `cdp_screenshot`.
+  - `src/psycursis/diff_engine.py`: Atomic named `BaselineStore` plus structural `diff_snapshots` and Rust-accelerated SSIM/hotspot `diff_screenshots` (`save_baseline`, `diff_baseline` on `cdp_snapshot` & `cdp_screenshot`).
+  - `src/psycursis/screencast.py`: Asynchronous CDP `Page.startScreencast` recorder (`CdpScreencastSession`), CFR resampling (`resample_frames_cfr`), and H.264 MP4 / JSON-manifest export (`record_video`, `video_path`, `video_fps` on `trace_control`).
+  - `src/psycursis/hitl_watch.py`: Zero-`innerHTML` interactive Human-in-the-Loop `GET /watch` console and `POST /control/input` forwarding (click/move/scroll/type/key + Co-op Human Safety Bubble tracking).
+  - `src/psycursis/action_cache.py`: Persistent zero-LLM `(origin, action_key)` selector `ActionCache` fast-path on `cdp_locate_healed` (`cache_key`, `use_cache`, `cache_hit`) and deterministic schema-typed extraction (`schema` on `cdp_extract`).
+  - `src/psycursis/cdp_diagnostics.py`: Deep Chrome DevTools `capture_cdp_trace` and `capture_cdp_heap` leak inspection (`capture_trace`, `trace_duration_ms`, `capture_heap` on `cdp_perf_audit`).
+  - `src/psycursis/auth_profiles.py`: Encrypted local `AuthProfileStore` (`PBKDF2-HMAC-SHA256` + CTR + HMAC, redacted summaries only) via `save_profile` / `load_profile` / `list_profiles` / `delete_profile` on `cdp_state_checkpoint`.
+  - `src/psycursis/cli_daemon.py`: Persistent local CLI daemon (`psycursis do <serve|status|snap|click|fill|annotate|extract|diff|stop>`) auto-initializing a 1-cursor pool.
+  - Pluggable CDP engine routing (`--engine {chromium,lightpanda,remote}`, `discover_lightpanda()`, `launch_engine_cdp()` in `browser_launcher.py` & `cli.py`).
+  - Added 11 unit/integration tests in `tests/test_browser_beast_v9.py` (zero `pytest.skip`, zero third-party imaging deps) plus live Chromium block #8 in `tests/test_overlay_engine.py`, tightening `pawl.baseline.json` `python-unit` from `182` to `193`.
+- **Semantic Visual Feedback Across All 6 WebGL2 Effects (`PR #17`, `5f522de`):** Wired every WebGL2 effect (`lens`, `light`, `ink`, `mitosis`, `futures`, `ratchet`) to live coordinator signals (healing confidence, lease TTL/guarded rects, contention stress, network fault level, and Co-op bubble), plus RTX 5060 Ti v2 showcase recordings.
+
+### Changed
+- **Engineering Takeover Hardening & Multi-OS E2E (`PR #16`, `caef368`):** Closed 10 hardened bugs (`BUG-001`..`BUG-010`) and 16 technical-debt gaps across HTTP framing/body/session caps, WS/CDP/AG-UI buffer bounds, wormhole `dest_dir` allowlisting, fleet provisioning routing, CLI resource cleanup, `_call_tool`/`_handle_client`/`_run_async` complexity decompositions, and 3-OS Chromium E2E CI (`python-unit: 164 -> 176`).
+
 ## [8.3.0] — 2026-12-23 ("Glass Ratchet")
 
 ### Added
