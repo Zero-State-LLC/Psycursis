@@ -285,6 +285,7 @@
   let rafId = null;
   let rafCount = 0;
   let lastFrameNow = 0;
+  let lastDrawCalls = 0;
   let isIdle = true;
   let convergeTimer = null;
   let contextLost = false;
@@ -1102,6 +1103,7 @@
     const ttl = Math.max(180, TRAIL_TTL_MS * trailLenScale);
 
     __psyGovernor.beginGpuFrame(gl);
+    let drawCalls = 0;
     gl.clearColor(0, 0, 0, 0);
     gl.clear(gl.COLOR_BUFFER_BIT);
     gl.enable(gl.BLEND);
@@ -1114,6 +1116,7 @@
       if (!eff._inited || !__psyGovernor.isEffectAllowed(eff)) continue;
       effectActiveIds.push(eff.id);
       if (eff.draw) {
+        drawCalls++;
         try { eff.draw(engineCtx, state); } catch (_) {}
       }
     }
@@ -1300,6 +1303,7 @@
       gl.enableVertexAttribArray(2); gl.vertexAttribPointer(2, 2, gl.FLOAT, false, bstride, 16); gl.vertexAttribDivisor(2, 1);
       gl.enableVertexAttribArray(3); gl.vertexAttribPointer(3, 4, gl.FLOAT, false, bstride, 24); gl.vertexAttribDivisor(3, 1);
       gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, ribbonCount);
+      drawCalls++;
     }
 
     // Draw instanced circles/ripples/vortex (1 draw call)
@@ -1314,6 +1318,7 @@
       gl.enableVertexAttribArray(2); gl.vertexAttribPointer(2, 4, gl.FLOAT, false, bstride, 16); gl.vertexAttribDivisor(2, 1);
       gl.disableVertexAttribArray(3);
       gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, circleCount);
+      drawCalls++;
     }
 
     // Draw instanced SDF cursors (1 draw call)
@@ -1328,6 +1333,7 @@
       gl.enableVertexAttribArray(2); gl.vertexAttribPointer(2, 4, gl.FLOAT, false, bstride, 16); gl.vertexAttribDivisor(2, 1);
       gl.enableVertexAttribArray(3); gl.vertexAttribPointer(3, 1, gl.FLOAT, false, bstride, 32); gl.vertexAttribDivisor(3, 1);
       gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, cursorCount);
+      drawCalls++;
     }
 
     // Draw instanced glyph atlas labels (1 draw call)
@@ -1350,7 +1356,10 @@
       gl.enableVertexAttribArray(2); gl.vertexAttribPointer(2, 4, gl.FLOAT, false, bstride, 16); gl.vertexAttribDivisor(2, 1);
       gl.enableVertexAttribArray(3); gl.vertexAttribPointer(3, 1, gl.FLOAT, false, bstride, 32); gl.vertexAttribDivisor(3, 1);
       gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, labelCount);
+      drawCalls++;
     }
+
+    lastDrawCalls = drawCalls;
 
     gl.bindVertexArray(null);
     __psyGovernor.endGpuFrame(gl);

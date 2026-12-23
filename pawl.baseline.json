@@ -23,10 +23,11 @@
     "python-unit": {
       "failures": 0,
       "failing_ids": [],
-      "collected": 162,
+      "collected": 164,
       "identity": "ids",
       "confirmed_orders": 1,
       "collected_ids": [
+        "tests/test_ag_ui_bridge.py::test_ag_ui_demo_server_end_to_end",
         "tests/test_ag_ui_bridge.py::test_ag_ui_visual_bridge_event_mapping",
         "tests/test_ag_ui_bridge.py::test_cli_ag_ui_and_pawl_flags",
         "tests/test_ag_ui_bridge.py::test_http_ag_ui_endpoints_auth_and_watch_url",
@@ -101,6 +102,7 @@
         "tests/test_noca_lite_backend.py::test_start_auto_starts_session_and_optional_close_terminate",
         "tests/test_noca_lite_backend.py::test_state_caching_and_stale_retry",
         "tests/test_noca_lite_backend.py::test_type_text_never_leaks_raw_text",
+        "tests/test_pawl_bridge.py::test_export_trace_cinema_bundle",
         "tests/test_pawl_bridge.py::test_normalize_pawl_report_check_guard_and_redaction",
         "tests/test_pawl_bridge.py::test_pawl_report_watcher_deduplicates_unchanged_files",
         "tests/test_pawl_bridge.py::test_publish_pawl_verdict_and_http_control_endpoint",
@@ -230,12 +232,14 @@
     "rust-overlay": {
       "failures": 0,
       "failing_ids": [],
-      "collected": 2,
+      "collected": 4,
       "identity": "ids",
       "confirmed_orders": 1,
       "collected_ids": [
         "?::tests::test_overlay_compositor_outputs_pixels",
-        "?::tests::test_parse_sse_cursor_event_real_json"
+        "?::tests::test_parse_pawl_and_bubble_envelopes",
+        "?::tests::test_parse_sse_cursor_event_real_json",
+        "?::tests::test_rgba_to_premul_bgra"
       ],
       "skipped_ids": []
     }
@@ -245,8 +249,20 @@
       "value": 75.0,
       "direction": "up"
     },
+    "overlay_active_draw_calls_16c": {
+      "value": 7.0,
+      "direction": "down"
+    },
     "overlay_bundle_bytes": {
       "value": 245915.0,
+      "direction": "down"
+    },
+    "overlay_dom_nodes_16c": {
+      "value": 20.0,
+      "direction": "down"
+    },
+    "overlay_idle_raf_delta": {
+      "value": 0.0,
       "direction": "down"
     },
     "overlay_js_innerhtml_hits": {

@@ -118,6 +118,27 @@ async def _collect_metrics(base_url: str, cdp_url: str) -> dict[str, Any]:
                 leak_pixels = 1  # byte mismatch
         checks.append({"name": "screenshot:zero_leak", "ok": leak_pixels == 0, "message": f"leak_pixels={leak_pixels}"})
 
+        # 16-cursor active structural overlay-tax sample (draw calls & ShadowRoot DOM nodes)
+        await cdp.send(
+            "Runtime.evaluate",
+            {
+                "expression": """(() => {
+                    window.__psycursis.initSingularity(640, 360, '#E53935', 'AI-01');
+                    for (let i = 0; i < 16; i++) {
+                        const a = i * (Math.PI * 2 / 16);
+                        window.__psycursis.visualMove(101 + i, 640 + Math.cos(a) * 260, 360 + Math.sin(a) * 180, '#22d3ee', 'AI-' + String(i + 1).padStart(2, '0'));
+                    }
+                })()""",
+                "returnByValue": True,
+            },
+        )
+        await asyncio.sleep(0.25)
+        st16 = ((await cdp.send("Runtime.evaluate", {"expression": "window.__psycursis.getVisualStats()", "returnByValue": True})).get("result") or {}).get("value") or {}
+        draw_calls_16c = int(st16.get("draw_calls", 0))
+        dom_nodes_16c = int(st16.get("shadow_dom_nodes", 0))
+        checks.append({"name": "overlay:draw_calls_16c", "ok": draw_calls_16c <= 20, "message": f"draw_calls={draw_calls_16c}"})
+        checks.append({"name": "overlay:dom_nodes_16c", "ok": dom_nodes_16c <= 64, "message": f"dom_nodes={dom_nodes_16c}"})
+
         await cdp.send("Runtime.evaluate", {"expression": "window.__psycursis.converge(0)", "returnByValue": True})
         await asyncio.sleep(0.95)
         r0 = int(((await cdp.send("Runtime.evaluate", {"expression": "window.__psycursis.getVisualStats().raf_count", "returnByValue": True})).get("result") or {}).get("value") or 0)
@@ -133,6 +154,8 @@ async def _collect_metrics(base_url: str, cdp_url: str) -> dict[str, Any]:
         "layout_overlap_total": overlap_total,
         "screenshot_leak_pixels": leak_pixels,
         "overlay_idle_raf_delta": idle_delta,
+        "overlay_active_draw_calls_16c": draw_calls_16c,
+        "overlay_dom_nodes_16c": dom_nodes_16c,
         "matrix_min_ssim": 1.0,
         "checks": checks,
     }

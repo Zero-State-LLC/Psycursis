@@ -367,8 +367,9 @@
     <div class="drawer-grid">
       <button class="btn" id="btn-pull-mcp" style="grid-column:1 / span 2;">📡 Pull Live MCP (:8790)</button>
       <button class="btn" id="btn-load-ghost">📂 Load Ghost Diff</button>
+      <button class="btn" id="btn-export-bundle">📦 Export Bundle</button>
       <button class="btn" id="btn-load-sample">Load Sample</button>
-      <button class="btn" id="btn-clear-cp" style="grid-column:1 / span 2;">Clear Orbs</button>
+      <button class="btn" id="btn-clear-cp">Clear Orbs</button>
     </div>
     <input type="file" id="file-ghost-trace" accept=".jsonl,.json,.txt" style="display:none;" aria-label="Upload base branch trace for Ghost Diff" />
     <div class="row" style="margin-top:6px;">
@@ -1778,12 +1779,52 @@
       .map((l) => JSON.parse(l));
   }
 
+  function loadDiffBundle(bundle, sourceLabel) {
+    if (!bundle || typeof bundle !== 'object') return { ok: false, reason: 'invalid_bundle' };
+    const cand = Array.isArray(bundle.candidate) ? bundle.candidate : [];
+    const base = Array.isArray(bundle.baseline) ? bundle.baseline : [];
+    const label = sourceLabel || (bundle.meta && bundle.meta.label) || 'Pawl Diff Bundle';
+    if (cand.length) {
+      loadTrace(cand, label);
+    }
+    if (base.length) {
+      baselineTrace = base.map((ev, i) => normalizeEvent(ev, i));
+      ghostDiffOn = true;
+      document.getElementById('btn-ghost-diff').classList.add('psy-v2-active');
+    }
+    setMapViewMode('3d');
+    updateMapStateLabel();
+    drawStageMap(currentIdx);
+    drawSpaceTime3d(currentIdx);
+    log(`📦 Loaded diff bundle "${label}" (${cand.length} cand / ${base.length} base).`);
+    return { ok: true, candidate: cand.length, baseline: base.length, view: viewMode };
+  }
+
+  function buildDiffBundle() {
+    return {
+      format: 'psycursis-diff-bundle-v1',
+      meta: { label: document.getElementById('source-pill').textContent || 'Trace Cinema', exported_at: new Date().toISOString() },
+      candidate: trace,
+      baseline: baselineTrace,
+    };
+  }
+
   function handleImportedFile(file) {
     if (!file) return;
     const reader = new FileReader();
     reader.onload = () => {
       try {
-        const items = parseTraceText(reader.result);
+        const raw = String(reader.result || '').trim();
+        if (raw.startsWith('{')) {
+          try {
+            const parsed = JSON.parse(raw);
+            if (parsed && parsed.format === 'psycursis-diff-bundle-v1') {
+              loadDiffBundle(parsed, file.name);
+              return;
+            }
+          } catch (_) { /* fall back to JSONL */ }
+        }
+        const items = parseTraceText(raw);
         if (!items.length) { log('Import skipped: file contained 0 events.'); return; }
         loadTrace(items, file.name);
       } catch (err) {
@@ -1972,7 +2013,22 @@
     }
   });
 
-  // Base vs Branch Ghost Diff dual-trace loader (for pawl guard --replay & swarm_matrix)
+  // Base vs Branch Ghost Diff dual-trace loader & 1-click bundle export
+  const btnExportBundle = document.getElementById('btn-export-bundle');
+  if (btnExportBundle) {
+    btnExportBundle.addEventListener('click', () => {
+      const bundle = buildDiffBundle();
+      const blob = new Blob([JSON.stringify(bundle, null, 2)], { type: 'application/json' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = `psycursis-diff-${trace.length}f.psycursis-diff.json`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(a.href), 500);
+      log(`📦 Exported Ghost Diff bundle (${trace.length} cand / ${baselineTrace.length} base).`);
+    });
+  }
   const fileGhostInput = document.getElementById('file-ghost-trace');
   document.getElementById('btn-load-ghost').addEventListener('click', () => fileGhostInput.click());
   fileGhostInput.addEventListener('change', async () => {
@@ -2039,6 +2095,56 @@
       stopAgUi(`AG-UI connect failed: ${err.message}`);
     }
   });
+
+  // Public programmatic API for automated QA, capture & Pawl diff bundles
+  window.__psyTraceCinema = {
+    loadTrace(items, label = 'External Trace') {
+      if (!Array.isArray(items) || !items.length) return { ok: false };
+      loadTrace(items, label);
+      return { ok: true, count: trace.length };
+    },
+    loadBaseline(items) {
+      if (!Array.isArray(items) || !items.length) return { ok: false };
+      baselineTrace = items.map((ev, i) => normalizeEvent(ev, i));
+      ghostDiffOn = true;
+      document.getElementById('btn-ghost-diff').classList.add('psy-v2-active');
+      updateMapStateLabel();
+      drawStageMap(currentIdx);
+      drawSpaceTime3d(currentIdx);
+      return { ok: true, baseline: baselineTrace.length };
+    },
+    loadBundle(bundle, label) {
+      return loadDiffBundle(bundle, label);
+    },
+    exportBundle() {
+      return buildDiffBundle();
+    },
+    connectAgUi(url) {
+      if (url) inputAgUi.value = String(url);
+      if (agUiSource) stopAgUi();
+      btnAgUi.click();
+      return { ok: true, url: inputAgUi.value };
+    },
+    disconnectAgUi() {
+      stopAgUi('Disconnected from AG-UI 1.0 SSE stream.');
+      return { ok: true };
+    },
+    setViewMode(mode) {
+      setMapViewMode(mode);
+      return { ok: true, view: viewMode };
+    },
+    getState() {
+      return {
+        view: viewMode,
+        renderer: renderer3dLabel,
+        trace_len: trace.length,
+        baseline_len: baselineTrace.length,
+        ghost_diff: ghostDiffOn,
+        pawl_notches: trace.filter((ev) => Boolean(ev.pawlKind)).length,
+        current_idx: currentIdx,
+      };
+    },
+  };
 
   // Scenario switcher
   selScenario.addEventListener('change', () => {

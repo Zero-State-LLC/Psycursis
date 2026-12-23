@@ -167,6 +167,8 @@
         active_effects: effectActiveIds.slice(),
         frame_ms_p95: __psyGovernor.getP95FrameMs(),
         gpu_ms: __psyGovernor.getGpuMs(),
+        draw_calls: lastDrawCalls,
+        shadow_dom_nodes: shadowHostRoot && shadowHostRoot.querySelectorAll ? shadowHostRoot.querySelectorAll('*').length : 0,
         context_lost: contextLost,
         shadow_mode: shadow ? 'closed' : 'light',
       };
