@@ -1,6 +1,23 @@
 # Psycursis — Launch Kit
 
-## 0. WebGL2 Visual Engine + AG-UI 1.0 + Pawl Ratchet (Post-v8.2.0 `main`, PR #11 & #12)
+## 0. Psycursis v8.5.2 ("Sure Click") + Browser-Beast v9 Showcase
+
+> **Psycursis v8.5.2** pairs **Sure Click** delivery and self-checking `expect` actions with **Browser-Beast v9** (compact AXTree, Jev/LLM automated annotation, interactive HITL `/watch`, SSIM baselines, `psycursis do` daemon, and pluggable `--engine`) on top of the compacted **203,211 B** WebGL2 visual engine (`-50.8 KB`) — still **75 MCP tools**, **zero required Python runtime deps**, **zero-crate Rust `abi=800` core**, and **zero `innerHTML`**.
+>
+> **Measured on RTX 5060 Ti** (`Edge 159`, `Direct3D11`, `1920×1080`, `30.0 fps` CFR, `0` console errors):
+> - **Sure Click (`hybrid`):** **`6/6`** simultaneous parallel clicks delivered (zero lost clicks) + **`3/3 ok`** `expect` self-checks (`contextmenu`, `dblclick`, `cursor_type`)
+> - **Browser-Beast v9:** **`9`** compact AXTree elements (`106` est. tokens), **`8`** automated annotations (flagging `Delete Production DB` red `#ef4444`), HITL Co-op shield bubble ok, **`ssim: 0.94284`** (`4` diff hotspots `@D1..@D4`), **`0.031 ms`** GPU, **`5`** draw calls
+> - **9-Stage Gauntlet Blitz & Singularity 64 + Pawl + 3D Cinema:** **`9/9`** at **`6.6 ms`** p95 (`1.583 ms` GPU), 64c Tier 3 at **`6.3 ms`** p95 (`2.703 ms` GPU), **`0`** idle rAF delta, **`0 px`** agent screenshot leak
+> - **Overlay Bundle Compaction (PR #32):** `253,991` → **`203,211 B`** (`-50.8 KB`, ratcheted in `pawl.baseline.json`), plus 3 acyclic leaf modules for LOC headroom
+> - **Verified (`main` @ `dbfc123`):** **`243 passed, 1 skipped`** (`pytest` full suite), **`23 + 4`** Rust tests, `ruff`/`mypy` **0** errors, **`75`** MCP tools, 3-OS CI + Pawl Ratchet green (`15/15`).
+>
+> Quickstart: `uvx --from git+https://github.com/Zero-State-LLC/Psycursis.git psycursis --auto-connect --tool-profile browser`
+>
+> https://github.com/Zero-State-LLC/Psycursis/releases/tag/v8.5.2
+
+---
+
+## Historical Snapshot: v8.3.0 ("Glass Ratchet")
 
 > Psycursis now pairs a **modular WebGL2 visual engine** with a zero-dependency **AG-UI 1.0** two-way SSE bridge and live **Pawl** ratchet containment visuals — still **75 MCP tools**, **zero required Python runtime deps**, **zero-crate Rust `abi=800` core**, and **zero `innerHTML`**.
 >
