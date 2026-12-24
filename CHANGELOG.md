@@ -6,9 +6,14 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [8.5.2] — 2026-12-23 ("Sure Click")
+
+### Changed
+- **Overlay Bundle Compaction & Leaf Module Headroom (`src/psycursis/overlay/__init__.py`, `PR #32`, `579d077`):** Added conservative pure-stdlib `_compact_js_module()` stripping indentation, blank lines, and full-line `//` comments during assembly (`overlay_bundle_bytes`: `253,991` → **`203,211` B**, `-50.8 KB`; ratcheted `pawl.baseline.json` to `203211.0`, keeping all 9 `.js` source files readable on disk). Extracted 3 acyclic leaf modules for LOC headroom: `mcp_catalog.py` (`148` LOC → `mcp_schemas.py` `1,728 → 1,606`), `mcp_stdio.py` (`154` LOC → `mcp_server.py` `954 → 812`), and `backends/cdp_faults.py` (`248` LOC → `backends/cdp.py` `1,715 → 1,506`). Synced `docs/MCP_TOOLS.md`, `docs/ARCHITECTURE.md`, and `docs/architecture/ARCHITECTURE_MAP.md`.
+
 ### Fixed
-- **Right Version On The Web Decks (`examples/*.html`, `examples/psycursis_fx.js`):** The three pages still said v8.2 and their quick guide v8.1. Each page now shows the version once, next to the logo, and a test fails when a release forgets it. Added 1 test in `tests/test_web_decks_package.py` (`python-unit: 231 -> 232`).
-- **Pawl's UI Check Can No Longer Hang (`examples/pawl_ui_qa_check.py`):** Its page server answered one connection at a time, so a spare connection that Chrome opens and leaves silent could block it for minutes. It now answers connections in parallel.
+- **Right Version On The Web Decks (`examples/*.html`, `examples/psycursis_fx.js`, `PR #31`, `cd3fc48`):** The three pages still said v8.2 and their quick guide v8.1. Each page now shows the version once, next to the logo, and a test fails when a release forgets it. Added 1 test in `tests/test_web_decks_package.py` (`python-unit: 231 -> 232`).
+- **Pawl's UI Check Can No Longer Hang (`examples/pawl_ui_qa_check.py`, `PR #31`, `cd3fc48`):** Its page server answered one connection at a time, so a spare connection that Chrome opens and leaves silent could block it for minutes. It now answers connections in parallel.
 
 ## [8.5.1] — 2026-12-23 ("Sure Click")
 
