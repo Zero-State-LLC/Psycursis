@@ -1,4 +1,4 @@
-//! Standalone zero-dependency native CLI & MCP server for Psycursis v8.4.0 (`psycursis-core`).
+//! Standalone zero-dependency native CLI & MCP server for Psycursis v8.5.0 (`psycursis-core`).
 //!
 //! Subcommands:
 //!   psycursis-core version
@@ -45,7 +45,7 @@ fn cmd_probe() {
     let wayland = env::var("WAYLAND_DISPLAY").unwrap_or_default();
     let display = env::var("DISPLAY").unwrap_or_default();
     println!(
-        "{{\"ok\":true,\"name\":\"psycursis-core\",\"version\":\"8.4.0\",\"abi_version\":{},\"os\":\"{}\",\"arch\":\"{}\",\"threads\":{},\"wayland\":\"{}\",\"display\":\"{}\"}}",
+        "{{\"ok\":true,\"name\":\"psycursis-core\",\"version\":\"8.5.0\",\"abi_version\":{},\"os\":\"{}\",\"arch\":\"{}\",\"threads\":{},\"wayland\":\"{}\",\"display\":\"{}\"}}",
         PSY_ABI_VERSION,
         env::consts::OS,
         env::consts::ARCH,
@@ -138,7 +138,7 @@ fn cmd_bench(args: &[String]) {
     let ssim_us = t5.elapsed().as_secs_f64() * 1_000_000.0 / (n_frames as f64);
 
     println!(
-        "{{\"ok\":true,\"version\":\"8.4.0\",\"abi_version\":{},\"cursors\":{},\"frames\":{},\"boids_us_per_step\":{:.2},\"frame_diff_us\":{:.2},\"template_locate_us\":{:.2},\"sweep_500_us\":{:.2},\"optical_flow_us\":{:.2},\"ssim_diff_us\":{:.2},\"sweep_overlaps\":{}}}",
+        "{{\"ok\":true,\"version\":\"8.5.0\",\"abi_version\":{},\"cursors\":{},\"frames\":{},\"boids_us_per_step\":{:.2},\"frame_diff_us\":{:.2},\"template_locate_us\":{:.2},\"sweep_500_us\":{:.2},\"optical_flow_us\":{:.2},\"ssim_diff_us\":{:.2},\"sweep_overlaps\":{}}}",
         PSY_ABI_VERSION, n_cursors, n_frames, boids_us, diff_us, tpl_us, sweep_us, flow_us, ssim_us, last_ov
     );
 }
@@ -179,7 +179,7 @@ fn main() {
     let sub = args.get(1).map(|s| s.as_str()).unwrap_or("probe");
     match sub {
         "version" | "--version" | "-V" => {
-            println!("psycursis-core 8.4.0 (abi={})", PSY_ABI_VERSION)
+            println!("psycursis-core 8.5.0 (abi={})", PSY_ABI_VERSION)
         }
         "probe" => cmd_probe(),
         "bench" => cmd_bench(&args[2..]),
