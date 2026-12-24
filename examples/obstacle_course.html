@@ -857,18 +857,30 @@
       if (inp) { inp.value = ''; inp.placeholder = `Enter ${code}`; }
     }
     render() {
-      this.shadowRoot.innerHTML = `
-        <style>
-          .box{display:flex;flex-direction:column;gap:7px;background:rgba(4,9,20,0.86);border:1px solid rgba(56,189,248,0.28);border-radius:6px;padding:9px;}
-          .hint{font:700 10px ui-monospace,monospace;color:#67e8f9;letter-spacing:0.04em;}
-          input{background:rgba(11,19,34,0.92);color:#e6f4ff;border:1px solid rgba(56,189,248,0.34);border-radius:4px;padding:5px 7px;font:11px ui-monospace,monospace;outline:none;}
-          button{background:linear-gradient(135deg,#0284c7,#0891b2);color:#fff;border:1px solid #67e8f9;border-radius:5px;padding:6px 10px;font:700 11px system-ui;cursor:pointer;}
-        </style>
-        <div class="box">
-          <span class="hint" id="sv-hint">Open shadowRoot · Key: PSY-42</span>
-          <input id="sv-code" type="text" placeholder="Enter PSY-42" />
-          <button id="sv-unlock">Unlock Shadow Vault</button>
-        </div>`;
+      const styleEl = document.createElement('style');
+      styleEl.textContent = `
+        .box{display:flex;flex-direction:column;gap:7px;background:rgba(4,9,20,0.86);border:1px solid rgba(56,189,248,0.28);border-radius:6px;padding:9px;}
+        .hint{font:700 10px ui-monospace,monospace;color:#67e8f9;letter-spacing:0.04em;}
+        input{background:rgba(11,19,34,0.92);color:#e6f4ff;border:1px solid rgba(56,189,248,0.34);border-radius:4px;padding:5px 7px;font:11px ui-monospace,monospace;outline:none;}
+        button{background:linear-gradient(135deg,#0284c7,#0891b2);color:#fff;border:1px solid #67e8f9;border-radius:5px;padding:6px 10px;font:700 11px system-ui;cursor:pointer;}
+      `;
+      const box = document.createElement('div');
+      box.className = 'box';
+      const hint = document.createElement('span');
+      hint.className = 'hint';
+      hint.id = 'sv-hint';
+      hint.textContent = 'Open shadowRoot · Key: PSY-42';
+      const input = document.createElement('input');
+      input.id = 'sv-code';
+      input.setAttribute('type', 'text');
+      input.setAttribute('placeholder', 'Enter PSY-42');
+      const btn = document.createElement('button');
+      btn.id = 'sv-unlock';
+      btn.textContent = 'Unlock Shadow Vault';
+      box.appendChild(hint);
+      box.appendChild(input);
+      box.appendChild(btn);
+      this.shadowRoot.replaceChildren(styleEl, box);
       this.shadowRoot.getElementById('sv-unlock').addEventListener('click', () => {
         const val = this.shadowRoot.getElementById('sv-code').value.trim();
         if (val && val.toUpperCase() === this.expectedCode.toUpperCase()) {

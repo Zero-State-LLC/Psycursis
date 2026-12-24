@@ -82,17 +82,13 @@ def test_watch_ui_zero_unsafe_sinks_zero_external_urls_and_invariants() -> None:
     assert "/control/pause" in html
     assert "/control/resume" in html
 
-    # Mission Control features & Psycursis cyan-violet Living-Ink design language
+    # Mission Control features & Hallmark Wayfind (platform colourway) design language
     for token in (
-        "#050811",
-        "#0a101f",
-        "#10192e",
-        "#22d3ee",
-        "#06b6d4",
-        "#818cf8",
-        "#a855f7",
-        "#10b981",
-        "#f59e0b",
+        "Hallmark · v2.0.0 · wayfind: platform",
+        "oklch(95.5% 0.006 250)",
+        "oklch(16% 0.014 262)",
+        "oklch(51% 0.22 264)",
+        "oklch(81% 0.16 82)",
         "PSYCURSIS",
         "Viewport",
         "2D Map",

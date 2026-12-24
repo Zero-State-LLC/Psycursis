@@ -1349,7 +1349,24 @@
     }
     const el = document.createElement('div');
     el.style.cssText = 'position:fixed;left:0;top:0;pointer-events:none;transform:translate(-9999px,-9999px);display:flex;align-items:flex-start;gap:3px;will-change:transform;contain:layout style;';
-    el.innerHTML = `<svg width="20" height="20" viewBox="0 0 24 24" fill="${color}" stroke="#f8fafc" stroke-width="1.4" style="transform-origin:4px 3px;"><path d="M4 3l16 7-7 2.5L10.5 20 4 3z"/></svg><span data-badge="1" style="background:rgba(6,13,26,0.94);border:1px solid ${color};color:#f8fafc;box-shadow:0 0 6px ${color}44;font:700 9px/1.2 ui-monospace,SFMono-Regular,Menlo,monospace;padding:1.5px 5.5px;border-radius:999px;margin-top:11px;white-space:nowrap;">${label}</span>`;
+    const svgNS = 'http://www.w3.org/2000/svg';
+    const svgEl = document.createElementNS(svgNS, 'svg');
+    svgEl.setAttribute('width', '20');
+    svgEl.setAttribute('height', '20');
+    svgEl.setAttribute('viewBox', '0 0 24 24');
+    svgEl.setAttribute('fill', color);
+    svgEl.setAttribute('stroke', '#f8fafc');
+    svgEl.setAttribute('stroke-width', '1.4');
+    svgEl.style.transformOrigin = '4px 3px';
+    const pathEl = document.createElementNS(svgNS, 'path');
+    pathEl.setAttribute('d', 'M4 3l16 7-7 2.5L10.5 20 4 3z');
+    svgEl.appendChild(pathEl);
+    const badgeEl = document.createElement('span');
+    badgeEl.setAttribute('data-badge', '1');
+    badgeEl.style.cssText = `background:rgba(6,13,26,0.94);border:1px solid ${color};color:#f8fafc;box-shadow:0 0 6px ${color}44;font:700 9px/1.2 ui-monospace,SFMono-Regular,Menlo,monospace;padding:1.5px 5.5px;border-radius:999px;margin-top:11px;white-space:nowrap;`;
+    badgeEl.textContent = label;
+    el.appendChild(svgEl);
+    el.appendChild(badgeEl);
     container.appendChild(el);
 
     const selBox = document.createElement('div');
@@ -2294,21 +2311,45 @@
         hudEl.id = '__psycursis_hud';
         if (startCollapsed) hudEl.classList.add('is-collapsed');
         const title = stats.title || 'SWARM BRAIN · JEV S1';
-        hudEl.innerHTML = `
-          <div class="psy-hud-head">
-            <span><i class="psy-led"></i><span data-hud-title>${title}</span></span>
-            <span style="display:inline-flex;align-items:center;white-space:nowrap;"><span data-hud-hz-mini>0.0 Hz</span><span class="psy-wave-pill" data-hud-wave style="display:none;">W1</span><span data-hud-toggle>${startCollapsed ? '▸' : '▾'}</span></span>
-          </div>
-          <div data-hud-body style="${startCollapsed ? 'display:none;' : ''}">
-            <div class="psy-stats-row">
-              <span data-hud-hz style="color:#67e8f9;">0.0 Hz</span>
-              <span data-hud-lat>avg — ms</span>
-              <span data-hud-split style="color:#6ee7b7;">100% Jev</span>
-            </div>
-            <div class="psy-bar"><div class="psy-bar-s1" style="width:100%"></div><div class="psy-bar-s2" style="width:0%"></div></div>
-            <canvas class="psy-spark" data-hud-spark width="232" height="44"></canvas>
-            <div class="psy-ticker" data-hud-ticker>Neural link online · awaiting swarm…</div>
-          </div>`;
+        const mk = (tag, attrs, text) => {
+          const node = document.createElement(tag);
+          if (attrs) {
+            for (const [k, v] of Object.entries(attrs)) {
+              if (v !== null && v !== undefined && v !== false) {
+                node.setAttribute(k, v === true ? '' : String(v));
+              }
+            }
+          }
+          if (text !== undefined) node.textContent = text;
+          return node;
+        };
+        const head = mk('div', { class: 'psy-hud-head' });
+        const headLeft = mk('span');
+        headLeft.appendChild(mk('i', { class: 'psy-led' }));
+        headLeft.appendChild(mk('span', { 'data-hud-title': '' }, title));
+        const headRight = mk('span', { style: 'display:inline-flex;align-items:center;white-space:nowrap;' });
+        headRight.appendChild(mk('span', { 'data-hud-hz-mini': '' }, '0.0 Hz'));
+        headRight.appendChild(mk('span', { class: 'psy-wave-pill', 'data-hud-wave': '', style: 'display:none;' }, 'W1'));
+        headRight.appendChild(mk('span', { 'data-hud-toggle': '' }, startCollapsed ? '▸' : '▾'));
+        head.appendChild(headLeft);
+        head.appendChild(headRight);
+
+        const body = mk('div', { 'data-hud-body': '', style: startCollapsed ? 'display:none;' : '' });
+        const statsRow = mk('div', { class: 'psy-stats-row' });
+        statsRow.appendChild(mk('span', { 'data-hud-hz': '', style: 'color:#67e8f9;' }, '0.0 Hz'));
+        statsRow.appendChild(mk('span', { 'data-hud-lat': '' }, 'avg — ms'));
+        statsRow.appendChild(mk('span', { 'data-hud-split': '', style: 'color:#6ee7b7;' }, '100% Jev'));
+        const bar = mk('div', { class: 'psy-bar' });
+        bar.appendChild(mk('div', { class: 'psy-bar-s1', style: 'width:100%' }));
+        bar.appendChild(mk('div', { class: 'psy-bar-s2', style: 'width:0%' }));
+        const spark = mk('canvas', { class: 'psy-spark', 'data-hud-spark': '', width: '232', height: '44' });
+        const ticker = mk('div', { class: 'psy-ticker', 'data-hud-ticker': '' }, 'Neural link online · awaiting swarm…');
+        body.appendChild(statsRow);
+        body.appendChild(bar);
+        body.appendChild(spark);
+        body.appendChild(ticker);
+        hudEl.appendChild(head);
+        hudEl.appendChild(body);
         hudEl.querySelector('.psy-hud-head').addEventListener('click', () => {
           const body = hudEl.querySelector('[data-hud-body]');
           const tog = hudEl.querySelector('[data-hud-toggle]');
@@ -2392,42 +2433,74 @@
     modal.id = 'psy-help-modal';
     modal.setAttribute('role', 'dialog');
     modal.setAttribute('aria-label', 'Psycursis Quick Guide');
-    modal.innerHTML = `
-      <div class="help-card">
-        <div class="help-head">
-          <h3>Psycursis · Quick Guide</h3>
-          <button class="drawer-close" data-help-close aria-label="Close">✕</button>
-        </div>
-        <div class="help-grid">
-          <div class="help-item">
-            <strong>Obstacle Deck</strong>
-            <span>9 randomized stages (Form, Shadow DOM, Orbital Iframe, 4-Ptr Drag, Async, Safety Gate, Chaos/Heal, DAG, Leases).</span>
-          </div>
-          <div class="help-item">
-            <strong>Playground &amp; Art</strong>
-            <span>2×2 live telemetry XRD lab + autonomous 8-cursor AI neon-chalk Blackboard.</span>
-          </div>
-          <div class="help-item">
-            <strong>Trace Cinema</strong>
-            <span>6-way speculative fork arena, time-travel JSONL scrubber &amp; Ghost Diff inspector.</span>
-          </div>
-        </div>
-        <div class="help-section-label">Key Controls</div>
-        <ul class="help-list">
-          <li><strong>▶ Start / Run Wave</strong> launches the multi-cursor swarm. <strong>🎬 Promo</strong> auto-loops with showcase pacing.</li>
-          <li><strong>⚙ Controls</strong> opens the collapsible right drawer with visual FX, Co-Op Shield, Layout Radar, Chaos Gremlins, and chart/wave tuning.</li>
-          <li><strong>⛶ Art Studio</strong> (Playground) expands the autonomous AI Blackboard full-screen; <strong>🧠 Sketch</strong> switches to the AI Cognitive Architecture Whiteboard.</li>
-          <li><strong>Orbital v4.0:</strong> Open <strong>⚙ Controls</strong> for <strong>🔥 Heatmap</strong>, <strong>🩹 Auto-Heal</strong>, <strong>♿ A11y Radar</strong>, <strong>⚡ Fault Proxy</strong>, <strong>💾 Checkpoint / Restore</strong>, <strong>🪞 Reality Matrix</strong>, and <strong>📡 Live MCP</strong> (SSE <code>/events</code>).</li>
-          <li><strong>Dimension-11 v5.0:</strong> Zero-dependency Rust native core (<code>libpsycursis_core</code>) powering <strong>👁 Sys-0 Vision</strong> (LiDAR frame-diff &amp; template match), <strong>🧲 Boids Physics</strong> (real-time cursor separation), <strong>💥 32-Cursor Burst</strong>, and <strong>🦀 Native Core</strong> micro-benchmarks.</li>
-          <li><strong>Apex (12D+):</strong> Real GPU <strong>🌌 WebGL2 Warp</strong> shader, optical-flow <strong>🎯 Predict Lead</strong> intercepts, parallel <strong>🕸 DAG Mission</strong> execution (auto-sketched live on Whiteboard), persistent <strong>🧠 Swarm Memory</strong>, <strong>📊 Core Web Vitals</strong> (<code>cdp_perf_audit</code>), <strong>--auto-connect</strong>, and HTTP Origin/Bearer security.</li>
-        </ul>
-        <div class="help-section-label">Shortcuts</div>
-        <ul class="help-list">
-          <li><kbd>/</kbd> Focus the Voice/Command bar on the Obstacle Deck (try <code>psy</code>, <code>ghost</code>, <code>portal</code>, <code>radar</code>).</li>
-          <li><kbd>Alt</kbd> + <kbd>Click</kbd> Summon a cursor directly to your pointer while Co-Op Shield is enabled.</li>
-          <li><kbd>Esc</kbd> Close the Controls drawer or this Quick Guide.</li>
-        </ul>
-      </div>`;
+    const elWith = (tag, attrs, parts) => {
+      const node = document.createElement(tag);
+      if (attrs) {
+        for (const [k, v] of Object.entries(attrs)) {
+          node.setAttribute(k, String(v));
+        }
+      }
+      if (Array.isArray(parts)) {
+        for (const part of parts) {
+          if (typeof part === 'string') {
+            node.appendChild(document.createTextNode(part));
+          } else if (part && typeof part === 'object') {
+            const [childTag, childText] = Object.entries(part)[0];
+            const child = document.createElement(childTag);
+            child.textContent = childText;
+            node.appendChild(child);
+          }
+        }
+      }
+      return node;
+    };
+    const card = elWith('div', { class: 'help-card' });
+    const head = elWith('div', { class: 'help-head' });
+    head.appendChild(elWith('h3', null, ['Psycursis · Quick Guide']));
+    head.appendChild(elWith('button', { class: 'drawer-close', 'data-help-close': '', 'aria-label': 'Close' }, ['✕']));
+    card.appendChild(head);
+
+    const grid = elWith('div', { class: 'help-grid' });
+    const gridItems = [
+      ['Obstacle Deck', '9 randomized stages (Form, Shadow DOM, Orbital Iframe, 4-Ptr Drag, Async, Safety Gate, Chaos/Heal, DAG, Leases).'],
+      ['Playground & Art', '2×2 live telemetry XRD lab + autonomous 8-cursor AI neon-chalk Blackboard.'],
+      ['Trace Cinema', '6-way speculative fork arena, time-travel JSONL scrubber & Ghost Diff inspector.'],
+    ];
+    for (const [heading, desc] of gridItems) {
+      const item = elWith('div', { class: 'help-item' });
+      item.appendChild(elWith('strong', null, [heading]));
+      item.appendChild(elWith('span', null, [desc]));
+      grid.appendChild(item);
+    }
+    card.appendChild(grid);
+
+    card.appendChild(elWith('div', { class: 'help-section-label' }, ['Key Controls']));
+    const controlsList = elWith('ul', { class: 'help-list' });
+    const controlRows = [
+      [{ strong: '▶ Start / Run Wave' }, ' launches the multi-cursor swarm. ', { strong: '🎬 Promo' }, ' auto-loops with showcase pacing.'],
+      [{ strong: '⚙ Controls' }, ' opens the collapsible right drawer with visual FX, Co-Op Shield, Layout Radar, Chaos Gremlins, and chart/wave tuning.'],
+      [{ strong: '⛶ Art Studio' }, ' (Playground) expands the autonomous AI Blackboard full-screen; ', { strong: '🧠 Sketch' }, ' switches to the AI Cognitive Architecture Whiteboard.'],
+      [{ strong: 'Orbital v4.0:' }, ' Open ', { strong: '⚙ Controls' }, ' for ', { strong: '🔥 Heatmap' }, ', ', { strong: '🩹 Auto-Heal' }, ', ', { strong: '♿ A11y Radar' }, ', ', { strong: '⚡ Fault Proxy' }, ', ', { strong: '💾 Checkpoint / Restore' }, ', ', { strong: '🪞 Reality Matrix' }, ', and ', { strong: '📡 Live MCP' }, ' (SSE ', { code: '/events' }, ').'],
+      [{ strong: 'Dimension-11 v5.0:' }, ' Zero-dependency Rust native core (', { code: 'libpsycursis_core' }, ') powering ', { strong: '👁 Sys-0 Vision' }, ' (LiDAR frame-diff & template match), ', { strong: '🧲 Boids Physics' }, ' (real-time cursor separation), ', { strong: '💥 32-Cursor Burst' }, ', and ', { strong: '🦀 Native Core' }, ' micro-benchmarks.'],
+      [{ strong: 'Apex (12D+):' }, ' Real GPU ', { strong: '🌌 WebGL2 Warp' }, ' shader, optical-flow ', { strong: '🎯 Predict Lead' }, ' intercepts, parallel ', { strong: '🕸 DAG Mission' }, ' execution (auto-sketched live on Whiteboard), persistent ', { strong: '🧠 Swarm Memory' }, ', ', { strong: '📊 Core Web Vitals' }, ' (', { code: 'cdp_perf_audit' }, '), ', { strong: '--auto-connect' }, ', and HTTP Origin/Bearer security.'],
+    ];
+    for (const row of controlRows) {
+      controlsList.appendChild(elWith('li', null, row));
+    }
+    card.appendChild(controlsList);
+
+    card.appendChild(elWith('div', { class: 'help-section-label' }, ['Shortcuts']));
+    const shortcutsList = elWith('ul', { class: 'help-list' });
+    const shortcutRows = [
+      [{ kbd: '/' }, ' Focus the Voice/Command bar on the Obstacle Deck (try ', { code: 'psy' }, ', ', { code: 'ghost' }, ', ', { code: 'portal' }, ', ', { code: 'radar' }, ').'],
+      [{ kbd: 'Alt' }, ' + ', { kbd: 'Click' }, ' Summon a cursor directly to your pointer while Co-Op Shield is enabled.'],
+      [{ kbd: 'Esc' }, ' Close the Controls drawer or this Quick Guide.'],
+    ];
+    for (const row of shortcutRows) {
+      shortcutsList.appendChild(elWith('li', null, row));
+    }
+    card.appendChild(shortcutsList);
+    modal.appendChild(card);
     modal.addEventListener('click', (e) => {
       if (e.target === modal || e.target.closest('[data-help-close]')) {
         modal.classList.remove('open');

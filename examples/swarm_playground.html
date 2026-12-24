@@ -767,7 +767,16 @@
     const table = document.getElementById(id);
     const cols = ['2θ (°)', '400 °C', '500 °C', '600 °C', '700 °C'];
     const thead = document.createElement('thead');
-    thead.innerHTML = '<tr><th>#</th>' + cols.map((c) => `<th>${c}</th>`).join('') + '</tr>';
+    const headRow = document.createElement('tr');
+    const hashTh = document.createElement('th');
+    hashTh.textContent = '#';
+    headRow.appendChild(hashTh);
+    for (const c of cols) {
+      const th = document.createElement('th');
+      th.textContent = c;
+      headRow.appendChild(th);
+    }
+    thead.appendChild(headRow);
     table.appendChild(thead);
 
     const tbody = document.createElement('tbody');
@@ -845,7 +854,14 @@
   // Graph1: Live streaming glowing XRD spectral curves
   const g1Grid = document.getElementById('g1-grid');
   for (let x = 40; x < 500; x += 60) {
-    g1Grid.innerHTML += `<line x1="${x}" y1="12" x2="${x}" y2="215" stroke="rgba(34,211,238,0.12)" stroke-width="1"/>`;
+    const line = document.createElementNS(SVG_NS, 'line');
+    line.setAttribute('x1', String(x));
+    line.setAttribute('y1', '12');
+    line.setAttribute('x2', String(x));
+    line.setAttribute('y2', '215');
+    line.setAttribute('stroke', 'rgba(34,211,238,0.12)');
+    line.setAttribute('stroke-width', '1');
+    g1Grid.appendChild(line);
   }
   const g1Curves = document.getElementById('g1-curves');
   const curveColors = ['#22d3ee', '#a78bfa', '#10b981', '#fbbf24'];

@@ -73,15 +73,48 @@ def is_destructive_label(text: str | None) -> bool:
     return bool(_DESTRUCTIVE_RE.search(text))
 
 
+def _raw_authority_slice(url: str) -> str:
+    idx = url.find("://")
+    if idx < 0:
+        return ""
+    after = url[idx + 3 :]
+    end = len(after)
+    for i, ch in enumerate(after):
+        if ch in "/?#":
+            end = i
+            break
+    return after[:end]
+
+
 def is_url_allowed(url: str | None, allowed_hosts: list[str] | None) -> bool:
-    """Return True if `url` matches the configured host allowlist (exact or subdomain)."""
+    """Return True if `url` matches the configured host allowlist (exact or subdomain).
+
+    Unconditionally rejects `javascript:`, `file:`, `data:`, and `vbscript:` schemes,
+    embedded `@` userinfo, and `\\` backslash authority confusion even when `allowed_hosts`
+    is empty. Allows exact `about:blank` and `#...` fragment-only URLs.
+    """
+    if not url:
+        return True
+    cleaned = "".join(ch for ch in str(url) if ord(ch) > 0x1F and ord(ch) != 0x7F).strip()
+    if not cleaned:
+        return True
+    if cleaned == "about:blank" or cleaned.startswith("#"):
+        return True
+    colon_idx = cleaned.find(":")
+    scheme = cleaned[:colon_idx].lower() if colon_idx > 0 else ""
+    if scheme in {"javascript", "file", "data", "vbscript"}:
+        return False
+    if "://" in cleaned:
+        raw_auth = _raw_authority_slice(cleaned)
+        if "@" in raw_auth or "\\" in raw_auth:
+            return False
     if not allowed_hosts:
         return True
-    if not url or url.startswith(("about:", "data:", "#")):
-        return True
-    host = (urllib.parse.urlparse(url).hostname or "").lower()
+    if scheme not in {"http", "https"} or "://" not in cleaned:
+        return False
+    host = (urllib.parse.urlparse(cleaned).hostname or "").lower()
     if not host:
-        return True
+        return False
     for entry in allowed_hosts:
         e = entry.strip().lower().lstrip(".")
         if e and (host == e or host.endswith("." + e)):
