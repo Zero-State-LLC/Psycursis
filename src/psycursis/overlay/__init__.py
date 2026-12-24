@@ -42,27 +42,42 @@ def load_overlay_modules() -> tuple[str, ...]:
     return tuple(present)
 
 
+def _compact_js_module(src: str) -> str:
+    """Conservatively strip indentation, blank lines, and full-line // comments.
+
+    Source `.js` files stay human-readable on disk; newlines, string literals,
+    and GLSL `#version` directives are preserved untouched.
+    """
+    out: list[str] = []
+    for raw in src.splitlines():
+        line = raw.lstrip(" \t")
+        if not line or line.startswith("//"):
+            continue
+        out.append(line)
+    return "\n".join(out)
+
+
 @lru_cache(maxsize=1)
 def load_shared_engine_js() -> str:
     """Assemble core engine modules (01..03) plus registered effects into one IIFE."""
     parts: list[str] = [
         "(() => {\n",
-        "  if (window.__psycursis && typeof window.__psycursis.snapshot === 'function') return { ok: true, reused: true };\n",
+        "if (window.__psycursis && typeof window.__psycursis.snapshot === 'function') return { ok: true, reused: true };\n",
     ]
     for name in _CORE_MODULES:
         src = _read_overlay_file(name)
         if src:
             parts.append(f"\n/* --- {name} --- */\n")
-            parts.append(src)
+            parts.append(_compact_js_module(src))
             parts.append("\n")
     for name in _EFFECT_MODULES:
         src = _read_overlay_file(name)
         if src:
             parts.append(f"\n/* --- {name} --- */\n")
-            parts.append(src)
+            parts.append(_compact_js_module(src))
             parts.append("\n")
-    parts.append("\n  if (typeof __psyFinalize === 'function') __psyFinalize();\n")
-    parts.append("  return { ok: true, reused: false };\n")
+    parts.append("\nif (typeof __psyFinalize === 'function') __psyFinalize();\n")
+    parts.append("return { ok: true, reused: false };\n")
     parts.append("})()\n")
     return "".join(parts)
 

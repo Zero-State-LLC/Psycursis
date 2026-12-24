@@ -143,4 +143,10 @@ Nine standalone pure-stdlib modules extend Psycursis via additive optional param
 - **`auth_profiles.py`:** Encrypted local `AuthProfileStore` (`~/.psycursis/auth_profiles/*.enc.json`) using pure-stdlib `PBKDF2-HMAC-SHA256` + CTR + HMAC-SHA256 integrity verification with redacted metadata summaries only.
 - **`cli_daemon.py` & Engine Routing (`browser_launcher.py`, `cli.py`):** Persistent local Streamable HTTP daemon (`psycursis do <serve|status|snap|click|fill|annotate|extract|diff|stop>`) that auto-initializes a 1-cursor pool, plus `--engine {chromium,lightpanda,remote}` routing via `discover_lightpanda()` and `launch_engine_cdp()`.
 
+## Sure Click & Self-Checking Actions (v8.5.0–v8.5.1)
+
+- **`action_checks.py`:** Pure-stdlib optional `expect` post-condition evaluator (`text`, `no_text`, `selector`, `no_selector`, `url`, `value`, `change`, `timeout_ms`) attached to `cursor_click`, `cursor_type`, `cdp_navigate`, `cdp_press_key`, `cdp_select_option`, and `cursor_batch` actions. Never retries actions; checks visible DOM only and reports named page errors/dialogs.
+- **Serialized Shared-Mouse Delivery & Shadow DOM (`backends/cdp.py`, `overlay/03_dom_api.js`):** Serializes real-mouse ops (`hybrid` clicks/drags/focus-then-type, `/watch`, multi-connection) so concurrent clicks never cancel each other, supports `button` & `clicks` (up to `10`), prevents double-firing slow `>1.5 s` handlers, and targets open shadow roots in `pointer` mode.
+- **Packaged Web Decks & Multithreaded Page Servers (`setup.py`, `cli.py`, `examples/`):** Ships the three web decks and shared assets inside the wheel (`--serve-decks` works outside a git clone) and serves connections concurrently with idle timeouts across `--serve-decks`, `overlay_bench.py`, and `pawl_ui_qa_check.py`.
+
 - **Governance & Module Map:** See [ARCHITECTURE_MAP.md](./architecture/ARCHITECTURE_MAP.md) and [ADR-001: Architectural Entropy Reduction](./architecture/ADR-001-entropy-reduction.md) (enforced by `tests/test_architecture_governance.py`).
