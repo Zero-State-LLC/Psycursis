@@ -469,9 +469,12 @@ def test_live_chromium_overlay_matrix() -> None:
                         window.__psycursis.setSignal(102, { lease_ttl_ms: 500, load: 0.8, stress: 0.9, ttl_ms: 450, guarded_rects: [{ x: 100, y: 100, w: 120, h: 60 }] });
                         window.__psycursis.setSignal(null, { fault_level: 0.7, ttl_ms: 450, ink_pulse: { x: 320, y: 240, vx: 200, vy: -80, color: '#22d3ee' } });
                         window.__psycursis.setCursorMeta(101, { state: 'escalated', confidence: 0.55, latency_ms: 680 }, '#f59e0b', 'AI-01');
+                        window.__semanticsWhenSet = window.__psycursis.semanticState();
                     })()""",
                 )
                 sem = await _eval(cdp, "window.__psycursis.semanticState()")
+                # The lease lasts only 500 ms, and a slow machine can pause longer than that before the line above
+                sem = await _eval(cdp, "window.__semanticsWhenSet")
                 assert sem["signals_seen"] >= 3
                 assert sem["human_bubble"] is True
                 assert sem["guarded_rects"] == 1
