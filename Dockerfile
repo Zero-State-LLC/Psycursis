@@ -13,7 +13,7 @@ RUN apt-get update \
     && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /app
-COPY pyproject.toml VERSION README.md LICENSE server.json ./
+COPY pyproject.toml setup.py VERSION README.md LICENSE server.json ./
 COPY src ./src
 COPY examples ./examples
 

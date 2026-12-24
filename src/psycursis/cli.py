@@ -209,7 +209,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--serve-decks",
         action="store_true",
-        help="Also serve interactive web decks (examples/) over local HTTP alongside MCP.",
+        help="Also serve the interactive web decks over local HTTP alongside MCP.",
     )
     parser.add_argument(
         "--decks-port",
@@ -295,13 +295,20 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
+def _decks_dir() -> Path:
+    """The web decks: inside an installed package, or `examples/` when running from a clone."""
+    here = Path(__file__).resolve()
+    packaged = here.parent / "decks"
+    return packaged if packaged.is_dir() else here.parents[2] / "examples"
+
+
 def start_decks_http_server(
     directory: Path | None = None,
     host: str = "127.0.0.1",
     port: int = 8789,
 ) -> tuple[socketserver.TCPServer, threading.Thread, str]:
     """Start a quiet daemon HTTP server serving Psycursis interactive web decks."""
-    decks_dir = directory if directory is not None else Path(__file__).resolve().parents[2] / "examples"
+    decks_dir = directory if directory is not None else _decks_dir()
 
     class _QuietHandler(http.server.SimpleHTTPRequestHandler):
         # Close a connection that stays silent this long, so that such connections cannot pile up.
