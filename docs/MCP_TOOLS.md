@@ -248,8 +248,8 @@ Works on `cursor_click`, `cursor_type`, `cdp_navigate`, `cdp_press_key`, `cdp_se
 
 ## v8.0.0 Launch Apex Additions (Core Web Vitals, Annotations, `--auto-connect` & HTTP Security)
 
-- **Core Web Vitals Audit (`cdp_perf_audit`, tool #73):** Exposed in `qa` and `full` profiles (**15 / 34 / 46 / 73**). Collects live Chromium performance metrics (LCP, CLS, TTFB, long tasks, paint/layout timings) plus optional `capture_trace`, `trace_duration_ms`, and `capture_heap` diagnostics over CDP.
-- **MCP Tool Annotations:** All **73 tools** now declare MCP `annotations` (`readOnlyHint`, `destructiveHint`, `idempotentHint`, `openWorldHint`) for safer client approval prompts.
+- **Core Web Vitals Audit (`cdp_perf_audit`, tool #73):** Exposed in `qa` and `full` profiles (**15 / 34 / 46 / 73** at `v8.0.0`, expanded to **75** annotated tools in `v8.1+`). Collects live Chromium performance metrics (LCP, CLS, TTFB, long tasks, paint/layout timings) plus optional `capture_trace`, `trace_duration_ms`, and `capture_heap` diagnostics over CDP.
+- **MCP Tool Annotations:** All tools (now **75/75**) declare MCP `annotations` (`readOnlyHint`, `destructiveHint`, `idempotentHint`, `openWorldHint`) for safer client approval prompts.
 - **HTTP Transport Security Hardening:** `--transport http` validates `Mcp-Protocol-Version` headers and supports Origin allowlisting and Bearer token authentication flags.
 - **Zero-Friction Attach (`--auto-connect`):** Automatically attaches to an existing local Chromium/Chrome DevTools endpoint without manual `--cdp-url` wiring.
 
@@ -275,7 +275,7 @@ Works on `cursor_click`, `cursor_type`, `cdp_navigate`, `cdp_press_key`, `cdp_se
   - `POST /control/pawl` — ingests [Pawl](https://github.com/Zero-State-LLC/pawl) `schema_version: 1` JSON verdicts (`check`/`guard`/`mutate`) and locks offending cursors in the WebGL2 ratchet containment cage (`15_effect_ratchet.js`).
   - CLI flags: `--visual-profile {auto,off,minimal,standard,spectacle}`, `--watch-ag-ui <url>`, `--ag-ui-token <token>`, and `--watch-pawl <dir>`. See [AG_UI_AND_PAWL.md](./AG_UI_AND_PAWL.md).
 
-- **Browser-Beast Additions (`v8.5.x`, Additive Params, Still 75 Tools):**
+- **Browser-Beast Additions (`v8.4.0`, Additive Params, Still 75 Tools):**
   - Compact AXTree + baselines: `cdp_snapshot(format="ax_compact", interactive_only=True, compact=True, selector="#app", save_baseline="home")` or `diff_baseline="home"`.
   - Jev / LLM / direct automated annotation: `cdp_screenshot(annotate=True, goal="submit checkout", annotate_strategy="auto", max_annotations=12, show_live_annotations=True, save_baseline="s1", diff_baseline="s1")`.
   - Deterministic typed extraction: `cdp_extract(schema={"properties": {"total_price": {"type": "float"}, "in_stock": {"type": "boolean"}}, "required": ["total_price"]})`.
@@ -287,9 +287,11 @@ Works on `cursor_click`, `cursor_type`, `cdp_navigate`, `cdp_press_key`, `cdp_se
 - **Unreleased / `v8.6` Preview Additions (Additive Params, Still 75 Tools):**
   - Deep CDP diagnostics: `cdp_perf_audit(capture_trace=True, trace_duration_ms=1200, capture_heap=True, css_selector="#submit", include_lcp_breakdown=True, include_network_waterfall=True, include_findings=True)`.
   - W3C WebMCP & `smart_act`: `cdp_snapshot(format="webmcp")`, `cursor_batch(actions=[{"cursor_id": "c1", "action": "webmcp_call", "tool_name": "...", "arguments": {}}])`, `cursor_click(cursor_id="c1", intent="click Approve Release", verify_visual=True)`, `psycursis do webmcp [list|call]`, and `psycursis do act "<intent>" [--verify-visual]`.
+  - Upgraded `/watch` Mission Control & control routes: `GET /watch` (`Viewport`, `2D Map` aurora treemap, `3D Strata` isometric glass stack, streaming `fetch()` Bearer SSE & blob frames), plus Bearer-authenticated `GET /control/telemetry`, `GET/POST /control/webmcp`, and `POST /control/act`.
 
-- **Sure Click & Self-Checking Actions (`v8.5.0–v8.5.1`, Still 75 Tools):**
+- **Sure Click, Self-Checking Actions & Compaction (`v8.5.0–v8.5.2`, Still 75 Tools):**
   - Optional `expect` on `cursor_click`, `cursor_type`, `cdp_navigate`, `cdp_press_key`, `cdp_select_option`, and each `cursor_batch` action (`text`, `no_text`, `selector`, `no_selector`, `url`, `value`, `change`, `timeout_ms`) — polls visible DOM state only, never retries actions, and attaches `check` (`ok`, `missing`, `why`, changes, new errors/dialogs).
   - Serialized shared-mouse delivery in `hybrid` and `touch` modes (no lost simultaneous clicks), `button` (`right`/`middle`) & `clicks` (double-click, max `10`), and open Shadow DOM targeting in `pointer` mode.
+  - `v8.5.2` overlay bundle compaction (`253,991` → **`203,211 B`**, `-50.8 KB`) and acyclic leaf module extractions (`mcp_catalog.py`, `mcp_stdio.py`, `backends/cdp_faults.py`).
 
 See [AGENT_HARNESS.md](./AGENT_HARNESS.md) for Hermes, OpenClaw, Codex CLI, Claude, Cursor, Antigravity, Windsurf, and Streamable HTTP (`Mcp-Session-Id` + `DELETE /mcp`) setup.

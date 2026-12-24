@@ -40,14 +40,14 @@ Updated by the entropy-reduction refactor on branch `refactor/entropy-reduction`
 | **Capabilities** | `src/psycursis/capabilities.py` | 158 | Honest host/target tier & parallel-drag capability probe. |
 | **Orchestration** | `src/psycursis/coordinator.py` | 1,067 | Slim core `MultiCursorCoordinator` (pool, leases, policy, primitive ops, live pause gate, `intent`/`verify_visual`/`webmcp_call` hooks) inheriting **5 domain mixins**. |
 | **Domain Primitives** | `src/psycursis/action_checks.py` | 301 | Self-checking actions: `parse_expect` and `run_checked` (look, act once, wait for the visible result, report what changed). |
-| **Browser-Beast v9** | `src/psycursis/ax_snapshot.py` | 182 | Compact/interactive/scoped AXTree formatter & CDP `Accessibility.getFullAXTree` merger. |
-| **Browser-Beast v9** | `src/psycursis/annotator.py` | 457 | Jev/LLM/direct/heuristic screenshot annotation planner, 5×7 bitmap PNG renderer, live overlay push. |
-| **Browser-Beast v9** | `src/psycursis/diff_engine.py` | 173 | Named `BaselineStore`, structural `diff_snapshots`, and SSIM/hotspot `diff_screenshots`. |
-| **Browser-Beast v9** | `src/psycursis/screencast.py` | 248 | Async CDP `Page.startScreencast` recorder, CFR resampler, MP4/manifest exporter. |
-| **Browser-Beast v9** | `src/psycursis/hitl_watch.py` | 431 | HITL `GET /watch` handler, `POST /control/input` CDP + shield bubble forwarder, and `/control/telemetry`, `/control/webmcp`, `/control/act` routes. |
-| **Browser-Beast v9** | `src/psycursis/action_cache.py` | 170 | Zero-LLM persistent selector `ActionCache` & deterministic schema-typed `extract_with_schema`. |
-| **Browser-Beast v9** | `src/psycursis/cdp_diagnostics.py` | 811 | Deep CDP `capture_cdp_trace` (`style_ms`/`frames`/`top_category`), `capture_cdp_heap`, `inspect_css_cascade`, `analyze_lcp_and_cls`, `summarize_network_waterfall`, `build_diagnostic_findings`. |
-| **Browser-Beast v9** | `src/psycursis/auth_profiles.py` | 176 | Pure-stdlib `PBKDF2-HMAC-SHA256` + CTR + HMAC encrypted `AuthProfileStore` (redacted summaries). |
+| **Browser-Beast (v8.4)** | `src/psycursis/ax_snapshot.py` | 182 | Compact/interactive/scoped AXTree formatter & CDP `Accessibility.getFullAXTree` merger. |
+| **Browser-Beast (v8.4)** | `src/psycursis/annotator.py` | 457 | Jev/LLM/direct/heuristic screenshot annotation planner, 5×7 bitmap PNG renderer, live overlay push. |
+| **Browser-Beast (v8.4)** | `src/psycursis/diff_engine.py` | 173 | Named `BaselineStore`, structural `diff_snapshots`, and SSIM/hotspot `diff_screenshots`. |
+| **Browser-Beast (v8.4)** | `src/psycursis/screencast.py` | 248 | Async CDP `Page.startScreencast` recorder, CFR resampler, MP4/manifest exporter. |
+| **Browser-Beast (v8.4)** | `src/psycursis/hitl_watch.py` | 431 | HITL `GET /watch` handler, `POST /control/input` CDP + shield bubble forwarder, and `/control/telemetry`, `/control/webmcp`, `/control/act` routes. |
+| **Browser-Beast (v8.4)** | `src/psycursis/action_cache.py` | 170 | Zero-LLM persistent selector `ActionCache` & deterministic schema-typed `extract_with_schema`. |
+| **Browser-Beast (v8.4)** | `src/psycursis/cdp_diagnostics.py` | 811 | Deep CDP `capture_cdp_trace` (`style_ms`/`frames`/`top_category`), `capture_cdp_heap`, `inspect_css_cascade`, `analyze_lcp_and_cls`, `summarize_network_waterfall`, `build_diagnostic_findings`. |
+| **Browser-Beast (v8.4)** | `src/psycursis/auth_profiles.py` | 176 | Pure-stdlib `PBKDF2-HMAC-SHA256` + CTR + HMAC encrypted `AuthProfileStore` (redacted summaries). |
 | **Moat Widener (`v8.6` preview)** | `src/psycursis/webmcp.py` | 999 | W3C WebMCP bridge (`WEBMCP_BOOTSTRAP_JS`, discovery, invocation, in-page & normalized destructive policy gating, secret redaction). |
 | **Moat Widener (`v8.6` preview)** | `src/psycursis/smart_act.py` | 743 | Deterministic intent parser, DOM/WebMCP/`ActionCache` scorer, drift auto-heal, Visible Futures, and clean Rust SSIM visual critic. |
 | **Moat Widener (`v8.6` preview)** | `src/psycursis/watch_ui.py` | 2,306 | Zero-`innerHTML`, zero-CDN `/watch` Mission Control HTML/JS (`Viewport`, `2D Map`, `3D Strata`, streaming `fetch()` Bearer SSE & blob frames). |

@@ -207,10 +207,27 @@ psycursis do stop                                 # stop daemon cleanly
 | **Call page-exposed tools (`v8.6` preview)** | Discover and run W3C WebMCP imperative (`navigator.modelContext`) and declarative (`<form toolname>`) tools with destructive blocking | `cdp_snapshot(format="webmcp")`, `cursor_batch`, `psycursis do webmcp` |
 | **Act by intent (`v8.6` preview)** | Deterministic natural-language targeting backed by `ActionCache`, drift auto-heal, Visible Futures probabilities, and Rust SSIM critic | `cursor_click(intent=...)`, `cursor_type(intent=...)`, `psycursis do act` |
 | **Multi-tab & multi-persona testing** | Bind 1 cursor per tab or per isolated cookie/`localStorage` context; tile real Chromium windows (`grid`/`split_h`/`split_v`) | `cdp_attach_tabs`, `cdp_context_manage`, `cdp_windows` |
-| **Race, chaos, A11y & Perf QA** | Simultaneous-click race traps, HTTP `503`/latency injection, WCAG audits, layout overlap radar, and deep multi-tab DevTools (`LCP`, `CLS`, CSS occlusion, waterfall, graded findings) | `qa_race_test`, `cdp_network_fault`, `cdp_a11y_audit`, `cdp_perf_audit` |
+| **Race, chaos, A11y & Perf QA** | Simultaneous-click race traps, HTTP `503`/latency injection, WCAG audits, layout overlap radar, and deep multi-tab DevTools (`LCP`, `CLS`, plus `v8.6` preview CSS occlusion, waterfall, graded findings) | `qa_race_test`, `cdp_network_fault`, `cdp_a11y_audit`, `cdp_perf_audit` |
+| **Automated screenshot annotation** | Label interactive controls & flag destructive traps on PNGs and live overlay using `direct`, Jev, OpenAI-compatible LLM, or local heuristics | `cdp_screenshot(annotate=True)`, `psycursis do annotate` |
+| **Typed extraction & encrypted profiles** | Extract schema-typed JSON (`float`, `bool`, `required`) and save/load encrypted local auth profiles (`PBKDF2-HMAC-SHA256` + CTR + HMAC) | `cdp_extract(schema=...)`, `cdp_state_checkpoint` |
+| **Screencast recording & pluggable engines** | Record `Page.startScreencast` MP4 videos (zero-dep `.manifest.json` fallback) and switch between `chromium`, `lightpanda`, or `remote` CDP endpoints | `trace_control(record_video=True)`, `--engine` |
+| **Multi-window fleets & wormholes** | Tile real browser windows, spin up 20–30+ local/remote browsers (`--worker`/`--fleet`), and teleport sessions, form maps, or SHA-256-verified files across nodes | `cdp_windows`, `fleet_manage`, `portal_teleport` |
+| **Native desktop & Win32 overlay** | Optional `cua-driver` desktop control, zero-dep `noca-lite` VM backend (20-action batching), Linux X11 MPX / OS multi-touch, and zero-crate Win32 click-through overlay | `--backend noca-lite`, `rust/psycursis-overlay` |
 | **Safe multi-agent teamwork** | TTL-expiring region leases, Human Co-Op shield bubble, DAG dependency waves, speculative forking, and redacted cross-tab portals | `cursor_lease`, `coop_set_human_bubble`, `swarm_plan_dag`, `portal_teleport` |
 | **Fast local vision & physics** | Zero-crate Rust `abi=800` frame-diff hotspots, template matching, optical-flow lead prediction, SSIM+dHash diffs, and 64-cursor Boids | `vision_diff_hotspots`, `vision_predict_intercept`, `vision_ssim_diff`, `swarm_physics_plan` |
-| **Trace replay & live monitoring** | Redacted JSONL traces, screencast MP4 export, AG-UI 1.0 two-way SSE, Pawl ratchet containment cage, and `/watch` Mission Control | `trace_control`, `GET /watch`, `GET /events?format=ag-ui`, `POST /control/pawl` |
+| **AG-UI 1.0 SSE & Pawl ratchet** | Two-way AG-UI 1.0 SSE streaming for agent UIs and live Pawl CI verdict ingestion that locks failing cursors in the WebGL2 ratchet cage | `GET /events?format=ag-ui`, `POST /ag-ui`, `POST /control/pawl` |
+| **Trace replay & live monitoring** | Redacted JSONL traces, screencast MP4 export, AG-UI 1.0 SSE, and interactive `/watch` Mission Control (`v8.6` preview adds `2D Map`, `3D Strata`, WebMCP drawer & Smart-Act bar) | `trace_control`, `GET /watch`, `psycursis do serve` |
+
+### Visual Overlay Engine — Every Effect Shows Something Real
+
+All visual effects run inside a single closed ShadowRoot WebGL2 engine (`src/psycursis/overlay/`, compacted to **`203,211 B`**, Canvas2D fallback) that works on strict-CSP sites, auto-switches to dark ink on white pages, hides automatically during agent screenshots (`0 px` leaked), and stops rendering completely when idle (`0` rAF):
+
+- **Spacetime Lens (`10_effect_lens.js`):** Bends real page content around up to 8 active cursors (shader rim fallback under strict CSP).
+- **Swarm Light (`11_effect_light.js`):** Cursors cast colored light across the page while real buttons cast soft shadows using cached layout rects.
+- **Living Ink (`12_effect_ink.js`):** Fluid trails driven by cursor velocity that swirl and mix where agents cross (ink mode on light backgrounds).
+- **True Mitosis (`13_effect_mitosis.js`):** `AI-01` visibly splits out into parallel sub-cursors and merges back like liquid metal.
+- **Visible Futures (`14_effect_futures.js`):** Probability-weighted ghost paths fan out to candidate targets, then collapse onto the chosen action.
+- **Pawl Ratchet Cage (`15_effect_ratchet.js`):** Locks a failing or tampered cursor inside a crimson octagonal cage; fires an emerald 12-tooth wave when the ratchet tightens.
 
 ### Built-In Interactive Decks
 
