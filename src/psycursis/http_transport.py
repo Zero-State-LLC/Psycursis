@@ -21,7 +21,13 @@ from .ag_ui import (
     make_state_snapshot,
     translate_bus_event_to_ag_ui,
 )
-from .hitl_watch import handle_hitl_input, render_watch_html
+from .hitl_watch import (
+    handle_hitl_act,
+    handle_hitl_input,
+    handle_hitl_telemetry,
+    handle_hitl_webmcp,
+    render_watch_html,
+)
 from .mcp_schemas import _PROMPT_DEFINITIONS, _RESOURCE_DEFINITIONS, _SUPPORTED_PROTOCOLS
 from .mcp_server import MultiCursorMcpServer
 from .native_bridge import native_status
@@ -575,6 +581,15 @@ class StreamableHttpMcpServer:
             extra_headers={"Cache-Control": "no-store"}, cors_origin=cors_origin,
         )
 
+    async def _handle_control_json(
+        self, writer: asyncio.StreamWriter, coro: Any, cors_origin: str
+    ) -> None:
+        res = await coro
+        await self._write_response(
+            writer, 200, "OK", "application/json", json.dumps(res).encode("utf-8"),
+            extra_headers={"Cache-Control": "no-store"}, cors_origin=cors_origin,
+        )
+
     async def _handle_control(
         self, writer: asyncio.StreamWriter, path: str, body: bytes, cors_origin: str
     ) -> None:
@@ -621,6 +636,10 @@ class StreamableHttpMcpServer:
             )
         elif sub == "input":
             res = await handle_hitl_input(coord, data)
+        elif sub == "act":
+            res = await handle_hitl_act(coord, data)
+        elif sub == "webmcp":
+            res = await handle_hitl_webmcp(coord, data, action=str(data.get("action") or "call"))
         else:
             await self._write_response(
                 writer, 404, "Not Found", "application/json", b'{"error":"Unknown control endpoint"}',
@@ -823,6 +842,8 @@ class StreamableHttpMcpServer:
             ("GET", "/metrics"): lambda: self._handle_metrics(writer, cors_origin),
             ("GET", "/stream"): lambda: self._handle_stream_list(writer, cors_origin),
             ("GET", "/control/playbooks"): lambda: self._handle_control_playbooks(writer, cors_origin),
+            ("GET", "/control/telemetry"): lambda: self._handle_control_json(writer, handle_hitl_telemetry(self.mcp_server.coordinator), cors_origin),
+            ("GET", "/control/webmcp"): lambda: self._handle_control_json(writer, handle_hitl_webmcp(self.mcp_server.coordinator, action="list"), cors_origin),
             ("GET", "/events/recent"): lambda: self._handle_events_recent(writer, cors_origin),
             ("GET", "/events"): lambda: self._handle_events_sse(writer, query_str, cors_origin),
             ("POST", "/ag-ui"): lambda: self._handle_ag_ui(writer, body, cors_origin),

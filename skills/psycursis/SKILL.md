@@ -1,52 +1,52 @@
 ---
 name: psycursis
-description: Cross-platform multi-cursor AI swarm MCP server for parallel browser/Electron CDP automation, form filling, QA race/A11y/chaos testing, topological DAG execution, and zero-crate Rust System-0 vision interception.
+description: Cross-platform multi-cursor AI swarm MCP server for parallel browser/Electron CDP automation, form filling, QA race/A11y/chaos testing, W3C WebMCP, topological DAG execution, and zero-crate Rust System-0 vision interception.
 version: 8.5.2
 license: Apache-2.0
 ---
 
 # Psycursis Multi-Cursor Swarm
 
-Use Psycursis whenever you need **1–64 labeled virtual cursors (`AI-01`..`AI-64`)**, 1-turn parallel browser/Electron automation, concurrency/A11y/chaos QA audits, or Rust-accelerated System-0 vision tracking.
+Use Psycursis to control **1–64 labeled virtual cursors (`AI-01`..`AI-64`)** across Chrome, Edge, Chromium, Electron, and native desktop windows with 1-turn parallel batching, built-in QA/DevTools audits, and optional Rust `abi=800` vision and physics acceleration.
 
-## Choose the Right Tool Profile
-
-Pass `--tool-profile` when launching the MCP server to minimize prompt token cost:
+## Choose the Smallest `--tool-profile`
 
 - `core` (15 tools): Pool lifecycle, single/batch cursor ops, leases, window state, minimum-jerk kinematics.
-- `browser` (35 tools): `core` + CDP multi-tab & multi-window (`cdp_windows`), isolated contexts, session vault, uploads/downloads, wire API capture/mock, 5-anchor self-healing locator.
-- `qa` (47 tools): `browser` + race tests, chaos swarm, layout/A11y/`cdp_perf_audit` Core Web Vitals audits, HTTP fault proxy, checkpoints, hotfix preview, matrix diffs, traces, playbook compiler, SSIM/dHash diff.
-- `full` (75 tools): Everything including functional wormhole nexus (`portal_teleport` with `session`/`form_map`/work-stealing/cross-node relay), multi-machine 20–30+ browser fleets (`fleet_manage`, `--worker`, `--browsers`, `--fleet`), Jev System-1 loops, Cognitive Whiteboard, DAG planner, swarm memory, Rust Boids physics, System-0 vision & ROI watchers, and native overlay renderer. All 75 tools emit MCP `annotations`.
+- `browser` (35 tools): `core` + multi-tab & multi-window CDP (`cdp_windows`), isolated contexts, session vault, uploads/downloads, wire mocks, self-healing locators.
+- `qa` (47 tools): `browser` + race tests, chaos swarm, layout/WCAG A11y/`cdp_perf_audit`, HTTP fault proxy, checkpoints, hotfix preview, matrix diffs, traces, playbook compiler, SSIM/dHash diff.
+- `full` (75 tools): Default. Adds wormhole relay (`portal_teleport`), multi-machine fleets (`fleet_manage`), Jev System-1 loops, Cognitive Whiteboard, DAG planner, swarm memory, Rust Boids/vision & ROI watchers, overlay renderer. All 75 tools emit MCP `annotations`.
 
-## Standard 1-Turn Parallel Workflow
+## Standard Parallel Workflow
 
-1. **Initialize once:** Call `pool_init` with `count` (`1`–`64`, e.g., `5`–`8` or `32`–`64`), optional `cdp_url`, `conflict_policy: "switched"`, and `allowed_hosts` when browsing external URLs.
-2. **Inspect honesty:** Call `pool_capabilities` to confirm whether true parallel drags (`cdp_pointer`/`cdp_touch`, `x11_mpx`, `os_multitouch`) or `serialized_fallback` is active.
-3. **Snapshot compact refs:** Call `cdp_snapshot` once to stamp stable DOM refs (`e1`, `e2`, ...).
-4. **Batch in one turn:** Dispatch concurrent clicks, drags, scrolls, and typing using `cursor_batch` (with `observe: true` for deltas) or `fill_form_parallel`.
-5. **Check in the same call:** Add `expect` to clicks, typing, key presses, selections, navigation, or batch actions, e.g. `"expect": {"text": "1 item in cart"}`, or `{"change": true}` when it is enough that visible text, the address or a field changed. Read `check.ok`; if it is `false`, `check.missing` says why. Do not trust a condition listed in `check.already_true`.
-6. **Clean up:** Always call `pool_close` when finished.
+1. **Initialize once:** Call `pool_init` with `count` (`1`–`64`), optional `cdp_url` (or `--auto-connect`), `conflict_policy: "switched"`, and `allowed_hosts` for external URLs. *Done when:* `pool_status` shows active cursors.
+2. **Check OS honesty:** Call `pool_capabilities` to confirm whether `cdp_pointer`/`cdp_touch`, `x11_mpx`, `os_multitouch`, or `serialized_fallback` is active.
+3. **Read the lightest snapshot first:**
+   - DOM refs: `cdp_snapshot(format="ax_compact", interactive_only=True)` for compact `e1..eN` handles.
+   - Page-exposed tools (`v8.6` preview): `cdp_snapshot(format="webmcp")` to discover imperative `navigator.modelContext` and declarative `<form toolname>` tools.
+4. **Act in one turn and verify in place:**
+   - Batch parallel forms/actions with `fill_form_parallel` or `cursor_batch` (`observe: true`, or `action="webmcp_call"` on `v8.6` preview).
+   - Attach `expect` (e.g. `{"text": "1 item in cart"}` or `{"change": true}`) so each action reports `check.ok`, `check.missing`, and `check.why` in the same response.
+   - For plain-English targeting (`v8.6` preview), pass `intent="..."` and optional `verify_visual=True` to `cursor_click` / `cursor_type` (`smart_act` + `ActionCache` + Rust SSIM critic).
+5. **Clean up:** Always call `pool_close` when finished.
 
-## High-Value Swarm Capabilities
+## High-Value Capabilities
 
-- **QA & Performance:** `cdp_state_checkpoint` (save/rewind), `cdp_perf_audit` (Core Web Vitals: LCP, CLS, TTFB, long tasks, layout/paint timings), `cdp_a11y_audit` (WCAG contrast/ARIA/target sizes), `cdp_layout_audit` (overlap radar), `cdp_network_fault` (HTTP 503/latency chaos), `qa_race_test` (double-submit traps).
-- **Planning & Visualization:** `swarm_plan_dag` executes dependency waves in parallel and sketches the DAG to the Cognitive Whiteboard (`psycursis://dag`, `psycursis://sketch`). Persist learned selectors and latency history with `memory_manage` (`psycursis://memory`).
-- **Rust System-0 Vision (`abi=800`):** `vision_diff_hotspots`, `vision_locate_template`, `vision_predict_intercept` (optical flow lead), `vision_ssim_diff` (SSIM/dHash), `cursor_trajectory_plan` (minimum-jerk kinematics), and `swarm_physics_plan` (Boids separation).
-- **Visual Engine, AG-UI 1.0 & Pawl Ratchet:** Configure overlay tier via `--visual-profile {auto,off,minimal,standard,spectacle}` (closed ShadowRoot, `0` idle rAF, `0 px` clean agent screenshots). Stream or mirror [AG-UI 1.0](https://github.com/ag-ui-protocol/ag-ui) SSE via `GET /events?format=ag-ui`, `POST /ag-ui`, and `--watch-ag-ui <url>`. Project live [Pawl](https://github.com/Zero-State-LLC/pawl) verdicts onto the WebGL2 ratchet containment cage via `POST /control/pawl` or `--watch-pawl <dir>`. See `docs/AG_UI_AND_PAWL.md`.
-- **Browser-Beast v9 (Optional Params, Still 75 Tools):** Compact AXTree (`cdp_snapshot(format="ax_compact", interactive_only=True)`), Jev/LLM/direct annotated PNGs (`cdp_screenshot(annotate=True, goal=..., annotate_strategy="auto", show_live_annotations=True)`), schema-typed `cdp_extract(schema=...)`, zero-LLM `ActionCache` (`cdp_locate_healed(cache_key=...)`), screencast video (`trace_control(record_video=True)`), baseline SSIM diffs (`save_baseline`/`diff_baseline`), encrypted auth profiles (`cdp_state_checkpoint(action="save_profile"|"load_profile")`), HITL `GET /watch` + `POST /control/input`, `--engine chromium|lightpanda|remote`, and `psycursis do <serve|status|snap|click|fill|annotate|extract|diff|stop>`.
-
-## NOCA Lite + Hermes
-
-Run Psycursis directly against an audited **NOCA Lite** sandbox (`noca task view` / `noca task send`, 20-action batching, 30s `state_id` auto-refresh, VM PNGs piped straight into Rust `abi=800` vision):
-
-- Config snippet: `psycursis --print-config hermes-noca --noca-sandbox my-lite --tool-profile browser`
-- CLI flags: `--backend noca-lite --noca-sandbox my-lite --auto-connect` (layers 64-cursor CDP swarms alongside NOCA desktop)
-- Keep credentials out of `type_text` / `--json` / `--param` (Lite logs requests to `lite.sqlite3`). See `docs/NOCA_HERMES.md`.
+- **Deep QA & DevTools:** `cdp_perf_audit` (multi-tab Core Web Vitals, plus `v8.6` preview `css_selector`, `include_lcp_breakdown`, `include_network_waterfall`, `include_findings`), `cdp_a11y_audit`, `cdp_layout_audit`, `cdp_network_fault`, `qa_race_test`, `cdp_state_checkpoint`.
+- **Visual Diffs, Annotation & Profiles:** `cdp_screenshot(annotate=True, goal=..., annotate_strategy="auto", show_live_annotations=True, save_baseline=..., diff_baseline=...)`, `cdp_extract(schema=...)`, `cdp_locate_healed(cache_key=...)`, `trace_control(record_video=True)`, encrypted `cdp_state_checkpoint(action="save_profile"|"load_profile")`.
+- **Rust System-0 Vision (`abi=800`):** `vision_diff_hotspots`, `vision_locate_template`, `vision_predict_intercept`, `vision_ssim_diff`, `cursor_trajectory_plan`, `swarm_physics_plan`.
+- **Planning, AG-UI & Pawl:** `swarm_plan_dag`, `memory_manage`, `--visual-profile {auto,off,minimal,standard,spectacle}`, `GET /events?format=ag-ui`, `POST /ag-ui`, `POST /control/pawl`, and `--watch-pawl <dir>` (`docs/AG_UI_AND_PAWL.md`).
+- **HITL `/watch` & CLI Daemon:** `psycursis do <serve|status|snap|click|fill|annotate|extract|diff|webmcp|act|stop>` and `GET /watch` (`Viewport`, `2D Map`, `3D Strata`).
 
 ## Safety Rules
 
-- Enable `policy_set(block_destructive=true)` or launch with `--block-destructive` before running autonomous swarms on sensitive apps.
-- Restrict browsing targets with `allowed_hosts` on `pool_init`.
-- Use `--auto-connect` to attach to an already-running Chrome/Chromium DevTools session automatically.
-- Streamable HTTP security: configure Origin allowlist, Bearer token authentication, and `Mcp-Protocol-Version` validation flags before exposing `--transport http` beyond loopback.
+- Enable `policy_set(block_destructive=true)` or `--block-destructive` before running autonomous swarms on sensitive sites.
+- Scope browsing targets with `allowed_hosts` on `pool_init`.
+- Pass Streamable HTTP tokens via `Authorization: Bearer <token>` headers (never URL query strings) and configure Origin allowlists before exposing `--transport http` beyond loopback.
 - Verify setup anytime with `psycursis --doctor`.
+
+## Context Pointers
+
+- Full 75-tool reference: `docs/MCP_TOOLS.md`
+- Client configs & HTTP lifecycle: `docs/AGENT_HARNESS.md`
+- NOCA Lite + Hermes VM: `docs/NOCA_HERMES.md`
+- Architecture & OS tiers: `docs/ARCHITECTURE.md`

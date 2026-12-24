@@ -3,120 +3,50 @@
 from __future__ import annotations
 
 import contextlib
-import json
+import importlib
+from pathlib import Path
 from typing import Any
+
+from .action_cache import ActionCache
+from .policy import redact_sensitive_data, redact_sensitive_text
+from .watch_ui import build_watch_html
 
 
 def render_watch_html(cursor_ids: list[str], *, auth_required: bool = False) -> str:
-    """Return a zero-dependency, XSS-safe (zero innerHTML) interactive HITL /watch console."""
-    cids_json = json.dumps(list(cursor_ids or ["c1"]))
-    auth_flag = "true" if auth_required else "false"
-    return f"""<!doctype html>
-<html lang="en"><head><meta charset="utf-8"><title>Psycursis HITL Watch</title>
-<style>
-  body {{ margin:0; background:#070b14; color:#e2e8f0; font-family:system-ui,sans-serif; display:grid; grid-template-columns:1fr 330px; height:100vh; overflow:hidden; }}
-  .stage {{ position:relative; display:flex; align-items:center; justify-content:center; background:#03060c; padding:10px; }}
-  #frame {{ max-width:100%; max-height:100%; border:1px solid #1e293b; border-radius:8px; cursor:crosshair; user-select:none; }}
-  .side {{ background:#0c1322; border-left:1px solid #1e293b; padding:14px; display:flex; flex-direction:column; gap:10px; }}
-  h1 {{ margin:0; font-size:15px; color:#38bdf8; letter-spacing:0.03em; }}
-  .row {{ display:flex; gap:6px; flex-wrap:wrap; }}
-  button, select, input {{ background:#111c33; color:#e2e8f0; border:1px solid #334155; border-radius:6px; padding:6px 10px; font-size:12px; }}
-  button {{ cursor:pointer; font-weight:600; }}
-  #btn-takeover {{ background:#0f766e; border-color:#14b8a6; }}
-  #btn-takeover.active {{ background:#b45309; border-color:#f59e0b; }}
-  #log {{ flex:1; overflow:auto; background:#060a12; border:1px solid #1e293b; border-radius:6px; padding:8px; font:11px/1.4 ui-monospace,monospace; white-space:pre-wrap; }}
-  .status {{ font-size:11px; color:#94a3b8; }}
-</style></head>
-<body>
-  <div class="stage"><img id="frame" alt="Live agent browser view" /></div>
-  <div class="side">
-    <h1>PSYCURSIS · HITL WATCH</h1>
-    <div class="status" id="status">connecting...</div>
-    <div class="row">
-      <select id="cursor-sel" aria-label="Cursor"></select>
-      <button id="btn-takeover" type="button">Take Over</button>
-      <button id="btn-pause" type="button">Pause</button>
-      <button id="btn-resume" type="button">Resume</button>
-    </div>
-    <div class="row">
-      <input id="type-box" type="text" placeholder="Type text to send..." style="flex:1" />
-      <button id="btn-send-text" type="button">Send</button>
-    </div>
-    <div id="log"></div>
-  </div>
-<script>
-(() => {{
-  const cids = {cids_json};
-  const authReq = {auth_flag};
-  const sel = document.getElementById('cursor-sel');
-  const img = document.getElementById('frame');
-  const logEl = document.getElementById('log');
-  const statusEl = document.getElementById('status');
-  const takeBtn = document.getElementById('btn-takeover');
-  let takeover = false;
-  let token = authReq ? (new URLSearchParams(location.search).get('token') || '') : '';
-  const hdrs = () => token ? {{'Content-Type':'application/json','Authorization':'Bearer '+token}} : {{'Content-Type':'application/json'}};
-  const addLog = (msg) => {{
-    const line = document.createElement('div');
-    line.textContent = new Date().toLocaleTimeString() + '  ' + msg;
-    logEl.appendChild(line);
-    while (logEl.childNodes.length > 80) logEl.removeChild(logEl.firstChild);
-    logEl.scrollTop = logEl.scrollHeight;
-  }};
-  for (const id of cids) {{
-    const opt = document.createElement('option');
-    opt.value = id; opt.textContent = id; sel.appendChild(opt);
-  }}
-  const postCtrl = async (path, body) => {{
-    try {{
-      const r = await fetch(path, {{method:'POST', headers:hdrs(), body:JSON.stringify(body || {{}})}});
-      addLog(path + ' -> ' + r.status);
-    }} catch (e) {{ addLog('err ' + path + ': ' + e); }}
-  }};
-  takeBtn.addEventListener('click', () => {{
-    takeover = !takeover;
-    takeBtn.classList.toggle('active', takeover);
-    takeBtn.textContent = takeover ? 'Hand Back' : 'Take Over';
-    postCtrl(takeover ? '/control/pause' : '/control/resume', {{}});
-    statusEl.textContent = takeover ? 'HUMAN CONTROL ACTIVE' : 'agent active';
-  }});
-  document.getElementById('btn-pause').addEventListener('click', () => postCtrl('/control/pause', {{}}));
-  document.getElementById('btn-resume').addEventListener('click', () => postCtrl('/control/resume', {{}}));
-  document.getElementById('btn-send-text').addEventListener('click', () => {{
-    const box = document.getElementById('type-box');
-    const txt = box.value;
-    if (!txt) return;
-    postCtrl('/control/input', {{cursor_id: sel.value, type: 'type', text: txt}});
-    box.value = '';
-  }});
-  img.addEventListener('click', (ev) => {{
-    if (!takeover) return;
-    const r = img.getBoundingClientRect();
-    const nx = (ev.clientX - r.left) / Math.max(1, r.width);
-    const ny = (ev.clientY - r.top) / Math.max(1, r.height);
-    postCtrl('/control/input', {{cursor_id: sel.value, type: 'click', x: Math.round(nx * 1280), y: Math.round(ny * 720)}});
-  }});
-  const refresh = () => {{
-    const q = token ? ('&token=' + encodeURIComponent(token)) : '';
-    img.src = '/stream/' + encodeURIComponent(sel.value) + '?format=jpeg&t=' + Date.now() + q;
-  }};
-  setInterval(refresh, 350);
-  refresh();
-  statusEl.textContent = 'streaming ' + sel.value;
-  addLog('HITL Watch ready');
-}})();
-</script></body></html>"""
+    """Return a zero-dependency, XSS-safe interactive HITL /watch console."""
+    return build_watch_html(cursor_ids, auth_required=auth_required)
+
+
+def _resolve_cdp(coord: Any, cursor_id: str | None = None) -> tuple[Any | None, Any | None]:
+    """Resolve `(slot, cdp_backend)` for a cursor ID or first available slot."""
+    slots = getattr(coord, "slots", None) or {}
+    slot = slots.get(cursor_id) if cursor_id else next(iter(slots.values()), None)
+    pool = getattr(coord, "cdp_pool", None)
+    pooled = (
+        pool.backend_for_cursor(slot.cursor_id)
+        if slot is not None and pool is not None
+        else None
+    )
+    cdp = pooled or getattr(coord, "cdp_backend", None)
+    return slot, cdp
+
+
+def _publish_event(coord: Any, event_type: str, payload: dict[str, Any]) -> None:
+    """Best-effort redacted event emission onto coordinator.event_bus."""
+    bus = getattr(coord, "event_bus", None)
+    if bus is None:
+        return
+    try:
+        bus.publish(event_type, redact_sensitive_data(payload))
+    except Exception:
+        pass
 
 
 async def handle_hitl_input(coord: Any, data: dict[str, Any]) -> dict[str, Any]:
     """Forward a human click/move/scroll/type/key event from /watch into CDP + shield bubble."""
     kind = str(data.get("type") or "click").strip().lower()
     cid = str(data.get("cursor_id") or "") or None
-    slot = coord.slots.get(cid) if cid else next(iter(coord.slots.values()), None)
-    cdp = (
-        (coord.cdp_pool.backend_for_cursor(slot.cursor_id) if slot is not None else None)
-        or coord.cdp_backend
-    )
+    _slot, cdp = _resolve_cdp(coord, cid)
     if cdp is None or not cdp.is_available():
         return {"ok": False, "reason": "no_live_cdp_backend", "type": kind}
 
@@ -176,3 +106,326 @@ async def handle_hitl_input(coord: Any, data: dict[str, Any]) -> dict[str, Any]:
         return {"ok": True, "type": kind, "key": key}
 
     return {"ok": False, "reason": f"unsupported_input_type:{kind}"}
+
+
+async def handle_hitl_act(coord: Any, data: dict[str, Any]) -> dict[str, Any]:
+    """Execute a Smart-Act natural-language intent from /watch and emit a redacted event."""
+    intent = str(data.get("intent") or "").strip()
+    if not intent:
+        return {"ok": False, "reason": "missing_intent"}
+
+    slots = getattr(coord, "slots", None) or {}
+    default_cid = next(iter(slots.keys()), "c1")
+    cursor_id = str(data.get("cursor_id") or default_cid)
+    text_val = data.get("text")
+    text = str(text_val) if text_val not in (None, "") else None
+    verify_visual = bool(data.get("verify_visual", True))
+    use_cache = bool(data.get("use_cache", True))
+
+    try:
+        smart_act_mod = importlib.import_module("psycursis.smart_act")
+        execute_smart_act = smart_act_mod.execute_smart_act
+    except (ImportError, AttributeError):
+        return {"ok": False, "reason": "smart_act_unavailable", "intent": intent}
+
+    try:
+        raw_res = await execute_smart_act(
+            coord,
+            cursor_id,
+            intent,
+            text=text,
+            verify_visual=verify_visual,
+            use_cache=use_cache,
+        )
+    except PermissionError as exc:
+        out = {
+            "ok": False,
+            "reason": "policy_blocked",
+            "intent": redact_sensitive_text(intent),
+            "error": redact_sensitive_text(str(exc)),
+        }
+        _publish_event(coord, "hitl_act", out)
+        return out
+    except Exception as exc:
+        out = {
+            "ok": False,
+            "reason": "smart_act_error",
+            "intent": redact_sensitive_text(intent),
+            "error": redact_sensitive_text(str(exc)),
+        }
+        _publish_event(coord, "hitl_act", out)
+        return out
+
+    result: dict[str, Any] = (
+        dict(raw_res) if isinstance(raw_res, dict) else {"ok": bool(raw_res), "result": raw_res}
+    )
+    safe_result = redact_sensitive_data(result)
+    assert isinstance(safe_result, dict)
+    _publish_event(
+        coord,
+        "hitl_act",
+        {"cursor_id": cursor_id, "intent": intent, **safe_result},
+    )
+    return safe_result
+
+
+async def handle_hitl_webmcp(
+    coord: Any,
+    data: dict[str, Any] | None = None,
+    *,
+    action: str = "list",
+) -> dict[str, Any]:
+    """Discover or invoke WebMCP tools on the live CDP page with coordinator policy enforcement."""
+    payload = dict(data or {})
+    act = str(action or "list").strip().lower()
+    cid = str(payload.get("cursor_id") or "") or None
+    _slot, cdp = _resolve_cdp(coord, cid)
+
+    if act == "list":
+        if cdp is None or not cdp.is_available():
+            return {"ok": True, "tools": [], "count": 0, "reason": "no_live_cdp_backend"}
+        try:
+            webmcp_mod = importlib.import_module("psycursis.webmcp")
+            discover_tools = webmcp_mod.discover_webmcp_tools
+        except (ImportError, AttributeError):
+            return {"ok": True, "tools": [], "count": 0, "reason": "webmcp_unavailable"}
+        try:
+            raw_tools = await discover_tools(cdp)
+        except Exception as exc:
+            return {
+                "ok": True,
+                "tools": [],
+                "count": 0,
+                "reason": "webmcp_discover_error",
+                "error": redact_sensitive_text(str(exc)),
+            }
+        raw_list = raw_tools.get("tools") if isinstance(raw_tools, dict) else raw_tools
+        safe_tools = redact_sensitive_data(list(raw_list or ()))
+        tools_list = safe_tools if isinstance(safe_tools, list) else []
+        return {
+            "ok": True,
+            "tools": tools_list,
+            "count": len(tools_list),
+            "tool_count": len(tools_list),
+        }
+
+    if act == "call":
+        tool_name = str(
+            payload.get("name") or payload.get("tool") or payload.get("tool_name") or ""
+        ).strip()
+        if not tool_name:
+            return {"ok": False, "reason": "missing_tool_name"}
+        if cdp is None or not cdp.is_available():
+            return {"ok": False, "reason": "no_live_cdp_backend", "tool": tool_name}
+        arguments = payload.get("arguments")
+        if not isinstance(arguments, dict):
+            arguments = {}
+        try:
+            webmcp_mod = importlib.import_module("psycursis.webmcp")
+            call_tool = webmcp_mod.call_webmcp_tool
+        except (ImportError, AttributeError):
+            return {"ok": False, "reason": "webmcp_unavailable", "tool": tool_name}
+        policy = getattr(coord, "policy", None)
+        try:
+            raw_res = await call_tool(cdp, tool_name, arguments, policy=policy)
+        except PermissionError as exc:
+            out = {
+                "ok": False,
+                "reason": "policy_blocked",
+                "tool": tool_name,
+                "error": redact_sensitive_text(str(exc)),
+            }
+            _publish_event(coord, "hitl_webmcp", out)
+            return out
+        except Exception as exc:
+            out = {
+                "ok": False,
+                "reason": "webmcp_call_error",
+                "tool": tool_name,
+                "error": redact_sensitive_text(str(exc)),
+            }
+            _publish_event(coord, "hitl_webmcp", out)
+            return out
+
+        res_dict: dict[str, Any] = (
+            dict(raw_res) if isinstance(raw_res, dict) else {"ok": True, "result": raw_res}
+        )
+        safe_res = redact_sensitive_data(res_dict)
+        assert isinstance(safe_res, dict)
+        _publish_event(
+            coord,
+            "hitl_webmcp",
+            {"tool": tool_name, **safe_res},
+        )
+        return safe_res
+
+    return {"ok": False, "reason": f"unsupported_webmcp_action:{act}"}
+
+
+async def handle_hitl_telemetry(coord: Any) -> dict[str, Any]:
+    """Return honest live JSON telemetry for the /watch 2D Map treemap, 3D Strata, and bars."""
+    slots = getattr(coord, "slots", None) or {}
+    leases = getattr(coord, "leases", None) or {}
+    cursors: list[dict[str, Any]] = []
+    for slot in slots.values():
+        cursors.append(
+            {
+                "cursor_id": str(getattr(slot, "cursor_id", "")),
+                "label": str(getattr(slot, "label", "") or getattr(slot, "cursor_id", "")),
+                "color": str(getattr(slot, "color", "#22d3ee")),
+                "x": float(getattr(slot, "x", 0.0)),
+                "y": float(getattr(slot, "y", 0.0)),
+                "owner": getattr(slot, "owner", None),
+                "pane": getattr(slot, "pane", None),
+                "active_drag": bool(getattr(slot, "active_drag", False)),
+                "leased": str(getattr(slot, "cursor_id", "")) in leases,
+            }
+        )
+
+    _slot, cdp = _resolve_cdp(coord)
+    url = ""
+    if cdp is not None and cdp.is_available():
+        raw_url = getattr(cdp, "current_url", None)
+        if isinstance(raw_url, str):
+            url = raw_url
+        elif callable(getattr(cdp, "get_url", None)):
+            try:
+                maybe_url = await cdp.get_url()
+                if isinstance(maybe_url, str):
+                    url = maybe_url
+            except Exception:
+                url = ""
+
+    # Discover live WebMCP tools only when CDP is live and module exists.
+    webmcp_info = await handle_hitl_webmcp(coord, action="list")
+    raw_tools = webmcp_info.get("tools")
+    webmcp_tools: list[Any] = raw_tools if isinstance(raw_tools, list) else []
+
+    # ActionCache stats (never writes to disk).
+    cache_stats: dict[str, Any] = {"entries": 0, "total_hits": 0, "total_heals": 0}
+    coord_cache = getattr(coord, "action_cache", None)
+    if coord_cache is not None and callable(getattr(coord_cache, "stats", None)):
+        try:
+            cache_stats = dict(coord_cache.stats())
+        except Exception:
+            pass
+    else:
+        default_cache_path = Path.home() / ".psycursis" / "action_cache.json"
+        if default_cache_path.is_file():
+            try:
+                cache_stats = dict(ActionCache(path=default_cache_path).stats())
+            except Exception:
+                pass
+
+    bus = getattr(coord, "event_bus", None)
+    recent_events: list[Any] = []
+    if bus is not None and callable(getattr(bus, "recent", None)):
+        try:
+            recent_events = list(bus.recent(200) or ())
+        except Exception:
+            recent_events = []
+    recent_event_count = len(recent_events)
+
+    heatmap = getattr(coord, "heatmap", None)
+    dom_region_count = 0
+    if heatmap is not None and callable(getattr(heatmap, "snapshot", None)):
+        try:
+            snap = heatmap.snapshot()
+            if isinstance(snap, dict):
+                dom_region_count = len(snap.get("zones") or snap.get("cells") or snap)
+        except Exception:
+            dom_region_count = 0
+
+    escalations = getattr(coord, "_escalations", None)
+    devtools_findings = list(getattr(coord, "devtools_findings", None) or ())
+    devtools_finding_count = len(devtools_findings) + (
+        len(escalations) if isinstance(escalations, dict) else 0
+    )
+
+    paused = bool(getattr(coord, "paused", False))
+    cache_total = int(cache_stats.get("total_hits") or 0) + int(cache_stats.get("entries") or 0)
+
+    raw_cats: list[dict[str, Any]] = [
+        {
+            "id": "cursors",
+            "label": "Swarm Cursors",
+            "count": len(cursors),
+            "color": "#22d3ee",
+            "plane": 0,
+            "detail": f"{len(cursors)} active slots · {len(leases)} leased",
+        },
+        {
+            "id": "webmcp",
+            "label": "WebMCP Tools",
+            "count": len(webmcp_tools),
+            "color": "#818cf8",
+            "plane": 1,
+            "detail": f"{len(webmcp_tools)} discovered on live page",
+        },
+        {
+            "id": "cache",
+            "label": "ActionCache",
+            "count": cache_total,
+            "color": "#06b6d4",
+            "plane": 1,
+            "detail": f"{cache_stats.get('entries', 0)} entries · {cache_stats.get('total_hits', 0)} hits · {cache_stats.get('total_heals', 0)} heals",
+        },
+        {
+            "id": "dom",
+            "label": "DOM/AX Regions",
+            "count": dom_region_count,
+            "color": "#14b8a6",
+            "plane": 2,
+            "detail": f"{dom_region_count} tracked friction/AX regions",
+        },
+        {
+            "id": "devtools",
+            "label": "DevTools Findings",
+            "count": devtools_finding_count,
+            "color": "#f59e0b",
+            "plane": 2,
+            "detail": f"{devtools_finding_count} escalations & findings",
+        },
+        {
+            "id": "events",
+            "label": "AG-UI Events",
+            "count": recent_event_count,
+            "color": "#a855f7",
+            "plane": 0,
+            "detail": f"{recent_event_count} recent bus events",
+        },
+    ]
+    total_count = sum(int(c["count"]) for c in raw_cats)
+    categories = [
+        {
+            **c,
+            "share": round((int(c["count"]) / total_count) * 100.0, 1) if total_count > 0 else 0.0,
+        }
+        for c in raw_cats
+    ]
+
+    return {
+        "ok": True,
+        "url": redact_sensitive_text(url),
+        "cursors": cursors,
+        "cursor_count": len(cursors),
+        "webmcp_tools": webmcp_tools,
+        "webmcp_count": len(webmcp_tools),
+        "cache_stats": cache_stats,
+        "recent_event_count": recent_event_count,
+        "dom_region_count": dom_region_count,
+        "devtools_finding_count": devtools_finding_count,
+        "categories": categories,
+        "strata": {
+            "swarm": {"cursor_count": len(cursors), "lease_count": len(leases)},
+            "tools": {"webmcp_count": len(webmcp_tools), "cache_stats": cache_stats},
+            "dom_devtools": {
+                "dom_region_count": dom_region_count,
+                "devtools_finding_count": devtools_finding_count,
+            },
+        },
+        "pause_state": {
+            "paused": paused,
+            "status": "paused" if paused else "active",
+        },
+    }

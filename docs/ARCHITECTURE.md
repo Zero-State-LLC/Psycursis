@@ -2,6 +2,14 @@
 
 Psycursis coordinates **1–64 virtual cursors** (`AI-01`, `AI-02`, …, `AI-64`) over stdio or Streamable HTTP/SSE MCP while adapting honestly to what each operating system and target window actually supports.
 
+## Plain-English Overview
+
+Think of Psycursis as a **traffic controller for AI cursors**:
+
+- **Top layer (MCP & CLI):** AI agents connect over stdio or HTTP (`75` tools, `14` live resources, `5` prompts). Humans can also watch and step in via `GET /watch` or run commands via `psycursis do`.
+- **Middle layer (Safety & Planning):** The coordinator enforces leases (so two agents do not grab the same button), security policies (blocking destructive clicks and redacting secrets), trace recording, and optional Rust `abi=800` speedups for vision diffs and cursor motion.
+- **Bottom layer (Execution Tiers):** When automating Chrome, Edge, Chromium, or Electron, Psycursis talks directly via CDP so many cursors truly work at the same time. On native desktop apps, it uses the best mechanism the OS actually supports — X11 MPX on Linux, synthetic touch where supported, or an honest serialized queue when the OS only allows one mouse grab.
+
 ## 4-Tier Execution Model
 
 ```text
@@ -116,6 +124,7 @@ Subagents sharing a single window can claim exclusive ownership via `cursor_leas
 
 - **Atomic Storage & Singularity Primitives (`storage.py`, `singularity.py`):** PID-scoped atomic JSON persistence (`atomic_write_json` / `read_json_safe`) for `SwarmMemory` and `PlaybookStore`, plus Kahn's topological DAG wave scheduler (`swarm_plan_dag`) with cycle rejection and live Cognitive Whiteboard sketching.
 - **Universal Harness (`harness.py`, `cli.py`):** `--tool-profile core|browser|qa|full` (15 / 35 / 47 / 75 tools), `--print-config <client>`, `--doctor`, single-source version loader (`_version.py`), Streamable HTTP `Mcp-Session-Id` lifecycle + `DELETE /mcp`, and 5 MCP workflow prompts.
+
 ## Modular WebGL2 Visual Engine (`src/psycursis/overlay/`, v8.3.0)
 
 - **Closed ShadowRoot + `adoptedStyleSheets` (`02_core.js`):** Isolates HUD, bubbles, and canvases inside a single `#__psycursis_overlay` closed ShadowRoot so strict CSP (`default-src 'self'`) sites preserve layout with zero console errors and zero `innerHTML`.
@@ -129,7 +138,7 @@ Subagents sharing a single window can claim exclusive ownership via `cursor_leas
 - **Zero-Dependency AG-UI 1.0 Bridge (`src/psycursis/ag_ui.py`):** Clean-room stdlib implementation of [AG-UI 1.0](https://github.com/ag-ui-protocol/ag-ui) (MIT, [schema v1.0](https://ag-ui.com/spec/1.0/schema.json)). Outbound endpoints `GET /events?format=ag-ui` and `POST /ag-ui` translate `EventBus` telemetry into redacted SSE frames (`RUN_STARTED`, `STATE_SNAPSHOT`, `TOOL_CALL_*`, `STEP_*`, `STATE_DELTA`, `CUSTOM`, `RUN_ERROR`, `RUN_FINISHED`). Inbound `AgUiVisualBridge` (`--watch-ag-ui`, `--ag-ui-token` / `PSYCURSIS_AG_UI_TOKEN`) enforces an SSRF host allowlist (`PSYCURSIS_ALLOWED_AG_UI_HOSTS`) and drives the live WebGL2 overlay.
 - **Pawl Ratchet Gate & Live Containment Shader (`pawl.toml`, `.github/workflows/pawl.yml`, `src/psycursis/pawl_bridge.py`, `src/psycursis/overlay/15_effect_ratchet.js`):** Integrates [`Zero-State-LLC/pawl`](https://github.com/Zero-State-LLC/pawl) (`pawl-gate`, Apache-2.0) in an isolated CI venv with 4 test suites and 9 fail-closed metrics (`overlay_js_innerhtml_hits`, `mcp_tool_count`, `ruff_lint_issues`, `overlay_bundle_bytes`, `ui_qa_a11y_min_score`, `screenshot_leak_pixels`, `overlay_idle_raf_delta`, `overlay_gl_draw_sites`, and `overlay_dom_nodes_16c`). Live verdicts enter via `POST /control/pawl` or `--watch-pawl <dir>` and render a crimson octagonal mechanical ratchet cage (blocked/tamper) or emerald 12-tooth gear notch wave (pass/tightened) inside the closed ShadowRoot (`0` idle rAF). See [AG_UI_AND_PAWL.md](./AG_UI_AND_PAWL.md) and [ADR-003](./architecture/ADR-003-ag-ui-and-pawl.md).
 
-## Browser-Beast v9 Extensions (Zero Runtime Deps, Still 75 Tools)
+## Browser-Beast Extensions (v8.4.0, Zero Runtime Deps, Still 75 Tools)
 
 Nine standalone pure-stdlib modules extend Psycursis via additive optional parameters on 7 existing MCP tools, HTTP routes, and CLI verbs without increasing tool count or WebGL2 overlay bundle size:
 
@@ -143,10 +152,19 @@ Nine standalone pure-stdlib modules extend Psycursis via additive optional param
 - **`auth_profiles.py`:** Encrypted local `AuthProfileStore` (`~/.psycursis/auth_profiles/*.enc.json`) using pure-stdlib `PBKDF2-HMAC-SHA256` + CTR + HMAC-SHA256 integrity verification with redacted metadata summaries only.
 - **`cli_daemon.py` & Engine Routing (`browser_launcher.py`, `cli.py`):** Persistent local Streamable HTTP daemon (`psycursis do <serve|status|snap|click|fill|annotate|extract|diff|stop>`) that auto-initializes a 1-cursor pool, plus `--engine {chromium,lightpanda,remote}` routing via `discover_lightpanda()` and `launch_engine_cdp()`.
 
-## Sure Click & Self-Checking Actions (v8.5.0–v8.5.1)
+## Moat-Widener Extensions (Unreleased, Zero Runtime Deps, Still 75 Tools)
+
+- **`webmcp.py`:** W3C WebMCP bridge (`WEBMCP_BOOTSTRAP_JS` auto-injected on connect) discovering imperative `navigator.modelContext` tools and declarative `<form toolname>` HTML tools with JSON Schema synthesis, `SecurityPolicy.block_destructive` checks, and secret redaction via `cdp_snapshot(format="webmcp", include_webmcp=True)`, `cursor_batch(action="webmcp_call")`, and `psycursis do webmcp`.
+- **`smart_act.py`:** Deterministic intent parser & candidate scorer (`ActionCache` + WebMCP + AX/DOM + role match) emitting probabilities to WebGL2 Visible Futures (`showCandidates`), enforcing destructive guardrails, auto-healing drifted selectors, and verifying visible state via clean (`hide_overlay=True`) Rust `abi=800` SSIM + hotspot diffs (`intent`/`verify_visual` on `cursor_click`, `cursor_type`, `cursor_batch`, and `psycursis do act`).
+- **Enhanced `cdp_diagnostics.py`:** Adds `inspect_css_cascade` (matched rules + `elementFromPoint` occlusion), `analyze_lcp_and_cls`, `summarize_network_waterfall`, `build_diagnostic_findings`, and `style_ms`/`frames`/`top_category` trace metrics in parallel across tabs via `cdp_perf_audit`.
+- **`watch_ui.py` + Upgraded `hitl_watch.py`:** Original zero-`innerHTML` Psycursis Mission Control (`GET /watch`, 3 views: `Viewport`, `2D Map` aurora treemap, `3D Strata` exploded isometric neural stack) wired to auth-gated `GET /control/telemetry`, `GET/POST /control/webmcp`, `POST /control/act`, and live AG-UI 1.0 streaming `fetch()` SSE (`Authorization: Bearer`).
+- **`examples/moat_benchmark.py`:** Live headless Chromium moat benchmark saving verified metrics to `docs/benchmarks/v8_6_moat_benchmark.json`.
+
+## Sure Click, Self-Checking Actions & Compaction (v8.5.0–v8.5.2)
 
 - **`action_checks.py`:** Pure-stdlib optional `expect` post-condition evaluator (`text`, `no_text`, `selector`, `no_selector`, `url`, `value`, `change`, `timeout_ms`) attached to `cursor_click`, `cursor_type`, `cdp_navigate`, `cdp_press_key`, `cdp_select_option`, and `cursor_batch` actions. Never retries actions; checks visible DOM only and reports named page errors/dialogs.
 - **Serialized Shared-Mouse Delivery & Shadow DOM (`backends/cdp.py`, `overlay/03_dom_api.js`):** Serializes real-mouse ops (`hybrid` clicks/drags/focus-then-type, `/watch`, multi-connection) so concurrent clicks never cancel each other, supports `button` & `clicks` (up to `10`), prevents double-firing slow `>1.5 s` handlers, and targets open shadow roots in `pointer` mode.
+- **Overlay Bundle Compaction & Leaf Modules (`v8.5.2`, `overlay/__init__.py`):** Pure-stdlib `_compact_js_module()` shrinks the assembled WebGL2 overlay bundle from `253,991` → **`203,211 B`** (`-50.8 KB`, ratcheted in `pawl.baseline.json`), and extracts `mcp_catalog.py`, `mcp_stdio.py`, and `backends/cdp_faults.py` for LOC headroom.
 - **Packaged Web Decks & Multithreaded Page Servers (`setup.py`, `cli.py`, `examples/`):** Ships the three web decks and shared assets inside the wheel (`--serve-decks` works outside a git clone) and serves connections concurrently with idle timeouts across `--serve-decks`, `overlay_bench.py`, and `pawl_ui_qa_check.py`.
 
 - **Governance & Module Map:** See [ARCHITECTURE_MAP.md](./architecture/ARCHITECTURE_MAP.md) and [ADR-001: Architectural Entropy Reduction](./architecture/ADR-001-entropy-reduction.md) (enforced by `tests/test_architecture_governance.py`).

@@ -92,6 +92,8 @@ class MultiCursorMcpServer:
                 clicks=int(args.get("clicks", 1)),
                 target=target,
                 owner=args.get("owner"),
+                intent=args.get("intent"),
+                verify_visual=bool(args.get("verify_visual", False)),
             )
         if name == "cursor_drag":
             return await self.coordinator.drag(
@@ -126,6 +128,8 @@ class MultiCursorMcpServer:
                 y=float(args["y"]) if args.get("y") is not None else None,
                 target=target,
                 owner=args.get("owner"),
+                intent=args.get("intent"),
+                verify_visual=bool(args.get("verify_visual", False)),
             )
         if name == "cursor_batch":
             return await self.coordinator.batch(
@@ -187,6 +191,7 @@ class MultiCursorMcpServer:
                 selector=args.get("selector"),
                 save_baseline=args.get("save_baseline"),
                 diff_baseline=args.get("diff_baseline"),
+                include_webmcp=bool(args.get("include_webmcp", False)),
             )
         if name == "cdp_list_tabs":
             return await self.coordinator.cdp_list_tabs(cdp_url=args.get("cdp_url"))
@@ -333,6 +338,10 @@ class MultiCursorMcpServer:
                 capture_trace=bool(args.get("capture_trace", False)),
                 trace_duration_ms=int(args.get("trace_duration_ms", 1200)),
                 capture_heap=bool(args.get("capture_heap", False)),
+                css_selector=args.get("css_selector"),
+                include_lcp_breakdown=bool(args.get("include_lcp_breakdown", False)),
+                include_network_waterfall=bool(args.get("include_network_waterfall", False)),
+                include_findings=bool(args.get("include_findings", False)),
             )
         if name == "cdp_context_manage":
             return await self.coordinator.cdp_context_manage(

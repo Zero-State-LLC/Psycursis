@@ -841,6 +841,10 @@ class CoordinatorQaMixin:
         capture_trace: bool = False,
         trace_duration_ms: int = 1200,
         capture_heap: bool = False,
+        css_selector: str | None = None,
+        include_lcp_breakdown: bool = False,
+        include_network_waterfall: bool = False,
+        include_findings: bool = False,
     ) -> dict[str, Any]:
         """Measure parallel multi-tab Core Web Vitals and runtime perf metrics via CDP."""
         resolved = self._resolve_target(target)
@@ -956,7 +960,7 @@ class CoordinatorQaMixin:
             data = raw if isinstance(raw, dict) else {}
             lcp_ms = float(data.get("lcp_ms") or 0.0)
             cls_val = float(data.get("cls") or 0.0)
-            return {
+            tab: dict[str, Any] = {
                 "cursor_id": label,
                 "url": str(data.get("url") or ""),
                 "title": str(data.get("title") or ""),
@@ -978,6 +982,27 @@ class CoordinatorQaMixin:
                 "total_transfer_kb": round(float(data.get("total_transfer_kb") or 0.0), 2),
                 "slowest_resources": list(data.get("slowest_resources") or []) if include_resources else [],
             }
+            if css_selector or include_lcp_breakdown or include_network_waterfall or include_findings:
+                from .cdp_diagnostics import (
+                    analyze_lcp_and_cls,
+                    build_diagnostic_findings,
+                    inspect_css_cascade,
+                    summarize_network_waterfall,
+                )
+
+                css_info = await inspect_css_cascade(cdp, css_selector) if css_selector else None
+                lcp_cls = await analyze_lcp_and_cls(cdp) if (include_lcp_breakdown or include_findings) else None
+                net_entries = list(getattr(cdp, "network_log", []) or []) or list(data.get("slowest_resources") or [])
+                waterfall = summarize_network_waterfall(net_entries) if (include_network_waterfall or include_findings) else None
+                if css_info is not None:
+                    tab["css_cascade"] = css_info
+                if lcp_cls is not None:
+                    tab["cwv_breakdown"] = lcp_cls
+                if waterfall is not None:
+                    tab["network_waterfall"] = waterfall
+                if include_findings:
+                    tab["findings"] = build_diagnostic_findings(tab, css_info=css_info, lcp_cls=lcp_cls, waterfall=waterfall)
+            return tab
 
         tabs = list(await asyncio.gather(*(_audit_one(lbl, cdp) for lbl, cdp in targets)))
         max_lcp = round(max((t["lcp_ms"] for t in tabs), default=0.0), 2)
@@ -1010,14 +1035,27 @@ class CoordinatorQaMixin:
             "tabs": tabs,
             "summary": summary,
         }
-        if capture_trace or capture_heap:
-            from .cdp_diagnostics import capture_cdp_heap, capture_cdp_trace
+        if capture_trace or capture_heap or include_findings:
+            from .cdp_diagnostics import build_diagnostic_findings, capture_cdp_heap, capture_cdp_trace
 
             primary_cdp = targets[0][1]
             if capture_trace:
                 payload["trace"] = await capture_cdp_trace(primary_cdp, duration_ms=trace_duration_ms)
             if capture_heap:
-                payload["heap"] = await capture_cdp_heap(primary_cdp)
+                heap_res = await capture_cdp_heap(primary_cdp)
+                payload["heap"] = heap_res
+                if include_findings and tabs:
+                    tabs[0]["findings"] = build_diagnostic_findings(
+                        tabs[0],
+                        css_info=tabs[0].get("css_cascade"),
+                        lcp_cls=tabs[0].get("cwv_breakdown"),
+                        waterfall=tabs[0].get("network_waterfall"),
+                        heap=heap_res,
+                    )
+        if include_findings:
+            all_findings = [f for t in tabs for f in (t.get("findings") or [])]
+            summary["total_findings"] = len(all_findings)
+            summary["critical_findings"] = sum(1 for f in all_findings if f.get("severity") == "critical")
         self.tracer.record(
             "perf_audit",
             {"cdp_attached": True, "tab_count": len(tabs), **summary},

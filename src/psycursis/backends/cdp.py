@@ -177,6 +177,15 @@ class CdpMultiPointerBackend(CdpFaultsStateMixin):
                 await self.send(method, params)
             except (OSError, TimeoutError, RuntimeError) as exc:
                 logger.debug("Optional CDP domain enable %s failed: %s", method, exc)
+        try:
+            from ..webmcp import WEBMCP_BOOTSTRAP_JS
+
+            await self.send(
+                "Page.addScriptToEvaluateOnNewDocument",
+                {"source": WEBMCP_BOOTSTRAP_JS},
+            )
+        except (OSError, TimeoutError, RuntimeError) as exc:
+            logger.debug("addScriptToEvaluateOnNewDocument webmcp failed: %s", exc)
         if self.mode in {"pointer", "hybrid"}:
             try:
                 await self.send(

@@ -1,6 +1,6 @@
-# Universal Agent Harness Guide (v8.2.0+)
+# Universal Agent Harness Guide
 
-Psycursis speaks standard **MCP JSON-RPC 2.0** (`2024-11-05`, `2025-03-26`, `2025-06-18`, and `2025-11-25`) over **stdio** and **Streamable HTTP (`Mcp-Session-Id` + `DELETE /mcp`)**, and ships a portable `SKILL.md` plus plugin manifests so it plugs cleanly into any agent harness.
+Psycursis plugs into any MCP-compatible coding agent or desktop assistant — **Hermes Agent**, **OpenClaw**, **OpenAI Codex CLI**, **Claude Code / Desktop**, **Cursor**, **Antigravity**, and **Windsurf**. It speaks standard **MCP JSON-RPC 2.0** (`2024-11-05`, `2025-03-26`, `2025-06-18`, and `2025-11-25`) over **stdio** and **Streamable HTTP (`Mcp-Session-Id` + `DELETE /mcp`)**, and ships a portable `SKILL.md` plus plugin manifests.
 
 ---
 
@@ -80,8 +80,11 @@ psycursis --transport http --host 127.0.0.1 --port 8790 --tool-profile full
 - `GET /events` streams live Mission Control SSE events into the web decks.
 - `GET /events?format=ag-ui` and `POST /ag-ui` expose a spec-compliant zero-dependency [**AG-UI 1.0**](https://github.com/ag-ui-protocol/ag-ui) (`https://ag-ui.com/spec/1.0/schema.json`, MIT) SSE stream for CopilotKit, LangGraph, CrewAI, PydanticAI, and custom frontends.
 - `POST /control/pawl` accepts [**Pawl**](https://github.com/Zero-State-LLC/pawl) (`pawl-gate`, Apache-2.0) `schema_version: 1` JSON reports (`check`/`guard`/`mutate`) and locks offending cursors in the WebGL2 ratchet containment cage.
-- `POST /control/approve-esc`, `/control/pause`, `/control/resume`, `/control/bubble`, `/control/command` provide bi-directional human takeover.
+- `GET /watch` serves the live HITL Mission Control dashboard (`Viewport`, `2D Map`, `3D Strata`, Smart-Act bar, WebMCP drawer).
+- `GET /control/telemetry`, `GET /control/webmcp`, `POST /control/webmcp`, and `POST /control/act` power Mission Control and the `psycursis do` daemon (`do webmcp list|call`, `do act "<intent>" --verify-visual`).
+- `POST /control/approve-esc`, `/control/pause`, `/control/resume`, `/control/bubble`, `/control/command`, and `/control/input` provide bi-directional human takeover.
 - `GET /stream/<cursor_id>` returns a live JPEG screenshot from the cursor's attached CDP tab.
+- When `auth_token` / `--auth-token` is set, pass `Authorization: Bearer <token>` on all non-health routes (never query strings).
 
 ### Mirroring External AG-UI 1.0 Agents & Pawl Reports
 

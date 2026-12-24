@@ -1,6 +1,8 @@
 # Psycursis + NOCA Lite + Hermes Integration Guide
 
-Psycursis v8.2.0 includes a zero-dependency **NOCA Lite backend** (`src/psycursis/backends/noca_lite.py`) that connects **Hermes Agent** to an audited **NOCA Lite** desktop VM — and optionally layers Psycursis's **64-cursor CDP swarm** and **Rust `abi=800` System-0 vision kernels** right on top.
+Use this guide when you want **Hermes Agent** to control an audited **NOCA Lite** desktop VM — with Psycursis batching desktop actions, feeding VM screenshots into Rust `abi=800` vision, and optionally running up to **64 parallel browser cursors** alongside it.
+
+Psycursis includes a zero-dependency **NOCA Lite backend** (`src/psycursis/backends/noca_lite.py`).
 
 ---
 

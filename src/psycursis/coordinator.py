@@ -645,8 +645,16 @@ class MultiCursorCoordinator(
         clicks: int = 1,
         target: TargetWindow | None = None,
         owner: str | None = None,
+        intent: str | None = None,
+        verify_visual: bool = False,
     ) -> dict[str, Any]:
-        """Click via AX token (parallel), CDP DOM ref, or pixel coordinates (policy-guarded)."""
+        """Click via AX token (parallel), CDP DOM ref, natural-language intent, or pixel coordinates."""
+        if intent:
+            from .smart_act import execute_smart_act
+
+            return await execute_smart_act(
+                self, cursor_id, intent, verify_visual=verify_visual
+            )
         slot = self._resolve_slot(cursor_id)
         resolved = self._resolve_target(target)
         cdp = self._cdp_for_cursor(slot, resolved)
@@ -794,7 +802,15 @@ class MultiCursorCoordinator(
         y: float | None = None,
         target: TargetWindow | None = None,
         owner: str | None = None,
+        intent: str | None = None,
+        verify_visual: bool = False,
     ) -> dict[str, Any]:
+        if intent:
+            from .smart_act import execute_smart_act
+
+            return await execute_smart_act(
+                self, cursor_id, intent, text=text, verify_visual=verify_visual
+            )
         slot = self._resolve_slot(cursor_id)
         resolved = self._resolve_target(target)
         cdp = self._cdp_for_cursor(slot, resolved)
@@ -860,6 +876,15 @@ class MultiCursorCoordinator(
                 clicks=int(action.get("clicks", 1)),
                 target=target,
                 owner=owner,
+                intent=action.get("intent"),
+                verify_visual=bool(action.get("verify_visual", False)),
+            )
+        if kind == "webmcp_call":
+            return await self.cdp_call_webmcp(
+                cursor_id=cursor_id,
+                tool_name=str(action.get("tool_name") or ""),
+                arguments=dict(action.get("arguments") or {}),
+                allow_destructive=bool(action.get("allow_destructive", False)),
             )
         if kind == "drag":
             return await self.drag(
@@ -894,6 +919,8 @@ class MultiCursorCoordinator(
                 y=float(action["y"]) if action.get("y") is not None else None,
                 target=target,
                 owner=owner,
+                intent=action.get("intent"),
+                verify_visual=bool(action.get("verify_visual", False)),
             )
         raise ValueError(f"Unsupported batch action: {kind!r}")
 
