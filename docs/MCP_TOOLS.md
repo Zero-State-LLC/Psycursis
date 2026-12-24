@@ -252,7 +252,7 @@ Works on `cursor_click`, `cursor_type`, `cdp_navigate`, `cdp_press_key`, `cdp_se
   - `GET /stream/<cursor_id>?format=jpeg|png` — single-frame snapshot (`Cache-Control: no-store`).
   - `GET /stream/<cursor_id>/mjpeg?fps=5` — continuous `multipart/x-mixed-replace; boundary=psyframe` live MJPEG stream.
   - `GET /control/playbooks` & `POST /control/playbook` — list, load, and execute saved playbooks remotely.
-- **1-Command Deck Server (`cli.py`):** pass `--serve-decks [--decks-port 8789]` alongside `--transport http` or `stdio` to serve `examples/` automatically.
+- **1-Command Deck Server (`cli.py`):** pass `--serve-decks [--decks-port 8789]` alongside `--transport http` or `stdio` to serve the web decks from `examples/` automatically. An installed package brings its own copy.
 
 ## v8.2+ Additions (75 Tools, AG-UI 1.0 SSE & Pawl Ratchet HTTP Surface)
 
