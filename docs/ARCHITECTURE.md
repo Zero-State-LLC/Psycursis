@@ -143,6 +143,14 @@ Nine standalone pure-stdlib modules extend Psycursis via additive optional param
 - **`auth_profiles.py`:** Encrypted local `AuthProfileStore` (`~/.psycursis/auth_profiles/*.enc.json`) using pure-stdlib `PBKDF2-HMAC-SHA256` + CTR + HMAC-SHA256 integrity verification with redacted metadata summaries only.
 - **`cli_daemon.py` & Engine Routing (`browser_launcher.py`, `cli.py`):** Persistent local Streamable HTTP daemon (`psycursis do <serve|status|snap|click|fill|annotate|extract|diff|stop>`) that auto-initializes a 1-cursor pool, plus `--engine {chromium,lightpanda,remote}` routing via `discover_lightpanda()` and `launch_engine_cdp()`.
 
+## Moat-Widener Extensions (Unreleased, Zero Runtime Deps, Still 75 Tools)
+
+- **`webmcp.py`:** W3C WebMCP bridge (`WEBMCP_BOOTSTRAP_JS` auto-injected on connect) discovering imperative `navigator.modelContext` tools and declarative `<form toolname>` HTML tools with JSON Schema synthesis, `SecurityPolicy.block_destructive` checks, and secret redaction via `cdp_snapshot(format="webmcp", include_webmcp=True)`, `cursor_batch(action="webmcp_call")`, and `psycursis do webmcp`.
+- **`smart_act.py`:** Deterministic intent parser & candidate scorer (`ActionCache` + WebMCP + AX/DOM + role match) emitting probabilities to WebGL2 Visible Futures (`showCandidates`), enforcing destructive guardrails, auto-healing drifted selectors, and verifying visible state via clean (`hide_overlay=True`) Rust `abi=800` SSIM + hotspot diffs (`intent`/`verify_visual` on `cursor_click`, `cursor_type`, `cursor_batch`, and `psycursis do act`).
+- **Enhanced `cdp_diagnostics.py`:** Adds `inspect_css_cascade` (matched rules + `elementFromPoint` occlusion), `analyze_lcp_and_cls`, `summarize_network_waterfall`, `build_diagnostic_findings`, and `style_ms`/`frames`/`top_category` trace metrics in parallel across tabs via `cdp_perf_audit`.
+- **`watch_ui.py` + Upgraded `hitl_watch.py`:** Original zero-`innerHTML` Psycursis Mission Control (`GET /watch`, 3 views: `Viewport`, `2D Map` aurora treemap, `3D Strata` exploded isometric neural stack) wired to auth-gated `GET /control/telemetry`, `GET/POST /control/webmcp`, `POST /control/act`, and live AG-UI 1.0 streaming `fetch()` SSE (`Authorization: Bearer`).
+- **`examples/moat_benchmark.py`:** Live headless Chromium moat benchmark saving verified metrics to `docs/benchmarks/v8_6_moat_benchmark.json`.
+
 ## Sure Click & Self-Checking Actions (v8.5.0–v8.5.1)
 
 - **`action_checks.py`:** Pure-stdlib optional `expect` post-condition evaluator (`text`, `no_text`, `selector`, `no_selector`, `url`, `value`, `change`, `timeout_ms`) attached to `cursor_click`, `cursor_type`, `cdp_navigate`, `cdp_press_key`, `cdp_select_option`, and `cursor_batch` actions. Never retries actions; checks visible DOM only and reports named page errors/dialogs.

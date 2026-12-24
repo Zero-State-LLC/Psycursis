@@ -399,6 +399,7 @@ class CoordinatorCdpMixin:
         selector: str | None = None,
         save_baseline: str | None = None,
         diff_baseline: str | None = None,
+        include_webmcp: bool = False,
     ) -> dict[str, Any]:
         """Return interactive DOM elements stamped with `data-cua-ref='e1..eN'` (single tab or all attached tabs)."""
         if all_tabs:
@@ -447,20 +448,75 @@ class CoordinatorCdpMixin:
                     snap["diff"] = diff_snapshots(list(prev.get("elements") or []), elems)
                 else:
                     snap["diff"] = {"changed": False, "error": f"baseline_not_found:{diff_baseline}"}
-        if str(format or "json").lower() == "ax_compact" or interactive_only or compact or selector:
+        fmt = str(format or "json").lower()
+        if fmt == "webmcp":
+            from .webmcp import discover_webmcp_tools
+
+            webmcp_res = await discover_webmcp_tools(cdp)
+            return {"ok": True, "format": "webmcp", "url": str(snap.get("url") or ""), **webmcp_res}
+        if fmt == "ax_compact" or interactive_only or compact or selector:
             ax_nodes = await fetch_cdp_ax_tree(cdp)
             merge_ax_names_into_elements(elems, ax_nodes)
             ax = format_ax_snapshot(
                 elems,
-                interactive_only=bool(interactive_only or str(format).lower() == "ax_compact"),
-                compact=bool(compact or str(format).lower() == "ax_compact"),
+                interactive_only=bool(interactive_only or fmt == "ax_compact"),
+                compact=bool(compact or fmt == "ax_compact"),
                 selector=selector,
                 max_elements=max_elements,
                 url=str(snap.get("url") or ""),
                 title=str(snap.get("title") or ""),
             )
             snap.update(ax)
+        if include_webmcp:
+            from .webmcp import discover_webmcp_tools
+
+            snap["webmcp"] = await discover_webmcp_tools(cdp)
         return snap
+
+    async def cdp_discover_webmcp(self, cursor_id: str | None = None) -> dict[str, Any]:
+        """Discover imperative (`navigator.modelContext`) and declarative (`form[toolname]`) WebMCP tools."""
+        from .webmcp import discover_webmcp_tools
+
+        _slot, cdp = self._require_cdp(cursor_id)
+        if cdp is None:
+            return {"ok": True, "tool_count": 0, "imperative_count": 0, "declarative_count": 0, "tools": []}
+        return await discover_webmcp_tools(cdp)
+
+    async def cdp_call_webmcp(
+        self,
+        cursor_id: str | None = None,
+        tool_name: str = "",
+        arguments: dict[str, Any] | None = None,
+        allow_destructive: bool = False,
+    ) -> dict[str, Any]:
+        """Invoke a discovered W3C WebMCP tool with SecurityPolicy checks and visual feedback."""
+        from .webmcp import call_webmcp_tool
+
+        slot, cdp = self._require_cdp(cursor_id)
+        if cdp is None:
+            return {"ok": False, "tool_name": tool_name, "error": "No active CDP backend"}
+        res = await call_webmcp_tool(
+            cdp,
+            tool_name,
+            arguments or {},
+            policy=self.policy,
+            allow_destructive=allow_destructive,
+        )
+        if slot is not None:
+            try:
+                cdp.send_visual_signal(
+                    slot,
+                    {
+                        "intent": f"webmcp:{tool_name}",
+                        "confidence": 1.0 if res.get("ok") else 0.0,
+                        "ttl_ms": 1400,
+                    },
+                )
+            except Exception:
+                pass
+        self.tracer.record("webmcp_call", {"cursor_id": slot.cursor_id if slot else None, "tool_name": tool_name, "ok": bool(res.get("ok"))})
+        self.event_bus.publish("webmcp_call", {"cursor_id": slot.cursor_id if slot else None, "tool_name": tool_name, "ok": bool(res.get("ok"))})
+        return res
 
     async def cdp_layout_audit(
         self, cursor_id: str | None = None, highlight: bool = True

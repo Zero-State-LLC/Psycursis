@@ -137,6 +137,21 @@ Recorded live on **NVIDIA GeForce RTX 5060 Ti** (`Edge 159`, `Direct3D11`, `1920
 | **v3 Browser-Beast & Sure Click** | **`6/6`** parallel `hybrid` hits · **`3/3 ok`** `expect` · **`9`** AX elems (`106` est. tokens) · **`8`** annotations (destructive red `#ef4444`) | **`0.031 ms`** GPU · `5` draw calls | HITL Co-op shield bubble ok · `ssim 0.94284` (`4` hotspots `@D1..@D4`) |
 | **v2 Demo 1 — 9-Stage Gauntlet Blitz** | **`9/9`** stages · `1` race bug · `0` safety breaches · `guarded_rects: 1`, `stressed_cursors: 8 → 0` | **`6.6 ms`** p95 · `1.583 ms` GPU | Tier `3 → 3` (5/6 WebGL2 FX) |
 | **v2 Demo 3 — Singularity 64 + Pawl + 3D Cinema** | `64` cursors · `signals_seen: 5` · `fault_level: 0.55` · `idle_raf_delta: 0` · **`0 px`** leak | **`6.3 ms`** p95 · `2.703 ms` GPU | Tier `3 → 3` (6/6 WebGL2 FX), Pawl cage → emerald pass, 3D orbit |
+| **v4 Moat Widener (`v8.6` preview)** | `2` WebMCP tools · `smart_act` ok + policy block · `occluded=true` caught · `3`-view `/watch` Mission Control | `30.0 fps` CFR · **`0`** console errs | Midnight-cyan/violet plasma aurora `2D Map` + `3D Strata` neural beams |
+
+### Competitive Moat Benchmark (`examples/moat_benchmark.py`, live headless Chromium)
+
+*Saved artifact: [`docs/benchmarks/v8_6_moat_benchmark.json`](./docs/benchmarks/v8_6_moat_benchmark.json) (`rust_cdylib` `abi=800`, `n=3` form-fill medians).*
+
+| Moat Dimension | Measured Result | Notes |
+|---|---:|---|
+| Token compression (raw HTML → `ax_compact` / WebMCP) | **`6.94×`** (`1,180 → 170` est. tokens) | WebMCP catalog: **`48`** est. tokens |
+| 8-field parallel form fill (`pointer` mode) | **`2.66×`** (`17.45 → 6.55 ms`) | True parallel multi-cursor typing |
+| 6× simultaneous `hybrid` Sure Clicks | **`6 / 6`** (`10.64 ms`) | Serialized shared-mouse delivery |
+| W3C WebMCP execution | **`1.25 ms`** imp · **`1.38 ms`** dec | `2` tools (`compute_checksum`, `reserve_cluster`) |
+| `smart_act` + `ActionCache` + drift auto-heal | cold `14.02 ms` · warm `16.24 ms` | `warm_cache_hit: true`, `drift_healed: true` |
+| Multi-tab parallel DevTools audit (3 tabs) | **`5.24 ms`** parallel vs `5.66 ms` serial | Grade `A`, cascade/CWV/waterfall/findings |
+| Rust `abi=800` SSIM visual critic | **`0.736 ms`** median | `ssim: 0.920659`, `1` hotspot (`rust_cdylib`) |
 
 ---
 
@@ -144,17 +159,19 @@ Recorded live on **NVIDIA GeForce RTX 5060 Ti** (`Edge 159`, `Direct3D11`, `1920
 
 An honest look at how Psycursis fits alongside other browser and computer-use tools:
 
-| Capability | **Psycursis v8.5.2** | Playwright MCP | Chrome DevTools MCP | Browser-Use | Single-Cursor CUA |
+| Capability | **Psycursis (`v8.5.2` + `v8.6` preview)** | Playwright MCP | Chrome DevTools MCP | Browser-Use | Single-Cursor CUA |
 |---|:---:|:---:|:---:|:---:|:---:|
 | True Multi-Cursor Swarm (`AI-01`..`AI-64`) | **Yes** (1–64) | No (1) | No (1) | No (1) | No (1) |
 | 1-Turn Parallel Form Fill / Multi-Drag | **Yes** (`fill_form_parallel` / `cursor_parallel_drag`) | Sequential | Sequential | Agent loop | Sequential |
 | Isolated Contexts (1 persona / cursor) | **Yes** (`cdp_context_manage` / `isolate_contexts`) | Single / manual | Single | Tab-based | No |
 | Race-Condition & Chaos Fault QA | **Yes** (`qa_race_test`, `cdp_network_fault`) | No | Network inspect | No | No |
-| Core Web Vitals Audit | **Yes** (`cdp_perf_audit` + trace/heap) | No | **Yes** (Perf traces) | No | No |
+| Core Web Vitals & Deep DevTools Diagnostics | **Yes** (multi-tab `cdp_perf_audit`, CSS cascade/occlusion, LCP/CLS, waterfall, findings, trace/heap) | No | **Yes** (Perf traces) | No | No |
+| W3C WebMCP Multi-Cursor Bridge | **Yes** (imperative + declarative `form[toolname]`, policy-gated, parallel batch) | No | Experimental | No | No |
+| Natural-Language `smart_act` + Visual Critic | **Yes** (`ActionCache` + drift heal + Visible Futures + Rust SSIM critic) | No | No | LLM loop | No |
 | Zero-Crate Rust Vision / Physics | **Yes** (`abi=800`, Boids/SSIM/Flow/Min-Jerk) | No | No | No | No |
 | Modular WebGL2 Overlay (0 Idle rAF, Clean Vision) | **Yes** (Closed ShadowRoot, 0 px leak, light ink) | No | No | No | No |
 | Compact AXTree & Jev/LLM Auto-Annotation | **Yes** (`ax_compact` + Jev/LLM/direct PNG + live overlay) | AX only | No | DOM marks | No |
-| Interactive HITL `/watch` & CLI Daemon | **Yes** (`GET /watch`, `/control/input`, `psycursis do`) | No | No | No | Varies |
+| Interactive HITL `/watch` Mission Control & CLI Daemon | **Yes** (`Viewport` / `2D Map` aurora / `3D Strata`, WebMCP drawer, Smart-Act bar, AG-UI ticker, `psycursis do`) | No | No | No | Varies |
 | ActionCache, Schema Extract & Encrypted Profiles | **Yes** (zero-LLM cache, schema typing, PBKDF2+HMAC) | No | No | No | No |
 | Screencast Video, Baselines & Engine Routing | **Yes** (`Page.startScreencast`, SSIM diff, `chromium`/`lightpanda`/`remote`) | Trace/video | Perf trace | GIF/recording | No |
 | AG-UI 1.0 Two-Way SSE Bridge | **Yes** (`POST /ag-ui`, `--watch-ag-ui`) | No | No | No | No |
@@ -327,7 +344,7 @@ Run the reproducible benchmark suite or scored obstacle course from the CLI:
 ## Tests
 
 ```bash
-# Python unit, governance & live Chromium E2E suite (243 passed, 1 skipped)
+# Python unit, governance & live Chromium E2E suite (267 passed, 1 skipped)
 .venv/bin/python -m pytest -v
 
 # Zero-crate Rust native core (abi=800) & overlay compositor tests (23 + 4 passed)

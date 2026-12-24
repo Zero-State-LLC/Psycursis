@@ -195,5 +195,36 @@ def handle_do_command(args: list[str]) -> int:
             res.pop("data_base64", None)
         print(json.dumps(res, indent=2))
         return 0
+    if verb == "webmcp":
+        sub = tail[0].lower() if tail else "list"
+        if sub == "call" and len(tail) >= 2:
+            tname = tail[1]
+            try:
+                targs = json.loads(tail[2]) if len(tail) >= 3 else {}
+            except json.JSONDecodeError as exc:
+                print(json.dumps({"ok": False, "error": f"Invalid JSON arguments: {exc}"}), file=sys.stderr)
+                return 2
+            if not isinstance(targs, dict):
+                print(json.dumps({"ok": False, "error": "WebMCP arguments must be a JSON object"}), file=sys.stderr)
+                return 2
+            res = call_daemon_tool(
+                session,
+                "cursor_batch",
+                {"actions": [{"cursor_id": "c1", "action": "webmcp_call", "tool_name": tname, "arguments": targs}]},
+            )
+        else:
+            res = call_daemon_tool(session, "cdp_snapshot", {"format": "webmcp"})
+        print(json.dumps(res, indent=2))
+        return 0
+    if verb == "act" and tail:
+        verify_vis = "--verify-visual" in tail
+        phrase = " ".join(tok for tok in tail if tok != "--verify-visual").strip()
+        res = call_daemon_tool(
+            session,
+            "cursor_click",
+            {"cursor_id": "c1", "intent": phrase, "verify_visual": verify_vis},
+        )
+        print(json.dumps(res, indent=2))
+        return 0
     print(json.dumps({"ok": False, "error": f"Unknown do command: {verb!r}"}), file=sys.stderr)
     return 2

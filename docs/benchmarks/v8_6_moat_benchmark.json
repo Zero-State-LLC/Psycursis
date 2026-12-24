@@ -1,0 +1,57 @@
+{
+  "ok": true,
+  "benchmark": "psycursis_moat_v8_6",
+  "native_engine": {
+    "backend": "rust_cdylib",
+    "native_loaded": true,
+    "library_path": "/home/myslef/.gemini/antigravity/scratch/Psycursis-visual-engine/rust/psycursis-core/target/release/libpsycursis_core.so",
+    "cli_binary_path": "/home/myslef/.gemini/antigravity/scratch/Psycursis-visual-engine/rust/psycursis-core/target/release/psycursis-core",
+    "overlay_binary_path": "/home/myslef/.gemini/antigravity/scratch/Psycursis-visual-engine/rust/psycursis-overlay/target/release/psycursis-overlay",
+    "abi_version": 800,
+    "load_error": null
+  },
+  "token_compression": {
+    "raw_html_est_tokens": 1180,
+    "ax_compact_est_tokens": 170,
+    "webmcp_est_tokens": 48,
+    "compression_x": 6.94
+  },
+  "form_fill_8": {
+    "sequential_1c_ms": 17.45,
+    "parallel_8c_ms": 6.55,
+    "speedup_x": 2.66,
+    "repeats": 3
+  },
+  "sure_click_6x_hybrid": {
+    "delivered": 6,
+    "expected": 6,
+    "elapsed_ms": 10.64
+  },
+  "webmcp": {
+    "discovered_count": 2,
+    "imperative_ok": true,
+    "imperative_ms": 1.25,
+    "declarative_ok": true,
+    "declarative_ms": 1.38
+  },
+  "smart_act": {
+    "cold_ok": true,
+    "cold_ms": 14.02,
+    "warm_cache_hit": true,
+    "warm_ms": 16.24,
+    "drift_healed": true
+  },
+  "devtools_parallel": {
+    "tab_count": 3,
+    "parallel_ms": 5.24,
+    "serial_3tabs_ms": 5.66,
+    "grade": "A"
+  },
+  "visual_critic": {
+    "engine": "rust_cdylib",
+    "median_ms": 0.736,
+    "changed": true,
+    "ssim": 0.920659,
+    "hotspot_count": 1
+  }
+}

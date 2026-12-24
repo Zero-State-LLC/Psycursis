@@ -11,14 +11,14 @@ Psycursis exposes **75 tools**, **14 live MCP resources**, and **5 workflow prom
 | | `pool_capabilities` | Honest OS/display/target capability probe and active `parallel_drag_mode` |
 | | `pool_close` | Release cursors, leases, CDP tabs, MPX masters, and shut down backends |
 | **Actions** | `cursor_move` | Move a cursor concurrently (supports smooth `steps` & `duration_ms`) |
-| | `cursor_click` | Click via AX `element_token` (parallel), DOM `ref`, or `(x, y)`; `button` and `clicks` (at most 10) for right-, middle- and double-clicks (`touch` mode: left only) |
+| | `cursor_click` | Click via AX `element_token` (parallel), DOM `ref`, plain-English `intent` (`smart_act` + optional `verify_visual`), or `(x, y)`; `button` and `clicks` (at most 10) for right-, middle- and double-clicks (`touch` mode: left only) |
 | | `cursor_drag` | Single-cursor interpolated drag |
 | | `cursor_scroll` | Scroll at `(x, y)` with `(dx, dy)` |
-| | `cursor_type` | Type/set value via DOM `ref`, `(x, y)`, or AX `element_token` |
-| | `cursor_batch` | Fan out heterogeneous actions across cursors concurrently (+ `observe: true`) |
+| | `cursor_type` | Type/set value via DOM `ref`, plain-English `intent` (`smart_act` + optional `verify_visual`), `(x, y)`, or AX `element_token` |
+| | `cursor_batch` | Fan out heterogeneous actions (`move`, `click`, `drag`, `scroll`, `type`, `webmcp_call`) across cursors concurrently (+ `intent`, `verify_visual`, `observe: true`) |
 | | `cursor_parallel_drag` | 4-tier parallel drags across 2–64 cursors (+ `observe: true`) |
 | **Observation** | `window_state` | Native AX tree snapshot with optional `since=<snapshot_id>` diff & screenshot |
-| | `cdp_snapshot` | Stamp interactive DOM elements with `data-cua-ref="e1..eN"` and bounding boxes (`all_tabs`, `format="ax_compact"`, `interactive_only`, `compact`, `selector`, `save_baseline`, `diff_baseline`) |
+| | `cdp_snapshot` | Stamp interactive DOM elements with `data-cua-ref="e1..eN"` and bounding boxes (`all_tabs`, `format="ax_compact"|"webmcp"`, `include_webmcp`, `interactive_only`, `compact`, `selector`, `save_baseline`, `diff_baseline`) |
 | **Browser / Tabs** | `cdp_list_tabs` | List open Chromium/Electron page targets on a CDP endpoint |
 | | `cdp_new_tab` | Open a new Chromium/Electron tab via `/json/new` and optionally bind a cursor |
 | | `cdp_close_tab` | Close a Chromium/Electron tab and detach any bound cursor |
@@ -262,15 +262,18 @@ Works on `cursor_click`, `cursor_type`, `cdp_navigate`, `cdp_press_key`, `cdp_se
   - `POST /control/pawl` — ingests [Pawl](https://github.com/Zero-State-LLC/pawl) `schema_version: 1` JSON verdicts (`check`/`guard`/`mutate`) and locks offending cursors in the WebGL2 ratchet containment cage (`15_effect_ratchet.js`).
   - CLI flags: `--visual-profile {auto,off,minimal,standard,spectacle}`, `--watch-ag-ui <url>`, `--ag-ui-token <token>`, and `--watch-pawl <dir>`. See [AG_UI_AND_PAWL.md](./AG_UI_AND_PAWL.md).
 
-- **Browser-Beast v9 Additions (Additive Params, Still 75 Tools):**
+- **Browser-Beast Additions (`v8.5.x`, Additive Params, Still 75 Tools):**
   - Compact AXTree + baselines: `cdp_snapshot(format="ax_compact", interactive_only=True, compact=True, selector="#app", save_baseline="home")` or `diff_baseline="home"`.
   - Jev / LLM / direct automated annotation: `cdp_screenshot(annotate=True, goal="submit checkout", annotate_strategy="auto", max_annotations=12, show_live_annotations=True, save_baseline="s1", diff_baseline="s1")`.
   - Deterministic typed extraction: `cdp_extract(schema={"properties": {"total_price": {"type": "float"}, "in_stock": {"type": "boolean"}}, "required": ["total_price"]})`.
   - Zero-LLM selector cache: `cdp_locate_healed(anchors={...}, cache_key="submit_order", use_cache=True)` returns `cache_hit: true` on drifted DOM hits.
   - Screencast video recording: `trace_control(action="start", record_video=True, video_path="run.mp4", video_fps=30)` (falls back cleanly to `.manifest.json` + keyframe JPEG when `ffmpeg` is absent).
   - Encrypted local auth profiles: `cdp_state_checkpoint(action="save_profile"|"load_profile"|"list_profiles"|"delete_profile", name="work")`.
-  - Deep CDP diagnostics: `cdp_perf_audit(capture_trace=True, trace_duration_ms=1200, capture_heap=True)`.
   - Interactive HITL & CLI daemon: `GET /watch`, `POST /control/input` (`click`/`move`/`scroll`/`type`/`key` + Co-op bubble), `psycursis --engine chromium|lightpanda|remote`, and `psycursis do <serve|status|snap|click|fill|annotate|extract|diff|stop>`.
+
+- **Unreleased / `v8.6` Preview Additions (Additive Params, Still 75 Tools):**
+  - Deep CDP diagnostics: `cdp_perf_audit(capture_trace=True, trace_duration_ms=1200, capture_heap=True, css_selector="#submit", include_lcp_breakdown=True, include_network_waterfall=True, include_findings=True)`.
+  - W3C WebMCP & `smart_act`: `cdp_snapshot(format="webmcp")`, `cursor_batch(actions=[{"cursor_id": "c1", "action": "webmcp_call", "tool_name": "...", "arguments": {}}])`, `cursor_click(cursor_id="c1", intent="click Approve Release", verify_visual=True)`, `psycursis do webmcp [list|call]`, and `psycursis do act "<intent>" [--verify-visual]`.
 
 - **Sure Click & Self-Checking Actions (`v8.5.0–v8.5.1`, Still 75 Tools):**
   - Optional `expect` on `cursor_click`, `cursor_type`, `cdp_navigate`, `cdp_press_key`, `cdp_select_option`, and each `cursor_batch` action (`text`, `no_text`, `selector`, `no_selector`, `url`, `value`, `change`, `timeout_ms`) — polls visible DOM state only, never retries actions, and attaches `check` (`ok`, `missing`, `why`, changes, new errors/dialogs).

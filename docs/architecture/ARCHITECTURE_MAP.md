@@ -92,6 +92,8 @@ Updated by the entropy-reduction refactor on branch `refactor/entropy-reduction`
 - `src/psycursis/overlay/` (`01_governor.js`, `02_core.js`, `03_dom_api.js`, `10_effect_lens.js`, `11_effect_light.js`, `12_effect_ink.js`, `13_effect_mitosis.js`, `14_effect_futures.js`, `15_effect_ratchet.js`) — zero-dep modular WebGL2 overlay runtime (`ADR-002`, `ADR-003`).
 - `pawl.toml`, `.github/workflows/pawl.yml`, `pawl.baseline.json`, `PAWL_DEBT.md`, `examples/pawl_ui_qa_check.py` — Pawl ratchet CI gate and live UI-QA metric runner.
 - `examples/benchmark_suite.py` — stdlib-only reproducible Rust `abi=800` + headless Chromium speedup benchmark suite.
+- `examples/moat_benchmark.py` — live headless Chromium competitive moat benchmark (`docs/benchmarks/v8_6_moat_benchmark.json`).
+- `src/psycursis/webmcp.py`, `src/psycursis/smart_act.py`, `src/psycursis/watch_ui.py` — acyclic zero-dep leaf modules for W3C WebMCP bridge, deterministic `smart_act` + Rust SSIM visual critic, and `/watch` Mission Control (`Viewport` / `2D Map` / `3D Strata`).
 - `examples/psycursis_chrome.css` (shared tokens/header/brand chrome), `examples/psycursis_fx.js`, `examples/psycursis_webgl.js`, `examples/swarm_blackboard.js`, `examples/swarm_playground.html`, `examples/obstacle_course.html`, `examples/trace_cinema.html`.
 - `docs/assets/demo.gif` — looping `800×450` (`86` frames, `8 fps`, `10.75 s`, `2.66 MB`) animated showcase captured live on RTX 5060 Ti from the v8.5.2 Sure Click / Browser-Beast v9, 9-stage gauntlet, 64-cursor Singularity + Pawl Ratchet, and 3D Trace Cinema runs.
 - Note: `cdp_perf_audit` (tool #73), `cdp_windows` (tool #74), and `fleet_manage` (tool #75) ship in `v8.2.0` (`core: 15 · browser: 35 · qa: 47 · full: 75`).
