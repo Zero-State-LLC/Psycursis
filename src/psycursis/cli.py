@@ -304,6 +304,9 @@ def start_decks_http_server(
     decks_dir = directory if directory is not None else Path(__file__).resolve().parents[2] / "examples"
 
     class _QuietHandler(http.server.SimpleHTTPRequestHandler):
+        # Close a connection that stays silent this long, so that such connections cannot pile up.
+        timeout = 10
+
         def do_GET(self) -> None:
             if self.path.split("?", 1)[0] == "/favicon.ico":
                 self.send_response(204)

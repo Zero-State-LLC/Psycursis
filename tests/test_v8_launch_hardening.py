@@ -381,3 +381,18 @@ def test_decks_server_answers_and_stops_while_another_connection_stays_silent() 
             stopper.start()
             stopper.join(timeout=5)
         assert not stopper.is_alive()
+
+
+def test_decks_server_closes_silent_connections() -> None:
+    from psycursis.cli import start_decks_http_server
+
+    httpd, _thread, _url = start_decks_http_server(port=0)
+    try:
+        handler = httpd.RequestHandlerClass.func  # type: ignore[attr-defined]
+        assert handler.timeout is not None and 0 < handler.timeout <= 30
+        handler.timeout = 0.2  # the same limit, but without the wait
+        with socket.create_connection(("127.0.0.1", httpd.server_address[1]), timeout=5) as silent:
+            assert silent.recv(1) == b"", "The server kept a silent connection open"
+    finally:
+        httpd.shutdown()
+        httpd.server_close()
