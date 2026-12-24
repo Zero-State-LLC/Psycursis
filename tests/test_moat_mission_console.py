@@ -378,10 +378,10 @@ def test_watch_ui_live_headless_chromium_views_canvas_and_xss() -> None:
     ).encode("utf-8")
 
     class _Handler(http.server.BaseHTTPRequestHandler):
-        def log_message(self, format: str, *args: Any) -> None:  # noqa: A002
+        def log_message(self, format: str, *args: Any) -> None:
             return
 
-        def do_GET(self) -> None:  # noqa: N802
+        def do_GET(self) -> None:
             if self.path.startswith("/watch"):
                 self.send_response(200)
                 self.send_header("Content-Type", "text/html; charset=utf-8")
@@ -418,7 +418,7 @@ def test_watch_ui_live_headless_chromium_views_canvas_and_xss() -> None:
                 self.send_response(404)
                 self.end_headers()
 
-        def do_POST(self) -> None:  # noqa: N802
+        def do_POST(self) -> None:
             ln = int(self.headers.get("Content-Length", "0") or "0")
             if ln:
                 self.rfile.read(ln)

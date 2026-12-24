@@ -1,6 +1,6 @@
 # WSL2 → Windows Host Bridge
 
-When running **Psycursis** inside WSL2, native Linux `cua-driver` only sees Linux/WSLg windows. To drive your **Windows host Chrome, Edge, Electron, or desktop apps**, use the built-in WSL2 bridge diagnostics:
+Use this guide when you run **Psycursis inside WSL2** and want it to drive your **Windows Chrome, Edge, Electron, or desktop apps** instead of only Linux/WSLg windows. Run the built-in detector first to see which host address WSL2 should connect to:
 
 ```bash
 psycursis --wsl-bridge

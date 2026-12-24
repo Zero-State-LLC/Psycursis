@@ -2,6 +2,14 @@
 
 Psycursis coordinates **1–64 virtual cursors** (`AI-01`, `AI-02`, …, `AI-64`) over stdio or Streamable HTTP/SSE MCP while adapting honestly to what each operating system and target window actually supports.
 
+## Plain-English Overview
+
+Think of Psycursis as a **traffic controller for AI cursors**:
+
+- **Top layer (MCP & CLI):** AI agents connect over stdio or HTTP (`75` tools, `14` live resources, `5` prompts). Humans can also watch and step in via `GET /watch` or run commands via `psycursis do`.
+- **Middle layer (Safety & Planning):** The coordinator enforces leases (so two agents do not grab the same button), security policies (blocking destructive clicks and redacting secrets), trace recording, and optional Rust `abi=800` speedups for vision diffs and cursor motion.
+- **Bottom layer (Execution Tiers):** When automating Chrome, Edge, Chromium, or Electron, Psycursis talks directly via CDP so many cursors truly work at the same time. On native desktop apps, it uses the best mechanism the OS actually supports — X11 MPX on Linux, synthetic touch where supported, or an honest serialized queue when the OS only allows one mouse grab.
+
 ## 4-Tier Execution Model
 
 ```text

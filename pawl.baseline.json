@@ -1,6 +1,6 @@
 {
   "pawl_baseline": 1,
-  "updated": "2026-12-23",
+  "updated": "2026-12-24",
   "suites": {
     "overlay-browser-e2e": {
       "failures": 0,
@@ -24,7 +24,7 @@
     "python-unit": {
       "failures": 0,
       "failing_ids": [],
-      "collected": 256,
+      "collected": 258,
       "identity": "ids",
       "confirmed_orders": 2,
       "collected_ids": [
@@ -136,6 +136,7 @@
         "tests/test_moat_devtools_deep.py::test_summarize_network_waterfall_mixed_entries_and_top5",
         "tests/test_moat_integration.py::test_exact_75_tools_and_profile_counts_preserved",
         "tests/test_moat_integration.py::test_g8_regressions_webmcp_dispatch_policy_envelope_and_cli_json",
+        "tests/test_moat_integration.py::test_g8_round3_webmcp_whitespace_policy_and_watch_bearer_auth",
         "tests/test_moat_integration.py::test_wired_mcp_http_auth_and_cli_daemon_flows",
         "tests/test_moat_mission_console.py::test_hitl_act_and_webmcp_handlers_and_policy",
         "tests/test_moat_mission_console.py::test_hitl_telemetry_returns_honest_live_data",
@@ -149,6 +150,7 @@
         "tests/test_moat_webmcp.py::test_call_webmcp_tool_redacts_secrets",
         "tests/test_moat_webmcp.py::test_discover_webmcp_tools_graceful_fallback",
         "tests/test_moat_webmcp.py::test_format_webmcp_catalog_compact_and_tokens",
+        "tests/test_moat_webmcp.py::test_g8_round4_policy_bypass_regressions_live_chromium",
         "tests/test_moat_webmcp.py::test_js_payloads_have_no_innerhtml_and_safe_escaping",
         "tests/test_moat_webmcp.py::test_live_chromium_webmcp_bridge",
         "tests/test_moat_webmcp.py::test_policy_blocks_destructive_name_and_description",

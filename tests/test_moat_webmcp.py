@@ -384,7 +384,7 @@ class _WebMcpTestHandler(http.server.BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(raw)
 
-    def log_message(self, format: str, *args: Any) -> None:  # noqa: A002
+    def log_message(self, format: str, *args: Any) -> None:
         return
 
 
@@ -569,7 +569,7 @@ def test_g8_round4_policy_bypass_regressions_live_chromium() -> None:
             self.end_headers()
             self.wfile.write(raw)
 
-        def log_message(self, format: str, *args: Any) -> None:  # noqa: A002
+        def log_message(self, format: str, *args: Any) -> None:
             return
 
     assert _find_runnable_browser() is not None, "No runnable Chromium binary"

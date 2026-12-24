@@ -2,6 +2,19 @@
 
 Psycursis exposes **75 tools**, **14 live MCP resources**, and **5 workflow prompts** over both newline-delimited JSON-RPC 2.0 (`stdio`) and Streamable HTTP/SSE (`--transport http`). All tool arguments are validated against `TOOL_DEFINITIONS` schemas before execution, and every tool carries MCP `annotations` (`readOnlyHint`, `destructiveHint`, `idempotentHint`, `openWorldHint`). Use `--tool-profile core|browser|qa|full` (**15 / 35 / 47 / 75** tools) to trim prompt tokens.
 
+## Which Tool Should I Pick? (Plain English)
+
+| If you want to… | Start here |
+|---|---|
+| Open cursors & see what your OS can really do | `pool_init` → `pool_capabilities` |
+| Read a page cheaply without dumping full HTML | `cdp_snapshot(format="ax_compact", interactive_only=True)` |
+| Discover & call tools exposed by the page (`v8.6` preview) | `cdp_snapshot(format="webmcp")` → `cursor_batch(action="webmcp_call")` |
+| Fill a form or run several clicks in one turn | `fill_form_parallel` or `cursor_batch` (add `expect` to self-check) |
+| Click or type by plain-English goal (`v8.6` preview) | `cursor_click(intent="...", verify_visual=True)` |
+| Test race conditions, failing APIs, A11y, or speed | `qa_race_test`, `cdp_network_fault`, `cdp_a11y_audit`, `cdp_perf_audit` |
+| Compare two screenshots or find moving targets fast | `vision_ssim_diff`, `vision_diff_hotspots`, `vision_predict_intercept` |
+| Stop risky actions & keep agents in separate lanes | `policy_set(block_destructive=True)`, `cursor_lease` |
+
 ## Tool Summary
 
 | Group | Tool | Purpose |
