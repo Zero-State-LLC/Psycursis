@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import asyncio
 import json
+import socket
+import threading
 import urllib.error
 from typing import Any
 
@@ -357,3 +359,40 @@ def test_decks_favicon_204_and_overlay_guards() -> None:
     assert "shockwave(" in _OVERLAY_RUNTIME_JS
     assert "burst(" in _OVERLAY_RUNTIME_JS
     assert "setTrailLen(" in _OVERLAY_RUNTIME_JS
+
+
+def test_decks_server_answers_and_stops_while_another_connection_stays_silent() -> None:
+    from psycursis.cli import start_decks_http_server
+
+    httpd, _thread, url = start_decks_http_server(port=0)
+
+    def _stop() -> None:
+        httpd.shutdown()
+        httpd.server_close()
+
+    # In its own thread, so that a server that cannot stop fails the test instead of hanging it.
+    stopper = threading.Thread(target=_stop, daemon=True)
+    # Chrome sometimes opens a spare connection like this one and sends nothing on it for minutes.
+    with socket.create_connection(("127.0.0.1", httpd.server_address[1])):
+        try:
+            st, _hdrs, raw = _req(url)
+            assert st == 200 and "PSYCURSIS" in raw
+        finally:
+            stopper.start()
+            stopper.join(timeout=5)
+        assert not stopper.is_alive()
+
+
+def test_decks_server_closes_silent_connections() -> None:
+    from psycursis.cli import start_decks_http_server
+
+    httpd, _thread, _url = start_decks_http_server(port=0)
+    try:
+        handler = httpd.RequestHandlerClass.func  # type: ignore[attr-defined]
+        assert handler.timeout is not None and 0 < handler.timeout <= 30
+        handler.timeout = 0.2  # the same limit, but without the wait
+        with socket.create_connection(("127.0.0.1", httpd.server_address[1]), timeout=5) as silent:
+            assert silent.recv(1) == b"", "The server kept a silent connection open"
+    finally:
+        httpd.shutdown()
+        httpd.server_close()

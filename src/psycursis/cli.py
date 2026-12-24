@@ -304,6 +304,9 @@ def start_decks_http_server(
     decks_dir = directory if directory is not None else Path(__file__).resolve().parents[2] / "examples"
 
     class _QuietHandler(http.server.SimpleHTTPRequestHandler):
+        # Close a connection that stays silent this long, so that such connections cannot pile up.
+        timeout = 10
+
         def do_GET(self) -> None:
             if self.path.split("?", 1)[0] == "/favicon.ico":
                 self.send_response(204)
@@ -314,8 +317,11 @@ def start_decks_http_server(
         def log_message(self, format: str, *args: object) -> None:
             return None
 
-    class _ReusableTCPServer(socketserver.TCPServer):
+    # Chrome sometimes opens a spare connection and sends nothing on it for minutes. Each connection gets its
+    # own thread, so that one never holds up the pages or the shutdown.
+    class _ReusableTCPServer(socketserver.ThreadingTCPServer):
         allow_reuse_address = True
+        daemon_threads = True
 
     handler = functools.partial(_QuietHandler, directory=str(decks_dir))
     httpd = _ReusableTCPServer((host, int(port)), handler)
