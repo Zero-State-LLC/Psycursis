@@ -4,7 +4,7 @@
 
 ### Cross-platform multi-cursor AI swarm MCP server
 
-[![Version](https://img.shields.io/badge/version-8.5.0-ec4899?style=for-the-badge)](./VERSION)
+[![Version](https://img.shields.io/badge/version-8.5.1-ec4899?style=for-the-badge)](./VERSION)
 [![CI](https://img.shields.io/github/actions/workflow/status/Zero-State-LLC/Psycursis/ci.yml?branch=main&label=CI&style=for-the-badge)](./.github/workflows/ci.yml)
 [![Pawl Ratchet](https://img.shields.io/github/actions/workflow/status/Zero-State-LLC/Psycursis/pawl.yml?branch=main&label=Pawl%20Ratchet&style=for-the-badge)](./.github/workflows/pawl.yml)
 [![AG-UI 1.0](https://img.shields.io/badge/AG--UI-1.0%20SSE-6366f1?style=for-the-badge)](./docs/AG_UI_AND_PAWL.md)
@@ -59,7 +59,7 @@ psycursis do status && psycursis do snap -i -c && psycursis do annotate "click s
 psycursis do click @e1 && psycursis do diff shot baseline_home && psycursis do stop
 ```
 
-> **v8.5.0 Sure Click:** Actions can **check their own result**: add `expect` to a click, typing, a key press, a selection, a navigation or any `cursor_batch` action, and the same call reports whether the page visibly shows it, what is missing and why. Clicks on browser pages **no longer get lost** when many cursors click at once, and right- and double-clicks work. Still **75 MCP tools** and zero required dependencies. See the [changelog](./CHANGELOG.md).
+> **v8.5.1 Sure Click:** Actions can **check their own result**: add `expect` to a click, typing, a key press, a selection, a navigation or any `cursor_batch` action, and the same call reports whether the page visibly shows it, what is missing and why. Clicks on browser pages **no longer get lost** when many cursors click at once, and right- and double-clicks work. Still **75 MCP tools** and zero required dependencies. See the [changelog](./CHANGELOG.md).
 
 ---
 
@@ -253,8 +253,8 @@ cargo build --release --manifest-path rust/psycursis-overlay/Cargo.toml
 ### Docker
 
 ```bash
-docker build -t psycursis:8.5.0 .
-docker run --rm -p 8790:8790 psycursis:8.5.0
+docker build -t psycursis:8.5.1 .
+docker run --rm -p 8790:8790 psycursis:8.5.1
 ```
 
 Paste the generated block into your MCP client (`mcp_config.json`, `~/.cursor/mcp.json`, Claude Code, etc.):

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-_FALLBACK_VERSION = "8.5.0"
+_FALLBACK_VERSION = "8.5.1"
 
 
 def _load_version() -> str:
