@@ -4,7 +4,7 @@
 
 ### Let AI agents use browsers and apps in parallel — with up to 64 labeled cursors
 
-[![Version](https://img.shields.io/badge/version-8.5.2-ec4899?style=for-the-badge)](./VERSION)
+[![Version](https://img.shields.io/badge/version-8.6.0-ec4899?style=for-the-badge)](./VERSION)
 [![CI](https://img.shields.io/github/actions/workflow/status/Zero-State-LLC/Psycursis/ci.yml?branch=main&label=CI&style=for-the-badge)](./.github/workflows/ci.yml)
 [![Pawl Ratchet](https://img.shields.io/github/actions/workflow/status/Zero-State-LLC/Psycursis/pawl.yml?branch=main&label=Pawl%20Ratchet&style=for-the-badge)](./.github/workflows/pawl.yml)
 [![AG-UI 1.0](https://img.shields.io/badge/AG--UI-1.0%20SSE-6366f1?style=for-the-badge)](./docs/AG_UI_AND_PAWL.md)
@@ -38,8 +38,8 @@ Psycursis lets you run AI agents against websites and desktop apps **faster, saf
 ### What It Does (in Plain English)
 
 - **Many cursors at once (`AI-01`..`AI-64`):** Fill an entire form, drag multiple items, or test several browser tabs in parallel instead of waiting for one click per turn.
-- **Clicks that check their own work:** Add `expect` to a click, typing step, or navigation and Psycursis reports in the same response whether the expected result actually appeared on screen (no silent failures, no extra screenshot round-trip). On the `v8.6` preview branch, `smart_act` also accepts plain-English intents like `"click Approve Release"` and verifies the change visually with Rust SSIM diffs.
-- **Built-in WebMCP support (`v8.6` preview):** When a webpage exposes tools directly (via `navigator.modelContext` or `<form toolname>`), Psycursis discovers and calls them with safety checks and secret redaction — using far fewer tokens than reading raw HTML.
+- **Clicks that check their own work:** Add `expect` to a click, typing step, or navigation and Psycursis reports in the same response whether the expected result actually appeared on screen (no silent failures, no extra screenshot round-trip). `smart_act` also accepts plain-English intents like `"click Approve Release"` and verifies the change visually with Rust SSIM diffs.
+- **Built-in WebMCP support:** When a webpage exposes tools directly (via `navigator.modelContext` or `<form toolname>`), Psycursis discovers and calls them with safety checks and secret redaction — using far fewer tokens than reading raw HTML.
 - **Find bugs single-cursor tools miss:** Run simultaneous-click race tests, simulate failing HTTP `503` responses, check WCAG accessibility and overlapping layouts, and audit Core Web Vitals (`LCP`, `CLS`, `TTFB`), CSS occlusion, and network waterfalls across tabs.
 - **Watch live and step in anytime (`/watch`):** Open a built-in browser dashboard showing the live page, a `2D Map` treemap, and a `3D Strata` view. Move your mouse to raise a Co-op safety bubble that pushes AI cursors out of your way, approve paused escalations, or run commands directly.
 - **Clean agent screenshots & guardrails:** The colorful WebGL2 cursor overlay automatically hides during agent screenshots (`0 px` leaked), sleeps at `0` animation frames when idle, redacts secrets, strips hidden Unicode characters, and blocks destructive actions when enabled.
@@ -80,8 +80,8 @@ cargo build --release --manifest-path rust/psycursis-overlay/Cargo.toml
 #### Option 3 — Docker
 
 ```bash
-docker build -t psycursis:8.5.2 .
-docker run --rm -p 8790:8790 psycursis:8.5.2
+docker build -t psycursis:8.6.0 .
+docker run --rm -p 8790:8790 psycursis:8.6.0
 ```
 
 #### Check That Everything Works
@@ -118,8 +118,8 @@ psycursis do serve
 # Control it from your terminal too:
 psycursis do status
 psycursis do snap -i -c
-psycursis do act "click Approve Release" --verify-visual   # v8.6 preview
-psycursis do webmcp list                                   # v8.6 preview
+psycursis do act "click Approve Release" --verify-visual
+psycursis do webmcp list
 psycursis do stop
 ```
 
@@ -159,11 +159,11 @@ Every tool emits MCP `annotations` (`readOnlyHint`, `destructiveHint`, `idempote
 
 1. **Initialize once:** Call `pool_init` (`count: 1..64`, `cdp_url` or `--auto-connect`, `allowed_hosts` for external sites). *Done when:* `pool_status` reports your cursors active.
 2. **Verify OS honesty:** Call `pool_capabilities` to confirm whether `cdp_pointer`/`cdp_touch`, `x11_mpx`, `os_multitouch`, or `serialized_fallback` is active.
-3. **Read the cheapest representation first:** Call `cdp_snapshot(format="ax_compact", interactive_only=True)` for compact `e1..eN` refs, or `cdp_snapshot(format="webmcp")` (`v8.6` preview) to list page-exposed WebMCP tools.
+3. **Read the cheapest representation first:** Call `cdp_snapshot(format="ax_compact", interactive_only=True)` for compact `e1..eN` refs, or `cdp_snapshot(format="webmcp")` to list page-exposed WebMCP tools.
 4. **Act in one parallel turn & verify in place:**
    - Forms: `fill_form_parallel` with `observe: true`.
-   - Mixed actions: `cursor_batch` (supports `webmcp_call` in `v8.6` preview) with `expect` per action.
-   - Plain-English target (`v8.6` preview): `cursor_click` / `cursor_type` with `intent="..."`, `verify_visual=True`, and/or `expect={...}`.
+   - Mixed actions: `cursor_batch` (supports `webmcp_call`) with `expect` per action.
+   - Plain-English target: `cursor_click` / `cursor_type` with `intent="..."`, `verify_visual=True`, and/or `expect={...}`.
    - Check `check.ok`; when `false`, read `check.missing` and `check.why` instead of guessing or retrying blindly.
 5. **Enforce safety & clean up:** Enable `policy_set(block_destructive=True)` (or `--block-destructive`) for sensitive sites, use `cursor_lease` for shared-window subagents, and always finish with `pool_close`.
 
@@ -177,9 +177,9 @@ psycursis do click @e1                            # click ref
 psycursis do fill @e2 "ada@example.com"           # fill ref
 psycursis do annotate "click submit"              # annotated PNG
 psycursis do diff shot baseline_home              # SSIM visual diff
-psycursis do webmcp list                          # v8.6 preview: list WebMCP tools
-psycursis do webmcp call reserve_cluster '{"n":2}'# v8.6 preview: call WebMCP tool
-psycursis do act "click Approve" --verify-visual  # v8.6 preview: smart_act + SSIM critic
+psycursis do webmcp list                          # list WebMCP tools
+psycursis do webmcp call reserve_cluster '{"n":2}'# call WebMCP tool
+psycursis do act "click Approve" --verify-visual  # smart_act + SSIM critic
 psycursis do stop                                 # stop daemon cleanly
 ```
 
@@ -204,10 +204,10 @@ psycursis do stop                                 # stop daemon cleanly
 |---|---|---|
 | **Fill forms in 1 turn** | Populate 8–20 fields simultaneously across labeled cursors (`5.17×` faster on 8 inputs) with `MutationObserver` delta checks | `cdp_snapshot`, `fill_form_parallel`, `cursor_batch` |
 | **Verify clicks automatically** | Add `expect` (`text`, `no_text`, `selector`, `url`, `value`, `change`) so each call confirms its own visible outcome | `cursor_click`, `cursor_type`, `cdp_navigate` |
-| **Call page-exposed tools (`v8.6` preview)** | Discover and run W3C WebMCP imperative (`navigator.modelContext`) and declarative (`<form toolname>`) tools with destructive blocking | `cdp_snapshot(format="webmcp")`, `cursor_batch`, `psycursis do webmcp` |
-| **Act by intent (`v8.6` preview)** | Deterministic natural-language targeting backed by `ActionCache`, drift auto-heal, Visible Futures probabilities, and Rust SSIM critic | `cursor_click(intent=...)`, `cursor_type(intent=...)`, `psycursis do act` |
+| **Call page-exposed tools** | Discover and run W3C WebMCP imperative (`navigator.modelContext`) and declarative (`<form toolname>`) tools with destructive blocking | `cdp_snapshot(format="webmcp")`, `cursor_batch`, `psycursis do webmcp` |
+| **Act by intent** | Deterministic natural-language targeting backed by `ActionCache`, drift auto-heal, Visible Futures probabilities, and Rust SSIM critic | `cursor_click(intent=...)`, `cursor_type(intent=...)`, `psycursis do act` |
 | **Multi-tab & multi-persona testing** | Bind 1 cursor per tab or per isolated cookie/`localStorage` context; tile real Chromium windows (`grid`/`split_h`/`split_v`) | `cdp_attach_tabs`, `cdp_context_manage`, `cdp_windows` |
-| **Race, chaos, A11y & Perf QA** | Simultaneous-click race traps, HTTP `503`/latency injection, WCAG audits, layout overlap radar, and deep multi-tab DevTools (`LCP`, `CLS`, plus `v8.6` preview CSS occlusion, waterfall, graded findings) | `qa_race_test`, `cdp_network_fault`, `cdp_a11y_audit`, `cdp_perf_audit` |
+| **Race, chaos, A11y & Perf QA** | Simultaneous-click race traps, HTTP `503`/latency injection, WCAG audits, layout overlap radar, and deep multi-tab DevTools (`LCP`, `CLS`, CSS occlusion, waterfall, graded findings) | `qa_race_test`, `cdp_network_fault`, `cdp_a11y_audit`, `cdp_perf_audit` |
 | **Automated screenshot annotation** | Label interactive controls & flag destructive traps on PNGs and live overlay using `direct`, Jev, OpenAI-compatible LLM, or local heuristics | `cdp_screenshot(annotate=True)`, `psycursis do annotate` |
 | **Typed extraction & encrypted profiles** | Extract schema-typed JSON (`float`, `bool`, `required`) and save/load encrypted local auth profiles (`PBKDF2-HMAC-SHA256` + CTR + HMAC) | `cdp_extract(schema=...)`, `cdp_state_checkpoint` |
 | **Screencast recording & pluggable engines** | Record `Page.startScreencast` MP4 videos (zero-dep `.manifest.json` fallback) and switch between `chromium`, `lightpanda`, or `remote` CDP endpoints | `trace_control(record_video=True)`, `--engine` |
@@ -216,7 +216,7 @@ psycursis do stop                                 # stop daemon cleanly
 | **Safe multi-agent teamwork** | TTL-expiring region leases, Human Co-Op shield bubble, DAG dependency waves, speculative forking, and redacted cross-tab portals | `cursor_lease`, `coop_set_human_bubble`, `swarm_plan_dag`, `portal_teleport` |
 | **Fast local vision & physics** | Zero-crate Rust `abi=800` frame-diff hotspots, template matching, optical-flow lead prediction, SSIM+dHash diffs, and 64-cursor Boids | `vision_diff_hotspots`, `vision_predict_intercept`, `vision_ssim_diff`, `swarm_physics_plan` |
 | **AG-UI 1.0 SSE & Pawl ratchet** | Two-way AG-UI 1.0 SSE streaming for agent UIs and live Pawl CI verdict ingestion that locks failing cursors in the WebGL2 ratchet cage | `GET /events?format=ag-ui`, `POST /ag-ui`, `POST /control/pawl` |
-| **Trace replay & live monitoring** | Redacted JSONL traces, screencast MP4 export, AG-UI 1.0 SSE, and interactive `/watch` Mission Control (`v8.6` preview adds `2D Map`, `3D Strata`, WebMCP drawer & Smart-Act bar) | `trace_control`, `GET /watch`, `psycursis do serve` |
+| **Trace replay & live monitoring** | Redacted JSONL traces, screencast MP4 export, AG-UI 1.0 SSE, and interactive `/watch` Mission Control (`Viewport`, `2D Map`, `3D Strata`, WebMCP drawer & Smart-Act bar) | `trace_control`, `GET /watch`, `psycursis do serve` |
 
 ### Visual Overlay Engine — Every Effect Shows Something Real
 
@@ -248,15 +248,15 @@ Run the benchmark suite or obstacle course directly:
 
 An honest look at how Psycursis compares with other browser and computer-use tools:
 
-| Capability | **Psycursis (`v8.5.2` + `v8.6` preview)** | Playwright MCP | Chrome DevTools MCP | Browser-Use | Single-Cursor CUA |
+| Capability | **Psycursis v8.6.0** | Playwright MCP | Chrome DevTools MCP | Browser-Use | Single-Cursor CUA |
 |---|:---:|:---:|:---:|:---:|:---:|
 | True Multi-Cursor Swarm (`AI-01`..`AI-64`) | **Yes** (1–64) | No (1) | No (1) | No (1) | No (1) |
 | 1-Turn Parallel Form Fill / Multi-Drag | **Yes** (`fill_form_parallel` / `cursor_parallel_drag`) | Sequential | Sequential | Agent loop | Sequential |
 | Isolated Contexts (1 persona / cursor) | **Yes** (`cdp_context_manage` / `isolate_contexts`) | Single / manual | Single | Tab-based | No |
 | Race-Condition & Chaos Fault QA | **Yes** (`qa_race_test`, `cdp_network_fault`) | No | Network inspect | No | No |
 | Core Web Vitals & Deep DevTools Diagnostics | **Yes** (multi-tab `cdp_perf_audit`, CSS cascade/occlusion, LCP/CLS, waterfall, findings, trace/heap) | No | **Yes** (Perf traces) | No | No |
-| W3C WebMCP Multi-Cursor Bridge | **Yes** (`v8.6` preview) | No | Experimental | No | No |
-| Natural-Language `smart_act` + Visual Critic | **Yes** (`v8.6` preview) | No | No | LLM loop | No |
+| W3C WebMCP Multi-Cursor Bridge | **Yes** (`imperative` + `declarative`, policy-gated) | No | Experimental | No | No |
+| Natural-Language `smart_act` + Visual Critic | **Yes** (`ActionCache` + drift heal + Rust SSIM) | No | No | LLM loop | No |
 | Zero-Crate Rust Vision / Physics | **Yes** (`abi=800`, Boids/SSIM/Flow/Min-Jerk) | No | No | No | No |
 | Modular WebGL2 Overlay (0 Idle rAF, Clean Vision) | **Yes** (Closed ShadowRoot, 0 px leak, light ink) | No | No | No | No |
 | Compact AXTree & Jev/LLM Auto-Annotation | **Yes** (`ax_compact` + Jev/LLM/direct PNG + live overlay) | AX only | No | DOM marks | No |
@@ -337,7 +337,7 @@ Recorded live on **NVIDIA GeForce RTX 5060 Ti** (`Edge 159`, `Direct3D11`, `1920
 | **v3 Browser-Beast & Sure Click** | **`6/6`** parallel `hybrid` hits · **`3/3 ok`** `expect` · **`9`** AX elems (`106` est. tokens) · **`8`** annotations | **`0.031 ms`** GPU · `5` draw calls | HITL Co-op shield bubble ok · `ssim 0.94284` (`4` hotspots `@D1..@D4`) |
 | **v2 Demo 1 — 9-Stage Gauntlet Blitz** | **`9/9`** stages · `1` race bug · `0` safety breaches · `stressed_cursors: 8 → 0` | **`6.6 ms`** p95 · `1.583 ms` GPU | Tier `3 → 3` (5/6 WebGL2 FX) |
 | **v2 Demo 3 — Singularity 64 + Pawl + 3D Cinema** | `64` cursors · `signals_seen: 5` · `idle_raf_delta: 0` · **`0 px`** leak | **`6.3 ms`** p95 · `2.703 ms` GPU | Tier `3 → 3` (6/6 WebGL2 FX), Pawl cage → emerald pass, 3D orbit |
-| **v4 Moat Widener (`v8.6` preview)** | `2` WebMCP tools · `smart_act` ok + policy block · `occluded=true` caught · `3`-view `/watch` Mission Control | `30.0 fps` CFR · **`0`** console errs | Midnight-indigo/cyan/violet `2D Map` + `3D Strata` neural beams |
+| **v4 Moat Widener (`v8.6.0`)** | `2` WebMCP tools · `smart_act` ok + policy block · `occluded=true` caught · `3`-view `/watch` Mission Control | `30.0 fps` CFR · **`0`** console errs | Midnight-indigo/cyan/violet `2D Map` + `3D Strata` neural beams |
 
 <details>
 <summary><strong>Full WebGL2 Visual Overlay Benchmarks (RTX 5060 Ti & WSL2 Software GL)</strong></summary>

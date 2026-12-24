@@ -1,7 +1,7 @@
 ---
 name: psycursis
 description: Cross-platform multi-cursor AI swarm MCP server for parallel browser/Electron CDP automation, form filling, QA race/A11y/chaos testing, W3C WebMCP, topological DAG execution, and zero-crate Rust System-0 vision interception.
-version: 8.5.2
+version: 8.6.0
 license: Apache-2.0
 ---
 
@@ -22,16 +22,16 @@ Use Psycursis to control **1–64 labeled virtual cursors (`AI-01`..`AI-64`)** a
 2. **Check OS honesty:** Call `pool_capabilities` to confirm whether `cdp_pointer`/`cdp_touch`, `x11_mpx`, `os_multitouch`, or `serialized_fallback` is active.
 3. **Read the lightest snapshot first:**
    - DOM refs: `cdp_snapshot(format="ax_compact", interactive_only=True)` for compact `e1..eN` handles.
-   - Page-exposed tools (`v8.6` preview): `cdp_snapshot(format="webmcp")` to discover imperative `navigator.modelContext` and declarative `<form toolname>` tools.
+   - Page-exposed tools: `cdp_snapshot(format="webmcp")` to discover imperative `navigator.modelContext` and declarative `<form toolname>` tools.
 4. **Act in one turn and verify in place:**
-   - Batch parallel forms/actions with `fill_form_parallel` or `cursor_batch` (`observe: true`, or `action="webmcp_call"` on `v8.6` preview).
+   - Batch parallel forms/actions with `fill_form_parallel` or `cursor_batch` (`observe: true`, or `action="webmcp_call"`).
    - Attach `expect` (e.g. `{"text": "1 item in cart"}` or `{"change": true}`) so each action reports `check.ok`, `check.missing`, and `check.why` in the same response.
-   - For plain-English targeting (`v8.6` preview), pass `intent="..."` and optional `verify_visual=True` to `cursor_click` / `cursor_type` (`smart_act` + `ActionCache` + Rust SSIM critic).
+   - For plain-English targeting, pass `intent="..."` and optional `verify_visual=True` to `cursor_click` / `cursor_type` (`smart_act` + `ActionCache` + Rust SSIM critic).
 5. **Clean up:** Always call `pool_close` when finished.
 
 ## High-Value Capabilities
 
-- **Deep QA & DevTools:** `cdp_perf_audit` (multi-tab Core Web Vitals, plus `v8.6` preview `css_selector`, `include_lcp_breakdown`, `include_network_waterfall`, `include_findings`), `cdp_a11y_audit`, `cdp_layout_audit`, `cdp_network_fault`, `qa_race_test`, `cdp_state_checkpoint`.
+- **Deep QA & DevTools:** `cdp_perf_audit` (multi-tab Core Web Vitals, `css_selector`, `include_lcp_breakdown`, `include_network_waterfall`, `include_findings`), `cdp_a11y_audit`, `cdp_layout_audit`, `cdp_network_fault`, `qa_race_test`, `cdp_state_checkpoint`.
 - **Visual Diffs, Annotation & Profiles:** `cdp_screenshot(annotate=True, goal=..., annotate_strategy="auto", show_live_annotations=True, save_baseline=..., diff_baseline=...)`, `cdp_extract(schema=...)`, `cdp_locate_healed(cache_key=...)`, `trace_control(record_video=True)`, encrypted `cdp_state_checkpoint(action="save_profile"|"load_profile")`.
 - **Rust System-0 Vision (`abi=800`):** `vision_diff_hotspots`, `vision_locate_template`, `vision_predict_intercept`, `vision_ssim_diff`, `cursor_trajectory_plan`, `swarm_physics_plan`.
 - **Planning, AG-UI & Pawl:** `swarm_plan_dag`, `memory_manage`, `--visual-profile {auto,off,minimal,standard,spectacle}`, `GET /events?format=ag-ui`, `POST /ag-ui`, `POST /control/pawl`, and `--watch-pawl <dir>` (`docs/AG_UI_AND_PAWL.md`).
