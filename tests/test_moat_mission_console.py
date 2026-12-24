@@ -435,7 +435,7 @@ def test_watch_ui_live_headless_chromium_views_canvas_and_xss() -> None:
     srv_thread.start()
 
     cdp_port = _free_port()
-    with tempfile.TemporaryDirectory(prefix="psy_watch_test_") as tmp_dir:
+    with tempfile.TemporaryDirectory(prefix="psy_watch_test_", ignore_cleanup_errors=True) as tmp_dir:
         launch_info = launch_browser_cdp(
             port=cdp_port,
             url="about:blank",

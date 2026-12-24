@@ -6,6 +6,15 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Changed
+- **Blood v9 Parity — Security, Decks & Hallmark Wayfind `/watch` UI (`PR #39`):**
+  - `src/psycursis/jev.py`: `is_url_allowed` strips ASCII control chars and unconditionally blocks `javascript:`, `file:`, `data:`, `vbscript:`, `@` embedded userinfo, and `\` authority confusion even when `allowed_hosts` is empty.
+  - `src/psycursis/mesh.py`: `_validate_node_url` rejects raw `@` and `\` in the authority slice before `urlparse()`.
+  - `src/psycursis/http_transport.py`: Strict `Origin` validation (rejects `\`, userinfo, paths, queries, fragments), `--tool-profile` enforcement across `/control/*` (`403` when disabled in profile), and `404` on unknown/closed `Mcp-Session-Id`.
+  - `examples/{psycursis_fx.js,swarm_playground.html,obstacle_course.html}`: Eliminated all 6 `.innerHTML` writes (`createElement` / `createElementNS` / `textContent` / `replaceChildren`).
+  - `src/psycursis/watch_ui.py`: Redesigned `GET /watch` with **Hallmark v2.0.0 Wayfind** (`platform` colourway, `app` scope; `sloplint`: `0 FAIL, 0 WARN, 1 ANSWERED`) matching [`Psycursis-blood`](https://github.com/Zero-State-LLC/Psycursis-blood), preserving `window.__psyWatch`, `authHdrs()`, `orb-canvas`, `treemap-canvas`, `strata-canvas`, and all Python API contracts; formats float-second and ms timestamps as UTC `HH:MM:SS` and re-enables `Connect` after initial fetch.
+  - `tests/test_blood_parity_security.py` & `pawl.baseline.json`: Added 4 regression tests (`python-unit`: `258 → 262`) and updated `test_moat_mission_console.py` to Wayfind theme assertions + `ignore_cleanup_errors=True` for macOS Python 3.10 Chrome profile teardown.
+
 ## [8.6.0] — 2026-12-24 ("Moat Widener")
 
 ### Added

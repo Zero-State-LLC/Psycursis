@@ -23,7 +23,7 @@
 
 It works across Chrome, Edge, Chromium, Electron, and native desktop apps on Linux, macOS, and Windows. Every action can verify its own result, risky actions can be blocked before they run, and an optional Rust engine (`abi=800`) accelerates vision diffs and cursor physics.
 
-**Official MCP Registry:** `io.github.Zero-State-LLC/psycursis` (`server.json`)
+**Official MCP Registry:** `io.github.Zero-State-LLC/psycursis` (`server.json`) · **Blood Edition (`v9.0.0`):** [`Zero-State-LLC/Psycursis-blood`](https://github.com/Zero-State-LLC/Psycursis-blood) (single pure-Blood native binary, 0 runtime deps, 10/10 verified gates)
 
 [For Humans](#for-humans) · [Install](#install) · [For AI Agents](#for-ai-agents) · [Features](#features) · [Benchmarks](#benchmarks) · [Docs](#documentation)
 
@@ -41,7 +41,7 @@ Psycursis lets you run AI agents against websites and desktop apps **faster, saf
 - **Clicks that check their own work:** Add `expect` to a click, typing step, or navigation and Psycursis reports in the same response whether the expected result actually appeared on screen (no silent failures, no extra screenshot round-trip). `smart_act` also accepts plain-English intents like `"click Approve Release"` and verifies the change visually with Rust SSIM diffs.
 - **Built-in WebMCP support:** When a webpage exposes tools directly (via `navigator.modelContext` or `<form toolname>`), Psycursis discovers and calls them with safety checks and secret redaction — using far fewer tokens than reading raw HTML.
 - **Find bugs single-cursor tools miss:** Run simultaneous-click race tests, simulate failing HTTP `503` responses, check WCAG accessibility and overlapping layouts, and audit Core Web Vitals (`LCP`, `CLS`, `TTFB`), CSS occlusion, and network waterfalls across tabs.
-- **Watch live and step in anytime (`/watch`):** Open a built-in browser dashboard showing the live page, a `2D Map` treemap, and a `3D Strata` view. Move your mouse to raise a Co-op safety bubble that pushes AI cursors out of your way, approve paused escalations, or run commands directly.
+- **Watch live and step in anytime (`/watch`):** Open a built-in daylight **Hallmark Wayfind** Mission Control dashboard (`0` `.innerHTML`, `0` external CDNs, header-only Bearer auth) showing the live page, a proportional `2D Map` sector view, and an interactive `3D Strata` view. Move your mouse to raise a Co-op safety bubble that pushes AI cursors out of your way, approve paused escalations, or run commands directly.
 - **Clean agent screenshots & guardrails:** The colorful WebGL2 cursor overlay automatically hides during agent screenshots (`0 px` leaked), sleeps at `0` animation frames when idle, redacts secrets, strips hidden Unicode characters, and blocks destructive actions when enabled.
 - **Honest about your OS:** Operating systems handle multiple real mouse pointers differently. Psycursis tells you plainly what your machine supports (`cdp_pointer`, `cdp_touch`, `x11_mpx`, `os_multitouch`, or `serialized_fallback`) instead of faking parallel drags.
 
