@@ -28,7 +28,8 @@ Updated by the entropy-reduction refactor on branch `refactor/entropy-reduction`
 | **Backends** | `src/psycursis/backends/base.py` | 157 | `CursorBackend` abstract base contract. |
 | **Backends** | `src/psycursis/backends/cdp_ws.py` | 232 | Zero-dep RFC 6455 WebSocket client with bounded frames & connect timeout. |
 | **Backends** | `src/psycursis/backends/cdp_windows.py` | 355 | Leaf browser-level/window CDP helpers (`list_cdp_targets`, `create_cdp_window`, `send_browser_cdp`, zero circular imports). |
-| **Backends** | `src/psycursis/backends/cdp.py` | 1,617 | Chromium/Electron CDP multi-pointer/touch, session export/import, OOPIF, Fetch fault proxy, checkpoints, hotfixes, A11y audit. |
+| **Backends** | `src/psycursis/backends/cdp_faults.py` | 248 | Leaf `CdpFaultsStateMixin` (Fetch fault/mock handler, cookies, state checkpoints, hotfix, A11y, viewport). |
+| **Backends** | `src/psycursis/backends/cdp.py` | 1,506 | Chromium/Electron CDP multi-pointer/touch, session export/import, OOPIF, inherits `CdpFaultsStateMixin`. |
 | **Backends** | `src/psycursis/backends/cdp_overlay_js.py` | 9 | Thin loader re-exporting the assembled CSP-safe WebGL2/Canvas2D runtime from `src/psycursis/overlay/` (`9` JS modules, zero `innerHTML`). |
 | **Backends** | `src/psycursis/backends/cdp_extensions.py` | 387 | Isolated contexts, `SessionVault`, upload/download helpers, network capture & mock registries. |
 | **Backends** | `src/psycursis/backends/cua_driver.py` | 580 | `cua-driver` SDK / stdio MCP / CLI adapter (uses `.._version`). |
@@ -52,8 +53,10 @@ Updated by the entropy-reduction refactor on branch `refactor/entropy-reduction`
 | **Orchestration** | `src/psycursis/coord_fleet.py` | 334 | `CoordinatorFleetMixin`: `portal_teleport` (incl. chunked SHA-256 `file`), `mesh_dispatch`, `fleet_manage` (incl. `heal`). |
 | **Orchestration** | `src/psycursis/coord_qa.py` | 1,029 | `CoordinatorQaMixin`: benchmarks, race/chaos QA, SSIM `swarm_matrix`, playbooks, trace compiler, whiteboard, ghost diff, CDP trace/heap hooks. |
 | **Orchestration** | `src/psycursis/coord_vision.py` | 532 | `CoordinatorVisionMixin`: Rust System-0 physics, vision diff/flow/SSIM, auto-polling `vision_watch`, overlay, window state. |
-| **Protocol** | `src/psycursis/mcp_server.py` | 932 | JSON-RPC 2.0 `MultiCursorMcpServer` (`_call_tool`, `_read_resource`, stdio loop, screencast hook) re-exporting schemas. |
-| **Protocol** | `src/psycursis/mcp_schemas.py` | 1,704 | `TOOL_DEFINITIONS` (75, annotated), `TOOL_PROFILES` (`15/35/47/75`), `filter_tools`, `_RESOURCE_DEFINITIONS` (14), `_PROMPT_DEFINITIONS` (5), validation. |
+| **Protocol** | `src/psycursis/mcp_server.py` | 812 | JSON-RPC 2.0 `MultiCursorMcpServer` (`_call_tool`, `_read_resource`, screencast hook) delegating framing/stdio to `mcp_stdio`. |
+| **Protocol** | `src/psycursis/mcp_stdio.py` | 154 | Leaf JSON-RPC 2.0 protocol helpers (`rpc_ok`, `rpc_err`, `handle_protocol_message`, `run_stdio_loop`). |
+| **Protocol** | `src/psycursis/mcp_schemas.py` | 1,606 | `TOOL_DEFINITIONS` (75, annotated), `TOOL_PROFILES` (`15/35/47/75`), `filter_tools`, validation; re-exports `mcp_catalog`. |
+| **Protocol** | `src/psycursis/mcp_catalog.py` | 148 | Leaf catalog: `_SUPPORTED_PROTOCOLS`, `_PROMPT_DEFINITIONS`, `_render_prompt`, `_RESOURCE_DEFINITIONS`, `_type_matches`. |
 | **Protocol** | `src/psycursis/ag_ui.py` | 702 | Zero-dep [AG-UI 1.0](https://github.com/ag-ui-protocol/ag-ui) (MIT, [schema v1.0](https://ag-ui.com/spec/1.0/schema.json)) SSE encoder/decoder, `EventBus` translator & inbound `AgUiVisualBridge` (`--watch-ag-ui`). |
 | **Protocol** | `src/psycursis/pawl_bridge.py` | 362 | Zero-dep [Pawl](https://github.com/Zero-State-LLC/pawl) (`pawl-gate`, Apache-2.0) `schema_version: 1` normalizer, `PawlReportWatcher` (`--watch-pawl`), and UI-QA JUnit/metrics exporter. |
 | **Protocol** | `src/psycursis/http_transport.py` | 870 | `StreamableHttpMcpServer` (`GET /`, `/watch`, `/health`, `/metrics`, `/events`, `/events?format=ag-ui`, `/events/recent`, `POST /ag-ui`, `POST /control/pawl`, `POST /control/input`, `POST/DELETE /mcp`, bounded framing/body/sessions, `Mcp-Session-Id`, `Mcp-Protocol-Version`, Origin/Bearer hardening). |

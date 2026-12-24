@@ -1,4 +1,4 @@
-# MCP Tools, Resources & Prompts Reference (v8.3.0+)
+# MCP Tools, Resources & Prompts Reference (v8.5.1)
 
 Psycursis exposes **75 tools**, **14 live MCP resources**, and **5 workflow prompts** over both newline-delimited JSON-RPC 2.0 (`stdio`) and Streamable HTTP/SSE (`--transport http`). All tool arguments are validated against `TOOL_DEFINITIONS` schemas before execution, and every tool carries MCP `annotations` (`readOnlyHint`, `destructiveHint`, `idempotentHint`, `openWorldHint`). Use `--tool-profile core|browser|qa|full` (**15 / 35 / 47 / 75** tools) to trim prompt tokens.
 
@@ -271,5 +271,9 @@ Works on `cursor_click`, `cursor_type`, `cdp_navigate`, `cdp_press_key`, `cdp_se
   - Encrypted local auth profiles: `cdp_state_checkpoint(action="save_profile"|"load_profile"|"list_profiles"|"delete_profile", name="work")`.
   - Deep CDP diagnostics: `cdp_perf_audit(capture_trace=True, trace_duration_ms=1200, capture_heap=True)`.
   - Interactive HITL & CLI daemon: `GET /watch`, `POST /control/input` (`click`/`move`/`scroll`/`type`/`key` + Co-op bubble), `psycursis --engine chromium|lightpanda|remote`, and `psycursis do <serve|status|snap|click|fill|annotate|extract|diff|stop>`.
+
+- **Sure Click & Self-Checking Actions (`v8.5.0–v8.5.1`, Still 75 Tools):**
+  - Optional `expect` on `cursor_click`, `cursor_type`, `cdp_navigate`, `cdp_press_key`, `cdp_select_option`, and each `cursor_batch` action (`text`, `no_text`, `selector`, `no_selector`, `url`, `value`, `change`, `timeout_ms`) — polls visible DOM state only, never retries actions, and attaches `check` (`ok`, `missing`, `why`, changes, new errors/dialogs).
+  - Serialized shared-mouse delivery in `hybrid` and `touch` modes (no lost simultaneous clicks), `button` (`right`/`middle`) & `clicks` (double-click, max `10`), and open Shadow DOM targeting in `pointer` mode.
 
 See [AGENT_HARNESS.md](./AGENT_HARNESS.md) for Hermes, OpenClaw, Codex CLI, Claude, Cursor, Antigravity, Windsurf, and Streamable HTTP (`Mcp-Session-Id` + `DELETE /mcp`) setup.
