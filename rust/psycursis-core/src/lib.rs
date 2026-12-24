@@ -1,4 +1,4 @@
-//! Psycursis v8.5.2 ("Sure Click") zero-dependency Rust native engine.
+//! Psycursis v8.6.0 ("Moat Widener") zero-dependency Rust native engine.
 //!
 //! Exports a stable C ABI (`psy_abi_version() == 800`) loaded by Python `ctypes`:
 //! - `psy_plan_swarm_step`: Boids inter-cursor separation + Co-Op Shield deflection + lease clamping

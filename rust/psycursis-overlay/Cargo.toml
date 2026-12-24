@@ -1,9 +1,9 @@
 [package]
 name = "psycursis-overlay"
-version = "8.5.2"
+version = "8.6.0"
 edition = "2021"
 rust-version = "1.88"
-description = "Zero-dependency native desktop click-through overlay daemon for Psycursis v8.5.2 Sure Click"
+description = "Zero-dependency native desktop click-through overlay daemon for Psycursis v8.6.0 Moat Widener"
 license = "Apache-2.0"
 authors = ["Zero-State LLC"]
 repository = "https://github.com/Zero-State-LLC/Psycursis"

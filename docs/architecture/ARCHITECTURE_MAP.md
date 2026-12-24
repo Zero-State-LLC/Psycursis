@@ -48,9 +48,9 @@ Updated by the entropy-reduction refactor on branch `refactor/entropy-reduction`
 | **Browser-Beast (v8.4)** | `src/psycursis/action_cache.py` | 170 | Zero-LLM persistent selector `ActionCache` & deterministic schema-typed `extract_with_schema`. |
 | **Browser-Beast (v8.4)** | `src/psycursis/cdp_diagnostics.py` | 811 | Deep CDP `capture_cdp_trace` (`style_ms`/`frames`/`top_category`), `capture_cdp_heap`, `inspect_css_cascade`, `analyze_lcp_and_cls`, `summarize_network_waterfall`, `build_diagnostic_findings`. |
 | **Browser-Beast (v8.4)** | `src/psycursis/auth_profiles.py` | 176 | Pure-stdlib `PBKDF2-HMAC-SHA256` + CTR + HMAC encrypted `AuthProfileStore` (redacted summaries). |
-| **Moat Widener (`v8.6` preview)** | `src/psycursis/webmcp.py` | 999 | W3C WebMCP bridge (`WEBMCP_BOOTSTRAP_JS`, discovery, invocation, in-page & normalized destructive policy gating, secret redaction). |
-| **Moat Widener (`v8.6` preview)** | `src/psycursis/smart_act.py` | 743 | Deterministic intent parser, DOM/WebMCP/`ActionCache` scorer, drift auto-heal, Visible Futures, and clean Rust SSIM visual critic. |
-| **Moat Widener (`v8.6` preview)** | `src/psycursis/watch_ui.py` | 2,306 | Zero-`innerHTML`, zero-CDN `/watch` Mission Control HTML/JS (`Viewport`, `2D Map`, `3D Strata`, streaming `fetch()` Bearer SSE & blob frames). |
+| **Moat Widener (v8.6.0)** | `src/psycursis/webmcp.py` | 999 | W3C WebMCP bridge (`WEBMCP_BOOTSTRAP_JS`, discovery, invocation, in-page & normalized destructive policy gating, secret redaction). |
+| **Moat Widener (v8.6.0)** | `src/psycursis/smart_act.py` | 743 | Deterministic intent parser, DOM/WebMCP/`ActionCache` scorer, drift auto-heal, Visible Futures, and clean Rust SSIM visual critic. |
+| **Moat Widener (v8.6.0)** | `src/psycursis/watch_ui.py` | 2,306 | Zero-`innerHTML`, zero-CDN `/watch` Mission Control HTML/JS (`Viewport`, `2D Map`, `3D Strata`, streaming `fetch()` Bearer SSE & blob frames). |
 | **Orchestration** | `src/psycursis/coord_cdp.py` | 1,132 | `CoordinatorCdpMixin`: CDP tabs, DOM, audits, contexts, vault, uploads, network mock/capture, self-healing locators, AX/annotator/baseline/profile/WebMCP hooks. |
 | **Orchestration** | `src/psycursis/coord_swarm.py` | 915 | `CoordinatorSwarmMixin`: Jev loops (honoring pause gate), fork/relay, closed-loop self-healing reflexes, DAGs (pause gate), memory. |
 | **Orchestration** | `src/psycursis/coord_fleet.py` | 334 | `CoordinatorFleetMixin`: `portal_teleport` (incl. chunked SHA-256 `file`), `mesh_dispatch`, `fleet_manage` (incl. `heal`). |
@@ -91,7 +91,7 @@ Updated by the entropy-reduction refactor on branch `refactor/entropy-reduction`
 - `rust/psycursis-core/` (`lib.rs`, `main.rs`, `json.rs`, `net_engine.rs`) — zero external crates, `abi=800`, PNG scanlines, RFC 8259 JSON parser, bounded HTTP/WS/SSE server.
 - `rust/psycursis-overlay/` (`main.rs`) — zero external crates click-through overlay daemon.
 - `server.json` — Official MCP Registry descriptor (`io.github.Zero-State-LLC/psycursis`).
-- `.github/workflows/release.yml` — automated v8.5.2 release workflow (Node 24 actions + guarded PyPI OIDC publish job).
+- `.github/workflows/release.yml` — automated v8.6.0 release workflow (Node 24 actions + guarded PyPI OIDC publish job).
 - `src/psycursis/overlay/` (`01_governor.js`, `02_core.js`, `03_dom_api.js`, `10_effect_lens.js`, `11_effect_light.js`, `12_effect_ink.js`, `13_effect_mitosis.js`, `14_effect_futures.js`, `15_effect_ratchet.js`) — zero-dep modular WebGL2 overlay runtime (`ADR-002`, `ADR-003`).
 - `pawl.toml`, `.github/workflows/pawl.yml`, `pawl.baseline.json`, `PAWL_DEBT.md`, `examples/pawl_ui_qa_check.py` — Pawl ratchet CI gate and live UI-QA metric runner.
 - `examples/benchmark_suite.py` — stdlib-only reproducible Rust `abi=800` + headless Chromium speedup benchmark suite.
