@@ -750,7 +750,7 @@ class CoordinatorQaMixin:
         )
 
     def mission_control_status(self) -> dict[str, Any]:
-        """Return live Mission Control telemetry summary."""
+        """Return live Swarmsight telemetry summary."""
         return {
             "sse_subscribers": self.event_bus.subscriber_count,
             "recent_event_count": len(self.event_bus.recent(120)),

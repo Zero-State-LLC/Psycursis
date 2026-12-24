@@ -501,7 +501,7 @@ class StreamableHttpMcpServer:
             "# HELP psycursis_active_cursors Number of active cursor slots in the pool.",
             "# TYPE psycursis_active_cursors gauge",
             f"psycursis_active_cursors {len(coord.slots)}",
-            "# HELP psycursis_paused Whether Mission Control pause gate is engaged (1=paused).",
+            "# HELP psycursis_paused Whether Swarmsight pause gate is engaged (1=paused).",
             "# TYPE psycursis_paused gauge",
             f"psycursis_paused {1 if getattr(coord, 'paused', False) else 0}",
             "# HELP psycursis_pending_escalations Number of pending human escalation requests.",

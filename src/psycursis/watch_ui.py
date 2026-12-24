@@ -1,4 +1,4 @@
-"""Zero-dependency Psycursis Living-Ink / Spacetime Mission Control HTML builder for /watch."""
+"""Zero-dependency Psycursis Living-Ink / Spacetime HTML builder for Swarmsight, the /watch console."""
 
 from __future__ import annotations
 
@@ -9,7 +9,7 @@ _WATCH_HTML_TEMPLATE = r"""<!doctype html>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>PSYCURSIS · HITL WATCH</title>
+<title>PSYCURSIS SWARMSIGHT · HITL WATCH</title>
 <style>
   :root {
     --bg: #050811;
@@ -783,7 +783,7 @@ _WATCH_HTML_TEMPLATE = r"""<!doctype html>
         <polygon points="18.2,31.2 15.6,26.6 20.6,26.6" fill="#14b8a6"/>
       </svg>
       <span class="wordmark">PSYCURSIS</span>
-      <span class="pill-hitl">HITL WATCH</span>
+      <span class="pill-hitl">SWARMSIGHT</span>
       <span class="breadcrumb" id="breadcrumb">session · connecting...</span>
     </div>
     <nav class="view-switch" aria-label="View Switcher">
@@ -2276,7 +2276,7 @@ _WATCH_HTML_TEMPLATE = r"""<!doctype html>
   renderWebMcpList();
   renderDevtools();
   statusEl.textContent = 'streaming ' + sel.value;
-  addLog('Psycursis HITL Watch ready', '');
+  addLog('Swarmsight ready', '');
   refreshTelemetry();
   refreshWebMcp();
   refreshFrame();
@@ -2292,7 +2292,7 @@ _WATCH_HTML_TEMPLATE = r"""<!doctype html>
 
 
 def build_watch_html(cursor_ids: list[str], *, auth_required: bool = False) -> str:
-    """Return a zero-dependency, XSS-safe Psycursis HITL /watch Mission Control console."""
+    """Return a zero-dependency, XSS-safe Psycursis HITL Swarmsight console for /watch."""
     safe_ids = [str(cid) for cid in (cursor_ids or ["c1"])]
     cids_json = (
         json.dumps(safe_ids)

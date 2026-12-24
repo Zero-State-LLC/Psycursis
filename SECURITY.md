@@ -25,7 +25,7 @@ We aim to acknowledge reports within **72 hours** and share a remediation timeli
 ## Security Design
 
 - Coordinator `SecurityPolicy` (`policy_set`, `--block-destructive`) gates destructive automation actions.
-- Redaction strips API keys/bearer tokens and invisible Unicode characters from traces, Blackboard entries, SwarmMemory, and Mission Control SSE events.
+- Redaction strips API keys/bearer tokens and invisible Unicode characters from traces, Blackboard entries, SwarmMemory, and Swarmsight SSE events.
 - `allowed_hosts` restricts CDP browser navigation targets.
 - The CDP overlay runtime uses zero `.innerHTML` writes (CSP / Trusted-Types safe).
 - Core Python runtime has zero required third-party dependencies, and Rust native crates (`psycursis-core`, `psycursis-overlay`) have zero external crates.

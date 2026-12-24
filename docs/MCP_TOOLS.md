@@ -287,7 +287,7 @@ Works on `cursor_click`, `cursor_type`, `cdp_navigate`, `cdp_press_key`, `cdp_se
 - **Moat Widener (`v8.6.0`, Additive Params, Still 75 Tools):**
   - Deep CDP diagnostics: `cdp_perf_audit(capture_trace=True, trace_duration_ms=1200, capture_heap=True, css_selector="#submit", include_lcp_breakdown=True, include_network_waterfall=True, include_findings=True)`.
   - W3C WebMCP & `smart_act`: `cdp_snapshot(format="webmcp")`, `cursor_batch(actions=[{"cursor_id": "c1", "action": "webmcp_call", "tool_name": "...", "arguments": {}}])`, `cursor_click(cursor_id="c1", intent="click Approve Release", verify_visual=True)`, `psycursis do webmcp [list|call]`, and `psycursis do act "<intent>" [--verify-visual]`.
-  - Upgraded `/watch` Mission Control & control routes: `GET /watch` (`Viewport`, `2D Map` aurora treemap, `3D Strata` isometric glass stack, streaming `fetch()` Bearer SSE & blob frames), plus Bearer-authenticated `GET /control/telemetry`, `GET/POST /control/webmcp`, and `POST /control/act`.
+  - Upgraded Swarmsight (`/watch`) & control routes: `GET /watch` (`Viewport`, `2D Map` aurora treemap, `3D Strata` isometric glass stack, streaming `fetch()` Bearer SSE & blob frames), plus Bearer-authenticated `GET /control/telemetry`, `GET/POST /control/webmcp`, and `POST /control/act`.
 
 - **Sure Click, Self-Checking Actions & Compaction (`v8.5.0–v8.5.2`, Still 75 Tools):**
   - Optional `expect` on `cursor_click`, `cursor_type`, `cdp_navigate`, `cdp_press_key`, `cdp_select_option`, and each `cursor_batch` action (`text`, `no_text`, `selector`, `no_selector`, `url`, `value`, `change`, `timeout_ms`) — polls visible DOM state only, never retries actions, and attaches `check` (`ok`, `missing`, `why`, changes, new errors/dialogs).

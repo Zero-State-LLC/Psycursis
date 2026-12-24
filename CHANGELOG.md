@@ -6,6 +6,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Changed
+- **The `/watch` console is now called Swarmsight (previously "Mission Control"):** Renamed in the console's tab title, header badge and log, the Trace Cinema and Swarm Playground messages, tool and metric descriptions, and the docs. No interface changes: the `mission_control_status` tool, the `connectMissionControl` family in `examples/psycursis_fx.js`, and every `/watch`, `/events` and `/control/*` route keep their names. Release notes below keep the old name.
+
 ## [8.6.0] — 2026-12-24 ("Moat Widener")
 
 ### Added
