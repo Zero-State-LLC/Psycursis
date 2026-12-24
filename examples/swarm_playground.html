@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8" />
-<title>Psycursis v8.2 — Apex Lab &amp; Cognitive Whiteboard</title>
+<title>Psycursis — Apex Lab &amp; Cognitive Whiteboard</title>
 <link rel="stylesheet" href="psycursis_chrome.css" />
 <style>
   * { user-select: none; }
@@ -352,7 +352,7 @@
 <body class="psy-hud-left">
 <header>
   <div class="psy-hdr-group">
-    <span class="brand">PSYCURSIS <span>v8.2</span></span>
+    <span class="brand">PSYCURSIS <span>v8.5.1</span></span>
     <nav class="psy-nav-tabs" aria-label="Psycursis decks">
       <a href="obstacle_course.html">Obstacle Deck</a>
       <a href="swarm_playground.html" class="active">Playground &amp; Art</a>
@@ -397,7 +397,7 @@
     </div>
   </div>
   <div class="drawer-sec">
-    <div class="drawer-sec-title">Apex v8.2 (12D+)</div>
+    <div class="drawer-sec-title">Apex (12D+)</div>
     <div class="drawer-grid">
       <button class="tool" id="btn-webgl-warp">🌌 WebGL2 Warp</button>
       <button class="tool" id="btn-lead-intercept">🎯 Predict Lead</button>
@@ -545,7 +545,7 @@
 </main>
 
 <div id="psy-reel-banner" role="status" aria-live="polite" aria-label="Promo Director Reel">
-  <div id="psy-reel-kicker">PSYCURSIS v8.2 · FULL-CAPACITY REEL</div>
+  <div id="psy-reel-kicker">PSYCURSIS · FULL-CAPACITY REEL</div>
   <div id="psy-reel-title">READY</div>
   <div id="psy-reel-sub">Standalone Demo · Live Browser Telemetry</div>
   <div id="psy-reel-prog"><div id="psy-reel-prog-fill"></div></div>
@@ -1680,7 +1680,7 @@
   let reelProgTimer = null;
 
   const setReelBanner = (act, total, title, sub, durMs) => {
-    reelKicker.textContent = `ACT 0${act} / 0${total} · PSYCURSIS v8.2`;
+    reelKicker.textContent = `ACT 0${act} / 0${total} · PSYCURSIS`;
     reelTitle.textContent = title;
     reelSub.textContent = sub;
     reelBanner.classList.add('show');

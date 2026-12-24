@@ -6,6 +6,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Fixed
+- **Right Version On The Web Decks (`examples/*.html`, `examples/psycursis_fx.js`):** The three pages still said v8.2 and their quick guide v8.1. Each page now shows the version once, next to the logo, and a test fails when a release forgets it. Added 1 test in `tests/test_web_decks_package.py` (`python-unit: 231 -> 232`).
+- **Pawl's UI Check Can No Longer Hang (`examples/pawl_ui_qa_check.py`):** Its page server answered one connection at a time, so a spare connection that Chrome opens and leaves silent could block it for minutes. It now answers connections in parallel.
+
 ## [8.5.1] — 2026-12-23 ("Sure Click")
 
 ### Fixed

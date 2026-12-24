@@ -37,6 +37,15 @@ def test_every_file_the_decks_load_is_packaged() -> None:
     assert _packaged_files() == needed
 
 
+def test_decks_show_the_current_version_once() -> None:
+    version = (ROOT / "VERSION").read_text(encoding="utf-8").strip()
+    for name in sorted(_packaged_files()):
+        text = (EXAMPLES / name).read_text(encoding="utf-8")
+        text = re.sub(r"/\*.*?\*/", "", text, flags=re.DOTALL)  # comments may name older versions
+        shown = re.findall(r"psycursis\W{0,3}(?:<span>)?v(\d+(?:\.\d+)+)", text, flags=re.IGNORECASE)
+        assert shown == ([version] if name.endswith(".html") else []), f"{name} shows {shown}, not {version}"
+
+
 def test_installed_package_serves_its_own_decks(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     decks = tmp_path / "psycursis" / "decks"
     decks.mkdir(parents=True)

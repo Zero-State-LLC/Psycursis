@@ -176,8 +176,10 @@ def main() -> int:
         def log_message(self, format: str, *args: object) -> None:  # noqa: A002
             return None
 
-    class _Server(socketserver.TCPServer):
+    # One thread per connection: Chrome's silent spare connections must not block the page loads.
+    class _Server(socketserver.ThreadingTCPServer):
         allow_reuse_address = True
+        daemon_threads = True
 
     handler = functools.partial(_Quiet, directory=str(REPO_ROOT / "examples"))
     httpd = _Server(("127.0.0.1", 0), handler)
