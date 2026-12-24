@@ -8,6 +8,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 - **Web Decks That Always Load (`src/psycursis/cli.py`):** With `--serve-decks`, one silent browser connection no longer blocks every page. Chrome can open a spare connection and send nothing on it; the server answered one connection at a time, so pages could wait up to three minutes and `psycursis` could not exit. It now answers connections in parallel. The page server of `examples/overlay_bench.py` had the same problem and the same fix. Added 1 test in `tests/test_v8_launch_hardening.py` (`python-unit: 227 -> 228`).
+- **Browser Test That Sometimes Hung for Minutes (`tests/test_overlay_engine.py`):** Chrome can open a spare connection and send nothing on it. The test's page server answers one connection at a time, so a page load could wait up to three minutes, and the lease marker step then failed. The server now drops a connection that stays silent for half a second. No product code changes.
 
 ## [8.5.0] — 2026-12-23 ("Sure Click")
 

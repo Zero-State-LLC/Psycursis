@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import base64
+import http.client
 import http.server
 import re
 import shutil
@@ -214,6 +215,10 @@ def test_screenshot_refcounted_hide_and_error_restore() -> None:
 
 
 class _TestPagesHandler(http.server.BaseHTTPRequestHandler):
+    # Chrome sometimes opens a spare connection and sends nothing on it. The server answers one connection
+    # at a time, so without a limit every page waits until Chrome closes that connection, minutes later.
+    timeout = 0.5
+
     def do_GET(self) -> None:
         path = self.path.split("?", 1)[0]
         csp = None
@@ -318,6 +323,19 @@ async def _check_clicks_reach_the_page(cdp_url: str) -> None:
         finally:
             await second.close()
             await cdp.close()
+
+
+def test_page_server_answers_while_another_connection_stays_silent() -> None:
+    with socketserver.TCPServer(("127.0.0.1", 0), _TestPagesHandler) as httpd:
+        threading.Thread(target=httpd.serve_forever, daemon=True).start()
+        try:
+            with socket.create_connection(httpd.server_address):
+                page = http.client.HTTPConnection(*httpd.server_address, timeout=10)
+                page.request("GET", "/dark")
+                assert page.getresponse().status == 200
+                page.close()
+        finally:
+            httpd.shutdown()
 
 
 @pytest.mark.skipif(_find_runnable_browser() is None, reason="No runnable Chromium binary")

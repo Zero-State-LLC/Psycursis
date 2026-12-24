@@ -5,7 +5,7 @@
     "overlay-browser-e2e": {
       "failures": 0,
       "failing_ids": [],
-      "collected": 8,
+      "collected": 9,
       "identity": "ids",
       "confirmed_orders": 1,
       "collected_ids": [
@@ -15,6 +15,7 @@
         "tests/test_overlay_engine.py::test_live_chromium_overlay_matrix",
         "tests/test_overlay_engine.py::test_overlay_modules_load_and_packaged",
         "tests/test_overlay_engine.py::test_overlay_runtime_js_syntax_valid",
+        "tests/test_overlay_engine.py::test_page_server_answers_while_another_connection_stays_silent",
         "tests/test_overlay_engine.py::test_screenshot_refcounted_hide_and_error_restore",
         "tests/test_overlay_engine.py::test_visual_queue_ordered_and_non_blocking_in_hybrid_mode"
       ],
