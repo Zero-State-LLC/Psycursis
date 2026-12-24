@@ -469,9 +469,12 @@ def test_live_chromium_overlay_matrix() -> None:
                         window.__psycursis.setSignal(102, { lease_ttl_ms: 500, load: 0.8, stress: 0.9, ttl_ms: 450, guarded_rects: [{ x: 100, y: 100, w: 120, h: 60 }] });
                         window.__psycursis.setSignal(null, { fault_level: 0.7, ttl_ms: 450, ink_pulse: { x: 320, y: 240, vx: 200, vy: -80, color: '#22d3ee' } });
                         window.__psycursis.setCursorMeta(101, { state: 'escalated', confidence: 0.55, latency_ms: 680 }, '#f59e0b', 'AI-01');
+                        window.__semanticsWhenSet = window.__psycursis.semanticState();
                     })()""",
                 )
                 sem = await _eval(cdp, "window.__psycursis.semanticState()")
+                # The lease lasts only 500 ms, and a slow machine can pause longer than that before the line above
+                sem = await _eval(cdp, "window.__semanticsWhenSet")
                 assert sem["signals_seen"] >= 3
                 assert sem["human_bubble"] is True
                 assert sem["guarded_rects"] == 1
@@ -636,6 +639,7 @@ def test_live_chromium_overlay_matrix() -> None:
                 await cdp.close()
 
         asyncio.run(_run())
+        _check_self_checking_actions(browser["cdp_url"])
     finally:
         proc.terminate()
         try:
@@ -643,5 +647,123 @@ def test_live_chromium_overlay_matrix() -> None:
         except subprocess.TimeoutExpired:
             proc.kill()
         shutil.rmtree(browser["user_data_dir"], ignore_errors=True)
+        httpd.shutdown()
+        httpd.server_close()
+
+
+_CHECKS_PAGE = """<!doctype html><title>Shop</title><style>h1{text-transform:uppercase}</style>
+<h1>Shop</h1><div hidden>Order confirmed</div><script>const receipt = 'Receipt ready';</script>
+<p id=count>0 items</p><div id=spin>Loading</div>
+<button id=add onclick="setTimeout(() => { count.textContent = '1 item'; }, 200)">Add</button>
+<button id=dead>Dead</button><button id=boom onclick="missingFunction()">Boom</button>
+<button id=load onclick="setTimeout(() => spin.remove(), 200)">Load</button>
+<input id=name><input id=digits oninput="setTimeout(() => { this.value = this.value.replace(/[^0-9]/g, ''); }, 20)">
+<label><input type=checkbox id=agree>Agree</label>
+<select id=country><option value=ca>Canada<option value=fr>France</select>
+<div id=host></div><iframe srcdoc="<p>Frame words</p>" width=200 height=50></iframe><a id=next href="/next">Next</a>
+<script>
+const inner = document.createElement('button');
+inner.id = 'inner'; inner.textContent = 'Shadow go'; inner.onclick = () => { inner.textContent = 'Shadow done'; };
+host.attachShadow({ mode: 'open' }).append(inner);
+</script>"""
+
+
+class _ChecksPageHandler(_TestPagesHandler):
+    def do_GET(self) -> None:
+        if self.path not in ("/", "/next"):
+            super().do_GET()
+            return
+        if self.path == "/next":
+            time.sleep(0.2)
+        raw = (_CHECKS_PAGE if self.path == "/" else "<!doctype html><h1>Page two</h1>").encode("utf-8")
+        self.send_response(200)
+        self.send_header("Content-Type", "text/html; charset=utf-8")
+        self.send_header("Content-Length", str(len(raw)))
+        self.end_headers()
+        self.wfile.write(raw)
+
+
+def _check_self_checking_actions(cdp_url: str) -> None:
+    """`expect` only trusts what a person could see, in a real page. Part of the live Chromium test."""
+    httpd = http.server.ThreadingHTTPServer(("127.0.0.1", 0), _ChecksPageHandler)
+    threading.Thread(target=httpd.serve_forever, daemon=True).start()
+    base_url = f"http://127.0.0.1:{httpd.server_address[1]}"
+
+    async def _run() -> None:
+        cdp = CdpMultiPointerBackend(cdp_url, mode="hybrid")
+        await cdp.start()
+        coord = MultiCursorCoordinator(MockMultiCursorBackend(latency_ms=0.0), cdp_backend=cdp)
+        await coord.init_pool(count=1)
+
+        async def _at(element: str) -> dict[str, float]:
+            js = f"(() => {{ const r = {element}.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; }})()"
+            x, y = (await cdp.send("Runtime.evaluate", {"expression": js, "returnByValue": True}))["result"]["value"]
+            return {"x": x, "y": y}
+
+        async def _do(element: str, expect: dict[str, Any], **action: Any) -> dict[str, Any]:
+            spec = {"cursor_id": "c1", "action": "click", **await _at(element), **action, "expect": expect}
+            return (await coord.batch([spec]))["results"][0]["check"]
+
+        try:
+            opened = await coord.act_and_check(
+                lambda: coord.cdp_navigate(f"{base_url}/"), {"text": "shop", "url": base_url}, kind="cdp_navigate"
+            )
+            assert opened["ok"] is True and opened["check"]["ok"] is True, opened
+
+            # The result arrives later, and the report names it. Case set by CSS does not matter.
+            check = await _do("add", {"text": "1 ITEM"})
+            assert check["ok"] is True and check["changes"] == {"appeared": ["1 item"], "gone": ["0 items"]}, check
+            check = await _do("load", {"no_text": "Loading", "no_selector": "#spin"})
+            assert check["ok"] is True and "already_true" not in check, check
+
+            # Silent failures are caught, with the reason
+            check = await _do("dead", {"change": True, "timeout_ms": 300})
+            assert check["ok"] is False and check["missing"] == {"change": "no visible text, address or field changed"}, check
+            check = await _do("boom", {"change": True, "timeout_ms": 300})
+            assert check["ok"] is False and "missingFunction is not defined" in check["page_errors"][0]["text"], check
+            check = await _do("dead", {"text": "Order confirmed", "timeout_ms": 0})
+            assert check["missing"] == {"text": "on the page, but not visible"}, check
+            check = await _do("dead", {"selector": "div[hidden]", "timeout_ms": 0})
+            assert check["missing"] == {"selector": "on the page, but not visible"}, check
+            check = await _do("dead", {"text": "Receipt ready", "timeout_ms": 0})
+            assert check["missing"] == {"text": "not on the page"}, "words in a script are not on the page"
+            check = await _do("dead", {"text": "1 item"})
+            assert check["ok"] is True and check["already_true"] == ["text"], check
+
+            # Fields: the value that stayed, not the value that was sent
+            check = await _do("document.getElementById('name')", {"value": "Ada"}, action="type", text="Ada")
+            assert check["ok"] is True, check
+            check = await _do("digits", {"value": "abc", "timeout_ms": 400}, action="type", text="abc")
+            assert check["missing"] == {"value": "the field holds something else"}, check
+            assert "abc" not in str(check), "a field's value is never repeated: it may be a password"
+            check = await _do("agree", {"change": True, "selector": "#agree:checked"})
+            assert check["ok"] is True and check["changes"] == {"controls": "a field or button changed state"}, check
+            elements = (await cdp.snapshot_dom())["elements"]
+            select_ref = next(e["ref"] for e in elements if e.get("tag") == "select")
+            chosen = await coord.act_and_check(
+                lambda: coord.cdp_select_option("c1", select_ref, "fr"),
+                {"value": "France"}, kind="cdp_select_option", cursor_id="c1", ref=select_ref,
+            )
+            assert chosen["check"]["ok"] is True, chosen
+
+            # Shadow DOM, frames, an invalid selector, and a link that leaves the page
+            check = await _do("host.shadowRoot.getElementById('inner')", {"text": "Shadow done", "selector": "#inner"})
+            assert check["ok"] is True, check
+            assert (await _do("dead", {"text": "Frame words"}))["ok"] is True
+            with pytest.raises(ValueError, match="invalid CSS selector. Nothing was done"):
+                await _do("add", {"selector": "##"})
+            click = {"cursor_id": "c1", "action": "click", **await _at("agree")}
+            with pytest.raises(ValueError, match="invalid CSS selector. Nothing was done"):
+                await coord.batch([{**click, "expect": {"change": True}}, {**click, "expect": {"no_selector": "##"}}])
+            still = await cdp.send("Runtime.evaluate", {"expression": "agree.checked", "returnByValue": True})
+            assert still["result"]["value"] is True, "a bad selector must stop the batch before the first click"
+            check = await _do("next", {"text": "Page two", "url": "/next"})
+            assert check["ok"] is True and check["changes"]["url"] == f"{base_url}/next", check
+        finally:
+            await cdp.close()
+
+    try:
+        asyncio.run(_run())
+    finally:
         httpd.shutdown()
         httpd.server_close()

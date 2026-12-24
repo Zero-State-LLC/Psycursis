@@ -139,6 +139,36 @@ Psycursis exposes **75 tools**, **14 live MCP resources**, and **5 workflow prom
 }
 ```
 
+### 5. Actions That Check Themselves (`expect`)
+
+Say what the page should show, and the same call reports whether it did. No second snapshot is needed.
+
+```json
+{
+  "tool": "cursor_click",
+  "arguments": { "cursor_id": "c1", "ref": "e7", "expect": { "text": "1 item in cart" } }
+}
+// -> "check": { "ok": true, "waited_ms": 240,
+//               "changes": { "appeared": ["1 item in cart"], "gone": ["Your cart is empty"] } }
+```
+
+Works on `cursor_click`, `cursor_type`, `cdp_navigate`, `cdp_press_key`, `cdp_select_option`, and on each action of `cursor_batch`. It needs a browser page.
+
+| Condition | Holds when |
+|---|---|
+| `text` / `no_text` | The words are visible / not visible (upper and lower case and spacing are ignored) |
+| `selector` / `no_selector` | A visible element matches / none does (`#agree:checked` works for checkboxes) |
+| `url` | The address contains this |
+| `value` | The field that was used, or else the focused one, holds exactly this |
+| `change: true` | Visible text, the address, or the state of a field or button changed. Images, colors and layout are not compared |
+| `timeout_ms` | How long to wait for all of them (default 3000, at most 30000) |
+
+- **Only what a person could see counts.** Hidden markup and scripts do not. Shadow DOM and same-origin frames do; frames from other sites are not read.
+- **`ok: false`** comes with `missing` and the reason, plus any new `page_errors`, `failed_requests` and `dialogs`. The action itself is never repeated.
+- **`already_true`** lists conditions that held before the action, so they prove nothing about it.
+- **`changes`** describes the whole page. When several cursors act on one page at once, it can include what the others did.
+- A mistake in `expect` is reported before anything is done; in a batch, before any cursor acts.
+
 ## Orbital v4.0 Tools & Resources
 
 | Group | Tool / Resource | Purpose |

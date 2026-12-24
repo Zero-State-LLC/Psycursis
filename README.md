@@ -164,6 +164,7 @@ An honest look at how Psycursis fits alongside other browser and computer-use to
 | Problem | How Psycursis Helps |
 |---|---|
 | Sequential `screenshot → think → click` loops waste 6–10 turns | **1-turn parallel batching** (`cursor_batch`, `fill_form_parallel`) with compact `ref` targeting and `observe: true` deltas |
+| Clicks fail silently, so every step needs a second look | **Self-checking actions** (`expect` on clicks, typing, navigation and batches): one call acts, waits for the visible result, and reports what changed or what is missing |
 | Parallel subagents hijack each other's cursors and drags | **Colored labeled sessions** (`AI-01`..`AI-64`) + **region/pane leases with TTL expiry** (`cursor_lease` / `enforce_leases`) |
 | Single-tab automation bottlenecks research & QA | **Multi-tab CDP pool** (`1 cursor = 1 tab`) + **isolated persona contexts** + **OOPIF flattened sessions** + **CSP-safe overlay** |
 | Single-cursor E2E tests miss concurrency bugs | **Barrier-synchronized race harness** (`qa_race_test`) capturing **HTTP 4xx/5xx & console errors** + **`cdp_perf_audit`** Core Web Vitals |

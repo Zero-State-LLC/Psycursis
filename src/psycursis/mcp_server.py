@@ -13,6 +13,7 @@ from .mcp_schemas import (
     _PROMPT_DEFINITIONS,
     _RESOURCE_DEFINITIONS,
     _SUPPORTED_PROTOCOLS,
+    CHECKED_TOOLS,
     TOOL_DEFINITIONS,
     TOOL_PROFILES,
     _render_prompt,
@@ -726,8 +727,29 @@ class MultiCursorMcpServer:
             )
         return None
 
+    async def _call_checked(
+        self, name: str, args: dict[str, Any], target: TargetWindow | None
+    ) -> dict[str, Any]:
+        """Run a tool that was given `expect`, and report whether the page showed it."""
+        if name not in CHECKED_TOOLS:
+            raise ValueError(
+                f"{name} does not support expect, so nothing was done. Supported: "
+                f"{', '.join(sorted(CHECKED_TOOLS))}, and each action of cursor_batch."
+            )
+        plain = {k: v for k, v in args.items() if k != "expect"}
+        return await self.coordinator.act_and_check(
+            lambda: self._call_tool(name, plain),
+            args["expect"],
+            kind=name,
+            cursor_id=args.get("cursor_id"),
+            target=target,
+            ref=args.get("ref"),
+        )
+
     async def _call_tool(self, name: str, args: dict[str, Any]) -> dict[str, Any]:
         target = TargetWindow.from_dict(args.get("target"))
+        if args.get("expect") is not None:
+            return await self._call_checked(name, args, target)
         for dispatcher in (
             self._call_pool_cursor_tool,
             self._call_cdp_core_tool,

@@ -6,6 +6,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Added
+- **Self-Checking Actions (`src/psycursis/action_checks.py`):** `cursor_click`, `cursor_type`, `cdp_navigate`, `cdp_press_key`, `cdp_select_option` and each `cursor_batch` action accept an optional `expect` (`text`, `no_text`, `selector`, `no_selector`, `url`, `value`, `change`, `timeout_ms`). The call waits until the page visibly shows it and adds `check` with `ok`, what is `missing` and why, what changed, and new page errors, failed requests and dialogs. Hidden markup and scripts never count, and actions are never repeated. Still 75 tools; actions without `expect` are unchanged. Page errors now name the error instead of only saying "Uncaught".
+
 ### Fixed
 - **Browser Clicks That Always Arrive (`src/psycursis/backends/cdp.py`, `coordinator.py`, `overlay/03_dom_api.js`):**
   - Simultaneous clicks in `hybrid` mode (6 cursors, 0 of 90 clicks arrived, all reported `ok`) and simultaneous taps in `touch` mode no longer cancel each other. A page has one real mouse, so clicks, single drags and focus-then-type now take turns on it, also with clicks from `/watch` and from a second connection to the same page. Moves, scrolls and `pointer` mode stay parallel.

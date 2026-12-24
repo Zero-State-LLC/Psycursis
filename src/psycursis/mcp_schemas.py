@@ -124,6 +124,24 @@ _TARGET_SCHEMA: dict[str, Any] = {
     },
 }
 
+_EXPECT_SCHEMA: dict[str, Any] = {
+    "type": "object",
+    "description": (
+        "Wait until the page visibly shows all of this, then add `check`: ok, missing, changes. "
+        "value: what the field holds. change: any visible text, address or field state."
+    ),
+    "properties": {
+        **{k: {"type": "string"} for k in ("text", "no_text", "selector", "no_selector", "url", "value")},
+        "change": {"type": "boolean"},
+        "timeout_ms": {"type": "integer"},
+    },
+}
+
+# Tools that accept `expect`. cursor_batch accepts it on each of its actions.
+CHECKED_TOOLS = frozenset(
+    {"cursor_click", "cursor_type", "cdp_navigate", "cdp_press_key", "cdp_select_option"}
+)
+
 _BOUNDS_SCHEMA: dict[str, Any] = {
     "type": "object",
     "required": ["x", "y", "width", "height"],
@@ -238,6 +256,7 @@ TOOL_DEFINITIONS: list[dict[str, Any]] = [
                 "button": {"type": "string", "enum": ["left", "right", "middle"], "default": "left"},
                 "clicks": {"type": "integer", "minimum": 1, "maximum": 10, "default": 1},
                 "owner": {"type": "string"},
+                "expect": _EXPECT_SCHEMA,
                 "target": _TARGET_SCHEMA,
             },
         },
@@ -293,6 +312,7 @@ TOOL_DEFINITIONS: list[dict[str, Any]] = [
                 "x": {"type": "number"},
                 "y": {"type": "number"},
                 "owner": {"type": "string"},
+                "expect": _EXPECT_SCHEMA,
                 "target": _TARGET_SCHEMA,
             },
         },
@@ -334,6 +354,7 @@ TOOL_DEFINITIONS: list[dict[str, Any]] = [
                             "ref": {"type": "string"},
                             "text": {"type": "string"},
                             "owner": {"type": "string"},
+                            "expect": {**_EXPECT_SCHEMA, "description": "As in cursor_click."},
                             "target": _TARGET_SCHEMA,
                         },
                     },
@@ -588,6 +609,7 @@ TOOL_DEFINITIONS: list[dict[str, Any]] = [
                 "url": {"type": "string"},
                 "cursor_id": {"type": "string"},
                 "wait_ms": {"type": "integer", "minimum": 0, "default": 8000},
+                "expect": _EXPECT_SCHEMA,
             },
         },
     },
@@ -628,6 +650,7 @@ TOOL_DEFINITIONS: list[dict[str, Any]] = [
                 "cursor_id": {"type": "string"},
                 "key": {"type": "string"},
                 "modifiers": {"type": "array", "items": {"type": "string"}},
+                "expect": _EXPECT_SCHEMA,
             },
         },
     },
@@ -641,6 +664,7 @@ TOOL_DEFINITIONS: list[dict[str, Any]] = [
                 "cursor_id": {"type": "string"},
                 "ref": {"type": "string"},
                 "value": {"type": "string"},
+                "expect": _EXPECT_SCHEMA,
             },
         },
     },

@@ -505,9 +505,12 @@ class CdpMultiPointerBackend:
                     self._schedule_dialog_dismiss(self.auto_accept_dialogs)
                 elif method == "Runtime.exceptionThrown":
                     details = params.get("exceptionDetails") or {}
+                    text = str(details.get("text", "uncaught exception"))
+                    # "Uncaught" alone says nothing: the description names the error, then lists the stack.
+                    reason = str((details.get("exception") or {}).get("description") or "").split("\n")[0]
                     self.console_errors.append(
                         {
-                            "text": str(details.get("text", "uncaught exception"))[:300],
+                            "text": (f"{text}: {reason}" if reason and reason not in text else text)[:300],
                             "url": details.get("url"),
                             "line": details.get("lineNumber"),
                         }
