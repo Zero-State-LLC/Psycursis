@@ -9,10 +9,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 ### Fixed
 - **Browser Clicks That Always Arrive (`src/psycursis/backends/cdp.py`, `coordinator.py`, `overlay/03_dom_api.js`):**
   - Simultaneous clicks in `hybrid` mode (6 cursors, 0 of 90 clicks arrived, all reported `ok`) and simultaneous taps in `touch` mode no longer cancel each other. A page has one real mouse, so clicks, single drags and focus-then-type now take turns on it, also with clicks from `/watch` and from a second connection to the same page. Moves, scrolls and `pointer` mode stay parallel.
-  - `cursor_click` and `cursor_batch` honour `button` and `clicks` on browser pages: right-clicks raise `contextmenu` and double-clicks raise `dblclick` in `hybrid` and `pointer` mode. `touch` mode double-taps, and refuses right- and middle-clicks with an error.
+  - `cursor_click` and `cursor_batch` honour `button` and `clicks` on browser pages: right-clicks raise `contextmenu` and double-clicks raise `dblclick` in `hybrid` and `pointer` mode. `touch` mode double-taps, and refuses right- and middle-clicks with an error. One action can click at most 10 times on a browser page; more is refused with an error.
   - `pointer` mode clicks, types, drags and scrolls inside open shadow roots.
   - A page that needs more than 1.5 s to handle a click is no longer clicked a second time; the result has a `note` instead.
-  - Added 8 tests in `tests/test_click_delivery.py` (`python-unit: 204 -> 212`) and live Chromium block #9 in `tests/test_overlay_engine.py`.
+  - Added 10 tests in `tests/test_click_delivery.py` (`python-unit: 204 -> 214`) and live Chromium block #9 in `tests/test_overlay_engine.py`.
 
 ## [8.4.0] — 2026-12-23 ("Browser-Beast")
 

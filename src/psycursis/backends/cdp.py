@@ -87,6 +87,8 @@ _MODIFIER_BITS = {"alt": 1, "ctrl": 2, "control": 2, "meta": 4, "cmd": 4, "comma
 _MOUSE_LOCKS: weakref.WeakValueDictionary[tuple[int, str], asyncio.Lock] = weakref.WeakValueDictionary()
 
 _BUTTONS = {"left": 0, "middle": 1, "right": 2}
+# Every click of one action is sent at once, so a huge count would exhaust the server or stall the page
+_MAX_CLICKS = 10
 
 
 class CdpMultiPointerBackend:
@@ -864,6 +866,8 @@ class CdpMultiPointerBackend:
             raise ValueError(f"Unsupported button {button!r} (expected 'left', 'right' or 'middle')")
         if clicks < 1:
             raise ValueError(f"clicks must be at least 1, not {clicks}")
+        if clicks > _MAX_CLICKS:
+            raise ValueError(f"clicks must be at most {_MAX_CLICKS} on a browser page, not {clicks}")
         if self.mode == "hybrid":
             return await self._hybrid_click(slot, x, y, button, clicks)
         if self.mode == "pointer":

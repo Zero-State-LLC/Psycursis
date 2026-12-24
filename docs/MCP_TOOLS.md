@@ -11,7 +11,7 @@ Psycursis exposes **75 tools**, **14 live MCP resources**, and **5 workflow prom
 | | `pool_capabilities` | Honest OS/display/target capability probe and active `parallel_drag_mode` |
 | | `pool_close` | Release cursors, leases, CDP tabs, MPX masters, and shut down backends |
 | **Actions** | `cursor_move` | Move a cursor concurrently (supports smooth `steps` & `duration_ms`) |
-| | `cursor_click` | Click via AX `element_token` (parallel), DOM `ref`, or `(x, y)`; `button` and `clicks` for right-, middle- and double-clicks (`touch` mode: left only) |
+| | `cursor_click` | Click via AX `element_token` (parallel), DOM `ref`, or `(x, y)`; `button` and `clicks` (at most 10) for right-, middle- and double-clicks (`touch` mode: left only) |
 | | `cursor_drag` | Single-cursor interpolated drag |
 | | `cursor_scroll` | Scroll at `(x, y)` with `(dx, dy)` |
 | | `cursor_type` | Type/set value via DOM `ref`, `(x, y)`, or AX `element_token` |

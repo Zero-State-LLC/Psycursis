@@ -10,6 +10,7 @@ import pytest
 from psycursis.backends.cdp import CdpMultiPointerBackend
 from psycursis.backends.mock import MockMultiCursorBackend
 from psycursis.coordinator import MultiCursorCoordinator
+from psycursis.mcp_schemas import TOOL_DEFINITIONS
 
 _MOUSE, _TOUCH = "Input.dispatchMouseEvent", "Input.dispatchTouchEvent"
 
@@ -121,8 +122,9 @@ def test_button_and_click_count_reach_the_page() -> None:
         ("touch", {"button": "middle"}, "middle-click is not possible in touch mode"),
         ("hybrid", {"button": "wheel"}, "Unsupported button 'wheel'"),
         ("pointer", {"clicks": 0}, "clicks must be at least 1"),
+        ("hybrid", {"clicks": 11}, "clicks must be at most 10 on a browser page, not 11"),
     ],
-    ids=["touch-right", "touch-middle", "unknown-button", "no-clicks"],
+    ids=["touch-right", "touch-middle", "unknown-button", "no-clicks", "too-many-clicks"],
 )
 def test_impossible_clicks_are_refused_before_anything_is_sent(mode: str, action: dict[str, Any], error: str) -> None:
     async def _run() -> None:
@@ -131,6 +133,21 @@ def test_impossible_clicks_are_refused_before_anything_is_sent(mode: str, action
         with pytest.raises(ValueError, match=error):
             await page.coord.batch([_click(1, **action)])
         assert page.events(_MOUSE) == page.events(_TOUCH) == page.page_clicks() == []
+
+    asyncio.run(_run())
+
+
+def test_the_most_clicks_the_tools_offer_all_arrive() -> None:
+    schemas = {tool["name"]: tool["inputSchema"]["properties"] for tool in TOOL_DEFINITIONS}
+    most = schemas["cursor_click"]["clicks"]["maximum"]
+    assert schemas["cursor_batch"]["actions"]["items"]["properties"]["clicks"]["maximum"] == most
+
+    async def _run() -> None:
+        for mode, method, kind in (("hybrid", _MOUSE, "mousePressed"), ("touch", _TOUCH, "touchStart")):
+            page = _Page(mode)
+            await page.coord.init_pool(count=1)
+            await page.coord.click("c1", x=5, y=5, clicks=most)
+            assert len([e for e in page.events(method, "type") if e[0] == kind]) == most, mode
 
     asyncio.run(_run())
 
