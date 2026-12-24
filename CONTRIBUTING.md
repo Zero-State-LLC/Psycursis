@@ -52,7 +52,8 @@ Psycursis follows [Semantic Versioning](https://semver.org/). Runtime Python cod
 6. `skills/psycursis/SKILL.md` (`version:`)
 7. `Dockerfile` (`org.opencontainers.image.version`)
 8. `rust/psycursis-core/Cargo.toml`, `rust/psycursis-core/src/lib.rs`, `rust/psycursis-core/src/main.rs`, and `rust/psycursis-overlay/Cargo.toml`
-9. `CHANGELOG.md` (promote `[Unreleased]` into a dated release section)
+9. `examples/obstacle_course.html`, `examples/swarm_playground.html`, and `examples/trace_cinema.html` (version next to the logo)
+10. `CHANGELOG.md` (promote `[Unreleased]` into a dated release section)
 
 Also update the version badge, highlight banner, and Docker tags in `README.md`, then tag the release commit:
 
