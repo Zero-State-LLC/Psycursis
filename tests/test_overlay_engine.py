@@ -241,6 +241,85 @@ class _TestPagesHandler(http.server.BaseHTTPRequestHandler):
         return
 
 
+_CLICK_PAGE = """data:text/html,<!doctype html><body><div id=host style="position:absolute;left:20px;top:200px"></div><script>
+window.seen = []; window.at = (t) => seen.filter((s) => s.startsWith(t + ' ')).map((s) => s.slice(t.length + 1)).sort().join();
+for (const t of ['click', 'dblclick', 'contextmenu']) addEventListener(t, (e) => { const n = e.composedPath()[0]; if (n.matches('button,input')) seen.push(t + ' ' + n.id); }, true);
+const add = (root, tag, id, x, y) => { const n = document.createElement(tag); n.id = id; n.style.cssText = `position:absolute;box-sizing:border-box;width:80px;height:40px;left:${x}px;top:${y}px`; root.append(n); };
+for (let i = 1; i <= 6; i++) { add(document.body, 'button', 'b' + i, i * 100, 20); add(document.body, 'input', 't' + i, i * 100, 90); }
+add(document.body, 'div', 'box', 20, 320); box.style.background = 'teal';
+box.onmousedown = () => { onmousemove = (e) => { box.style.top = e.clientY - 20 + 'px'; }; onmouseup = () => { onmousemove = null; }; };
+const inside = host.attachShadow({ mode: 'open' });
+add(inside, 'button', 'inner', 0, 0); add(inside, 'input', 'field', 0, 60);
+</script>"""
+
+
+async def _check_clicks_reach_the_page(cdp_url: str) -> None:
+    """Every kind of click arrives exactly once in a real page. Part of the live Chromium test."""
+    from psycursis.hitl_watch import handle_hitl_input
+
+    six = [f"b{i}" for i in range(1, 7)]
+    for mode in ("hybrid", "pointer", "touch"):
+        cdp = CdpMultiPointerBackend(cdp_url, mode=mode)
+        second = CdpMultiPointerBackend(cdp_url, mode=mode)
+        await cdp.start()
+        coord = MultiCursorCoordinator(MockMultiCursorBackend(latency_ms=0.0), cdp_backend=cdp)
+        await coord.init_pool(count=6)
+
+        async def _js(expr: str) -> Any:
+            r = await cdp.send("Runtime.evaluate", {"expression": expr, "returnByValue": True})
+            return r.get("result", {}).get("value")
+
+        async def _seen(kind: str, wanted: list[str]) -> None:
+            expected = ",".join(sorted(wanted))
+            deadline = time.monotonic() + 3.0
+            while (got := await _js(f"at('{kind}')")) != expected and time.monotonic() < deadline:
+                await asyncio.sleep(0.05)
+            assert got == expected, f"{mode} mode, {kind}: page saw {got!r}, expected {expected!r}"
+
+        def _on(i: int, action: str = "click", y: float = 40, **extra: Any) -> dict[str, Any]:
+            return {"action": action, "cursor_id": f"c{i}", "x": i * 100 + 40, "y": y, **extra}
+
+        try:
+            await cdp.navigate(_CLICK_PAGE)
+            for _ in range(5):
+                await coord.batch([_on(i) for i in range(1, 7)])
+            await _seen("click", six * 5)
+
+            # A button inside an open shadow root
+            await _js("seen.length = 0")
+            await coord.click("c1", x=65, y=220)
+            await _seen("click", ["inner"])
+            if mode == "touch":
+                with pytest.raises(ValueError, match="not possible in touch mode"):
+                    await coord.click("c1", x=140, y=40, button="right")
+                continue
+            await coord.type_text("c1", text="deep", x=65, y=280)
+            assert await _js("host.shadowRoot.getElementById('field').value") == "deep"
+
+            await _js("seen.length = 0")
+            await coord.batch([_on(1, button="right"), _on(2, clicks=2), _on(3)])
+            await _seen("contextmenu", ["b1"])
+            await _seen("dblclick", ["b2"])
+            await _seen("click", ["b2", "b2", "b3"])
+
+            if mode == "hybrid":
+                # Agents, a person on /watch and a second connection all share this page's one real mouse
+                await _js("seen.length = 0")
+                await second.start()
+                drag = {"action": "drag", "cursor_id": "c1", "from_x": 60, "from_y": 340, "to_x": 60, "to_y": 520, "steps": 6, "duration_ms": 90}
+                await asyncio.gather(
+                    coord.batch([drag, _on(2), _on(3), _on(4, "type", y=110, text="four"), _on(5, "type", y=110, text="five")]),
+                    handle_hitl_input(coord, {"type": "click", "x": 640, "y": 40}),
+                    second.click(coord.slots["c1"], 140, 40),
+                )
+                await _seen("click", ["b1", "b2", "b3", "b6", "t4", "t5"])
+                assert await _js("[t4.value, t5.value].join()") == "four,five"
+                assert await _js("box.offsetTop") > 440, "Another cursor broke the drag"
+        finally:
+            await second.close()
+            await cdp.close()
+
+
 @pytest.mark.skipif(_find_runnable_browser() is None, reason="No runnable Chromium binary")
 def test_live_chromium_overlay_matrix() -> None:
     socketserver.TCPServer.allow_reuse_address = True
@@ -550,6 +629,9 @@ def test_live_chromium_overlay_matrix() -> None:
                     b64_png=raw_shot["data_base64"]
                 )[1:]
                 assert cdp.get_telemetry()["console_errors"] == []
+
+                # 9. Simultaneous, right, double and shadow DOM clicks all reach the page
+                await _check_clicks_reach_the_page(browser["cdp_url"])
             finally:
                 await cdp.close()
 

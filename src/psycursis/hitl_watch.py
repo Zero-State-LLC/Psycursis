@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import contextlib
 import json
 from typing import Any
 
@@ -129,15 +130,17 @@ async def handle_hitl_input(coord: Any, data: dict[str, Any]) -> dict[str, Any]:
         except Exception:
             pass
         if kind == "click":
-            await cdp.send("Input.dispatchMouseEvent", {"type": "mouseMoved", "x": x, "y": y})
-            await cdp.send(
-                "Input.dispatchMouseEvent",
-                {"type": "mousePressed", "x": x, "y": y, "button": "left", "clickCount": 1},
-            )
-            await cdp.send(
-                "Input.dispatchMouseEvent",
-                {"type": "mouseReleased", "x": x, "y": y, "button": "left", "clickCount": 1},
-            )
+            # The person clicks with the same real mouse as the agents, so take turns with them.
+            async with getattr(cdp, "mouse_lock", None) or contextlib.nullcontext():
+                await cdp.send("Input.dispatchMouseEvent", {"type": "mouseMoved", "x": x, "y": y})
+                await cdp.send(
+                    "Input.dispatchMouseEvent",
+                    {"type": "mousePressed", "x": x, "y": y, "button": "left", "clickCount": 1},
+                )
+                await cdp.send(
+                    "Input.dispatchMouseEvent",
+                    {"type": "mouseReleased", "x": x, "y": y, "button": "left", "clickCount": 1},
+                )
         elif kind == "move":
             await cdp.send("Input.dispatchMouseEvent", {"type": "mouseMoved", "x": x, "y": y})
         elif kind == "down":

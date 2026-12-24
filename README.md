@@ -4,7 +4,7 @@
 
 ### Cross-platform multi-cursor AI swarm MCP server
 
-[![Version](https://img.shields.io/badge/version-8.3.0-ec4899?style=for-the-badge)](./VERSION)
+[![Version](https://img.shields.io/badge/version-8.4.0-ec4899?style=for-the-badge)](./VERSION)
 [![CI](https://img.shields.io/github/actions/workflow/status/Zero-State-LLC/Psycursis/ci.yml?branch=main&label=CI&style=for-the-badge)](./.github/workflows/ci.yml)
 [![Pawl Ratchet](https://img.shields.io/github/actions/workflow/status/Zero-State-LLC/Psycursis/pawl.yml?branch=main&label=Pawl%20Ratchet&style=for-the-badge)](./.github/workflows/pawl.yml)
 [![AG-UI 1.0](https://img.shields.io/badge/AG--UI-1.0%20SSE-6366f1?style=for-the-badge)](./docs/AG_UI_AND_PAWL.md)
@@ -59,7 +59,7 @@ psycursis do status && psycursis do snap -i -c && psycursis do annotate "click s
 psycursis do click @e1 && psycursis do diff shot baseline_home && psycursis do stop
 ```
 
-> **v8.3.0 Glass Ratchet:** Modular zero-dep **WebGL2 visual engine** (`src/psycursis/overlay/`, closed ShadowRoot + `adoptedStyleSheets`, `0` idle rAF, `0 px` clean agent screenshots), two-way **AG-UI 1.0 SSE bridge** (`GET /events?format=ag-ui`, `POST /ag-ui`, `examples/ag_ui_demo_server.py`), live **Pawl × WebGL2 ratchet containment cage & CI gate** (`pawl.toml`, `15_effect_ratchet.js`, deterministic `overlay_gl_draw_sites`), zero-crate **Win32 click-through layered overlay** (`psycursis-overlay`), and **3D Trace Cinema `.psycursis-diff.json` bundles**. All **75 MCP tools** (`core: 15 · browser: 35 · qa: 47 · full: 75`) carry MCP `annotations` with Rust **`abi=800`**.
+> **v8.4.0 Browser-Beast:** Compact **accessibility snapshots** (`cdp_snapshot(format="ax_compact")`), **annotated screenshots** and **named baseline diffs** (`cdp_screenshot`, `cdp_snapshot`), **video recording** (`trace_control`), an interactive **human-in-the-loop console** (`GET /watch`), **cached selectors** (`cdp_locate_healed`), **DevTools trace & heap diagnostics** (`cdp_perf_audit`), **encrypted auth profiles** (`cdp_state_checkpoint`), a local **CLI daemon** (`psycursis do …`), and live **lease, fault & healing signals across all 6 WebGL2 effects**. All **75 MCP tools** (`core: 15 · browser: 35 · qa: 47 · full: 75`) carry MCP `annotations` with Rust **`abi=800`**.
 
 ---
 
@@ -253,8 +253,8 @@ cargo build --release --manifest-path rust/psycursis-overlay/Cargo.toml
 ### Docker
 
 ```bash
-docker build -t psycursis:8.3.0 .
-docker run --rm -p 8790:8790 psycursis:8.3.0
+docker build -t psycursis:8.4.0 .
+docker run --rm -p 8790:8790 psycursis:8.4.0
 ```
 
 Paste the generated block into your MCP client (`mcp_config.json`, `~/.cursor/mcp.json`, Claude Code, etc.):

@@ -710,7 +710,7 @@ class MultiCursorCoordinator(
 
         # CDP pointer/touch events run concurrently on Chromium/Electron windows.
         if cdp is not None:
-            return await cdp.click(slot, cx, cy)
+            return await cdp.click(slot, cx, cy, button=button, clicks=clicks)
 
         # Native pixel click obeys conflict policy (SWITCHED uses atomic per-window mutex).
         async with self._maybe_lock_window(resolved):

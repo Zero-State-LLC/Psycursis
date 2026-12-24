@@ -8,6 +8,7 @@ import fnmatch
 import json
 import logging
 import time
+import weakref
 from collections import deque
 from collections.abc import Callable
 from pathlib import Path
@@ -82,6 +83,14 @@ _SPECIAL_KEYS: dict[str, tuple[str, int, str | None]] = {
 _MODIFIER_BITS = {"alt": 1, "ctrl": 2, "control": 2, "meta": 4, "cmd": 4, "command": 4, "shift": 8}
 
 
+# A page has one real mouse and one touch surface, even when two connections drive the same page.
+_MOUSE_LOCKS: weakref.WeakValueDictionary[tuple[int, str], asyncio.Lock] = weakref.WeakValueDictionary()
+
+_BUTTONS = {"left": 0, "middle": 1, "right": 2}
+# Every click of one action is sent at once, so a huge count would exhaust the server or stall the page
+_MAX_CLICKS = 10
+
+
 class CdpMultiPointerBackend:
     """Simultaneous multi-pointer, multi-touch, and trusted hybrid CDP backend."""
 
@@ -115,6 +124,8 @@ class CdpMultiPointerBackend:
         self._load_event = asyncio.Event()
         self._snapshot_lock = asyncio.Lock()
         self._focus_lock = asyncio.Lock()
+        # Held from press to release, so cursors never mix their events. Taken after `_focus_lock`.
+        self.mouse_lock = asyncio.Lock()
         self._last_snapshot: dict[str, Any] | None = None
         self._last_snapshot_ts: float = 0.0
         self.snapshot_eval_count: int = 0
@@ -149,6 +160,8 @@ class CdpMultiPointerBackend:
         ws_url = await resolve_cdp_ws_url(self.cdp_url)
         ws = AsyncWebSocketClient(ws_url)
         await ws.connect()
+        page = (id(asyncio.get_running_loop()), ws_url)
+        self.mouse_lock = _MOUSE_LOCKS.setdefault(page, self.mouse_lock)
         self._ws = ws
         self._reader_task = asyncio.create_task(self._read_loop())
         # Best-effort domain enables (tolerate minimal mock servers).
@@ -764,17 +777,12 @@ class CdpMultiPointerBackend:
                 f"window.__psycursis.visualMove({pid}, {x}, {y}, "
                 f"{json.dumps(slot.color)}, {json.dumps(slot.label)})"
             )
-            if time.monotonic() < self._bg_input_fallback_until:
+            moved = None
+            if time.monotonic() >= self._bg_input_fallback_until:
+                moved = await self._hover(x, y, timeout=0.6)
+            if moved is None:
                 return {"ok": True, "mode": "hybrid_bg_pointer", "cursor_id": slot.cursor_id, "x": x, "y": y}
-            try:
-                return await self.send(
-                    "Input.dispatchMouseEvent",
-                    {"type": "mouseMoved", "x": x, "y": y},
-                    timeout=0.6,
-                )
-            except asyncio.TimeoutError:
-                self._bg_input_fallback_until = time.monotonic() + 2.0
-                return {"ok": True, "mode": "hybrid_bg_pointer", "cursor_id": slot.cursor_id, "x": x, "y": y}
+            return moved
         if self.mode == "pointer":
             expr = (
                 f"window.__psycursis.move({pid}, {x}, {y}, "
@@ -782,6 +790,72 @@ class CdpMultiPointerBackend:
             )
             return await self._eval_runtime(expr)
         return {"ok": True, "mode": "touch", "cursor_id": slot.cursor_id, "x": x, "y": y}
+
+    async def _mouse_free(self) -> None:
+        """Wait until no cursor holds a button down. What the caller sends next still goes out first."""
+        async with self.mouse_lock:
+            pass
+
+    async def _hover(self, x: float, y: float, timeout: float) -> dict[str, Any] | None:
+        """Move the real mouse. None means the tab takes no input now, for example in the background."""
+        await self._mouse_free()
+        try:
+            return await self.send(
+                "Input.dispatchMouseEvent", {"type": "mouseMoved", "x": x, "y": y}, timeout=timeout
+            )
+        except asyncio.TimeoutError:
+            self._bg_input_fallback_until = time.monotonic() + 2.0
+            return None
+
+    async def _press_and_release(self, x: float, y: float, button: str, clicks: int) -> bool:
+        """Click with the real mouse while holding `mouse_lock`. False if the page is too busy to confirm.
+
+        Everything goes out at once, because waiting for each reply would cost every cursor a frame.
+        The page then has the events queued, so a click that is not confirmed must never be repeated.
+        """
+        events: list[dict[str, Any]] = [{"type": "mouseMoved"}]
+        for count in range(1, clicks + 1):
+            events.append({"type": "mousePressed", "button": button, "clickCount": count})
+            events.append({"type": "mouseReleased", "button": button, "clickCount": count})
+        try:
+            await asyncio.gather(
+                *(
+                    self.send("Input.dispatchMouseEvent", {**event, "x": x, "y": y}, timeout=1.5 * max(1, i))
+                    for i, event in enumerate(events)
+                )
+            )
+            return True
+        except asyncio.TimeoutError:
+            return False
+
+    async def _page_click(
+        self, slot: CursorSlot, x: float, y: float, button: str, clicks: int
+    ) -> dict[str, Any]:
+        return await self._eval_runtime(
+            f"window.__psycursis.click({self._pointer_id(slot)}, {x}, {y}, "
+            f"{json.dumps(slot.color)}, {json.dumps(slot.label)}, {_BUTTONS[button]}, {clicks})"
+        )
+
+    async def _hybrid_click(
+        self, slot: CursorSlot, x: float, y: float, button: str = "left", clicks: int = 1, text: str | None = None
+    ) -> dict[str, Any]:
+        """Click with the real mouse, then type `text` before another cursor can take the focus."""
+        self._enqueue_visual(
+            f"window.__psycursis.visualClick({self._pointer_id(slot)}, {x}, {y}, "
+            f"{json.dumps(slot.color)}, {json.dumps(slot.label)})"
+        )
+        if await self._hover(x, y, timeout=1.5) is None:
+            result = await self._page_click(slot, x, y, button, clicks)
+            if text is not None:
+                await self.send("Input.insertText", {"text": text})
+            return result
+        result = {"ok": True, "mode": "hybrid", "cursor_id": slot.cursor_id, "x": x, "y": y}
+        async with self.mouse_lock:
+            if not await self._press_and_release(x, y, button, clicks):
+                result["note"] = "The page is still busy; the click is queued there."
+            if text is not None:
+                await self.send("Input.insertText", {"text": text})
+        return result
 
     async def click(
         self,
@@ -791,40 +865,23 @@ class CdpMultiPointerBackend:
         button: str = "left",
         clicks: int = 1,
     ) -> dict[str, Any]:
-        pid = self._pointer_id(slot)
+        if button not in _BUTTONS:
+            raise ValueError(f"Unsupported button {button!r} (expected 'left', 'right' or 'middle')")
+        if clicks < 1:
+            raise ValueError(f"clicks must be at least 1, not {clicks}")
+        if clicks > _MAX_CLICKS:
+            raise ValueError(f"clicks must be at most {_MAX_CLICKS} on a browser page, not {clicks}")
         if self.mode == "hybrid":
-            self._enqueue_visual(
-                f"window.__psycursis.visualClick({pid}, {x}, {y}, "
-                f"{json.dumps(slot.color)}, {json.dumps(slot.label)})"
-            )
-            try:
-                await self.send("Input.dispatchMouseEvent", {"type": "mouseMoved", "x": x, "y": y}, timeout=1.5)
-                await self.send(
-                    "Input.dispatchMouseEvent",
-                    {"type": "mousePressed", "x": x, "y": y, "button": button, "clickCount": clicks},
-                    timeout=1.5,
-                )
-                await self.send(
-                    "Input.dispatchMouseEvent",
-                    {"type": "mouseReleased", "x": x, "y": y, "button": button, "clickCount": clicks},
-                    timeout=1.5,
-                )
-                return {"ok": True, "mode": "hybrid", "cursor_id": slot.cursor_id, "x": x, "y": y}
-            except asyncio.TimeoutError:
-                self._bg_input_fallback_until = time.monotonic() + 2.0
-                return await self._eval_runtime(
-                    f"window.__psycursis.click({pid}, {x}, {y}, "
-                    f"{json.dumps(slot.color)}, {json.dumps(slot.label)})"
-                )
+            return await self._hybrid_click(slot, x, y, button, clicks)
         if self.mode == "pointer":
-            expr = (
-                f"window.__psycursis.click({pid}, {x}, {y}, "
-                f"{json.dumps(slot.color)}, {json.dumps(slot.label)})"
-            )
-            return await self._eval_runtime(expr)
+            return await self._page_click(slot, x, y, button, clicks)
+        if button != "left":
+            raise ValueError(f"A {button}-click is not possible in touch mode; use cdp_mode 'hybrid' or 'pointer'")
         point = {"x": x, "y": y, "id": slot.index}
-        await self.send("Input.dispatchTouchEvent", {"type": "touchStart", "touchPoints": [point]})
-        await self.send("Input.dispatchTouchEvent", {"type": "touchEnd", "touchPoints": []})
+        async with self.mouse_lock:
+            for _ in range(clicks):
+                await self.send("Input.dispatchTouchEvent", {"type": "touchStart", "touchPoints": [point]})
+                await self.send("Input.dispatchTouchEvent", {"type": "touchEnd", "touchPoints": []})
         return {"ok": True, "mode": "touch", "cursor_id": slot.cursor_id, "x": x, "y": y}
 
     async def scroll(
@@ -836,6 +893,7 @@ class CdpMultiPointerBackend:
                 f"window.__psycursis.visualMove({pid}, {x}, {y}, "
                 f"{json.dumps(slot.color)}, {json.dumps(slot.label)})"
             )
+            await self._mouse_free()
             return await self.send(
                 "Input.dispatchMouseEvent",
                 {"type": "mouseWheel", "x": x, "y": y, "deltaX": dx, "deltaY": dy},
@@ -846,6 +904,7 @@ class CdpMultiPointerBackend:
                 f"{json.dumps(slot.color)}, {json.dumps(slot.label)})"
             )
             return await self._eval_runtime(expr)
+        await self._mouse_free()
         return await self.send(
             "Input.dispatchMouseEvent",
             {"type": "mouseWheel", "x": x, "y": y, "deltaX": dx, "deltaY": dy},
@@ -869,8 +928,7 @@ class CdpMultiPointerBackend:
         pid = self._pointer_id(slot)
         if self.mode == "hybrid":
             async with self._focus_lock:
-                await self.click(slot, tx, ty)
-                await self.send("Input.insertText", {"text": str(text)})
+                await self._hybrid_click(slot, tx, ty, text=str(text))
             return {"ok": True, "mode": "hybrid", "pointerId": pid, "x": tx, "y": ty, "length": len(text)}
         expr = (
             f"window.__psycursis.type({pid}, {tx}, {ty}, {json.dumps(text)}, "
@@ -1160,6 +1218,12 @@ class CdpMultiPointerBackend:
         target: TargetWindow,
     ) -> dict[str, Any]:
         del target
+        if self.mode == "touch" or (self.mode == "hybrid" and len(slots_and_drags) == 1):
+            async with self.mouse_lock:
+                return await self._drag(slots_and_drags)
+        return await self._drag(slots_and_drags)
+
+    async def _drag(self, slots_and_drags: list[tuple[CursorSlot, DragSpec]]) -> dict[str, Any]:
         max_steps = max(drag.steps for _, drag in slots_and_drags)
         max_duration_ms = max(drag.duration_ms for _, drag in slots_and_drags)
         step_sleep = (max_duration_ms / 1000.0) / max(max_steps, 1)
