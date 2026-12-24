@@ -6,6 +6,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Fixed
+- **Browser Test That Sometimes Hung for Minutes (`tests/test_overlay_engine.py`):** Chrome can open a spare connection and send nothing on it. The test's page server answers one connection at a time, so a page load could wait up to three minutes, and the lease marker step then failed. The server now drops a connection that stays silent for half a second. No product code changes.
+
 ## [8.5.0] — 2026-12-23 ("Sure Click")
 
 ### Added
