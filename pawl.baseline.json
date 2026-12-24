@@ -23,7 +23,7 @@
     "python-unit": {
       "failures": 0,
       "failing_ids": [],
-      "collected": 227,
+      "collected": 228,
       "identity": "ids",
       "confirmed_orders": 1,
       "collected_ids": [
@@ -240,6 +240,7 @@
         "tests/test_v8_cdp_perf_and_annotations.py::test_tools_list_exposes_annotations_and_cdp_perf_audit_offline",
         "tests/test_v8_launch_hardening.py::test_bearer_auth_and_cli_flags",
         "tests/test_v8_launch_hardening.py::test_decks_favicon_204_and_overlay_guards",
+        "tests/test_v8_launch_hardening.py::test_decks_server_answers_and_stops_while_another_connection_stays_silent",
         "tests/test_v8_launch_hardening.py::test_mcp_protocol_version_negotiation_and_rejection",
         "tests/test_v8_launch_hardening.py::test_origin_validation_and_cors_preflight",
         "tests/test_wormhole_windows_fleet.py::test_cli_worker_and_fleet_flags",

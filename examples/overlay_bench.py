@@ -203,10 +203,15 @@ class _BenchHandler(http.server.SimpleHTTPRequestHandler):
         return
 
 
+class _BenchServer(socketserver.ThreadingTCPServer):
+    # One thread per connection: Chrome's silent spare connections must not block the page loads.
+    allow_reuse_address = True
+    daemon_threads = True
+
+
 def _start_server() -> tuple[socketserver.TCPServer, threading.Thread, str]:
     handler = functools.partial(_BenchHandler, directory=str(EXAMPLES_DIR))
-    socketserver.TCPServer.allow_reuse_address = True
-    httpd = socketserver.TCPServer(("127.0.0.1", 0), handler)
+    httpd = _BenchServer(("127.0.0.1", 0), handler)
     port = httpd.server_address[1]
     t = threading.Thread(target=httpd.serve_forever, daemon=True)
     t.start()
