@@ -13,7 +13,7 @@
 [![Platforms](https://img.shields.io/badge/platforms-Linux%20%7C%20macOS%20%7C%20Windows-14b8a6?style=for-the-badge)](./docs/ARCHITECTURE.md)
 [![License](https://img.shields.io/badge/license-Apache%202.0-22c55e?style=for-the-badge)](./LICENSE)
 
-<img src="docs/assets/demo.gif" alt="Psycursis v8.2 multi-cursor swarm live demo" width="800" />
+<img src="docs/assets/demo.gif" alt="Psycursis v8.5.2 live RTX 5060 Ti showcase — 6x Sure Click, Jev/LLM annotation, 9-stage gauntlet, 64-cursor WebGL2 swarm, Pawl Ratchet cage and 3D Trace Cinema" width="800" />
 
 <br />
 
@@ -128,13 +128,23 @@ Reproduce locally with `python examples/overlay_bench.py --compare-old-js <old.j
 
 *Saved artifacts: [`docs/benchmarks/v8_3_rtx5060ti_edge_interleaved.json`](./docs/benchmarks/v8_3_rtx5060ti_edge_interleaved.json) · [`docs/benchmarks/v8_3_rtx5060ti_edge_tiers.json`](./docs/benchmarks/v8_3_rtx5060ti_edge_tiers.json) · [`docs/benchmarks/v8_2_overlay_baseline.json`](./docs/benchmarks/v8_2_overlay_baseline.json) · [`docs/benchmarks/v8_3_visual_engine_interleaved.json`](./docs/benchmarks/v8_3_visual_engine_interleaved.json) · Design ADR: [`docs/architecture/ADR-002-visual-engine.md`](./docs/architecture/ADR-002-visual-engine.md).*
 
+### RTX 5060 Ti Live Showcase Highlights (v8.5.2)
+
+Recorded live on **NVIDIA GeForce RTX 5060 Ti** (`Edge 159`, `Direct3D11`, `1920×1080`, `30.0 fps` CFR H.264, `0` console errors; compacted WebGL2 overlay bundle **`203,211 B`**, `-50.8 KB` vs `253,991 B`):
+
+| Showcase Run | Headline Metrics | GPU / Frame | Notes |
+|---|---|---|---|
+| **v3 Browser-Beast & Sure Click** | **`6/6`** parallel `hybrid` hits · **`3/3 ok`** `expect` · **`9`** AX elems (`106` est. tokens) · **`8`** annotations (destructive red `#ef4444`) | **`0.031 ms`** GPU · `5` draw calls | HITL Co-op shield bubble ok · `ssim 0.94284` (`4` hotspots `@D1..@D4`) |
+| **v2 Demo 1 — 9-Stage Gauntlet Blitz** | **`9/9`** stages · `1` race bug · `0` safety breaches · `guarded_rects: 1`, `stressed_cursors: 8 → 0` | **`6.6 ms`** p95 · `1.583 ms` GPU | Tier `3 → 3` (5/6 WebGL2 FX) |
+| **v2 Demo 3 — Singularity 64 + Pawl + 3D Cinema** | `64` cursors · `signals_seen: 5` · `fault_level: 0.55` · `idle_raf_delta: 0` · **`0 px`** leak | **`6.3 ms`** p95 · `2.703 ms` GPU | Tier `3 → 3` (6/6 WebGL2 FX), Pawl cage → emerald pass, 3D orbit |
+
 ---
 
 ## Comparison Matrix
 
 An honest look at how Psycursis fits alongside other browser and computer-use tools:
 
-| Capability | **Psycursis v8.3+** | Playwright MCP | Chrome DevTools MCP | Browser-Use | Single-Cursor CUA |
+| Capability | **Psycursis v8.5.2** | Playwright MCP | Chrome DevTools MCP | Browser-Use | Single-Cursor CUA |
 |---|:---:|:---:|:---:|:---:|:---:|
 | True Multi-Cursor Swarm (`AI-01`..`AI-64`) | **Yes** (1–64) | No (1) | No (1) | No (1) | No (1) |
 | 1-Turn Parallel Form Fill / Multi-Drag | **Yes** (`fill_form_parallel` / `cursor_parallel_drag`) | Sequential | Sequential | Agent loop | Sequential |
@@ -317,7 +327,7 @@ Run the reproducible benchmark suite or scored obstacle course from the CLI:
 ## Tests
 
 ```bash
-# Python unit, governance & live Chromium E2E suite (185 passed, 1 skipped)
+# Python unit, governance & live Chromium E2E suite (243 passed, 1 skipped)
 .venv/bin/python -m pytest -v
 
 # Zero-crate Rust native core (abi=800) & overlay compositor tests (23 + 4 passed)
