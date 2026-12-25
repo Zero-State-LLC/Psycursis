@@ -139,10 +139,22 @@ def detect_capabilities(
             "64-cursor parallel CDP swarms alongside the NOCA desktop."
         )
 
+    if primary_backend.name == BackendTier.WINDOWS_DESKTOP.value and primary_backend.is_available():
+        notes.append(
+            "Built-in Windows backend active: named controls are pressed and filled through UI Automation "
+            "without moving the real mouse, also in covered windows. Actions from different cursors run one "
+            "after another. Apps that expose no controls answer `background_unavailable`; "
+            + (
+                "--allow-foreground is on, so it may then borrow the real mouse and keyboard."
+                if getattr(primary_backend, "allow_foreground", False)
+                else "the real mouse and keyboard are never used unless --allow-foreground is set."
+            )
+        )
+
     if not available_tiers:
         notes.append(
-            "Primary cua-driver backend is unavailable on PATH/Python env. Install cua-driver "
-            "or run with --backend mock."
+            f"Primary {primary_backend.name} backend is unavailable on this host. Install cua-driver, "
+            "run Psycursis on Windows itself, or use --backend mock."
         )
 
     return Capabilities(
@@ -151,7 +163,7 @@ def detect_capabilities(
         max_cursors=max_cursors,
         available_tiers=available_tiers,
         visual_multi_cursor=primary_backend.is_available(),
-        parallel_ax_actions=primary_backend.is_available(),
+        parallel_ax_actions=primary_backend.is_available() and primary_backend.name != BackendTier.WINDOWS_DESKTOP.value,
         parallel_clicks=parallel_clicks,
         parallel_drag_mode=parallel_drag_mode,
         notes=notes,

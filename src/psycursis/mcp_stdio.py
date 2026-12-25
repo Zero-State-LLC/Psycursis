@@ -21,11 +21,30 @@ def rpc_err(req_id: Any, code: int, message: str) -> dict[str, Any]:
     return {"jsonrpc": "2.0", "id": req_id, "error": {"code": code, "message": message}}
 
 
+def split_off_pictures(payload: dict[str, Any]) -> tuple[dict[str, Any], list[dict[str, Any]]]:
+    """Take desktop pictures out of a result, so that a model gets to see them instead of their base64 text."""
+    images: list[dict[str, Any]] = []
+
+    def without(part: Any) -> Any:
+        shot = part.get("screenshot") if isinstance(part, dict) else None
+        if not isinstance(shot, dict) or not isinstance(shot.get("data_base64"), str) or shot.get("format") != "png":
+            return part
+        images.append({"type": "image", "data": shot["data_base64"], "mimeType": "image/png"})
+        rest = {k: v for k, v in shot.items() if k != "data_base64"}
+        return {**part, "screenshot": {**rest, "sent_as": f"image {len(images)} of this result"}}
+
+    slim = without(payload)
+    if isinstance(slim.get("results"), list):
+        slim = {**slim, "results": [without(part) for part in slim["results"]]}
+    return slim, images
+
+
 def format_tool_response(req_id: Any, payload: dict[str, Any], *, is_error: bool) -> dict[str, Any]:
+    payload, images = split_off_pictures(payload)
     return rpc_ok(
         req_id,
         {
-            "content": [{"type": "text", "text": json.dumps(payload, indent=2)}],
+            "content": [{"type": "text", "text": json.dumps(payload, indent=2)}, *images],
             "isError": is_error,
         },
     )

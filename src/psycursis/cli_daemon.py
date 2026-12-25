@@ -118,8 +118,12 @@ def run_daemon_server(session: str = "default", *, host: str = "127.0.0.1", port
 def handle_do_command(args: list[str]) -> int:
     """Dispatch terse `psycursis do <verb> ...` CLI commands to the active daemon."""
     if not args:
-        print(json.dumps({"ok": False, "error": "Usage: psycursis do <status|snap|click|fill|annotate|extract|diff|stop>"}))
+        print(json.dumps({"ok": False, "error": "Usage: psycursis do <desktop|status|snap|click|fill|annotate|extract|diff|stop>"}))
         return 2
+    if args[0].lower() == "desktop":
+        from .desktop_cli import handle_desktop_command
+
+        return handle_desktop_command(args[1:])
     session = "default"
     rest: list[str] = []
     i = 0

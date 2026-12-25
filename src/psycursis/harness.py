@@ -48,6 +48,7 @@ def build_stdio_server_entry(
     auto_connect: bool = False,
     preset: str | None = None,
     python_exe: str | None = None,
+    allow_foreground: bool = False,
 ) -> dict[str, Any]:
     """Canonical builder for stdio MCP server configuration entries."""
     if tool_profile not in TOOL_PROFILES:
@@ -64,6 +65,8 @@ def build_stdio_server_entry(
         cli_args.extend(["--label-prefix", label_prefix])
     if enable_multitouch:
         cli_args.append("--enable-multitouch")
+    if allow_foreground:
+        cli_args.append("--allow-foreground")
     if tool_profile != "full":
         cli_args.extend(["--tool-profile", tool_profile])
     if noca_sandbox or backend == "noca-lite":
@@ -104,6 +107,7 @@ def render_client_config(
     auto_connect: bool = False,
     preset: str | None = None,
     python_exe: str | None = None,
+    allow_foreground: bool = False,
 ) -> str:
     """Render a ready-to-paste MCP client configuration snippet."""
     if client not in SUPPORTED_CLIENTS:
@@ -133,6 +137,7 @@ def render_client_config(
         auto_connect=effective_auto_connect,
         preset=effective_preset,
         python_exe=python_exe,
+        allow_foreground=allow_foreground,
     )
     exe = str(stdio_entry["command"])
     cli_args = list(stdio_entry["args"])
@@ -156,6 +161,8 @@ def render_client_config(
         ]
         if tool_profile != "full":
             start_cmd.extend(["--tool-profile", tool_profile])
+        if allow_foreground:
+            start_cmd.append("--allow-foreground")
         if cdp_url:
             start_cmd.extend(["--cdp-url", cdp_url])
         return json.dumps(

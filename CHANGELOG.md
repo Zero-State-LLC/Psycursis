@@ -6,7 +6,16 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Added
+- **Desktop computer use on Windows, with nothing extra to install:** `--backend windows` (and `auto` when `cua-driver` is missing) lists windows, reads their controls, and clicks and types through UI Automation without taking the mouse. It answers `background_unavailable` when an app offers no background way; `--allow-foreground` lets it borrow the real mouse and keyboard, until you move.
+- **Sort a screen of icons into folders:** `cursor_batch(action="desktop_sort")` and `psycursis do desktop <scan|plan|preview|apply|undo|windows>`. Tags show where each icon would go, one labelled cursor files each folder, `apply` accepts only a plan you saw, and `undo` puts everything back, icon positions included. The icons that stay close up, so that a sort leaves no holes. Software from Epic or Steam is told apart from games by the stores' own records. Still **75 MCP tools** and zero external deps.
+- **Several windows at once:** `cursor_batch(action="desktop_windows")` runs steps in up to 16 windows in parallel, one cursor each, and hands values from one window to others. It can also arrange windows and put them back, read or watch many of them together, and show them all in one picture. In a terminal: `psycursis do desktop <arrange|restore|wall|watch|run>`.
+- **The browser overlay's look on the desktop:** the same shaders, drawn natively with OpenGL: cursors that split and merge, light with shadows, planned paths, and packets for values on their way. It sleeps while nothing moves, and falls back to plain cursors without OpenGL 3.3.
+- `window_state(tree_format="icons")` lists desktop icons with their positions. New guide: `docs/DESKTOP.md`.
+
 ### Changed
+- Desktop pictures are sent as MCP image content, so that a model can look at them, instead of as base64 text.
+- `pool_capabilities` names the backend that is unavailable, instead of always `cua-driver`.
 - **Blood v9 Parity — Security, Decks & Hallmark Wayfind `/watch` UI (`PR #39`):**
   - `src/psycursis/jev.py`: `is_url_allowed` strips ASCII control chars and unconditionally blocks `javascript:`, `file:`, `data:`, `vbscript:`, `@` embedded userinfo, and `\` authority confusion even when `allowed_hosts` is empty.
   - `src/psycursis/mesh.py`: `_validate_node_url` rejects raw `@` and `\` in the authority slice before `urlparse()`.
