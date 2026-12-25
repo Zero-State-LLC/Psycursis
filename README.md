@@ -69,7 +69,7 @@ cd Psycursis
 python3 -m venv --system-site-packages .venv
 .venv/bin/pip install --no-build-isolation --no-deps -e .
 
-# Optional: native desktop control (Linux, macOS, Windows)
+# Optional: native desktop control on Linux and macOS (built in on Windows, see docs/DESKTOP.md)
 .venv/bin/pip install cua-driver
 
 # Optional: compile the zero-crate Rust speedup library (abi=800)
@@ -212,7 +212,9 @@ psycursis do stop                                 # stop daemon cleanly
 | **Typed extraction & encrypted profiles** | Extract schema-typed JSON (`float`, `bool`, `required`) and save/load encrypted local auth profiles (`PBKDF2-HMAC-SHA256` + CTR + HMAC) | `cdp_extract(schema=...)`, `cdp_state_checkpoint` |
 | **Screencast recording & pluggable engines** | Record `Page.startScreencast` MP4 videos (zero-dep `.manifest.json` fallback) and switch between `chromium`, `lightpanda`, or `remote` CDP endpoints | `trace_control(record_video=True)`, `--engine` |
 | **Multi-window fleets & wormholes** | Tile real browser windows, spin up 20–30+ local/remote browsers (`--worker`/`--fleet`), and teleport sessions, form maps, or SHA-256-verified files across nodes | `cdp_windows`, `fleet_manage`, `portal_teleport` |
-| **Native desktop & Win32 overlay** | Optional `cua-driver` desktop control, zero-dep `noca-lite` VM backend (20-action batching), Linux X11 MPX / OS multi-touch, and zero-crate Win32 click-through overlay | `--backend noca-lite`, `rust/psycursis-overlay` |
+| **Sort a messy desktop** | Preview a folder tag on every icon, then let labelled cursors file them all at once; apply only the plan you saw, undo everything (Windows, see [Desktop guide](./docs/DESKTOP.md)) | `psycursis do desktop`, `cursor_batch(action="desktop_sort")` |
+| **Work in many windows at once** | One cursor per app window, in parallel; a value read in one window flies to the others. Arrange, watch, read or picture them all together (Windows, see [Desktop guide](./docs/DESKTOP.md#work-in-several-windows-at-once)) | `psycursis do desktop run`, `cursor_batch(action="desktop_windows")` |
+| **Native desktop & Win32 overlay** | Built-in Windows control through UI Automation that leaves your mouse alone, optional `cua-driver`, zero-dep `noca-lite` VM backend (20-action batching), Linux X11 MPX / OS multi-touch, and zero-crate Win32 click-through overlay | `window_state`, `--backend windows`, `--backend noca-lite`, `rust/psycursis-overlay` |
 | **Safe multi-agent teamwork** | TTL-expiring region leases, Human Co-Op shield bubble, DAG dependency waves, speculative forking, and redacted cross-tab portals | `cursor_lease`, `coop_set_human_bubble`, `swarm_plan_dag`, `portal_teleport` |
 | **Fast local vision & physics** | Zero-crate Rust `abi=800` frame-diff hotspots, template matching, optical-flow lead prediction, SSIM+dHash diffs, and 64-cursor Boids | `vision_diff_hotspots`, `vision_predict_intercept`, `vision_ssim_diff`, `swarm_physics_plan` |
 | **AG-UI 1.0 SSE & Pawl ratchet** | Two-way AG-UI 1.0 SSE streaming for agent UIs and live Pawl CI verdict ingestion that locks failing cursors in the WebGL2 ratchet cage | `GET /events?format=ag-ui`, `POST /ag-ui`, `POST /control/pawl` |

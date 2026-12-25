@@ -160,6 +160,21 @@ Nine standalone pure-stdlib modules extend Psycursis via additive optional param
 - **`watch_ui.py` + Upgraded `hitl_watch.py`:** Original zero-`innerHTML` Psycursis Mission Control (`GET /watch`, 3 views: `Viewport`, `2D Map` aurora treemap, `3D Strata` exploded isometric neural stack) wired to auth-gated `GET /control/telemetry`, `GET/POST /control/webmcp`, `POST /control/act`, and live AG-UI 1.0 streaming `fetch()` SSE (`Authorization: Bearer`).
 - **`examples/moat_benchmark.py`:** Live headless Chromium moat benchmark saving verified metrics to `docs/benchmarks/v8_6_moat_benchmark.json`.
 
+## Windows Desktop Computer Use (Unreleased)
+
+Dependencies point one way: `win_com` ← `win_desktop` ← `win_overlay`, `win_gl` ← `win_glow` ← `backends/windows_desktop` ← `coord_desktop`, `coord_windows` ← `coordinator`. Every module loads on every OS and calls Windows only when used.
+
+- **`win_com.py`:** `ctypes` COM on single-threaded-apartment threads ("lanes"): the shell's icon view (`IFolderView`) and the UI Automation tree (`UiTree`). UI Automation objects belong to the thread that made them, so every app window keeps its own lane, and one frozen app cannot hold up the others.
+- **`win_desktop.py`:** Window list, `PrintWindow` capture, posted clicks and text, opt-in `SendInput`, and `HumanGuard`, the rules for when the person has taken over.
+- **`win_overlay.py`:** The overlay's interface and its plain look: one small click-through window per cursor or tag. Left out of screen captures, hidden while its icon is covered, asleep while nothing moves.
+- **`win_gl.py`, `win_glow.py`:** The full look, in one click-through OpenGL window. The shaders and their numbers are read out of `overlay/*.js`, so browser and desktop cannot drift apart. `shared_overlay()` falls back to the plain look when OpenGL 3.3 is missing or drawing fails.
+- **`win_arrange.py`:** Moves windows without activating them, and puts them back.
+- **`backends/windows_desktop.py`:** `WindowsDesktopBackend`. Named controls first, posted messages second, otherwise `background_unavailable`; the real mouse only with `--allow-foreground`.
+- **`icon_places.py`:** Decides where desktop icons go, and in which order. Windows pushes icons along when one is put on a taken spot, so every step ends on an empty one.
+- **`store_apps.py`:** Asks the local records of Epic and Steam whether a shortcut starts software or a game. Reads only at fixed places, never at a path found in a shortcut.
+- **`desktop_sort.py`:** OS-independent plan, journal, apply and undo. **`coord_desktop.py`** adds the cursors, tags and Esc-Esc stop; **`desktop_cli.py`** is `psycursis do desktop`.
+- **`desktop_lanes.py`:** OS-independent plan and engine for several windows: steps, values handed from lane to lane, and a dry run that finds missing or circular values. **`coord_windows.py`** connects it to real windows, always through `coordinator.click` and the lease check, so that policies and traces apply.
+
 ## Sure Click, Self-Checking Actions & Compaction (v8.5.0–v8.5.2)
 
 - **`action_checks.py`:** Pure-stdlib optional `expect` post-condition evaluator (`text`, `no_text`, `selector`, `no_selector`, `url`, `value`, `change`, `timeout_ms`) attached to `cursor_click`, `cursor_type`, `cdp_navigate`, `cdp_press_key`, `cdp_select_option`, and `cursor_batch` actions. Never retries actions; checks visible DOM only and reports named page errors/dialogs.
