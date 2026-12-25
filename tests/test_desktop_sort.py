@@ -217,7 +217,10 @@ def test_your_choices_win(desk: Path) -> None:
         make_plan(desk, assign={"missing.txt": "Taxes"})
 
 
-@pytest.mark.parametrize("name", ["", "..", "../up", "a/b", "a\\b", "C:", "CON", "nul.txt", "end.", "x" * 101])
+TOO_LONG = pytest.param("x" * 101, id="x" * 101)  # named here, because pytest 9.2 would call it "name9"
+
+
+@pytest.mark.parametrize("name", ["", "..", "../up", "a/b", "a\\b", "C:", "CON", "nul.txt", "end.", TOO_LONG])
 def test_folder_names_cannot_leave_the_folder(name: str) -> None:
     with pytest.raises(ValueError):
         check_folder_name(name)
