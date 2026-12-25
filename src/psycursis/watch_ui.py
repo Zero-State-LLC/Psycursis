@@ -1791,15 +1791,21 @@ _WATCH_HTML_TEMPLATE = r"""<!doctype html>
       t.recent_event_count !== undefined ? t.recent_event_count : (t.events_published !== undefined ? t.events_published : state.events.length)
     );
 
-    if (t.coherence && typeof t.coherence === 'object' && t.coherence.pr !== undefined && t.coherence.pr !== null && Number.isFinite(Number(t.coherence.pr))) {
-      const prVal = Number(t.coherence.pr);
+    const rawPr = (t.coherence && typeof t.coherence === 'object')
+      ? ((t.coherence.pr !== undefined && t.coherence.pr !== null) ? t.coherence.pr : t.coherence.coherence_pr)
+      : null;
+    if (rawPr !== undefined && rawPr !== null && Number.isFinite(Number(rawPr))) {
+      const prVal = Number(rawPr);
       statPr.textContent = prVal.toFixed(2);
-      prCell.classList.toggle('board-cell--alert', t.coherence.collapsed === true);
+      prCell.classList.toggle('board-cell--alert', t.coherence.collapsed === true || t.coherence.alert === true);
       const fc = t.coherence.free_capital;
+      const op = t.coherence.order_param;
       if (fc !== undefined && fc !== null && Number.isFinite(Number(fc))) {
         prCell.title = 'Free capital: ' + Number(fc).toFixed(2);
       } else if (fc !== undefined && fc !== null && fc !== '') {
         prCell.title = 'Free capital: ' + String(fc);
+      } else if (op !== undefined && op !== null && Number.isFinite(Number(op))) {
+        prCell.title = 'Order param: ' + Number(op).toFixed(2);
       } else {
         prCell.removeAttribute('title');
       }
@@ -2034,7 +2040,7 @@ _WATCH_HTML_TEMPLATE = r"""<!doctype html>
     // Aperture 1+: Parcel lease bounding rectangles & faceted Parcel Seal marker
     if (ap >= 1 && t && Array.isArray(t.leases)) {
       for (const lease of t.leases) {
-        const b = lease && lease.bounds;
+        const b = lease && (lease.bounds || lease.rect);
         if (!b) continue;
         const bx = Number(b.x);
         const by = Number(b.y);

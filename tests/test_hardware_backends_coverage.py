@@ -243,6 +243,7 @@ def test_linux_uinput_touch_backend_mocked(monkeypatch: pytest.MonkeyPatch) -> N
             real_close(fd)
 
     monkeypatch.setattr(multitouch.os, "open", lambda _p, _f: 77)
+    monkeypatch.setattr(multitouch.os, "O_NONBLOCK", 0, raising=False)
     monkeypatch.setattr(multitouch.os, "write", lambda _fd, data: writes.append(data) or len(data))
     monkeypatch.setattr(multitouch.os, "close", fake_close)
 
@@ -667,3 +668,9 @@ def test_f023_narrowed_exceptions_log_debug(tmp_path: Path, caplog: pytest.LogCa
     assert any("AG-UI overlay _enqueue_visual failed" in r.message for r in caplog.records)
     assert any("Pawl verdict _enqueue_visual failed" in r.message for r in caplog.records)
     assert any("WebSocket wait_closed failed" in r.message for r in caplog.records)
+
+    from psycursis.watch_ui import build_watch_html
+
+    watch_html = build_watch_html(["c1"])
+    assert "t.coherence.coherence_pr" in watch_html
+    assert "lease.bounds || lease.rect" in watch_html
