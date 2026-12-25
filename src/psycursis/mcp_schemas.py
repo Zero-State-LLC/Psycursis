@@ -965,7 +965,7 @@ TOOL_DEFINITIONS: list[dict[str, Any]] = [
     },
     # ------------------------------------------------------------------
     # Orbital v4.0: Cognitive Whiteboard, Chaos Proxy, Checkpoints,
-    # Reality Matrix, Auto-Heal, A11y Radar, Playbooks & Mission Control
+    # Reality Matrix, Auto-Heal, A11y Radar, Playbooks & Swarmsight
     # ------------------------------------------------------------------
     {
         "name": "blackboard_sketch",
@@ -1069,7 +1069,7 @@ TOOL_DEFINITIONS: list[dict[str, Any]] = [
     },
     {
         "name": "mission_control_status",
-        "description": "Return live Mission Control SSE subscriber count, sketch revision, checkpoints, playbooks, heatmap density, and escalation state.",
+        "description": "Return live Swarmsight SSE subscriber count, sketch revision, checkpoints, playbooks, heatmap density, and escalation state.",
         "inputSchema": {"type": "object", "properties": {}},
     },
     # ------------------------------------------------------------------

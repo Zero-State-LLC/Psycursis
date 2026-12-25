@@ -1,7 +1,7 @@
 """Psycursis v4.0.0 ("Orbital") core primitives.
 
 Zero third-party dependencies:
-- EventBus: real-time pub/sub telemetry bus feeding the `/events` SSE Mission Control stream.
+- EventBus: real-time pub/sub telemetry bus feeding the `/events` SSE Swarmsight stream.
 - CognitiveSketchBoard: live architecture/diagram whiteboard surface for `blackboard_sketch`.
 - StateCheckpointStore: in-memory browser state save-scumming snapshots.
 - PlaybookStore: persistent JSON parameterized reflexes on disk (`~/.psycursis/playbooks`).
@@ -33,7 +33,7 @@ def _clamp01(val: Any, default: float = 0.5) -> float:
 
 
 class EventBus:
-    """In-memory asyncio pub/sub bus with rolling redacted history for SSE Mission Control."""
+    """In-memory asyncio pub/sub bus with rolling redacted history for the Swarmsight SSE stream."""
 
     def __init__(self, max_history: int = 120) -> None:
         self._max_history = max(10, int(max_history))

@@ -41,7 +41,7 @@ Psycursis lets you run AI agents against websites and desktop apps **faster, saf
 - **Clicks that check their own work:** Add `expect` to a click, typing step, or navigation and Psycursis reports in the same response whether the expected result actually appeared on screen (no silent failures, no extra screenshot round-trip). `smart_act` also accepts plain-English intents like `"click Approve Release"` and verifies the change visually with Rust SSIM diffs.
 - **Built-in WebMCP support:** When a webpage exposes tools directly (via `navigator.modelContext` or `<form toolname>`), Psycursis discovers and calls them with safety checks and secret redaction — using far fewer tokens than reading raw HTML.
 - **Find bugs single-cursor tools miss:** Run simultaneous-click race tests, simulate failing HTTP `503` responses, check WCAG accessibility and overlapping layouts, and audit Core Web Vitals (`LCP`, `CLS`, `TTFB`), CSS occlusion, and network waterfalls across tabs.
-- **Watch live and step in anytime (`/watch`):** Open a built-in daylight **Hallmark Wayfind** Mission Control dashboard (`0` `.innerHTML`, `0` external CDNs, header-only Bearer auth) showing the live page, a proportional `2D Map` sector view, and an interactive `3D Strata` view. Move your mouse to raise a Co-op safety bubble that pushes AI cursors out of your way, approve paused escalations, or run commands directly.
+- **Watch live and step in anytime (`/watch`):** Open a built-in daylight **Hallmark Wayfind** Swarmsight console (`0` `.innerHTML`, `0` external CDNs, header-only Bearer auth) showing the live page, a proportional `2D Map` sector view, and an interactive `3D Strata` view. Move your mouse to raise a Co-op safety bubble that pushes AI cursors out of your way, approve paused escalations, or run commands directly.
 - **Clean agent screenshots & guardrails:** The colorful WebGL2 cursor overlay automatically hides during agent screenshots (`0 px` leaked), sleeps at `0` animation frames when idle, redacts secrets, strips hidden Unicode characters, and blocks destructive actions when enabled.
 - **Honest about your OS:** Operating systems handle multiple real mouse pointers differently. Psycursis tells you plainly what your machine supports (`cdp_pointer`, `cdp_touch`, `x11_mpx`, `os_multitouch`, or `serialized_fallback`) instead of faking parallel drags.
 
@@ -114,7 +114,7 @@ Start the background daemon to get a live browser dashboard at `http://127.0.0.1
 
 ```bash
 psycursis do serve
-# Opens a local HTTP server with /watch Mission Control (Viewport, 2D Map, 3D Strata)
+# Opens a local HTTP server with Swarmsight at /watch (Viewport, 2D Map, 3D Strata)
 # Control it from your terminal too:
 psycursis do status
 psycursis do snap -i -c
@@ -218,7 +218,7 @@ psycursis do stop                                 # stop daemon cleanly
 | **Safe multi-agent teamwork** | TTL-expiring region leases, Human Co-Op shield bubble, DAG dependency waves, speculative forking, and redacted cross-tab portals | `cursor_lease`, `coop_set_human_bubble`, `swarm_plan_dag`, `portal_teleport` |
 | **Fast local vision & physics** | Zero-crate Rust `abi=800` frame-diff hotspots, template matching, optical-flow lead prediction, SSIM+dHash diffs, and 64-cursor Boids | `vision_diff_hotspots`, `vision_predict_intercept`, `vision_ssim_diff`, `swarm_physics_plan` |
 | **AG-UI 1.0 SSE & Pawl ratchet** | Two-way AG-UI 1.0 SSE streaming for agent UIs and live Pawl CI verdict ingestion that locks failing cursors in the WebGL2 ratchet cage | `GET /events?format=ag-ui`, `POST /ag-ui`, `POST /control/pawl` |
-| **Trace replay & live monitoring** | Redacted JSONL traces, screencast MP4 export, AG-UI 1.0 SSE, and interactive `/watch` Mission Control (`Viewport`, `2D Map`, `3D Strata`, WebMCP drawer & Smart-Act bar) | `trace_control`, `GET /watch`, `psycursis do serve` |
+| **Trace replay & live monitoring** | Redacted JSONL traces, screencast MP4 export, AG-UI 1.0 SSE, and the interactive Swarmsight console at `/watch` (`Viewport`, `2D Map`, `3D Strata`, WebMCP drawer & Smart-Act bar) | `trace_control`, `GET /watch`, `psycursis do serve` |
 
 ### Visual Overlay Engine — Every Effect Shows Something Real
 
@@ -262,7 +262,7 @@ An honest look at how Psycursis compares with other browser and computer-use too
 | Zero-Crate Rust Vision / Physics | **Yes** (`abi=800`, Boids/SSIM/Flow/Min-Jerk) | No | No | No | No |
 | Modular WebGL2 Overlay (0 Idle rAF, Clean Vision) | **Yes** (Closed ShadowRoot, 0 px leak, light ink) | No | No | No | No |
 | Compact AXTree & Jev/LLM Auto-Annotation | **Yes** (`ax_compact` + Jev/LLM/direct PNG + live overlay) | AX only | No | DOM marks | No |
-| Interactive HITL `/watch` Mission Control & CLI Daemon | **Yes** (`Viewport` / `2D Map` / `3D Strata`, `psycursis do`) | No | No | No | Varies |
+| Interactive HITL Swarmsight console (`/watch`) & CLI Daemon | **Yes** (`Viewport` / `2D Map` / `3D Strata`, `psycursis do`) | No | No | No | Varies |
 | ActionCache, Schema Extract & Encrypted Profiles | **Yes** (zero-LLM cache, schema typing, PBKDF2+HMAC) | No | No | No | No |
 | Screencast Video, Baselines & Engine Routing | **Yes** (`Page.startScreencast`, SSIM diff, `chromium`/`lightpanda`/`remote`) | Trace/video | Perf trace | GIF/recording | No |
 | AG-UI 1.0 Two-Way SSE Bridge | **Yes** (`POST /ag-ui`, `--watch-ag-ui`) | No | No | No | No |
@@ -339,7 +339,7 @@ Recorded live on **NVIDIA GeForce RTX 5060 Ti** (`Edge 159`, `Direct3D11`, `1920
 | **v3 Browser-Beast & Sure Click** | **`6/6`** parallel `hybrid` hits · **`3/3 ok`** `expect` · **`9`** AX elems (`106` est. tokens) · **`8`** annotations | **`0.031 ms`** GPU · `5` draw calls | HITL Co-op shield bubble ok · `ssim 0.94284` (`4` hotspots `@D1..@D4`) |
 | **v2 Demo 1 — 9-Stage Gauntlet Blitz** | **`9/9`** stages · `1` race bug · `0` safety breaches · `stressed_cursors: 8 → 0` | **`6.6 ms`** p95 · `1.583 ms` GPU | Tier `3 → 3` (5/6 WebGL2 FX) |
 | **v2 Demo 3 — Singularity 64 + Pawl + 3D Cinema** | `64` cursors · `signals_seen: 5` · `idle_raf_delta: 0` · **`0 px`** leak | **`6.3 ms`** p95 · `2.703 ms` GPU | Tier `3 → 3` (6/6 WebGL2 FX), Pawl cage → emerald pass, 3D orbit |
-| **v4 Moat Widener (`v8.6.0`)** | `2` WebMCP tools · `smart_act` ok + policy block · `occluded=true` caught · `3`-view `/watch` Mission Control | `30.0 fps` CFR · **`0`** console errs | Midnight-indigo/cyan/violet `2D Map` + `3D Strata` neural beams |
+| **v4 Moat Widener (`v8.6.0`)** | `2` WebMCP tools · `smart_act` ok + policy block · `occluded=true` caught · `3`-view Swarmsight console (`/watch`) | `30.0 fps` CFR · **`0`** console errs | Midnight-indigo/cyan/violet `2D Map` + `3D Strata` neural beams |
 
 <details>
 <summary><strong>Full WebGL2 Visual Overlay Benchmarks (RTX 5060 Ti & WSL2 Software GL)</strong></summary>

@@ -1,4 +1,4 @@
-"""Zero-dependency Hallmark Wayfind Mission Control HTML builder for /watch."""
+"""Zero-dependency Hallmark Wayfind HTML builder for Swarmsight, the /watch console."""
 
 from __future__ import annotations
 
@@ -9,8 +9,8 @@ _WATCH_HTML_TEMPLATE = r"""<!doctype html>
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width,initial-scale=1" />
-<meta name="description" content="Psycursis HITL WATCH live cursor swarm mission control with Viewport, 2D Map, 3D Strata, WebMCP tools, and AG-UI 1.0 stream." />
-<title>PSYCURSIS HITL WATCH</title>
+<meta name="description" content="Psycursis Swarmsight, the HITL WATCH console for live cursor swarms, with Viewport, 2D Map, 3D Strata, WebMCP tools, and AG-UI 1.0 stream." />
+<title>PSYCURSIS SWARMSIGHT · HITL WATCH</title>
 <style>
   /* Hallmark · v2.0.0 · wayfind: platform · scope: app · seed psycursis-mission-control-live-2e9f·175c6536·2026-12-24·r0 · hero: workbench · nav: top-bar · footer: none */
   /* Hallmark · pre-emit critique: P5 H5 E5 S5 R5 V4 · weakest: V, single-page console stays horizontal; offset with cool grey paper chrome, an ink departure-board strip, and a square 2px bordered stage */
@@ -572,7 +572,7 @@ _WATCH_HTML_TEMPLATE = r"""<!doctype html>
 <body>
 <header class="topbar">
   <div class="container topbar-inner">
-    <h1 class="wordmark">Psycursis</h1>
+    <h1 class="wordmark">Psycursis Swarmsight</h1>
     <div class="view-cells" role="tablist" aria-label="Workspace view">
       <button type="button" role="tab" class="view-cell" data-view="viewport" aria-pressed="true" aria-selected="true">Viewport</button>
       <button type="button" role="tab" class="view-cell" data-view="map" aria-pressed="false" aria-selected="false">2D Map</button>
@@ -617,7 +617,7 @@ _WATCH_HTML_TEMPLATE = r"""<!doctype html>
 
 <noscript>
   <div class="noscript-box">
-    JavaScript is disabled. Psycursis Mission Control requires JavaScript for live canvas frames and AG-UI 1.0 streaming. Use /health and /mcp directly for scripted access.
+    JavaScript is disabled. Psycursis Swarmsight requires JavaScript for live canvas frames and AG-UI 1.0 streaming. Use /health and /mcp directly for scripted access.
   </div>
 </noscript>
 
@@ -1666,7 +1666,7 @@ _WATCH_HTML_TEMPLATE = r"""<!doctype html>
 
 
 def build_watch_html(cursor_ids: list[str], *, auth_required: bool = False) -> str:
-    """Render the self-contained, zero-innerHTML Hallmark Wayfind /watch console."""
+    """Render the self-contained, zero-innerHTML Hallmark Wayfind Swarmsight console for /watch."""
     safe_ids = [str(cid) for cid in cursor_ids]
     boot = json.dumps({"cursors": safe_ids, "authRequired": bool(auth_required)}).replace("</", "<\\/")
     return _WATCH_HTML_TEMPLATE.replace("__PSY_BOOT_JSON__", boot)

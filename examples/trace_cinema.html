@@ -378,7 +378,7 @@
     </div>
   </div>
   <div class="drawer-sec">
-    <div class="drawer-sec-title">Live Mission Control (:8790)</div>
+    <div class="drawer-sec-title">Live Swarmsight (:8790)</div>
     <div class="drawer-grid">
       <button class="btn" id="btn-mc-pause">⏸ Pause Swarm</button>
       <button class="btn" id="btn-mc-approve-esc">✅ Approve ESC</button>
@@ -1918,7 +1918,7 @@
       e.target.classList.toggle('psy-v2-active', mcPaused);
       log(mcPaused ? '⏸ Live MCP swarm paused (:8790).' : '▶ Live MCP swarm resumed (:8790).');
     } catch (err) {
-      log(`Mission Control offline (${err.message}). Start: psycursis --transport http --port 8790`);
+      log(`Swarmsight offline (${err.message}). Start: psycursis --transport http --port 8790`);
     }
   });
   document.getElementById('btn-mc-approve-esc').addEventListener('click', async () => {
@@ -1927,9 +1927,9 @@
     const cid = String((ev.data && ev.data.cursor_id) || ev.cursor_id || 'c1');
     try {
       await window.PsyFx.approveEsc(cid, 'approve');
-      log(`✅ Approved pending ESC for ${cid} via Mission Control (:8790).`);
+      log(`✅ Approved pending ESC for ${cid} via Swarmsight (:8790).`);
     } catch (err) {
-      log(`Mission Control offline (${err.message}). Start: psycursis --transport http --port 8790`);
+      log(`Swarmsight offline (${err.message}). Start: psycursis --transport http --port 8790`);
     }
   });
 
@@ -1969,7 +1969,7 @@
       if (streamTimer) { clearInterval(streamTimer); streamTimer = null; }
       streamTimer = -1;
     } catch (_) {
-      stopStreamWatch('Mission Control offline (:8790)');
+      stopStreamWatch('Swarmsight offline (:8790)');
     }
   };
   btnStreamWatch.addEventListener('click', () => {
