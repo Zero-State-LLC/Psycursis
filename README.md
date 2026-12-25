@@ -4,7 +4,7 @@
 
 ### Let AI agents use browsers and apps in parallel — with up to 64 labeled cursors
 
-[![Version](https://img.shields.io/badge/version-8.6.0-ec4899?style=for-the-badge)](./VERSION)
+[![Version](https://img.shields.io/badge/version-9.0.0-ec4899?style=for-the-badge)](./VERSION)
 [![CI](https://img.shields.io/github/actions/workflow/status/Zero-State-LLC/Psycursis/ci.yml?branch=main&label=CI&style=for-the-badge)](./.github/workflows/ci.yml)
 [![Pawl Ratchet](https://img.shields.io/github/actions/workflow/status/Zero-State-LLC/Psycursis/pawl.yml?branch=main&label=Pawl%20Ratchet&style=for-the-badge)](./.github/workflows/pawl.yml)
 [![AG-UI 1.0](https://img.shields.io/badge/AG--UI-1.0%20SSE-6366f1?style=for-the-badge)](./docs/AG_UI_AND_PAWL.md)
@@ -80,8 +80,8 @@ cargo build --release --manifest-path rust/psycursis-overlay/Cargo.toml
 #### Option 3 — Docker
 
 ```bash
-docker build -t psycursis:8.6.0 .
-docker run --rm -p 8790:8790 psycursis:8.6.0
+docker build -t psycursis:9.0.0 .
+docker run --rm -p 8790:8790 psycursis:9.0.0
 ```
 
 #### Check That Everything Works
@@ -250,7 +250,7 @@ Run the benchmark suite or obstacle course directly:
 
 An honest look at how Psycursis compares with other browser and computer-use tools:
 
-| Capability | **Psycursis v8.6.0** | Playwright MCP | Chrome DevTools MCP | Browser-Use | Single-Cursor CUA |
+| Capability | **Psycursis v9.0.0** | Playwright MCP | Chrome DevTools MCP | Browser-Use | Single-Cursor CUA |
 |---|:---:|:---:|:---:|:---:|:---:|
 | True Multi-Cursor Swarm (`AI-01`..`AI-64`) | **Yes** (1–64) | No (1) | No (1) | No (1) | No (1) |
 | 1-Turn Parallel Form Fill / Multi-Drag | **Yes** (`fill_form_parallel` / `cursor_parallel_drag`) | Sequential | Sequential | Agent loop | Sequential |
@@ -340,6 +340,16 @@ Recorded live on **NVIDIA GeForce RTX 5060 Ti** (`Edge 159`, `Direct3D11`, `1920
 | **v2 Demo 1 — 9-Stage Gauntlet Blitz** | **`9/9`** stages · `1` race bug · `0` safety breaches · `stressed_cursors: 8 → 0` | **`6.6 ms`** p95 · `1.583 ms` GPU | Tier `3 → 3` (5/6 WebGL2 FX) |
 | **v2 Demo 3 — Singularity 64 + Pawl + 3D Cinema** | `64` cursors · `signals_seen: 5` · `idle_raf_delta: 0` · **`0 px`** leak | **`6.3 ms`** p95 · `2.703 ms` GPU | Tier `3 → 3` (6/6 WebGL2 FX), Pawl cage → emerald pass, 3D orbit |
 | **v4 Moat Widener (`v8.6.0`)** | `2` WebMCP tools · `smart_act` ok + policy block · `occluded=true` caught · `3`-view Swarmsight console (`/watch`) | `30.0 fps` CFR · **`0`** console errs | Midnight-indigo/cyan/violet `2D Map` + `3D Strata` neural beams |
+
+### What's New in v9.0.0 (Dual-Polarity Parity)
+
+Full bidirectional **v9.0.0** parity with [`Zero-State-LLC/Psycursis-blood`](https://github.com/Zero-State-LLC/Psycursis-blood) (both **75 MCP tools**, `VERSION 9.0.0`, `0` forbidden UI labels):
+
+- **Dual-Polarity 2035 Swarmsight (`/watch`):** `Day` (`#ECEFF3`) / `Night` (`#0B1018`) / `Auto` luminance-adaptive polarity (`>= 0.52`), `Aperture 0–3` × `Finish (Line / Glass / Optic)` wired to `POST /control/view`, `#pr-cell` / `#stat-pr` coherence PR collapse alerts, coupled cursor probe, `1.39×` Yield Field ergosphere ring, `3D Strata` plumb line, `EXACT` / `MODEL` / `OPEN` evidence tier pills, and Parcel Seal frames.
+- **Pushed Live Frames & Closed-Tab Fail-Fast:** `LiveFrames` (`Page.startScreencast`) pushes repaint-driven JPEGs via `GET /stream/<cursor_id>?after=<n>` (`X-Frame` header), while closed CDP tabs fail fast immediately (`"The browser tab was closed"`, `503` on `?after=`, `"No live picture"` in `/watch`) without routing input to another tab or desktop.
+- **Optical & Mathematical Engine (Rust `abi=800` additive exports + Python fallbacks):** Gordon `K(x)` coalescing Focus Lens (`10_effect_lens.js`), velocity-gated Beltrami curl (`12_effect_ink.js`), Kerr horizon/ergosphere/frame-drag/laminar deflection, `ReachabilityCone`, Coherence Ascent / Participation Ratio (`PR`), convex nematic dispersion, deterministic xorshift64 paired bootstrap CI, and regularized `diag=0` Nyström embedding (`rust/psycursis-core/src/math_ext.rs` + `src/psycursis/native_math_ext.py`).
+- **Conformal Sightlines & RAMP Storage (`parcel_sightlines.py`, `conformal_observability.py`):** Single-release `ParcelSeal`, `MitosisShard`, exhaustive `TrueingFailure` → `OverlayDirective`, split-conformal Sightlines (`ACT` / `DISAMBIGUATE` / `ESCALATE`), Loghub-3.0 `ActionReceipt` (`not_computable`), RAMP `ActionCache.get_qualified`, AnchorOpt `should_intervene`, 3-way `TransferFailureKind`, 4-mode `InterferenceMode`, and neutral-tap ripple.
+- **Unified Dual-Polarity Decks & Strict Pawl Ratchets:** `examples/{obstacle_course,swarm_playground,trace_cinema}.html` + `psycursis_chrome.css` with WCAG AA **`100/100`** contrast, `overlay_bundle_bytes = 207,725 B` (`<= 211,403 B`), `overlay_gl_draw_sites = 14`, `overlay_js_innerhtml_hits = 0`, `swarmsight_forbidden_ui_labels = 0`, and `python-unit` tightened to **`487`** tests.
 
 <details>
 <summary><strong>Full WebGL2 Visual Overlay Benchmarks (RTX 5060 Ti & WSL2 Software GL)</strong></summary>

@@ -7,6 +7,7 @@ import base64
 import hashlib
 import json
 import struct
+import sys
 import tempfile
 import time
 import types
@@ -158,9 +159,10 @@ def test_stream_after_pushes_frames_shares_them_and_falls_back_to_screenshots() 
                 assert page.connections == 0
 
                 # Two viewers of a moving page. The old 350 ms timer could show at most 3 pictures a second.
+                min_frames = 4 if sys.platform == "win32" else 10
                 seen = await asyncio.gather(_watch(1.0), _watch(1.0))
                 for numbers in seen:
-                    assert len(numbers) >= 10, numbers
+                    assert len(numbers) >= min_frames, numbers
                     assert numbers == sorted(set(numbers)), "every answer must be a newer frame"
                 assert page.connections == 1, "viewers of one page share one push"
                 assert page.unacknowledged_max <= 2

@@ -8,10 +8,13 @@
   --psy-ink: #e8eef7;
   --psy-ink-muted: #8fa0b8;
   --psy-cobalt: #2e74ff;
+  --psy-cobalt-fill: #1d4ed8;
   --psy-amber: #f59e0b;
   --psy-teal: #2dd4bf;
   --psy-crimson: #ef4444;
+  --psy-crimson-fill: #b91c1c;
   --psy-emerald: #10b981;
+  --psy-emerald-fill: #047857;
   --psy-rule: rgba(232, 238, 247, 0.22);
   --psy-rule-w: 1px;
   --psy-frame-w: 1px;
@@ -46,10 +49,13 @@
   --psy-ink: #0d1520;
   --psy-ink-muted: #4a5568;
   --psy-cobalt: #1b5cff;
+  --psy-cobalt-fill: #1d4ed8;
   --psy-amber: #d97706;
   --psy-teal: #0d9488;
   --psy-crimson: #dc2626;
+  --psy-crimson-fill: #b91c1c;
   --psy-emerald: #059669;
+  --psy-emerald-fill: #047857;
   --psy-rule: #0d1520;
   --psy-rule-w: 1px;
   --psy-frame-w: 2px;
@@ -178,7 +184,7 @@ header {
 .psy-seg button:hover { color: var(--psy-ink); background: rgba(46, 116, 255, 0.12); }
 .psy-seg button.active,
 .psy-seg button[aria-pressed="true"] {
-  background: var(--psy-cobalt);
+  background: var(--psy-cobalt-fill);
   color: #ffffff;
 }
 

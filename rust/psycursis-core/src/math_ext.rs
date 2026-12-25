@@ -61,11 +61,17 @@ impl ReachabilityCone {
         let dt = self.dt.max(1e-6);
         let check_vel = self.max_vel.is_finite() && self.max_vel > 0.0;
         let check_acc = self.max_accel.is_finite() && self.max_accel > 0.0;
-        let max_dv = if check_acc { self.max_accel * dt } else { f64::INFINITY };
+        let max_dv = if check_acc {
+            self.max_accel * dt
+        } else {
+            f64::INFINITY
+        };
         let limit = if self.horizon_steps == 0 {
             pts.len()
         } else {
-            (self.horizon_steps as usize).saturating_add(1).min(pts.len())
+            (self.horizon_steps as usize)
+                .saturating_add(1)
+                .min(pts.len())
         };
 
         let mut pvx = 0.0_f64;
@@ -338,7 +344,11 @@ pub fn step_coherence_ascent(state: &mut CoherenceState, gain: f64, coupling: f6
     for i in 0..n {
         let pi = state.phases[i];
         for j in (i + 1)..n {
-            let k = clamp_finite(state.weights[e_idx], COHERENCE_MIN_WEIGHT, COHERENCE_MAX_WEIGHT);
+            let k = clamp_finite(
+                state.weights[e_idx],
+                COHERENCE_MIN_WEIGHT,
+                COHERENCE_MAX_WEIGHT,
+            );
             let diff = pi - state.phases[j];
             let s = diff.sin();
             let c = diff.cos();
@@ -656,12 +666,8 @@ pub fn paired_bootstrap_ci(
     boot_means.sort_by(|x, y| x.partial_cmp(y).unwrap_or(std::cmp::Ordering::Equal));
     let a_clamped = clamp_finite(alpha, 0.0001, 0.9999);
     let last_f = (r - 1) as f64;
-    let lo_idx = ((a_clamped * 0.5) * last_f)
-        .floor()
-        .clamp(0.0, last_f) as usize;
-    let hi_idx = ((1.0 - a_clamped * 0.5) * last_f)
-        .ceil()
-        .clamp(0.0, last_f) as usize;
+    let lo_idx = ((a_clamped * 0.5) * last_f).floor().clamp(0.0, last_f) as usize;
+    let hi_idx = ((1.0 - a_clamped * 0.5) * last_f).ceil().clamp(0.0, last_f) as usize;
     (mean_diff, boot_means[lo_idx], boot_means[hi_idx])
 }
 

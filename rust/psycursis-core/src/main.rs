@@ -181,7 +181,11 @@ fn main() {
     let sub = args.get(1).map(|s| s.as_str()).unwrap_or("probe");
     match sub {
         "version" | "--version" | "-V" => {
-            println!("psycursis-core {} (abi={})", env!("CARGO_PKG_VERSION"), PSY_ABI_VERSION)
+            println!(
+                "psycursis-core {} (abi={})",
+                env!("CARGO_PKG_VERSION"),
+                PSY_ABI_VERSION
+            )
         }
         "probe" => cmd_probe(),
         "bench" => cmd_bench(&args[2..]),

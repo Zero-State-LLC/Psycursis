@@ -1,4 +1,4 @@
-# MCP Tools, Resources & Prompts Reference (v8.6.0)
+# MCP Tools, Resources & Prompts Reference (v9.0.0)
 
 Psycursis exposes **75 tools**, **14 live MCP resources**, and **5 workflow prompts** over both newline-delimited JSON-RPC 2.0 (`stdio`) and Streamable HTTP/SSE (`--transport http`). All tool arguments are validated against `TOOL_DEFINITIONS` schemas before execution, and every tool carries MCP `annotations` (`readOnlyHint`, `destructiveHint`, `idempotentHint`, `openWorldHint`). Use `--tool-profile core|browser|qa|full` (**15 / 35 / 47 / 75** tools) to trim prompt tokens.
 
@@ -296,5 +296,11 @@ Works on `cursor_click`, `cursor_type`, `cdp_navigate`, `cdp_press_key`, `cdp_se
   - Optional `expect` on `cursor_click`, `cursor_type`, `cdp_navigate`, `cdp_press_key`, `cdp_select_option`, and each `cursor_batch` action (`text`, `no_text`, `selector`, `no_selector`, `url`, `value`, `change`, `timeout_ms`) — polls visible DOM state only, never retries actions, and attaches `check` (`ok`, `missing`, `why`, changes, new errors/dialogs).
   - Serialized shared-mouse delivery in `hybrid` and `touch` modes (no lost simultaneous clicks), `button` (`right`/`middle`) & `clicks` (double-click, max `10`), and open Shadow DOM targeting in `pointer` mode.
   - `v8.5.2` overlay bundle compaction (`253,991` → **`203,211 B`**, `-50.8 KB`) and acyclic leaf module extractions (`mcp_catalog.py`, `mcp_stdio.py`, `backends/cdp_faults.py`).
+
+- **v9.0.0 Parity Additions (Additive Endpoints & Telemetry, Still 75 Tools):**
+  - `POST /control/view`: Updates Swarmsight & live overlay `ViewLayerConfig` (`aperture`: `0..3`, `finish`: `"line" | "glass" | "optic"`, `polarity`: `"day" | "night" | "auto"`; accepts `"light"`/`"dark"` aliases), emits `view_layer` events, and forwards `window.__psycursis.setView(...)` best-effort to attached CDP sessions.
+  - Additive `GET /control/telemetry` fields (all legacy keys preserved): `view_layer`, `leases` (active `ParcelSeal` dicts), `clearance` (`"PURE" | "PAGE" | "NET"`), `coherence` (`coherence_pr`, `order_param`, `alert`), `conformal_action`, `interference_mode`, `transfer_status`, and `bootstrap_ci`.
+  - Pushed live frames & closed-tab fail-fast: `GET /stream/<cursor_id>?format=jpeg&after=<seq>` returns pushed `Page.startScreencast` JPEGs with `X-Frame: <seq>`, falls back cleanly to screenshots when idle, and returns `503` (`no_live_cdp_tab`) immediately when the driven tab closes.
+  - `cursor_batch` cross-repo actions: `desktop_sort` (`scan`/`plan`/`apply`/`undo`/`clear`) and `desktop_windows` (16-window lane DAG; live UI Automation on Windows, honest `background_unavailable` on Linux/non-Windows in `Psycursis-blood`).
 
 See [AGENT_HARNESS.md](./AGENT_HARNESS.md) for Hermes, OpenClaw, Codex CLI, Claude, Cursor, Antigravity, Windsurf, and Streamable HTTP (`Mcp-Session-Id` + `DELETE /mcp`) setup.
