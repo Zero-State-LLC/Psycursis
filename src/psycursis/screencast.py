@@ -4,10 +4,13 @@ from __future__ import annotations
 
 import asyncio
 import base64
+import contextlib
 import itertools
 import json
 import logging
+import math
 import shutil
+import struct
 import subprocess
 import tempfile
 import time
@@ -18,6 +21,106 @@ from .backends.cdp_ws import AsyncWebSocketClient
 from .storage import atomic_write_json
 
 logger = logging.getLogger(__name__)
+
+
+def _valid_dim_pair(width: Any, height: Any) -> tuple[int, int] | None:
+    try:
+        w_f = float(width)
+        h_f = float(height)
+    except (TypeError, ValueError):
+        return None
+    if not (math.isfinite(w_f) and math.isfinite(h_f)):
+        return None
+    w = int(round(w_f))
+    h = int(round(h_f))
+    if w <= 0 or h <= 0 or w > 16384 or h > 16384:
+        return None
+    return (w, h)
+
+
+def parse_image_dimensions(data: bytes) -> tuple[int, int] | None:
+    """Parse `(width, height)` from PNG or JPEG header bytes with zero dependencies."""
+    if not data:
+        return None
+    # PNG IHDR
+    if len(data) >= 24 and data[:8] == b"\x89PNG\r\n\x1a\n" and data[12:16] == b"IHDR":
+        w, h = struct.unpack(">II", data[16:24])
+        return _valid_dim_pair(w, h)
+    # JPEG SOF markers (SOF0..SOF3, SOF5..SOF7, SOF9..SOF11, SOF13..SOF15)
+    if len(data) >= 4 and data[:2] == b"\xff\xd8":
+        i = 2
+        n = len(data)
+        sof_markers = {
+            0xC0, 0xC1, 0xC2, 0xC3, 0xC5, 0xC6, 0xC7,
+            0xC9, 0xCA, 0xCB, 0xCD, 0xCE, 0xCF,
+        }
+        while i + 1 < n:
+            if data[i] != 0xFF:
+                i += 1
+                continue
+            while i < n and data[i] == 0xFF:
+                i += 1
+            if i >= n:
+                break
+            marker = data[i]
+            i += 1
+            if marker in (0xD8, 0xD9, 0x01) or (0xD0 <= marker <= 0xD7):
+                continue
+            if i + 2 > n:
+                break
+            seg_len = struct.unpack(">H", data[i : i + 2])[0]
+            if seg_len < 2 or i + seg_len > n:
+                break
+            if marker in sof_markers and seg_len >= 7:
+                h, w = struct.unpack(">HH", data[i + 3 : i + 7])
+                return _valid_dim_pair(w, h)
+            i += seg_len
+    return None
+
+
+def extract_viewport_from_metadata(meta: Any) -> tuple[int, int] | None:
+    """Extract `(width, height)` from CDP screencastFrame metadata or a viewport dict/tuple."""
+    if isinstance(meta, dict):
+        if "deviceWidth" in meta and "deviceHeight" in meta:
+            return _valid_dim_pair(meta.get("deviceWidth"), meta.get("deviceHeight"))
+        if "width" in meta and "height" in meta:
+            return _valid_dim_pair(meta.get("width"), meta.get("height"))
+    if isinstance(meta, (tuple, list)) and len(meta) == 2:
+        return _valid_dim_pair(meta[0], meta[1])
+    return None
+
+
+def resolve_viewport(
+    cdp: Any = None,
+    live: LiveFrames | None = None,
+    raw: bytes = b"",
+    *,
+    cache: bool = False,
+) -> tuple[int, int] | None:
+    """Resolve live page `(width, height)` from screencast metadata, CDP state, or image bytes."""
+    vp: tuple[int, int] | None = None
+    if live is not None:
+        vp = extract_viewport_from_metadata(getattr(live, "viewport", None))
+    if vp is None and cdp is not None:
+        vp = extract_viewport_from_metadata(getattr(cdp, "_viewport", None))
+    if vp is None and cdp is not None:
+        vp = extract_viewport_from_metadata(getattr(cdp, "viewport", None))
+    if vp is None and raw:
+        vp = parse_image_dimensions(raw)
+    if vp is not None and cache and cdp is not None:
+        with contextlib.suppress(AttributeError, TypeError):
+            cdp._viewport = vp
+    return vp
+
+
+def viewport_header(
+    cdp: Any = None,
+    live: LiveFrames | None = None,
+    raw: bytes = b"",
+) -> dict[str, str]:
+    """Return `{'X-Psycursis-Viewport': '<W>x<H>'}` when live viewport dimensions are known."""
+    vp = resolve_viewport(cdp, live, raw, cache=True)
+    return {"X-Psycursis-Viewport": f"{vp[0]}x{vp[1]}"} if vp is not None else {}
 
 
 def resample_frames_cfr(
@@ -268,10 +371,15 @@ class LiveFrames:
     def __init__(self, cdp: Any, *, fps: float = 30.0, quality: int = 72, linger_s: float = 2.0) -> None:
         self._number = 0
         self._jpeg = b""
+        self._viewport: tuple[int, int] | None = None
         self._changed = asyncio.Event()
         self._on_screen = False
         self._asked_at = time.monotonic()
         self._task = asyncio.create_task(self._run(cdp, 1.0 / fps, quality, linger_s))
+
+    @property
+    def viewport(self) -> tuple[int, int] | None:
+        return self._viewport
 
     @property
     def ended(self) -> bool:
@@ -322,7 +430,13 @@ class LiveFrames:
                     self._on_screen = bool(msg["params"]["visible"])
                 if msg.get("method") != "Page.screencastFrame":
                     continue
-                self._number, self._jpeg = next(self._numbers), base64.b64decode(msg["params"]["data"])
+                raw = base64.b64decode(msg["params"]["data"])
+                vp = extract_viewport_from_metadata(msg["params"].get("metadata")) or parse_image_dimensions(raw)
+                if vp is not None:
+                    self._viewport = vp
+                    with contextlib.suppress(AttributeError, TypeError):
+                        cdp._viewport = vp
+                self._number, self._jpeg = next(self._numbers), raw
                 changed, self._changed = self._changed, asyncio.Event()
                 changed.set()
                 # The browser holds back while frames are unacknowledged, so this sets the pace.

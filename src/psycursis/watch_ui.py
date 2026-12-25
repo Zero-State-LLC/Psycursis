@@ -1502,6 +1502,7 @@ _WATCH_HTML_TEMPLATE = r"""<!doctype html>
     frameGone: false,
     frameUrl: null,
     frameNumber: 0,
+    streamViewport: null,
     frameLoop: null,
     frameTimer: null,
     frameAbort: null,
@@ -2116,12 +2117,42 @@ _WATCH_HTML_TEMPLATE = r"""<!doctype html>
     return { ctx, w, h };
   };
 
-  const getViewportTransform = (w, h) => {
+  const parseViewportHeader = (raw) => {
+    if (!raw || typeof raw !== 'string') return null;
+    const m = /^\s*(\d+)\s*x\s*(\d+)\s*$/i.exec(raw);
+    if (!m) return null;
+    const width = Number(m[1]);
+    const height = Number(m[2]);
+    if (!Number.isFinite(width) || !Number.isFinite(height) || width <= 0 || height <= 0) return null;
+    return { width, height };
+  };
+
+  const validViewportObj = (vp) => {
+    if (!vp || typeof vp !== 'object') return null;
+    const width = Number(vp.width);
+    const height = Number(vp.height);
+    if (!Number.isFinite(width) || !Number.isFinite(height) || width <= 0 || height <= 0) return null;
+    return { width, height };
+  };
+
+  const resolveLogicalViewport = () => {
     const t = state.telemetry;
+    const fromHeader = validViewportObj(state.streamViewport);
+    if (fromHeader) return fromHeader;
+    const fromTel = validViewportObj(t && t.viewport);
+    if (fromTel) return fromTel;
+    if (state.frameImg) {
+      const iw = Number(state.frameImg.naturalWidth || state.frameImg.width || 0);
+      const ih = Number(state.frameImg.naturalHeight || state.frameImg.height || 0);
+      if (iw > 0 && ih > 0) return { width: iw, height: ih };
+    }
+    if (frameEl) {
+      const nw = Number(frameEl.naturalWidth || 0);
+      const nh = Number(frameEl.naturalHeight || 0);
+      if (nw > 0 && nh > 0 && !state.frameGone) return { width: nw, height: nh };
+    }
     const cursors = t && Array.isArray(t.cursors) ? t.cursors : [];
-    let logicalW = 640;
-    let logicalH = 360;
-    if (!state.frameImg && cursors.length > 0) {
+    if (cursors.length > 0) {
       let maxCursorX = 0;
       let maxCursorY = 0;
       for (const c of cursors) {
@@ -2130,9 +2161,15 @@ _WATCH_HTML_TEMPLATE = r"""<!doctype html>
         if (Number.isFinite(cx) && cx > maxCursorX) maxCursorX = cx;
         if (Number.isFinite(cy) && cy > maxCursorY) maxCursorY = cy;
       }
-      logicalW = Math.max(640, maxCursorX + 40);
-      logicalH = Math.max(360, maxCursorY + 40);
+      return { width: Math.max(640, maxCursorX + 40), height: Math.max(360, maxCursorY + 40) };
     }
+    return { width: 640, height: 360 };
+  };
+
+  const getViewportTransform = (w, h) => {
+    const vp = resolveLogicalViewport();
+    const logicalW = vp.width;
+    const logicalH = vp.height;
     const scale = Math.min(w / logicalW, h / logicalH);
     const dw = logicalW * scale;
     const dh = logicalH * scale;
@@ -2678,8 +2715,9 @@ _WATCH_HTML_TEMPLATE = r"""<!doctype html>
     if (state.probedCursorId !== null && Array.isArray(t.cursors)) {
       const pc = t.cursors.find((c) => String(c.cursor_id || 'c') === state.probedCursorId);
       if (pc) {
-        const u = Math.max(-0.88, Math.min(0.88, ((Number(pc.x || 320) / 640) - 0.5) * 2)) * hw;
-        const v = Math.max(-0.88, Math.min(0.88, ((Number(pc.y || 180) / 360) - 0.5) * 2)) * hd;
+        const vp = resolveLogicalViewport();
+        const u = Math.max(-0.88, Math.min(0.88, ((Number(pc.x ?? vp.width * 0.5) / vp.width) - 0.5) * 2)) * hw;
+        const v = Math.max(-0.88, Math.min(0.88, ((Number(pc.y ?? vp.height * 0.5) / vp.height) - 0.5) * 2)) * hd;
         const pBot = proj(u, v, -1.5 * 82);
         const pTop = proj(u, v, 1.5 * 82);
         ctx.save();
@@ -2887,9 +2925,11 @@ _WATCH_HTML_TEMPLATE = r"""<!doctype html>
   });
   viewportCanvas.addEventListener('click', async (e) => {
     const rect = viewportCanvas.getBoundingClientRect();
-    const { logicalW, logicalH, scale, ox, oy } = getViewportTransform(Math.max(1, rect.width), Math.max(1, rect.height));
-    const x = Math.max(0, Math.min(Math.round(logicalW), Math.round((e.clientX - rect.left - ox) / scale)));
-    const y = Math.max(0, Math.min(Math.round(logicalH), Math.round((e.clientY - rect.top - oy) / scale)));
+    const { logicalW, logicalH, scale, dw, dh, ox, oy } = getViewportTransform(Math.max(1, rect.width), Math.max(1, rect.height));
+    const localX = Math.max(0, Math.min(dw, e.clientX - rect.left - ox));
+    const localY = Math.max(0, Math.min(dh, e.clientY - rect.top - oy));
+    const x = Math.max(0, Math.min(Math.round(logicalW), Math.round(localX / scale)));
+    const y = Math.max(0, Math.min(Math.round(logicalH), Math.round(localY / scale)));
     try {
       const res = await postCtrl('/control/input', { type: e.shiftKey ? 'move' : 'click', x, y, bubble_radius: 96 });
       const d = res.inner || {};
@@ -2938,6 +2978,7 @@ _WATCH_HTML_TEMPLATE = r"""<!doctype html>
     if (state.frameImg) state.frameImg.close();
     state.frameImg = null;
     state.frameNumber = 0;
+    state.streamViewport = null;
     state.frameGone = true;
     if (frameEl) frameEl.src = BLANK_FRAME_SRC;
     if (state.view === 'viewport') renderActiveView();
@@ -2955,7 +2996,15 @@ _WATCH_HTML_TEMPLATE = r"""<!doctype html>
       const baseUrl = '/stream/' + encodeURIComponent(cid) + '?format=jpeg';
       const url = useAfter ? (baseUrl + '&after=' + String(state.frameNumber) + '&unchanged=204') : baseUrl;
       const r = await fetch(url, { method: 'GET', headers: authHdrs(), signal: ctrl.signal });
-      if (r.status === 204) return true; // The page still looks like the last picture.
+      const prevVp = state.streamViewport;
+      const vpHdr = parseViewportHeader(r.headers.get('x-psycursis-viewport'));
+      if (vpHdr) state.streamViewport = vpHdr;
+      if (r.status === 204) {
+        if (vpHdr && (!prevVp || prevVp.width !== vpHdr.width || prevVp.height !== vpHdr.height) && state.view === 'viewport') {
+          renderActiveView();
+        }
+        return true; // The page still looks like the last picture.
+      }
       const ct = (r.headers.get('content-type') || '').toLowerCase();
       if (!r.ok || !ct.startsWith('image/')) {
         dropFrame();
@@ -3215,6 +3264,8 @@ _WATCH_HTML_TEMPLATE = r"""<!doctype html>
     setAperture: (a) => { applyAperture(a, true); syncViewLayer(); },
     setFinish: (f) => { applyFinish(f, true); syncViewLayer(); },
     setPolarity: (pol) => { applyPolarity(pol, true); syncViewLayer(); },
+    resolveViewport: resolveLogicalViewport,
+    getViewportTransform,
     getState: () => ({
       view: state.view,
       mode: state.mode,

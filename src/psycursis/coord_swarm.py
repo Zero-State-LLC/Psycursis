@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import math
 import time
 from typing import TYPE_CHECKING, Any
 
@@ -17,11 +18,16 @@ from .conformal_observability import (
 )
 from .jev import build_legal_action_table
 from .models import CursorSlot, RegionBounds, TargetWindow
-from .native_bridge import evaluate_swarm_coherence
+from .native_bridge import evaluate_swarm_coherence, nematic_dispersion_step
 from .parcel_sightlines import (
+    ClearanceTier,
+    MitosisShard,
+    ParcelSeal,
     TrueingFailure,
     directive_for_trueing_failure,
+    merge_mitosis,
     score_sightlines_seeded,
+    split_mitosis,
 )
 from .singularity import dag_to_sketch, plan_dag_waves
 from .swarm_ops import HumanBubble, deflect_point
@@ -45,6 +51,7 @@ class CoordinatorSwarmMixin:
         allowed_hosts: list[str] | None = None,
         target: TargetWindow | None = None,
         step_index: int = 0,
+        coherence_dispersion: bool = False,
     ) -> dict[str, Any]:
         """Run one parallel System-1 Jev decision + execution cycle across multiple cursors."""
         if not self.slots:
@@ -377,6 +384,7 @@ class CoordinatorSwarmMixin:
         step_velocities: dict[int, tuple[float, float]] = {}
         results = list(await asyncio.gather(*(_step_one(i, g) for i, g in enumerate(goals))))
         ordered_vels = [step_velocities.get(i, (0.0, 0.0)) for i in range(len(results))]
+        dispersion_info: dict[str, Any] | None = None
         if any(vx != 0.0 or vy != 0.0 for vx, vy in ordered_vels):
             weights = [max(0.0, float(r["decision"].get("confidence", 1.0))) for r in results]
             order_param, coherence_pr, alert = evaluate_swarm_coherence(ordered_vels, weights)
@@ -387,6 +395,38 @@ class CoordinatorSwarmMixin:
             }
             if alert:
                 self.interference_mode = InterferenceMode.SPATIAL.value
+                if coherence_dispersion and len(results) >= 2:
+                    positions = [
+                        (float(self.slots[r["cursor_id"]].x), float(self.slots[r["cursor_id"]].y))
+                        for r in results
+                    ]
+                    headings = [math.atan2(vy, vx) for vx, vy in ordered_vels]
+                    disp = nematic_dispersion_step(positions, headings, strength=1.0, dt=0.1)
+                    disp_positions: list[dict[str, Any]] = []
+                    for r, (nx, ny) in zip(results, disp["positions"], strict=False):
+                        slot_obj = self.slots[r["cursor_id"]]
+                        slot_obj.x = float(nx)
+                        slot_obj.y = float(ny)
+                        disp_positions.append({"cursor_id": r["cursor_id"], "x": float(nx), "y": float(ny)})
+                    dispersion_info = {
+                        "dispersion_applied": True,
+                        "backend": str(disp["backend"]),
+                        "energy": float(disp["energy"]),
+                        "positions": disp_positions,
+                    }
+                    self.coherence_state["dispersion_applied"] = True
+                    self.coherence_state["dispersion_energy"] = float(disp["energy"])
+                    self.event_bus.publish(
+                        "coherence_dispersion",
+                        {
+                            "step_index": step_index,
+                            "dispersion_applied": True,
+                            "order_param": float(order_param),
+                            "coherence_pr": float(coherence_pr),
+                            "energy": float(disp["energy"]),
+                            "backend": str(disp["backend"]),
+                        },
+                    )
             elif all(r["status"] != "escalated" for r in results):
                 self.interference_mode = InterferenceMode.NONE.value
         else:
@@ -421,7 +461,7 @@ class CoordinatorSwarmMixin:
         if cdp_targets:
             await asyncio.gather(*(b.update_hud(hud_stats) for b in cdp_targets))
 
-        return {
+        out_step: dict[str, Any] = {
             "step_index": step_index,
             "provider": self.jev_client.active_provider(),
             "elapsed_ms": elapsed_ms,
@@ -431,6 +471,10 @@ class CoordinatorSwarmMixin:
             "avg_jev_latency_ms": avg_lat,
             "results": results,
         }
+        if dispersion_info is not None:
+            out_step["dispersion_applied"] = True
+            out_step["dispersion"] = dispersion_info
+        return out_step
 
     async def swarm_run(
         self,
@@ -621,6 +665,8 @@ class CoordinatorSwarmMixin:
         collapse_on_win: bool = True,
         confidence_threshold: float = 0.65,
         target: TargetWindow | None = None,
+        split_lease: bool = False,
+        mitosis_bounds: dict[str, float] | None = None,
     ) -> dict[str, Any]:
         """Speculatively race N hypothesis branches concurrently and collapse losers on win."""
         if not self.slots:
@@ -639,6 +685,30 @@ class CoordinatorSwarmMixin:
             }
             for i, b in enumerate(branches)
         ]
+
+        mitosis_pair: tuple[MitosisShard, MitosisShard] | None = None
+        if split_lease:
+            parent_cid = goals[0]["cursor_id"]
+            right_cid = goals[1]["cursor_id"] if len(goals) > 1 else f"{parent_cid}:right"
+            existing_lease = self.leases.get(parent_cid)
+            if isinstance(mitosis_bounds, dict):
+                parent_rect = dict(mitosis_bounds)
+            elif existing_lease is not None and existing_lease.bounds is not None:
+                parent_rect = existing_lease.bounds.to_dict()
+            else:
+                parent_rect = {"x": 0.0, "y": 0.0, "width": 1280.0, "height": 720.0}
+            parent_epoch = int(getattr(existing_lease, "epoch", 0) or 0)
+            has_net = bool(getattr(getattr(self, "policy", None), "allowed_hosts", None))
+            clearance: ClearanceTier = "NET" if has_net else ("PAGE" if self._cdp_active_for(resolved) else "PURE")
+            parent_seal = ParcelSeal(
+                lease_id=f"mitosis:{parent_cid}:{parent_epoch}",
+                cursor_id=parent_cid,
+                rect=parent_rect,
+                clearance=clearance,
+                epoch=parent_epoch,
+            )
+            mitosis_pair = split_mitosis(parent_seal, parent_cid, right_cid)
+
         step_res = await self.swarm_step(
             goals=goals,
             confidence_threshold=confidence_threshold,
@@ -649,18 +719,19 @@ class CoordinatorSwarmMixin:
             status = str(res.get("status", ""))
             conf = float((res.get("decision") or {}).get("confidence", 0.0))
             rank_score = (2.0 if status == "done" else (1.0 if status == "acted" else 0.0)) + conf
-            branch_results.append(
-                {
-                    "branch_index": idx,
-                    "cursor_id": res["cursor_id"],
-                    "label": res["label"],
-                    "goal": res["goal"],
-                    "status": status,
-                    "confidence": conf,
-                    "rank_score": round(rank_score, 4),
-                    "result": res,
-                }
-            )
+            entry: dict[str, Any] = {
+                "branch_index": idx,
+                "cursor_id": res["cursor_id"],
+                "label": res["label"],
+                "goal": res["goal"],
+                "status": status,
+                "confidence": conf,
+                "rank_score": round(rank_score, 4),
+                "result": res,
+            }
+            if mitosis_pair is not None and idx < 2:
+                entry["mitosis_shard"] = mitosis_pair[idx].to_dict()
+            branch_results.append(entry)
         ranked = sorted(branch_results, key=lambda b: b["rank_score"], reverse=True)
         winner = ranked[0]
         collapsed_count = 0
@@ -668,13 +739,25 @@ class CoordinatorSwarmMixin:
             for item in ranked[1:]:
                 item["collapsed"] = True
                 collapsed_count += 1
-        outcome = {
+        outcome: dict[str, Any] = {
             "winner": winner,
             "winning_cursor": winner["cursor_id"],
             "collapsed_count": collapsed_count,
             "elapsed_ms": round((time.monotonic() - t0) * 1000.0, 2),
             "branches": ranked,
         }
+        ev_payload: dict[str, Any] = {
+            "winning_cursor": winner["cursor_id"],
+            "branch_count": len(ranked),
+            "collapsed_count": collapsed_count,
+            "elapsed_ms": outcome["elapsed_ms"],
+        }
+        if mitosis_pair is not None:
+            merged_seal = merge_mitosis(mitosis_pair[0], mitosis_pair[1])
+            outcome["mitosis_shards"] = [mitosis_pair[0].to_dict(), mitosis_pair[1].to_dict()]
+            outcome["merged_seal"] = merged_seal.to_dict()
+            ev_payload["split_lease"] = True
+            ev_payload["merged_epoch"] = merged_seal.epoch
         self.tracer.record(
             "swarm_fork",
             {
@@ -683,15 +766,7 @@ class CoordinatorSwarmMixin:
                 "collapsed_count": collapsed_count,
             },
         )
-        self.event_bus.publish(
-            "swarm_fork",
-            {
-                "winning_cursor": winner["cursor_id"],
-                "branch_count": len(ranked),
-                "collapsed_count": collapsed_count,
-                "elapsed_ms": outcome["elapsed_ms"],
-            },
-        )
+        self.event_bus.publish("swarm_fork", ev_payload)
         return outcome
 
     async def swarm_relay(

@@ -5,15 +5,19 @@ from __future__ import annotations
 import asyncio
 import base64
 import logging
+import math
+import time
 from typing import TYPE_CHECKING, Any
 
 from .models import CursorSlot, TargetWindow
-from .native_bridge import frame_diff_hotspots as native_frame_diff
-from .native_bridge import locate_template as native_locate_template
 from .native_bridge import (
+    beltrami_abc_3d,
     native_status,
+    nematic_dispersion_step,
     run_native_benchmark,
 )
+from .native_bridge import frame_diff_hotspots as native_frame_diff
+from .native_bridge import locate_template as native_locate_template
 from .native_bridge import optical_flow_predict as native_optical_flow
 from .native_bridge import plan_swarm_step as native_plan_step
 from .native_bridge import render_overlay_rgba as native_render_overlay
@@ -74,10 +78,14 @@ class CoordinatorVisionMixin:
         step_fraction: float = 0.4,
         apply: bool = False,
         target: TargetWindow | None = None,
+        mode: str = "boids",
     ) -> dict[str, Any]:
-        """Plan collision-free Boids trajectories with Co-Op Shield & lease clamping (Rust-accelerated)."""
+        """Plan collision-free Boids (or opt-in nematic dispersion) cursor trajectories."""
         if not self.slots:
             raise RuntimeError("Cursor pool is empty — call pool_init first")
+        norm_mode = str(mode or "boids").strip().lower()
+        if norm_mode not in {"boids", "nematic"}:
+            raise ValueError(f"Unsupported swarm_physics_plan mode: {mode!r} (expected 'boids' or 'nematic')")
         resolved = self._resolve_target(target)
         slots = list(self.slots.values())
         cur_state: list[dict[str, Any]] = []
@@ -95,20 +103,47 @@ class CoordinatorVisionMixin:
         total_steps = max(1, min(32, int(steps)))
         backend = "python_fallback"
         trajectory: list[list[dict[str, float]]] = []
-        for _ in range(total_steps):
-            step_res = native_plan_step(
-                cur_state,
-                targets=targets,
-                bubble=bubble,
-                repulsion_radius=repulsion_radius,
-                step_fraction=step_fraction,
-            )
-            backend = str(step_res["backend"])
-            pos = step_res["positions"]
-            trajectory.append(pos)
-            for i, p in enumerate(pos):
-                cur_state[i]["x"] = p["x"]
-                cur_state[i]["y"] = p["y"]
+        nematic_energy = 0.0
+        nematic_headings: list[float] = []
+        if norm_mode == "nematic":
+            positions = [(float(s["x"]), float(s["y"])) for s in cur_state]
+            nematic_headings = [
+                math.atan2(
+                    float(targets[i].get("y", positions[i][1])) - positions[i][1],
+                    float(targets[i].get("x", positions[i][0])) - positions[i][0],
+                )
+                if i < len(targets) and isinstance(targets[i], dict)
+                else 0.0
+                for i in range(len(positions))
+            ]
+            strength = max(1.0, float(repulsion_radius) * 0.05)
+            dt = max(0.05, min(0.5, float(step_fraction)))
+            for _ in range(total_steps):
+                step_res = nematic_dispersion_step(positions, nematic_headings, strength=strength, dt=dt)
+                backend = str(step_res["backend"])
+                positions = list(step_res["positions"])
+                nematic_headings = list(step_res["headings"])
+                nematic_energy = float(step_res["energy"])
+                pos = [{"x": float(px), "y": float(py)} for px, py in positions]
+                trajectory.append(pos)
+                for i, p in enumerate(pos):
+                    cur_state[i]["x"] = p["x"]
+                    cur_state[i]["y"] = p["y"]
+        else:
+            for _ in range(total_steps):
+                step_res = native_plan_step(
+                    cur_state,
+                    targets=targets,
+                    bubble=bubble,
+                    repulsion_radius=repulsion_radius,
+                    step_fraction=step_fraction,
+                )
+                backend = str(step_res["backend"])
+                pos = step_res["positions"]
+                trajectory.append(pos)
+                for i, p in enumerate(pos):
+                    cur_state[i]["x"] = p["x"]
+                    cur_state[i]["y"] = p["y"]
 
         if apply:
             await asyncio.gather(
@@ -121,11 +156,13 @@ class CoordinatorVisionMixin:
             {"cursor_id": cur_state[i]["cursor_id"], "x": cur_state[i]["x"], "y": cur_state[i]["y"]}
             for i in range(len(cur_state))
         ]
-        self.event_bus.publish(
-            "physics_plan",
-            {"backend": backend, "cursor_count": len(cur_state), "steps": total_steps, "applied": bool(apply)},
-        )
-        return {
+        ev_data: dict[str, Any] = {
+            "backend": backend,
+            "cursor_count": len(cur_state),
+            "steps": total_steps,
+            "applied": bool(apply),
+        }
+        out: dict[str, Any] = {
             "backend": backend,
             "cursor_count": len(cur_state),
             "steps": total_steps,
@@ -133,6 +170,14 @@ class CoordinatorVisionMixin:
             "final_positions": final_positions,
             "trajectory": trajectory,
         }
+        if norm_mode == "nematic":
+            ev_data["mode"] = "nematic"
+            ev_data["energy"] = nematic_energy
+            out["mode"] = "nematic"
+            out["energy"] = nematic_energy
+            out["headings"] = nematic_headings
+        self.event_bus.publish("physics_plan", ev_data)
+        return out
 
     async def _capture_frame_png_b64(
         self,
@@ -476,26 +521,80 @@ class CoordinatorVisionMixin:
         avoid_human_bubble: bool = True,
         apply: bool = False,
         target: TargetWindow | None = None,
+        style: str = "min_jerk",
     ) -> dict[str, Any]:
-        """Plan (and optionally execute) a minimum-jerk curved trajectory with Co-Op Shield avoidance."""
+        """Plan (and optionally execute) a minimum-jerk or Beltrami 3D-projected curved trajectory."""
+        norm_style = str(style or "min_jerk").strip().lower()
+        if norm_style not in {"min_jerk", "beltrami"}:
+            raise ValueError(f"Unsupported trajectory style: {style!r} (expected 'min_jerk' or 'beltrami')")
         slot = self._resolve_slot(cursor_id)
         start_x, start_y = float(slot.x), float(slot.y)
+        end_x, end_y = float(x), float(y)
         use_bubble = bool(avoid_human_bubble and self.human_bubble.active)
         ax = float(self.human_bubble.x) if use_bubble else 0.0
         ay = float(self.human_bubble.y) if use_bubble else 0.0
         ar = float(self.human_bubble.radius) if use_bubble else 0.0
 
-        plan = native_smooth_trajectory(
-            start_x,
-            start_y,
-            float(x),
-            float(y),
-            steps=steps,
-            curvature=curvature,
-            avoid_x=ax,
-            avoid_y=ay,
-            avoid_radius=ar,
-        )
+        if norm_style == "beltrami":
+            t0 = time.perf_counter()
+            n_pts = max(2, min(512, int(steps)))
+            dist = math.hypot(end_x - start_x, end_y - start_y)
+            amp = max(4.0, dist * abs(float(curvature))) if dist > 1e-6 else 0.0
+            dt = 1.0 / float(n_pts - 1)
+            z_phase = 0.0
+            waypoints: list[dict[str, float]] = []
+            avoided_bubble = False
+            for i in range(n_pts):
+                t = float(i) * dt
+                env = math.sin(math.pi * t)
+                if i == 0:
+                    wx, wy = start_x, start_y
+                elif i == n_pts - 1:
+                    wx, wy = end_x, end_y
+                else:
+                    bx = start_x + (end_x - start_x) * t
+                    by = start_y + (end_y - start_y) * t
+                    u, v, w_comp = beltrami_abc_3d(math.tau * t, math.tau * t * 0.5, z_phase, 1.0)
+                    z_phase += w_comp * dt
+                    wx = bx + u * amp * env * 0.5
+                    wy = by + v * amp * env * 0.5
+                    if use_bubble and ar > 0.0:
+                        dx_b = wx - ax
+                        dy_b = wy - ay
+                        d_b = math.hypot(dx_b, dy_b)
+                        if d_b < ar:
+                            avoided_bubble = True
+                            if d_b < 1e-6:
+                                wx, wy = ax + ar, ay
+                            else:
+                                s_b = ar / d_b
+                                wx, wy = ax + dx_b * s_b, ay + dy_b * s_b
+                waypoints.append({"x": round(wx, 3), "y": round(wy, 3), "t": round(t, 4)})
+            path_len = sum(
+                math.hypot(waypoints[i]["x"] - waypoints[i - 1]["x"], waypoints[i]["y"] - waypoints[i - 1]["y"])
+                for i in range(1, len(waypoints))
+            )
+            plan: dict[str, Any] = {
+                "backend": "beltrami_abc_3d",
+                "abi_version": None,
+                "steps": n_pts,
+                "path_length_px": round(path_len, 3),
+                "avoided_bubble": avoided_bubble,
+                "elapsed_ms": round((time.perf_counter() - t0) * 1000.0, 3),
+                "waypoints": waypoints,
+            }
+        else:
+            plan = native_smooth_trajectory(
+                start_x,
+                start_y,
+                end_x,
+                end_y,
+                steps=steps,
+                curvature=curvature,
+                avoid_x=ax,
+                avoid_y=ay,
+                avoid_radius=ar,
+            )
         waypoints = plan["waypoints"]
         applied = False
         if apply and waypoints:
@@ -507,11 +606,11 @@ class CoordinatorVisionMixin:
                     await asyncio.sleep(min(delay_s, 0.05))
             applied = True
 
-        result = {
+        result: dict[str, Any] = {
             "ok": True,
             "cursor_id": cursor_id,
             "start": {"x": round(start_x, 3), "y": round(start_y, 3)},
-            "target": {"x": round(float(x), 3), "y": round(float(y), 3)},
+            "target": {"x": round(end_x, 3), "y": round(end_y, 3)},
             "backend": plan["backend"],
             "abi_version": plan["abi_version"],
             "steps": plan["steps"],
@@ -521,6 +620,8 @@ class CoordinatorVisionMixin:
             "applied": applied,
             "waypoints": waypoints,
         }
+        if norm_style == "beltrami":
+            result["style"] = "beltrami"
         self.event_bus.publish(
             "cursor_trajectory_plan",
             {

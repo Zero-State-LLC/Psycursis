@@ -35,7 +35,7 @@ from .mcp_schemas import _PROMPT_DEFINITIONS, _RESOURCE_DEFINITIONS, _SUPPORTED_
 from .mcp_server import MultiCursorMcpServer
 from .native_bridge import native_status
 from .pawl_bridge import publish_pawl_verdict
-from .screencast import LiveFrames
+from .screencast import LiveFrames, viewport_header
 
 logger = logging.getLogger(__name__)
 
@@ -599,6 +599,7 @@ class StreamableHttpMcpServer:
                         await self._evict_live(cdp)
                         raise ConnectionError("The browser tab was closed")
                     hdrs["X-Frame"] = str(number)
+                    hdrs.update(viewport_header(cdp, live))
                     if not raw and live.complete and "unchanged" in qs:  # The page stands still.
                         await self._write_response(writer, 204, "No Content", mime, b"", hdrs, cors_origin)
                         return
@@ -606,6 +607,7 @@ class StreamableHttpMcpServer:
                     shot = await cdp.screenshot(fmt=fmt, quality=72, hide_overlay=False)
                     raw = base64.b64decode(shot.get("data_base64") or shot.get("data") or "")
                 if raw:
+                    hdrs.update(viewport_header(cdp, self._live.get(cdp), raw))
                     await self._write_response(writer, 200, "OK", mime, raw, extra_headers=hdrs, cors_origin=cors_origin)
                     return
             except ConnectionError as exc:
