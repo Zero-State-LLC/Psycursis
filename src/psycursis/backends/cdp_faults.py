@@ -224,6 +224,7 @@ class CdpFaultsStateMixin:
         color_scheme: str | None = None,
     ) -> dict[str, Any]:
         out: dict[str, Any] = {"width": int(width), "height": int(height), "mobile": bool(mobile)}
+        self._viewport = (int(width), int(height))
         try:
             await self.send(
                 "Emulation.setDeviceMetricsOverride",

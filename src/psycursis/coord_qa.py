@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import hashlib
 import logging
+import math
 import time
 from typing import TYPE_CHECKING, Any
 
@@ -12,6 +13,7 @@ from .conductor import compare_ghost_traces
 from .healer import compile_trace_to_playbook
 from .jev import build_legal_action_table
 from .models import BackendTier, DragSpec, RegionBounds, TargetWindow
+from .native_bridge import nystrom_diag0_embed
 from .native_bridge import ssim_diff as native_ssim_diff
 from .orbital import compute_matrix_diff
 from .policy import redact_sensitive_data
@@ -692,6 +694,26 @@ class CoordinatorQaMixin:
             per_reality.append(entry)
 
         diff = compute_matrix_diff(per_reality)
+        slots = getattr(self, "slots", None) or {}
+        if len(slots) >= 2:
+            cids = list(slots.keys())
+            coords = [(float(slots[cid].x), float(slots[cid].y)) for cid in cids]
+            n = len(coords)
+            dists_sq = [
+                (coords[i][0] - coords[j][0]) ** 2 + (coords[i][1] - coords[j][1]) ** 2
+                for i in range(n)
+                for j in range(n)
+            ]
+            max_d2 = max(dists_sq) if dists_sq else 0.0
+            two_sigma2 = max(1.0, max_d2) * 2.0
+            gram_rows = [math.exp(-d2 / two_sigma2) for d2 in dists_sq]
+            dim = min(2, n)
+            flat = nystrom_diag0_embed(gram_rows, n=n, dim=dim)
+            if len(flat) == n * dim:
+                diff["topology_embeddings"] = {
+                    cids[i]: [round(float(flat[i * dim + d]), 6) for d in range(dim)]
+                    for i in range(n)
+                }
         self.event_bus.publish(
             "swarm_matrix",
             {"verdict": diff["verdict"], "reality_count": diff["reality_count"], "divergence_count": diff["divergence_count"]},

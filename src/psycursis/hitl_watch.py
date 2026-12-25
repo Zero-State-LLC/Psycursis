@@ -14,6 +14,7 @@ from .action_cache import ActionCache
 from .native_bridge import evaluate_swarm_coherence
 from .parcel_sightlines import ViewLayerConfig
 from .policy import redact_sensitive_data, redact_sensitive_text
+from .screencast import extract_viewport_from_metadata, resolve_viewport
 from .watch_ui import build_watch_html
 
 logger = logging.getLogger(__name__)
@@ -550,10 +551,13 @@ async def handle_hitl_telemetry(coord: Any) -> dict[str, Any]:
 
     raw_ci = getattr(coord, "bootstrap_ci", None)
     bootstrap_ci: dict[str, Any] | None = dict(raw_ci) if isinstance(raw_ci, dict) else None
+    vp = resolve_viewport(cdp) or extract_viewport_from_metadata(getattr(coord, "viewport", None))
+    viewport: dict[str, int] | None = {"width": int(vp[0]), "height": int(vp[1])} if vp is not None else None
 
     return {
         "ok": True,
         "url": redact_sensitive_text(url),
+        "viewport": viewport,
         "cursors": cursors,
         "cursor_count": len(cursors),
         "webmcp_tools": webmcp_tools,

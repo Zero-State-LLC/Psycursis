@@ -168,6 +168,7 @@ class MultiCursorMcpServer:
                 duration_ms=int(args.get("duration_ms", 180)),
                 avoid_human_bubble=bool(args.get("avoid_human_bubble", True)),
                 apply=bool(args.get("apply", False)),
+                style=str(args.get("style", "min_jerk")),
             )
         return None
 
@@ -412,6 +413,7 @@ class MultiCursorMcpServer:
                 allowed_hosts=args.get("allowed_hosts"),
                 target=target,
                 step_index=int(args.get("step_index", 0)),
+                coherence_dispersion=bool(args.get("coherence_dispersion", False)),
             )
         if name == "swarm_run":
             return await self.coordinator.swarm_run(
@@ -436,6 +438,8 @@ class MultiCursorMcpServer:
                 collapse_on_win=bool(args.get("collapse_on_win", True)),
                 confidence_threshold=float(args.get("confidence_threshold", 0.65)),
                 target=target,
+                split_lease=bool(args.get("split_lease", False)),
+                mitosis_bounds=args.get("mitosis_bounds"),
             )
         if name == "swarm_relay":
             return await self.coordinator.swarm_relay(
@@ -464,6 +468,7 @@ class MultiCursorMcpServer:
                 step_fraction=float(args.get("step_fraction", 0.4)),
                 apply=bool(args.get("apply", False)),
                 target=target,
+                mode=str(args.get("mode", "boids")),
             )
         if name == "swarm_plan_dag":
             return await self.coordinator.swarm_plan_dag(
