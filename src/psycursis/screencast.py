@@ -171,8 +171,8 @@ class CdpScreencastSession:
             b64 = seed.get("data_base64")
             if b64:
                 self.frames.append((self.t_start, base64.b64decode(b64)))
-        except Exception:
-            pass
+        except (OSError, TimeoutError, RuntimeError, AttributeError, ValueError, KeyError, TypeError) as exc:
+            logger.debug("Screencast seed screenshot skipped: %s", exc)
         ws = AsyncWebSocketClient(ws_obj.url)
         await ws.connect()
         self._ws = ws
@@ -214,8 +214,8 @@ class CdpScreencastSession:
                     if sid is not None:
                         try:
                             await self._send_raw("Page.screencastFrameAck", {"sessionId": sid})
-                        except Exception:
-                            pass
+                        except (OSError, ConnectionError, TimeoutError, RuntimeError) as exc:
+                            logger.debug("Screencast frame ack failed: %s", exc)
         except asyncio.CancelledError:
             return
         except Exception:
@@ -226,20 +226,22 @@ class CdpScreencastSession:
         if self._ws is not None and self._ws.is_connected:
             try:
                 await self._send_raw("Page.stopScreencast", {})
-            except Exception:
-                pass
+            except (OSError, ConnectionError, TimeoutError, RuntimeError) as exc:
+                logger.debug("Page.stopScreencast failed: %s", exc)
         if self._task is not None:
             self._task.cancel()
             try:
                 await self._task
-            except (asyncio.CancelledError, Exception):
-                pass
+            except asyncio.CancelledError as exc:
+                logger.debug("Screencast reader task cancelled: %s", exc)
+            except (OSError, ConnectionError, TimeoutError, RuntimeError, ValueError, KeyError, TypeError) as exc:
+                logger.debug("Screencast reader task exited with error: %s", exc)
             self._task = None
         if self._ws is not None:
             try:
                 await self._ws.close()
-            except Exception:
-                pass
+            except (OSError, ConnectionError, TimeoutError, RuntimeError) as exc:
+                logger.debug("Screencast websocket close failed: %s", exc)
             self._ws = None
         return encode_frames_or_manifest(
             self.t_start,

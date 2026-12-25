@@ -502,8 +502,8 @@ class CdpMultiPointerBackend(CdpFaultsStateMixin):
             try:
                 q.get_nowait()
                 q.task_done()
-            except asyncio.QueueEmpty:
-                pass
+            except asyncio.QueueEmpty as exc:
+                logger.debug("Visual queue empty on eviction: %s", exc)
         try:
             q.put_nowait(js_expr)
         except asyncio.QueueFull:
@@ -597,7 +597,8 @@ class CdpMultiPointerBackend(CdpFaultsStateMixin):
                                         el_copy["oopif_session_id"] = sid
                                         el_copy["ref"] = f"oopif:{sid}:{el['ref']}"
                                         merged.append(el_copy)
-                        except Exception:
+                        except (OSError, TimeoutError, RuntimeError, ValueError, TypeError, KeyError, AttributeError) as exc:
+                            logger.debug("OOPIF %s snapshot skipped: %s", sid, exc)
                             continue
                 data = dict(data)
                 data["elements"] = merged
@@ -808,8 +809,8 @@ class CdpMultiPointerBackend(CdpFaultsStateMixin):
         if self.mode in {"pointer", "hybrid"}:
             try:
                 await self.ensure_pointer_runtime()
-            except Exception:
-                pass
+            except (OSError, TimeoutError, RuntimeError, ValueError, AttributeError) as exc:
+                logger.debug("Post-navigate pointer runtime injection skipped: %s", exc)
         return {
             "ok": not bool(resp.get("errorText")),
             "url": url,
@@ -1253,8 +1254,8 @@ class CdpMultiPointerBackend(CdpFaultsStateMixin):
             raw_c = cres.get("cookies") if isinstance(cres, dict) else None
             if isinstance(raw_c, list):
                 cookies = [c for c in raw_c if isinstance(c, dict)]
-        except Exception:
-            pass
+        except (OSError, TimeoutError, RuntimeError, AttributeError) as exc:
+            logger.debug("export_session_state Network.getCookies failed: %s", exc)
         storage_js = """(() => {
           const read = (st) => {
             const out = {};
@@ -1305,8 +1306,8 @@ class CdpMultiPointerBackend(CdpFaultsStateMixin):
                 try:
                     await self.send("Network.setCookies", {"cookies": sanitized})
                     cookies_set = len(sanitized)
-                except Exception:
-                    pass
+                except (OSError, TimeoutError, RuntimeError, AttributeError) as exc:
+                    logger.debug("import_session_state Network.setCookies failed: %s", exc)
 
         ls_json = json.dumps(dict(state.get("local_storage") or {}))
         ss_json = json.dumps(dict(state.get("session_storage") or {}))
@@ -1336,8 +1337,8 @@ class CdpMultiPointerBackend(CdpFaultsStateMixin):
             self._visual_worker_task.cancel()
             try:
                 await self._visual_worker_task
-            except asyncio.CancelledError:
-                pass
+            except asyncio.CancelledError as exc:
+                logger.debug("Visual worker task cancelled: %s", exc)
             self._visual_worker_task = None
         self._visual_queue = None
         await self._disconnect()
@@ -1348,8 +1349,8 @@ class CdpMultiPointerBackend(CdpFaultsStateMixin):
             self._reader_task.cancel()
             try:
                 await self._reader_task
-            except asyncio.CancelledError:
-                pass
+            except asyncio.CancelledError as exc:
+                logger.debug("Reader task cancelled: %s", exc)
             self._reader_task = None
         # Nobody may use the socket while it is closing.
         ws, self._ws = self._ws, None

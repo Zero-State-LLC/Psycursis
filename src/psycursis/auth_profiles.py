@@ -6,6 +6,7 @@ import base64
 import hashlib
 import hmac
 import json
+import logging
 import os
 import re
 import time
@@ -13,6 +14,8 @@ from pathlib import Path
 from typing import Any
 
 from .storage import atomic_write_json
+
+logger = logging.getLogger(__name__)
 
 _SAFE_NAME = re.compile(r"[^a-zA-Z0-9._-]+")
 _PBKDF2_ITERS = 120_000
@@ -35,8 +38,8 @@ def _resolve_key(base_dir: Path, passphrase: str | None = None, passphrase_env: 
     key_file.write_bytes(raw)
     try:
         os.chmod(key_file, 0o600)
-    except OSError:
-        pass
+    except OSError as exc:
+        logger.debug("chmod key file %s failed: %s", key_file, exc)
     return raw
 
 
@@ -124,8 +127,8 @@ class AuthProfileStore:
         atomic_write_json(path, doc)
         try:
             os.chmod(path, 0o600)
-        except OSError:
-            pass
+        except OSError as exc:
+            logger.debug("chmod auth profile %s failed: %s", path, exc)
         return {
             "ok": True,
             "profile_name": clean,
@@ -164,7 +167,8 @@ class AuthProfileStore:
                         "encrypted": True,
                     }
                 )
-            except Exception:
+            except (OSError, json.JSONDecodeError, ValueError, TypeError, AttributeError) as exc:
+                logger.debug("Skipping unreadable auth profile %s: %s", path, exc)
                 continue
         return out
 

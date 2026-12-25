@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import logging
 import os
 import ssl
 import time
@@ -24,6 +25,8 @@ from collections.abc import Iterable
 from typing import Any
 
 from .policy import redact_sensitive_data, redact_sensitive_text
+
+logger = logging.getLogger(__name__)
 
 AG_UI_PROTOCOL_VERSION = "1.0"
 AG_UI_SCHEMA_URL = "https://ag-ui.com/spec/1.0/schema.json"
@@ -441,14 +444,14 @@ class AgUiVisualBridge:
             try:
                 enqueue(expr)
                 return
-            except Exception:
-                pass
+            except (OSError, RuntimeError, ValueError, TypeError, AttributeError) as exc:
+                logger.debug("AG-UI overlay _enqueue_visual failed: %s", exc)
         eval_fn = getattr(cdp, "_eval_runtime", None)
         if callable(eval_fn):
             try:
                 await eval_fn(expr)
-            except Exception:
-                pass
+            except (OSError, TimeoutError, RuntimeError, ValueError, TypeError, AttributeError) as exc:
+                logger.debug("AG-UI overlay _eval_runtime failed: %s", exc)
 
     async def apply_event(self, event: dict[str, Any]) -> dict[str, Any]:
         """Map one AG-UI 1.0 event onto the live Psycursis overlay and EventBus."""
@@ -673,8 +676,8 @@ class AgUiVisualBridge:
             writer.close()
             try:
                 await writer.wait_closed()
-            except Exception:
-                pass
+            except (OSError, ConnectionError, TimeoutError, RuntimeError) as exc:
+                logger.debug("AG-UI SSE writer wait_closed failed: %s", exc)
         return applied
 
 

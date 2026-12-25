@@ -101,7 +101,7 @@ Updated by the entropy-reduction refactor on branch `refactor/entropy-reduction`
 - `examples/moat_benchmark.py` — live headless Chromium competitive moat benchmark (`docs/benchmarks/v8_6_moat_benchmark.json`).
 - `src/psycursis/webmcp.py`, `src/psycursis/smart_act.py`, `src/psycursis/watch_ui.py` — acyclic zero-dep leaf modules for W3C WebMCP bridge, deterministic `smart_act` + Rust SSIM visual critic, and the Swarmsight console at `/watch` (`Viewport` / `2D Map` / `3D Strata`).
 - `examples/psycursis_chrome.css` (shared tokens/header/brand chrome), `examples/psycursis_fx.js`, `examples/psycursis_webgl.js`, `examples/swarm_blackboard.js`, `examples/swarm_playground.html`, `examples/obstacle_course.html`, `examples/trace_cinema.html`.
-- `docs/assets/demo.gif` — looping `800×450` (`86` frames, `8 fps`, `10.75 s`, `2.66 MB`) animated showcase captured live on RTX 5060 Ti from the v8.5.2 Sure Click / Browser-Beast v9, 9-stage gauntlet, 64-cursor Singularity + Pawl Ratchet, and 3D Trace Cinema runs.
+- `docs/assets/demo.gif` — looping `800×450` (`58` frames, `6.6 fps`, `8.82 s`, `2.16 MB`) v9.0.0 Dual-Polarity showcase captured live via headless Chromium + SwiftShader WebGL2 from Swarmsight `/watch` (Day/Night, Aperture `1→3` × Finish `Line→Glass→Optic`, `3D Strata`), live multi-cursor overlay (`swarm_playground.html` Lens/Wake/Sightlines + Pawl Catch → Ratchet 12), and Dual-Polarity 3D Trace Loom (`trace_cinema.html`).
 - Note: `cdp_perf_audit` (tool #73), `cdp_windows` (tool #74), and `fleet_manage` (tool #75) ship in `v8.2.0` (`core: 15 · browser: 35 · qa: 47 · full: 75`).
 
 ## Machine-Enforced Invariants (`tests/test_architecture_governance.py`)

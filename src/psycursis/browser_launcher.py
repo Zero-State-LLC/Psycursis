@@ -10,7 +10,7 @@ import sys
 import tempfile
 import urllib.error
 import urllib.request
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import Any
 
@@ -226,6 +226,31 @@ def discover_running_cdp(
     return found[0] if found else None
 
 
+def _headless_gpu_flags(
+    binary: str,
+    *,
+    enable_gpu: bool,
+    platform: str | None = None,
+    environ: Mapping[str, str] | None = None,
+) -> list[str]:
+    """Return Chromium headless GPU flags for the target binary, platform, and display env."""
+    if not enable_gpu:
+        return ["--disable-gpu"]
+    plat = sys.platform if platform is None else platform
+    if not plat.startswith("linux"):
+        return []
+    env = os.environ if environ is None else environ
+    has_display = bool(env.get("DISPLAY", "").strip() or env.get("WAYLAND_DISPLAY", "").strip())
+    if "/snap/" in binary or not has_display:
+        return [
+            "--use-gl=angle",
+            "--use-angle=swiftshader",
+            "--enable-unsafe-swiftshader",
+            "--ignore-gpu-blocklist",
+        ]
+    return ["--use-gl=angle", "--use-angle=gl", "--ignore-gpu-blocklist"]
+
+
 def launch_browser_cdp(
     port: int = 9222,
     url: str = "about:blank",
@@ -262,11 +287,7 @@ def launch_browser_cdp(
     ]
     if headless:
         cmd.append("--headless=new")
-        if enable_gpu:
-            if sys.platform.startswith("linux"):
-                cmd.extend(["--use-gl=angle", "--use-angle=gl", "--ignore-gpu-blocklist"])
-        else:
-            cmd.append("--disable-gpu")
+        cmd.extend(_headless_gpu_flags(chosen, enable_gpu=enable_gpu))
     if sys.platform.startswith("linux") and (
         headless or (hasattr(os, "geteuid") and os.geteuid() == 0)
     ):

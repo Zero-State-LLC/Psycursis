@@ -177,8 +177,8 @@ class CdpFaultsStateMixin:
             cresp = await self.send("Network.getCookies", {})
             if isinstance(cresp.get("cookies"), list):
                 cookies = list(cresp["cookies"])
-        except Exception:
-            pass
+        except (OSError, TimeoutError, RuntimeError, AttributeError) as exc:
+            logger.debug("capture_state Network.getCookies failed: %s", exc)
         state["cookies"] = cookies
         return state
 
@@ -187,8 +187,8 @@ class CdpFaultsStateMixin:
         if isinstance(cookies, list) and cookies:
             try:
                 await self.send("Network.setCookies", {"cookies": cookies})
-            except Exception:
-                pass
+            except (OSError, TimeoutError, RuntimeError, AttributeError) as exc:
+                logger.debug("restore_state Network.setCookies failed: %s", exc)
         dom_snap = {
             "local_storage": snap.get("local_storage") or {},
             "session_storage": snap.get("session_storage") or {},
@@ -243,6 +243,6 @@ class CdpFaultsStateMixin:
                     "Emulation.setEmulatedMedia",
                     {"features": [{"name": "prefers-color-scheme", "value": str(color_scheme)}]},
                 )
-            except Exception:
-                pass
+            except (OSError, TimeoutError, RuntimeError, AttributeError) as exc:
+                logger.debug("Emulation.setEmulatedMedia failed: %s", exc)
         return out

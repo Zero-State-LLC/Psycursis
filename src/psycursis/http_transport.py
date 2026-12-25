@@ -6,6 +6,7 @@ import asyncio
 import base64
 import hmac
 import json
+import logging
 import urllib.parse
 import uuid
 from collections import OrderedDict
@@ -34,6 +35,8 @@ from .mcp_server import MultiCursorMcpServer
 from .native_bridge import native_status
 from .pawl_bridge import publish_pawl_verdict
 from .screencast import LiveFrames
+
+logger = logging.getLogger(__name__)
 
 # Limits for discarding the unread body of a rejected request. They bound what an unauthenticated
 # client can cost us, so they are fixed totals per connection, not per read.
@@ -137,8 +140,8 @@ class StreamableHttpMcpServer:
         for w in list(self._sse_writers):
             try:
                 w.close()
-            except Exception:
-                pass
+            except (OSError, RuntimeError) as exc:
+                logger.debug("SSE writer close failed: %s", exc)
         self._sse_writers.clear()
         if self._server is not None:
             self._server.close()
@@ -269,8 +272,8 @@ class StreamableHttpMcpServer:
                 except asyncio.TimeoutError:
                     writer.write(b": keepalive\n\n")
                     await writer.drain()
-        except (ConnectionError, BrokenPipeError, asyncio.CancelledError, OSError):
-            pass
+        except (ConnectionError, BrokenPipeError, asyncio.CancelledError, OSError) as exc:
+            logger.debug("SSE stream closed: %s", exc)
         finally:
             bus.unsubscribe(queue)
             self._sse_writers.discard(writer)
@@ -325,10 +328,10 @@ class StreamableHttpMcpServer:
                 try:
                     await asyncio.wait_for(self._sse_stop.wait(), timeout=interval)
                     break
-                except asyncio.TimeoutError:
-                    pass
-        except (ConnectionError, BrokenPipeError, asyncio.CancelledError):
-            pass
+                except asyncio.TimeoutError as exc:
+                    logger.debug("MJPEG stop wait timed out: %s", exc)
+        except (ConnectionError, BrokenPipeError, asyncio.CancelledError) as exc:
+            logger.debug("MJPEG stream closed: %s", exc)
         finally:
             self._sse_writers.discard(writer)
 
@@ -424,28 +427,21 @@ class StreamableHttpMcpServer:
             await asyncio.wait_for(
                 _discard(), timeout=min(_REJECT_DRAIN_TIMEOUT_S, self.body_read_timeout_s)
             )
-        except (asyncio.TimeoutError, OSError):
-            pass
+        except (asyncio.TimeoutError, OSError) as exc:
+            logger.debug("Rejected body drain ended: %s", exc)
 
     async def _handle_health(
         self, writer: asyncio.StreamWriter, headers: dict[str, str], cors_origin: str
     ) -> None:
         is_authed = (self.auth_token is None) or self._is_authorized(headers)
         if not is_authed:
-            data: dict[str, Any] = {
-                "ok": True, "name": "psycursis", "version": __version__, "authenticated": False,
-            }
+            data: dict[str, Any] = {"ok": True, "name": "psycursis", "version": __version__, "authenticated": False}
         else:
             coord = self.mcp_server.coordinator
             data = {
-                "ok": True,
-                "name": "psycursis",
-                "version": __version__,
-                "authenticated": True,
-                "transport": "streamable-http",
-                "tools": len(self.mcp_server._tools),
-                "tool_profile": self.mcp_server.tool_profile,
-                "sessions": len(self._sessions),
+                "ok": True, "name": "psycursis", "version": __version__, "authenticated": True,
+                "transport": "streamable-http", "tools": len(self.mcp_server._tools),
+                "tool_profile": self.mcp_server.tool_profile, "sessions": len(self._sessions),
                 "sse_subscribers": coord.event_bus.subscriber_count,
                 "paused": bool(getattr(coord, "paused", False)),
                 "pending_escalations": len(getattr(coord, "_escalations", {})),
@@ -555,8 +551,8 @@ class StreamableHttpMcpServer:
             for ctx in coord.context_registry.list().get("contexts", []):
                 for bound in ctx.get("cursor_ids", []):
                     ctx_map[str(bound)] = str(ctx.get("context_id", ""))
-        except Exception:
-            pass
+        except (AttributeError, KeyError, TypeError, ValueError, RuntimeError) as exc:
+            logger.debug("Stream list context lookup failed: %s", exc)
         cursors = [
             {
                 "cursor_id": cid, "label": slot.label, "color": slot.color,
@@ -979,8 +975,8 @@ class StreamableHttpMcpServer:
             err = json.dumps({"error": str(exc)}).encode("utf-8")
             try:
                 await self._write_response(writer, 500, "Internal Server Error", "application/json", err, cors_origin=resp_cors_origin)
-            except Exception:
-                pass
+            except (OSError, ConnectionError, RuntimeError, TimeoutError) as exc2:
+                logger.debug("500 response write failed: %s", exc2)
         finally:
             try:
                 if unread != 0:
@@ -989,5 +985,5 @@ class StreamableHttpMcpServer:
                 writer.close()
                 try:
                     await writer.wait_closed()
-                except Exception:
-                    pass
+                except (OSError, ConnectionError, RuntimeError, TimeoutError) as exc:
+                    logger.debug("Client writer wait_closed failed: %s", exc)
