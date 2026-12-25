@@ -287,14 +287,14 @@ fn free_capital_from_buffers(
     let mut e_idx = 0usize;
     for i in 0..n {
         let pi = phases[i];
-        for j in (i + 1)..n {
+        for &pj in &phases[(i + 1)..n] {
             let k_raw = weights[e_idx];
             let k = if k_raw.is_finite() && k_raw > COHERENCE_EPS {
                 k_raw
             } else {
                 COHERENCE_EPS
             };
-            let cos_d = (pi - phases[j]).cos();
+            let cos_d = (pi - pj).cos();
             let maint = if r > 0.0 { r * (k * k.ln() - k) } else { 0.0 };
             total += cpl * k * cos_d - maint;
             e_idx += 1;
