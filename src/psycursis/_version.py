@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+import logging
 from pathlib import Path
 
-_FALLBACK_VERSION = "9.0.0"
+_FALLBACK_VERSION = "9.0.1"
+logger = logging.getLogger(__name__)
 
 
 def _load_version() -> str:
@@ -14,8 +16,8 @@ def _load_version() -> str:
             text = version_file.read_text(encoding="utf-8").strip()
             if text:
                 return text
-    except OSError:
-        pass
+    except OSError as exc:
+        logger.debug("Could not read VERSION file %s: %s", version_file, exc)
     return _FALLBACK_VERSION
 
 

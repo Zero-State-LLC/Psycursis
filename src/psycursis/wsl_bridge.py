@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import logging
 import os
 import re
 import subprocess
@@ -12,6 +13,8 @@ import urllib.request
 from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
+
+logger = logging.getLogger(__name__)
 
 _WINDOWS_BROWSER_PATHS = (
     "/mnt/c/Program Files/Google/Chrome/Application/chrome.exe",
@@ -69,8 +72,8 @@ def _detect_windows_browsers() -> list[str]:
                     candidate = user_entry / rel
                     if candidate.exists():
                         found.append(str(candidate))
-        except OSError:
-            pass
+        except OSError as exc:
+            logger.debug("Scanning WSL2 Windows browser dirs failed: %s", exc)
     return found
 
 

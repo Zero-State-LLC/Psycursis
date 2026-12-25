@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import logging
 import os
 import secrets
 import sys
@@ -17,6 +18,8 @@ from .coordinator import MultiCursorCoordinator
 from .http_transport import StreamableHttpMcpServer
 from .mcp_server import MultiCursorMcpServer
 from .storage import atomic_write_json
+
+logger = logging.getLogger(__name__)
 
 
 def _daemon_dir() -> Path:
@@ -101,8 +104,8 @@ def run_daemon_server(session: str = "default", *, host: str = "127.0.0.1", port
         )
         try:
             os.chmod(sp, 0o600)
-        except OSError:
-            pass
+        except OSError as exc:
+            logger.debug("chmod daemon state file %s failed: %s", sp, exc)
         print(json.dumps({"ok": True, "session": session, "url": f"http://{bound_host}:{bound_port}"}), flush=True)
         try:
             await asyncio.Event().wait()
@@ -151,8 +154,8 @@ def handle_do_command(args: list[str]) -> int:
         if st and st.get("pid"):
             try:
                 os.kill(int(st["pid"]), 15)
-            except OSError:
-                pass
+            except OSError as exc:
+                logger.debug("SIGTERM daemon pid %s failed: %s", st.get("pid"), exc)
         sp.unlink(missing_ok=True)
         print(json.dumps({"ok": True, "stopped": session}))
         return 0

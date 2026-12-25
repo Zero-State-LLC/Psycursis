@@ -6,6 +6,7 @@ import asyncio
 import base64
 import importlib
 import inspect
+import logging
 import math
 import re
 import time
@@ -25,6 +26,8 @@ from .native_bridge import frame_diff_hotspots, ssim_diff
 from .parcel_sightlines import classify_evidence_tier
 from .policy import SecurityPolicy
 from .vision import decode_png_to_rgb
+
+logger = logging.getLogger(__name__)
 
 _TOKEN_RE = re.compile(r"[a-z0-9]+")
 _WS_RE = re.compile(r"\s+")
@@ -663,8 +666,8 @@ async def execute_smart_act(
             dom_cands = [c for c in candidates if c.get("kind") == "dom"]
             if dom_cands:
                 await cdp.show_candidates(slot, dom_cands)
-        except Exception:
-            pass
+        except (OSError, TimeoutError, RuntimeError, ValueError, TypeError, AttributeError) as exc:
+            logger.debug("show_candidates overlay failed: %s", exc)
 
     cached_sel = str(cached_entry.get("selector") or "").strip() if cached_entry else ""
     cached_tid = str(cached_entry.get("testid") or "").strip() if cached_entry else ""
@@ -746,8 +749,8 @@ async def execute_smart_act(
                 label=str(winner.get("label") or ""),
                 healed=healed,
             )
-        except OSError:
-            pass
+        except OSError as exc:
+            logger.debug("ActionCache record failed for %s: %s", action_key, exc)
 
     visual_critic: dict[str, Any] | None = None
     if verify_visual and before_png is not None and cdp is not None and hasattr(cdp, "screenshot"):

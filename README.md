@@ -4,7 +4,7 @@
 
 ### Let AI agents use browsers and apps in parallel — with up to 64 labeled cursors
 
-[![Version](https://img.shields.io/badge/version-9.0.0-ec4899?style=for-the-badge)](./VERSION)
+[![Version](https://img.shields.io/badge/version-9.0.1-ec4899?style=for-the-badge)](./VERSION)
 [![CI](https://img.shields.io/github/actions/workflow/status/Zero-State-LLC/Psycursis/ci.yml?branch=main&label=CI&style=for-the-badge)](./.github/workflows/ci.yml)
 [![Pawl Ratchet](https://img.shields.io/github/actions/workflow/status/Zero-State-LLC/Psycursis/pawl.yml?branch=main&label=Pawl%20Ratchet&style=for-the-badge)](./.github/workflows/pawl.yml)
 [![AG-UI 1.0](https://img.shields.io/badge/AG--UI-1.0%20SSE-6366f1?style=for-the-badge)](./docs/AG_UI_AND_PAWL.md)
@@ -80,8 +80,8 @@ cargo build --release --manifest-path rust/psycursis-overlay/Cargo.toml
 #### Option 3 — Docker
 
 ```bash
-docker build -t psycursis:9.0.0 .
-docker run --rm -p 8790:8790 psycursis:9.0.0
+docker build -t psycursis:9.0.1 .
+docker run --rm -p 8790:8790 psycursis:9.0.1
 ```
 
 #### Check That Everything Works
@@ -250,7 +250,7 @@ Run the benchmark suite or obstacle course directly:
 
 An honest look at how Psycursis compares with other browser and computer-use tools:
 
-| Capability | **Psycursis v9.0.0** | Playwright MCP | Chrome DevTools MCP | Browser-Use | Single-Cursor CUA |
+| Capability | **Psycursis v9.0.1** | Playwright MCP | Chrome DevTools MCP | Browser-Use | Single-Cursor CUA |
 |---|:---:|:---:|:---:|:---:|:---:|
 | True Multi-Cursor Swarm (`AI-01`..`AI-64`) | **Yes** (1–64) | No (1) | No (1) | No (1) | No (1) |
 | 1-Turn Parallel Form Fill / Multi-Drag | **Yes** (`fill_form_parallel` / `cursor_parallel_drag`) | Sequential | Sequential | Agent loop | Sequential |
@@ -340,6 +340,10 @@ Recorded live on **NVIDIA GeForce RTX 5060 Ti** (`Edge 159`, `Direct3D11`, `1920
 | **v2 Demo 1 — 9-Stage Gauntlet Blitz** | **`9/9`** stages · `1` race bug · `0` safety breaches · `stressed_cursors: 8 → 0` | **`6.6 ms`** p95 · `1.583 ms` GPU | Tier `3 → 3` (5/6 WebGL2 FX) |
 | **v2 Demo 3 — Singularity 64 + Pawl + 3D Cinema** | `64` cursors · `signals_seen: 5` · `idle_raf_delta: 0` · **`0 px`** leak | **`6.3 ms`** p95 · `2.703 ms` GPU | Tier `3 → 3` (6/6 WebGL2 FX), Pawl cage → emerald pass, 3D orbit |
 | **v4 Moat Widener (`v8.6.0`)** | `2` WebMCP tools · `smart_act` ok + policy block · `occluded=true` caught · `3`-view Swarmsight console (`/watch`) | `30.0 fps` CFR · **`0`** console errs | Midnight-indigo/cyan/violet `2D Map` + `3D Strata` neural beams |
+
+### What's New in v9.0.1 ("Hallmark Polish & Hygiene")
+
+Patch release completing **`F-023`** silent-exception hygiene (`99 → 0` handlers), replacing the final studio-mic emoji in `examples/psycursis_fx.js` with a crisp `14×14` inline SVG icon (zero emoji across decks/JS), and stabilizing the `test_moat_mission_console.py` Windows SSE retry loop (`python-unit` steady at **`516`**).
 
 ### What's New in v9.0.0 (Dual-Polarity Parity)
 

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import logging
 import os
 import shutil
 import subprocess
@@ -13,6 +14,8 @@ import urllib.request
 from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import Any
+
+logger = logging.getLogger(__name__)
 
 _LINUX_CANDIDATES = (
     ("google-chrome", "Google Chrome"),
@@ -86,9 +89,11 @@ def _playwright_candidates() -> list[tuple[str, str, str]]:
                         if s not in seen and match.is_file():
                             seen.add(s)
                             out.append((s, label, tag))
-                    except OSError:
+                    except OSError as exc:
+                        logger.debug("Skipping unreadable browser candidate %s: %s", match, exc)
                         continue
-        except OSError:
+        except OSError as exc:
+            logger.debug("Skipping unreadable browser root %s: %s", root, exc)
             continue
     return out
 
@@ -210,7 +215,8 @@ def discover_all_running_cdp(
                         },
                     )
                 )
-        except (urllib.error.URLError, TimeoutError, OSError, ValueError):
+        except (urllib.error.URLError, TimeoutError, OSError, ValueError) as exc:
+            logger.debug("CDP probe failed for %s: %s", url, exc)
             continue
     candidates.sort(key=lambda pair: pair[0], reverse=True)
     return [item for _, item in candidates]

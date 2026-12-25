@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import logging
 import time
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
@@ -58,6 +59,8 @@ from .trace import TraceRecorder
 from .tuning import TUNING_PRESETS, resolve_tuning
 from .watchers import VisionWatcherManager
 from .wormhole import WormholeHub
+
+logger = logging.getLogger(__name__)
 
 # Lifetime sent to the overlay for a lease that has no expiry: about 30 years, the overlay's own limit.
 _NO_EXPIRY_MS = 10**12
@@ -361,8 +364,8 @@ class MultiCursorCoordinator(
                         "Target.disposeBrowserContext",
                         {"browserContextId": ctx_id},
                     )
-                except Exception:
-                    pass
+                except (OSError, TimeoutError, RuntimeError, ValueError, TypeError, AttributeError) as exc:
+                    logger.debug("disposeBrowserContext %s failed: %s", ctx_id, exc)
                 self.context_registry.remove(ctx_id)
         if self.touch_backend is not None:
             self.touch_backend.close()
@@ -370,8 +373,8 @@ class MultiCursorCoordinator(
         if self.mpx_backend is not None and self.mpx_backend.is_available():
             try:
                 await self.mpx_backend.cleanup_masters()
-            except Exception:
-                pass
+            except (OSError, TimeoutError, RuntimeError, ValueError, TypeError, AttributeError) as exc:
+                logger.debug("MPX master cleanup failed during close_pool: %s", exc)
         await self.primary_backend.close()
         return {"closed": True, "cursors_released": closed_count}
 

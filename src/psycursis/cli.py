@@ -7,6 +7,7 @@ import asyncio
 import functools
 import http.server
 import json
+import logging
 import os
 import shutil
 import socketserver
@@ -32,6 +33,8 @@ from .jev import JevClient
 from .mcp_server import MultiCursorMcpServer
 from .models import ConflictPolicy, TargetWindow
 from .wsl_bridge import get_host_bridge_status
+
+logger = logging.getLogger(__name__)
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -599,13 +602,13 @@ async def _serve_http_mode(
             heartbeat_task.cancel()
             try:
                 await heartbeat_task
-            except asyncio.CancelledError:
-                pass
+            except asyncio.CancelledError as exc:
+                logger.debug("Heartbeat task cancelled during CLI shutdown: %s", exc)
         if hasattr(http_srv, "stop"):
             try:
                 await http_srv.stop()
-            except Exception:
-                pass
+            except (OSError, RuntimeError, TimeoutError, ValueError, TypeError, AttributeError) as exc:
+                logger.debug("HTTP server stop failed during CLI shutdown: %s", exc)
 
 
 async def _cleanup_runtime(
@@ -623,8 +626,8 @@ async def _cleanup_runtime(
     for t in bg_tasks:
         try:
             await t
-        except (asyncio.CancelledError, Exception):
-            pass
+        except (asyncio.CancelledError, OSError, RuntimeError, TimeoutError, ValueError, TypeError, AttributeError) as exc:
+            logger.debug("Background task did not exit cleanly: %s", exc)
     await coordinator.close_pool()
     if getattr(args, "worker", False):
         await coordinator.close_local_fleet()
