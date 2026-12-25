@@ -13,7 +13,7 @@
 [![Platforms](https://img.shields.io/badge/platforms-Linux%20%7C%20macOS%20%7C%20Windows-14b8a6?style=for-the-badge)](./docs/ARCHITECTURE.md)
 [![License](https://img.shields.io/badge/license-Apache%202.0-22c55e?style=for-the-badge)](./LICENSE)
 
-<img src="docs/assets/demo.gif" alt="Psycursis live RTX 5060 Ti showcase — 6x Sure Click, automated annotation, 9-stage gauntlet, 64-cursor WebGL2 swarm, Pawl Ratchet cage and 3D Trace Cinema" width="800" />
+<img src="docs/assets/demo.gif" alt="Psycursis v9.0.0 Dual-Polarity Swarmsight showcase — /watch Day/Night and 3D Strata with live Parcel bounds, multi-cursor Lens/Wake and Pawl Catch Ratchet 12, and 3D Trace Loom Ghost Compare" width="800" />
 
 <br />
 
@@ -349,7 +349,12 @@ Full bidirectional **v9.0.0** parity with [`Zero-State-LLC/Psycursis-blood`](htt
 - **Pushed Live Frames & Closed-Tab Fail-Fast:** `LiveFrames` (`Page.startScreencast`) pushes repaint-driven JPEGs via `GET /stream/<cursor_id>?after=<n>` (`X-Frame` header), while closed CDP tabs fail fast immediately (`"The browser tab was closed"`, `503` on `?after=`, `"No live picture"` in `/watch`) without routing input to another tab or desktop.
 - **Optical & Mathematical Engine (Rust `abi=800` additive exports + Python fallbacks):** Gordon `K(x)` coalescing Focus Lens (`10_effect_lens.js`), velocity-gated Beltrami curl (`12_effect_ink.js`), Kerr horizon/ergosphere/frame-drag/laminar deflection, `ReachabilityCone`, Coherence Ascent / Participation Ratio (`PR`), convex nematic dispersion, deterministic xorshift64 paired bootstrap CI, and regularized `diag=0` Nyström embedding (`rust/psycursis-core/src/math_ext.rs` + `src/psycursis/native_math_ext.py`).
 - **Conformal Sightlines & RAMP Storage (`parcel_sightlines.py`, `conformal_observability.py`):** Single-release `ParcelSeal`, `MitosisShard`, exhaustive `TrueingFailure` → `OverlayDirective`, split-conformal Sightlines (`ACT` / `DISAMBIGUATE` / `ESCALATE`), Loghub-3.0 `ActionReceipt` (`not_computable`), RAMP `ActionCache.get_qualified`, AnchorOpt `should_intervene`, 3-way `TransferFailureKind`, 4-mode `InterferenceMode`, and neutral-tap ripple.
-- **Unified Dual-Polarity Decks & Strict Pawl Ratchets:** `examples/{obstacle_course,swarm_playground,trace_cinema}.html` + `psycursis_chrome.css` with WCAG AA **`100/100`** contrast, `overlay_bundle_bytes = 207,725 B` (`<= 211,403 B`), `overlay_gl_draw_sites = 14`, `overlay_js_innerhtml_hits = 0`, `swarmsight_forbidden_ui_labels = 0`, and `python-unit` tightened to **`487`** tests.
+- **Unified Dual-Polarity Decks & Strict Pawl Ratchets:** `examples/{obstacle_course,swarm_playground,trace_cinema}.html` + `psycursis_chrome.css` with WCAG AA **`100/100`** contrast, `overlay_bundle_bytes = 207,725 B` (`<= 211,403 B`), `overlay_gl_draw_sites = 14`, `overlay_js_innerhtml_hits = 0`, `swarmsight_forbidden_ui_labels = 0`, and `python-unit` tightened to **`516`** tests.
+- **Post-v9.0.0 Polish & Hallmark UI Pass (`PR #47`, `PR #48`):**
+  - **Refreshed `demo.gif` (`#44`):** `800×450`, `58` frames, `8.82 s`, `2.09 MB` live-captured showcase (`examples/record_v9_demo_gif.py`).
+  - **Linux Snap / Headless Chromium GPU Fallback (`#45`):** `_headless_gpu_flags()` in `src/psycursis/browser_launcher.py` uses SwiftShader + `--enable-unsafe-swiftshader` when running Snap Chromium or without `DISPLAY`/`WAYLAND_DISPLAY`, keeping `--use-angle=gl` on non-snap desktop displays (`+16` unit tests in `tests/test_browser_launcher_gpu.py`; live `test_overlay_engine.py` `9/9`).
+  - **Architecture Hygiene & Backend Coverage (`#46`):** Reduced silent `except ...: pass/continue` handlers across 11 source hotspots from **`55 → 0`** (`F-023`, `http_transport.py` at `989 < 1000` LOC), added `13` OS-independent mocked hardware backend & regression tests (`F-024`, `tests/test_hardware_backends_coverage.py`), and added dual-schema `/watch` telemetry (`pr`/`coherence_pr`, `collapsed`/`alert`, `bounds`/`rect`).
+  - **Hallmark v2.0.0 Polish & Byte-Identical Deck Parity (`PR #48`):** `/watch` (`src/psycursis/watch_ui.py`) reached **`0 FAIL, 0 REFLEX`** in `sloplint` (dark `--psy-cobalt-fill: #1D4ED8` + `#7AA2FF` ink, Day tier-pill AA contrast, `11px` floor, dynamic `getViewportTransform()` cursor clamping, 1×1 transparent GIF data-URI on `#frame`, valid stamp/`waive 64`, eyebrow/tracked-caps/middle-dot cleanup, mobile compaction); all 3 showcase decks reached **`0 FAIL, 0 REFLEX`** file-locally with `<meta name="viewport">`, **32** inline SVGs replacing emoji tofu, solid fills replacing purple gradients, wrapped `trace_cinema` header (`0px` overflow across `375–1920px`), contained `swarm_playground` blackboard (`overflow: hidden` + `ResizeObserver`), `P1–P4` puck contrast, `a11y_min_score: 100.0`, `layout_overlap_total: 0`, and all **7** deck/JS files byte-identical with `Psycursis-blood`.
 
 <details>
 <summary><strong>Full WebGL2 Visual Overlay Benchmarks (RTX 5060 Ti & WSL2 Software GL)</strong></summary>
@@ -397,7 +402,7 @@ Reproduce with `python examples/overlay_bench.py --compare-old-js <old.js> --rep
 ## Tests
 
 ```bash
-# Python unit, governance & live Chromium E2E suite (269 passed, 1 skipped)
+# Python unit, governance & live Chromium E2E suite (516 baselined unit/parity + 9 live overlay E2E)
 .venv/bin/python -m pytest -v
 
 # Zero-crate Rust native core (abi=800) & overlay compositor tests (23 + 4 passed)

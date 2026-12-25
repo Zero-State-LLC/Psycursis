@@ -4,6 +4,20 @@ All notable changes to **Psycursis** are documented in this file.
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+- **Refreshed v9.0.0 Showcase `demo.gif` (`PR #47`, `#44`):** Added stdlib + Pillow recorder `examples/record_v9_demo_gif.py` and re-recorded `docs/assets/demo.gif` (`800×450`, `58` frames, `8.82 s`, `2.09 MB`, `0` blank frames, `0` forbidden UI labels) across `/watch` (Day/Night/3D Strata with live `PARCEL` bounds and steady `1.39` `COHERENCE / PR`), live multi-cursor overlay on `swarm_playground.html` (Lens, Wake, Pawl Catch → Ratchet 12), and 3D `trace_cinema.html` Ghost Compare.
+- **OS-Independent Hardware Backend & GPU Flag Tests (`PR #47`, `#45`, `#46`):** Added `16` unit tests in `tests/test_browser_launcher_gpu.py` and `13` mocked cross-platform tests in `tests/test_hardware_backends_coverage.py` covering `mpx_x11.py`, `multitouch.py`, `cua_driver.py`, and `cdp_windows.py` (`pawl.baseline.json` `python-unit` tightened `487 → 516`; `0` existing test files modified).
+
+### Changed
+- **Hallmark v2.0.0 Polish & Restyle (`PR #48`):** Polished `src/psycursis/watch_ui.py` (`sloplint`: `109 FAIL, 21 REFLEX` → `0 FAIL, 0 REFLEX, 4 WARN, 1 ANSWERED`) with dark `--psy-cobalt-fill: #1D4ED8` / `#7AA2FF`, Day tier-pill AA contrast (`11px` floor), dynamic `getViewportTransform()` cursor clamping, 1×1 transparent GIF data-URI on `#frame`, valid stamp & 3-field `waive 64`, eyebrow/tracked-caps/middle-dot cleanup, `text-wrap: balance`, 3 weights (`400/600/700`), and compact mobile chrome. Restyled `examples/{psycursis_chrome.css,obstacle_course.html,swarm_playground.html,trace_cinema.html}` (`0 FAIL, 0 REFLEX` file-local, `a11y_min_score: 100.0`, `layout_overlap_total: 0`, `0px` overflow across `375–1920px`) with `<meta name="viewport">`, 32 inline SVGs replacing emoji tofu, solid fills replacing purple gradients, 5 data-URI stream `<img>` tags, wrapped `trace_cinema` header, contained `swarm_playground` blackboard, flattened Sightlines wells, and `P1–P4` puck contrast; synced byte-identical across all **7** deck/JS files with `Psycursis-blood`.
+- **Silent-Exception Hygiene (`PR #47`, `#46`, `F-023`):** Reduced silent `except ...: pass/continue` handlers across 11 source hotspots from **`55 → 0`** (`http_transport.py` at `989 < 1000` LOC, `backends/cdp.py` at `1565 < 1800`, `coord_cdp.py` at `1132 < 1200`), narrowing exception types and logging via `logger.debug(...)`.
+
+### Fixed
+- **Linux Snap & Headless Chromium GPU Screenshot Fallback (`PR #47`, `#45`):** Added `_headless_gpu_flags()` in `src/psycursis/browser_launcher.py` so Linux Snap Chromium or headless environments without `DISPLAY`/`WAYLAND_DISPLAY` pass SwiftShader + `--enable-unsafe-swiftshader` when `enable_gpu=True` (`tests/test_overlay_engine.py` `9/9` locally).
+- **Dual-Schema `/watch` Telemetry (`PR #47`):** Updated `src/psycursis/watch_ui.py` to accept both Blood (`pr`/`collapsed`/`free_capital`/`bounds`) and Python (`coherence_pr`/`alert`/`order_param`/`rect`) schemas with zero edits to existing tests, eliminating the `COHERENCE / PR: --` flicker and restoring `PARCEL` bounding rectangles in `/watch`.
+
 ## [9.0.0] — 2026-12-25 ("Dual-Polarity Swarmsight")
 
 ### Changed
