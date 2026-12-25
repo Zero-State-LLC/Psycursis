@@ -2,9 +2,15 @@
 <html lang="en" data-polarity="dark" data-finish="glass">
 <head>
 <meta charset="utf-8" />
-<title>Psycursis — Trace Loom &amp; Ghost Compare</title>
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<meta name="description" content="Psycursis Trace Loom and Ghost Compare: scrub multi-cursor browser traces, inspect decision probabilities, and race six recovery strategies." />
+<title>Psycursis: Trace Loom &amp; Ghost Compare</title>
 <link rel="stylesheet" href="psycursis_chrome.css" />
 <style>
+/* Hallmark · checked: 2026-12-25 · genre: modern-minimal · built: the project · redesign: restyle · scope: app · v2.0.0 */
+  html, body {
+    overflow-x: clip;
+  }
   body {
     margin: 0;
     min-height: 100vh;
@@ -12,8 +18,7 @@
     flex-direction: column;
     background: var(--psy-paper);
     color: var(--psy-ink);
-    font: 12px/1.38 system-ui, -apple-system, sans-serif;
-    overflow-x: hidden;
+    font: 12px/1.38 var(--psy-font-sans);
   }
   body.drop-hover::after {
     content: "Drop .jsonl or .json trace file to load into Trace Loom";
@@ -23,20 +28,30 @@
     display: flex;
     align-items: center;
     justify-content: center;
-    border: 2px dashed var(--psy-cobalt);
+    border: 2px dashed var(--psy-cobalt-text);
     border-radius: var(--psy-radius);
     background: var(--psy-header-bg);
     color: var(--psy-ink);
-    font: 800 16px/1.4 system-ui, sans-serif;
+    font: 700 16px/1.4 var(--psy-font-sans);
     pointer-events: none;
   }
-  header { flex-wrap: nowrap; gap: 8px; padding: 7px 12px; background: var(--psy-header-bg); }
-  header .psy-hdr-group { flex-shrink: 0; gap: 6px; display: inline-flex; align-items: center; }
-  #source-pill { max-width: 132px; overflow: hidden; text-overflow: ellipsis; display: inline-block; }
-  @media (max-width: 1180px) {
-    header { flex-wrap: wrap; }
-    .psy-hdr-group { flex-wrap: wrap; }
+  header {
+    flex-wrap: wrap;
+    min-width: 0;
+    gap: var(--space-xs);
+    padding: var(--space-xs) var(--space-sm);
+    background: var(--psy-header-bg);
   }
+  header .psy-hdr-group {
+    flex-shrink: 1;
+    flex-wrap: wrap;
+    min-width: 0;
+    max-width: 100%;
+    gap: var(--space-2xs);
+    display: inline-flex;
+    align-items: center;
+  }
+  #source-pill { max-width: 132px; overflow: hidden; text-overflow: ellipsis; display: inline-block; }
   button.btn, a.btn, select.btn {
     background: var(--psy-btn-bg);
     color: var(--psy-ink);
@@ -47,56 +62,56 @@
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    gap: 4px;
-    padding: 5px 8px;
-    font: 700 11px/1 system-ui, sans-serif;
+    gap: var(--space-2xs);
+    padding: var(--space-2xs) var(--space-xs);
+    font: 600 11px/1 var(--psy-font-sans);
     cursor: pointer;
     text-decoration: none;
     white-space: nowrap;
   }
   button.btn:hover, a.btn:hover, select.btn:hover {
-    border-color: var(--psy-cobalt);
+    border-color: var(--psy-cobalt-text);
   }
-  button.btn:disabled { opacity: 0.48; cursor: not-allowed; }
+  button.btn:disabled { opacity: 0.45; cursor: not-allowed; }
   button.btn.primary {
     background: var(--psy-cobalt-fill);
-    border-color: var(--psy-cobalt);
-    color: #ffffff;
+    border-color: var(--psy-cobalt-fill);
+    color: var(--psy-accent-ink);
   }
   button.btn.success {
     background: var(--psy-emerald-fill);
-    border-color: var(--psy-emerald);
-    color: #ffffff;
+    border-color: var(--psy-emerald-fill);
+    color: var(--psy-accent-ink);
   }
   button.btn.psy-v2-active, button.btn.psy-overdrive-active {
     background: var(--psy-cobalt-fill);
-    border-color: var(--psy-cobalt);
-    color: #ffffff;
+    border-color: var(--psy-cobalt-fill);
+    color: var(--psy-accent-ink);
   }
   .pill {
     display: inline-flex;
     align-items: center;
-    gap: 4px;
-    padding: 4px 8px;
+    gap: var(--space-2xs);
+    padding: var(--space-2xs) var(--space-xs);
     border-radius: var(--psy-radius);
     background: var(--psy-pill-bg);
     border: var(--psy-rule-w) solid var(--psy-rule);
     color: var(--psy-ink);
-    font: 700 10.5px/1.2 ui-monospace, SFMono-Regular, Menlo, monospace;
+    font: 600 11px/1.2 var(--psy-font-mono);
     font-variant-numeric: tabular-nums;
     white-space: nowrap;
   }
-  .pill.warn { border-color: var(--psy-amber); color: var(--psy-amber); }
-  .pill.pass { border-color: var(--psy-emerald); color: var(--psy-emerald); }
-  .pill.info { border-color: var(--psy-cobalt); color: var(--psy-cobalt); }
+  .pill.warn { border-color: var(--psy-amber-text); color: var(--psy-amber-text); }
+  .pill.pass { border-color: var(--psy-emerald-text); color: var(--psy-emerald-text); }
+  .pill.info { border-color: var(--psy-cobalt-text); color: var(--psy-cobalt-text); }
 
-  main { flex: 1; display: flex; flex-direction: column; gap: 10px; padding: 10px 14px; }
+  main { flex: 1; display: flex; flex-direction: column; gap: var(--space-xs); padding: var(--space-xs) var(--space-md); }
   .section-box {
     border-radius: var(--psy-radius);
-    padding: 10px 12px;
+    padding: var(--space-xs) var(--space-sm);
     display: flex;
     flex-direction: column;
-    gap: 8px;
+    gap: var(--space-xs);
     background: var(--panel);
     border: var(--psy-frame-w) solid var(--psy-rule);
   }
@@ -105,16 +120,14 @@
     justify-content: space-between;
     align-items: center;
     flex-wrap: wrap;
-    gap: 8px;
-    font: 700 10.5px/1.25 ui-monospace, SFMono-Regular, Menlo, monospace;
-    letter-spacing: 0.08em;
-    text-transform: uppercase;
-    color: var(--psy-cobalt);
+    gap: var(--space-xs);
+    font: 600 11px/1.25 var(--psy-font-sans);
+    color: var(--psy-cobalt-text);
   }
-  .kpi-strip { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+  .kpi-strip { display: flex; align-items: center; gap: var(--space-xs); flex-wrap: wrap; }
 
   /* Annotated scrubber track with tick marks */
-  .scrubber-wrap { position: relative; flex: 1; min-width: 220px; height: 28px; display: flex; align-items: center; }
+  .scrubber-wrap { position: relative; flex: 1; min-width: 180px; height: 28px; display: flex; align-items: center; }
   .scrubber-ticks {
     position: absolute;
     left: 6px;
@@ -134,27 +147,27 @@
   }
   .tick-mark.esc { background: var(--psy-amber); }
   .tick-mark.cp { background: var(--psy-teal); height: 70%; top: 15%; }
-  #scrubber { position: relative; z-index: 2; width: 100%; accent-color: var(--psy-cobalt); cursor: pointer; }
+  #scrubber { position: relative; z-index: 2; width: 100%; accent-color: var(--psy-cobalt-fill); cursor: pointer; }
 
-  .esc-chips { display: flex; gap: 6px; flex-wrap: wrap; }
+  .esc-chips { display: flex; gap: var(--space-xs); flex-wrap: wrap; }
   .esc-chips:empty { display: none; }
   .chip {
     background: var(--psy-surface-alt);
-    border: var(--psy-rule-w) solid var(--psy-amber);
-    color: var(--psy-amber);
+    border: var(--psy-rule-w) solid var(--psy-amber-text);
+    color: var(--psy-amber-text);
     min-height: 24px;
     display: inline-flex;
     align-items: center;
-    gap: 4px;
+    gap: var(--space-2xs);
     border-radius: var(--psy-radius);
-    padding: 3px 9px;
-    font: 700 10.5px/1.1 ui-monospace, SFMono-Regular, Menlo, monospace;
+    padding: var(--space-2xs) var(--space-xs);
+    font: 600 11px/1.1 var(--psy-font-sans);
     font-variant-numeric: tabular-nums;
     cursor: pointer;
   }
   .chip.cp {
-    border-color: var(--psy-teal);
-    color: var(--psy-teal);
+    border-color: var(--psy-teal-text);
+    color: var(--psy-teal-text);
   }
   .chip.filter {
     background: var(--psy-btn-bg);
@@ -163,38 +176,44 @@
   }
   .chip.filter.active {
     background: var(--psy-cobalt-fill);
-    border-color: var(--psy-cobalt);
-    color: #ffffff;
+    border-color: var(--psy-cobalt-fill);
+    color: var(--psy-accent-ink);
   }
 
   /* 3-column Trace Loom Studio */
   .studio-grid {
     display: grid;
-    grid-template-columns: 1.35fr 1fr 1.05fr;
-    gap: 10px;
-    min-height: 310px;
+    grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr) minmax(0, 1.05fr);
+    gap: var(--space-xs);
+    min-height: 300px;
   }
   @media (max-width: 1120px) {
-    .studio-grid { grid-template-columns: 1fr 1fr; }
+    .studio-grid { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
     .studio-inspector { grid-column: 1 / -1; }
   }
   @media (max-width: 760px) {
-    .studio-grid { grid-template-columns: 1fr; }
+    body { min-height: auto; }
+    main { padding: var(--space-xs); }
+    .studio-grid { grid-template-columns: minmax(0, 1fr); min-height: auto; }
+    #stage-map { min-height: 220px; }
+    .event-feed { max-height: 200px; }
   }
   .pane-card {
-    background: var(--psy-surface);
-    border: var(--psy-rule-w) solid var(--psy-rule);
+    background: var(--psy-surface-alt);
+    color: var(--psy-ink);
+    border-top: var(--psy-rule-w) solid var(--psy-rule);
     border-radius: var(--psy-radius);
-    padding: 8px 10px;
+    padding: var(--space-xs);
     display: flex;
     flex-direction: column;
-    gap: 7px;
+    gap: var(--space-xs);
     min-height: 0;
+    min-width: 0;
   }
   #stage-map {
     position: relative;
     flex: 1;
-    min-height: 250px;
+    min-height: 240px;
     border-radius: var(--psy-radius);
     background: var(--psy-stage-bg);
     border: var(--psy-rule-w) solid var(--psy-rule);
@@ -203,12 +222,12 @@
   #stage-canvas, #stage-canvas-3d { width: 100%; height: 100%; display: block; }
   #stage-canvas-3d { cursor: grab; touch-action: none; }
   #stage-canvas-3d:active { cursor: grabbing; }
-  .view-toggle-group { display: inline-flex; align-items: center; gap: 4px; }
+  .view-toggle-group { display: inline-flex; align-items: center; gap: var(--space-2xs); }
   .map-legend {
     display: flex;
-    gap: 10px;
+    gap: var(--space-xs);
     flex-wrap: wrap;
-    font: 600 10px/1.2 ui-monospace, SFMono-Regular, Menlo, monospace;
+    font: 400 11px/1.2 var(--psy-font-sans);
     color: var(--psy-ink-muted);
   }
   .event-feed {
@@ -217,97 +236,105 @@
     overflow-y: auto;
     display: flex;
     flex-direction: column;
-    gap: 4px;
-    padding-right: 2px;
+    gap: var(--space-2xs);
+    padding-right: var(--space-3xs);
   }
   .ev-row {
     width: 100%;
     text-align: left;
-    background: var(--psy-surface-alt);
+    background: var(--psy-surface);
     border: var(--psy-rule-w) solid var(--psy-rule);
     border-radius: var(--psy-radius);
     min-height: 28px;
-    padding: 5px 8px;
+    padding: var(--space-2xs) var(--space-xs);
     color: var(--psy-ink);
-    font: 600 10.5px/1.25 ui-monospace, SFMono-Regular, Menlo, monospace;
+    font: 600 11px/1.25 var(--psy-font-mono);
     font-variant-numeric: tabular-nums;
     display: grid;
     grid-template-columns: 26px 44px 1fr 44px 36px;
-    gap: 6px;
+    gap: var(--space-2xs);
     align-items: center;
     cursor: pointer;
   }
-  .ev-row:hover { border-color: var(--psy-cobalt); }
+  .ev-row:hover { border-color: var(--psy-cobalt-text); }
   .ev-row.active {
-    border-color: var(--psy-cobalt);
-    box-shadow: inset 3px 0 0 var(--psy-cobalt);
+    border-color: var(--psy-cobalt-text);
+    box-shadow: inset 3px 0 0 var(--psy-cobalt-text);
   }
-  .ev-row.esc { border-color: var(--psy-amber); }
-  .ev-row.esc.active { border-color: var(--psy-amber); box-shadow: inset 3px 0 0 var(--psy-amber); }
+  .ev-row.esc { border-color: var(--psy-amber-text); }
+  .ev-row.esc.active { border-color: var(--psy-amber-text); box-shadow: inset 3px 0 0 var(--psy-amber-text); }
   .ev-row .act-txt { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .ev-row .lat-txt { color: var(--psy-ink-muted); text-align: right; }
-  .ev-row .cnf-txt { color: var(--psy-emerald); text-align: right; }
-  .ev-row.esc .cnf-txt { color: var(--psy-amber); }
+  .ev-row .cnf-txt { color: var(--psy-emerald-text); text-align: right; }
+  .ev-row.esc .cnf-txt { color: var(--psy-amber-text); }
 
-  .prob-row { display: flex; align-items: center; gap: 8px; font: 600 11px/1.2 ui-monospace, monospace; font-variant-numeric: tabular-nums; margin-bottom: 6px; color: var(--psy-ink); }
+  .prob-row { display: flex; align-items: center; gap: var(--space-xs); font: 600 11px/1.2 var(--psy-font-mono); font-variant-numeric: tabular-nums; margin-bottom: var(--space-2xs); color: var(--psy-ink); }
   .prob-name { width: 108px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .prob-track { flex: 1; height: 10px; border-radius: var(--psy-radius); background: var(--psy-surface-alt); overflow: hidden; border: var(--psy-rule-w) solid var(--psy-rule); }
-  .prob-fill { height: 100%; background: var(--psy-cobalt); }
-  .prob-fill.esc { background: var(--psy-amber); }
+  .prob-track { flex: 1; height: 10px; border-radius: var(--psy-radius); background: var(--psy-surface); overflow: hidden; border: var(--psy-rule-w) solid var(--psy-rule); }
+  .prob-fill { height: 100%; background: var(--psy-cobalt-fill); }
+  .prob-fill.esc { background: var(--psy-amber-fill); }
   .json-box {
     margin: 0;
-    padding: 8px;
+    padding: var(--space-xs);
     border-radius: var(--psy-radius);
     background: var(--psy-code-bg);
     border: var(--psy-rule-w) solid var(--psy-rule);
     color: var(--psy-ink);
-    font: 600 10.5px/1.38 ui-monospace, SFMono-Regular, Menlo, monospace;
+    font: 400 11px/1.38 var(--psy-font-mono);
     max-height: 112px;
     overflow: auto;
     white-space: pre-wrap;
     word-break: break-word;
   }
 
-  /* Causal 6-Way Sightlines Arena */
-  .fork-grid { display: grid; grid-template-columns: repeat(6, 1fr); gap: 8px; }
-  @media (max-width: 1080px) { .fork-grid { grid-template-columns: repeat(3, 1fr); } }
-  @media (max-width: 640px) { .fork-grid { grid-template-columns: repeat(2, 1fr); } }
+  /* Causal 6-Way Sightlines Arena (flattened hairline rows, no nested card borders) */
+  .fork-grid { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: var(--space-xs); }
+  @media (max-width: 1080px) { .fork-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+  @media (max-width: 640px) { .fork-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
   .branch {
-    border: var(--psy-rule-w) solid var(--psy-rule);
-    border-radius: var(--psy-radius);
-    padding: 8px;
-    background: var(--psy-surface);
+    border-top: 2px solid var(--psy-rule);
+    border-radius: 0;
+    padding: var(--space-xs);
+    background: var(--psy-surface-alt);
     display: flex;
     flex-direction: column;
-    gap: 5px;
-    transition: border-color .2s, background .2s, opacity .2s, transform .2s;
+    gap: var(--space-2xs);
+    transition: border-color .2s ease, background .2s ease, opacity .2s ease, transform .2s ease;
   }
   .branch.winner {
-    border-color: var(--psy-emerald);
-    box-shadow: inset 0 2px 0 var(--psy-emerald);
+    border-top-color: var(--psy-emerald-text);
+    background: var(--psy-surface);
     transform: translateY(-2px);
   }
   .branch.cancelled { opacity: 0.56; }
-  .b-title { font: 700 10.5px/1.2 ui-monospace, monospace; font-variant-numeric: tabular-nums; color: var(--psy-ink); display: flex; justify-content: space-between; }
-  .b-name { font: 600 10.5px/1.25 system-ui, sans-serif; color: var(--psy-ink-muted); min-height: 26px; }
-  .b-bar { height: 7px; border-radius: var(--psy-radius); background: var(--psy-surface-alt); overflow: hidden; border: var(--psy-rule-w) solid var(--psy-rule); }
-  .b-fill { height: 100%; width: 0%; background: var(--psy-cobalt); transition: width 0.08s linear; }
-  .branch.winner .b-fill { background: var(--psy-emerald); }
+  .b-title { font: 700 11px/1.2 var(--psy-font-mono); font-variant-numeric: tabular-nums; color: var(--psy-ink); display: flex; justify-content: space-between; }
+  .b-name { font: 400 11px/1.25 var(--psy-font-sans); color: var(--psy-ink-muted); min-height: 28px; }
+  .b-bar { height: 7px; border-radius: var(--psy-radius); background: var(--psy-surface); overflow: hidden; border: var(--psy-rule-w) solid var(--psy-rule); }
+  .b-fill { height: 100%; width: 100%; transform: scaleX(0); transform-origin: left center; background: var(--psy-cobalt-fill); transition: transform 0.08s linear; }
+  .branch.winner .b-fill { background: var(--psy-emerald-fill); }
   .branch.cancelled .b-fill { background: var(--psy-ink-muted); }
-  .b-status { font: 700 10px/1.2 ui-monospace, monospace; font-variant-numeric: tabular-nums; color: var(--psy-ink-muted); }
-  .branch.winner .b-status { color: var(--psy-emerald); }
+  .b-status { font: 600 11px/1.2 var(--psy-font-mono); font-variant-numeric: tabular-nums; color: var(--psy-ink-muted); }
+  .branch.winner .b-status { color: var(--psy-emerald-text); }
 
   footer {
-    padding: 7px 14px;
+    padding: var(--space-xs) var(--space-md);
     background: var(--psy-header-bg);
     border-top: var(--psy-rule-w) solid var(--psy-rule);
-    font: 600 11px/1.3 ui-monospace, SFMono-Regular, Menlo, monospace;
+    font: 400 11px/1.3 var(--psy-font-mono);
     color: var(--psy-ink);
     display: flex;
     justify-content: space-between;
     align-items: center;
-    gap: 10px;
+    gap: var(--space-xs);
     flex-wrap: wrap;
+  }
+  .footer-meta { display: inline-flex; align-items: center; gap: var(--space-sm); color: var(--psy-ink-muted); }
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+    }
   }
 </style>
 </head>
@@ -327,11 +354,11 @@
       <option value="chaos">32-Cursor Chaos &amp; Heal (12)</option>
       <option value="form">Parallel Form Fill (10)</option>
     </select>
-    <button class="btn" id="btn-import-trace">📂 Import</button>
+    <button class="btn" id="btn-import-trace"><svg class="psy-ico" aria-hidden="true" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M2 4.5A1.5 1.5 0 0 1 3.5 3h3l1.5 1.5h4.5A1.5 1.5 0 0 1 14 6v6a1.5 1.5 0 0 1-1.5 1.5h-9A1.5 1.5 0 0 1 2 12z"/></svg>Import</button>
     <input type="file" id="file-trace" accept=".jsonl,.json,.txt" style="display:none;" aria-label="Upload trace JSONL file" />
-    <button class="btn primary" id="btn-fork">🌌 Fork</button>
-    <button class="btn" id="btn-export-jsonl">⬇ Export</button>
-    <button class="btn success" id="btn-compile-playbook">⚡ Playbook</button>
+    <button class="btn primary" id="btn-fork"><svg class="psy-ico" aria-hidden="true" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="4" cy="3.5" r="1.5"/><circle cx="12" cy="3.5" r="1.5"/><circle cx="8" cy="12.5" r="1.5"/><path d="M4 5v2a3 3 0 0 0 4 2.8A3 3 0 0 0 12 7V5M8 9.8V11"/></svg>Fork</button>
+    <button class="btn" id="btn-export-jsonl"><svg class="psy-ico" aria-hidden="true" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M8 2.5v8M5 7.5l3 3 3-3M2.5 13h11"/></svg>Export</button>
+    <button class="btn success" id="btn-compile-playbook"><svg class="psy-ico" aria-hidden="true" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M9 1.5L3 9h4.5L7 14.5 13 7H8.5z"/></svg>Playbook</button>
   </div>
   <div class="psy-hdr-group">
     <div class="psy-seg" role="group" aria-label="Polarity">
@@ -344,53 +371,53 @@
       <button type="button" data-set-finish="optic" aria-pressed="false">Optic</button>
     </div>
     <span class="pill" id="source-pill">Source: Sample</span>
-    <button class="psy-icon-btn" id="btn-drawer" aria-expanded="false" aria-controls="psy-drawer">⚙ Controls</button>
-    <button class="psy-icon-btn" id="btn-sfx" title="Toggle WebAudio SFX" aria-label="Toggle WebAudio SFX">🔊</button>
-    <button class="psy-icon-btn" id="btn-help" title="Quick Guide" aria-label="Quick Guide">❓</button>
+    <button class="psy-icon-btn" id="btn-drawer" aria-expanded="false" aria-controls="psy-drawer"><svg class="psy-ico" aria-hidden="true" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M2 4h12M2 8h12M2 12h12"/><circle cx="5" cy="4" r="1.5" fill="currentColor"/><circle cx="11" cy="8" r="1.5" fill="currentColor"/><circle cx="7" cy="12" r="1.5" fill="currentColor"/></svg>Controls</button>
+    <button class="psy-icon-btn" id="btn-sfx" title="Toggle WebAudio SFX" aria-label="Toggle WebAudio SFX"><svg class="psy-ico" aria-hidden="true" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 6h3l3.5-3v10l-3.5-3h-3z"/><path d="M11.5 5.5a3.5 3.5 0 0 1 0 5"/></svg></button>
+    <button class="psy-icon-btn" id="btn-help" title="Quick Guide" aria-label="Quick Guide"><svg class="psy-ico" aria-hidden="true" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="8" r="6"/><path d="M6.2 6.2a2 2 0 1 1 3 1.7c-.8.4-1.2.9-1.2 1.8"/><circle cx="8" cy="11.8" r="0.6" fill="currentColor"/></svg></button>
   </div>
 </header>
 
 <aside class="psy-drawer" id="psy-drawer" aria-label="Controls Drawer">
   <div class="drawer-head">
-    <span>⚙ Trace Loom Controls</span>
-    <button class="drawer-close" id="drawer-close" aria-label="Close Controls">✕</button>
+    <span><svg class="psy-ico" aria-hidden="true" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M2 4h12M2 8h12M2 12h12"/><circle cx="5" cy="4" r="1.5" fill="currentColor"/><circle cx="11" cy="8" r="1.5" fill="currentColor"/><circle cx="7" cy="12" r="1.5" fill="currentColor"/></svg> Trace Loom Controls</span>
+    <button class="drawer-close" id="drawer-close" aria-label="Close Controls">Close</button>
   </div>
   <div class="drawer-sec">
     <div class="drawer-sec-title">Analysis Overlays</div>
     <div class="drawer-grid">
-      <button class="btn" id="btn-heatmap">🔥 Heatmap</button>
-      <button class="btn" id="btn-ghost-diff">👻 Ghost Compare</button>
-      <button class="btn" id="btn-psy">🌀 Psycursis</button>
-      <button class="btn" id="btn-a11y">♿ A11y Radar</button>
+      <button class="btn" id="btn-heatmap"><svg class="psy-ico" aria-hidden="true" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M8.5 1.8c.5 2.4-1.5 3.2-1.5 5 0 .9.7 1.5 1.4 1.5 1 0 1.6-1 1.6-2 1.5 1.2 2.5 2.9 2.5 4.7a4.5 4.5 0 0 1-9 0c0-2.5 1.8-4.5 5-9.2z"/></svg>Heatmap</button>
+      <button class="btn" id="btn-ghost-diff"><svg class="psy-ico" aria-hidden="true" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3 13V7a5 5 0 0 1 10 0v6l-2-1.5L9 13l-2-1.5L5 13z"/><circle cx="6.5" cy="7" r="0.6" fill="currentColor"/><circle cx="9.5" cy="7" r="0.6" fill="currentColor"/></svg>Ghost Compare</button>
+      <button class="btn" id="btn-psy"><svg class="psy-ico" aria-hidden="true" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M8 8a1.5 1.5 0 1 1 1.5 1.5A3.5 3.5 0 1 1 13 6a5.5 5.5 0 1 1-5.5-4"/></svg>Psycursis</button>
+      <button class="btn" id="btn-a11y"><svg class="psy-ico" aria-hidden="true" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="3.2" r="1.2"/><path d="M3.5 6h9M8 6v4M6 14l2-4 2 4"/></svg>A11y Radar</button>
     </div>
   </div>
   <div class="drawer-sec">
     <div class="drawer-sec-title">Live Sources &amp; State</div>
     <div class="drawer-grid">
-      <button class="btn" id="btn-pull-mcp" style="grid-column:1 / span 2;">📡 Pull Live Swarmsight (:8790)</button>
-      <button class="btn" id="btn-load-ghost">📂 Load Ghost Compare</button>
-      <button class="btn" id="btn-export-bundle">📦 Export Bundle</button>
+      <button class="btn" id="btn-pull-mcp" style="grid-column:1 / span 2;"><svg class="psy-ico" aria-hidden="true" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="8" r="2"/><path d="M4.5 11.5a5 5 0 0 1 0-7M11.5 4.5a5 5 0 0 1 0 7"/></svg>Pull Live Swarmsight (:8790)</button>
+      <button class="btn" id="btn-load-ghost"><svg class="psy-ico" aria-hidden="true" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M2 4.5A1.5 1.5 0 0 1 3.5 3h3l1.5 1.5h4.5A1.5 1.5 0 0 1 14 6v6a1.5 1.5 0 0 1-1.5 1.5h-9A1.5 1.5 0 0 1 2 12z"/></svg>Load Ghost Compare</button>
+      <button class="btn" id="btn-export-bundle"><svg class="psy-ico" aria-hidden="true" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 5L8 2l5.5 3v6L8 14l-5.5-3z"/><path d="M2.5 5L8 8l5.5-3M8 8v6"/></svg>Export Bundle</button>
       <button class="btn" id="btn-load-sample">Load Sample</button>
       <button class="btn" id="btn-clear-cp">Clear Orbs</button>
     </div>
     <input type="file" id="file-ghost-trace" accept=".jsonl,.json,.txt" style="display:none;" aria-label="Upload base branch trace for Ghost Compare" />
-    <div class="row" style="margin-top:6px;">
+    <div class="row" style="margin-top:8px;">
       <input type="url" class="btn" id="input-ag-ui-url" value="http://127.0.0.1:8790/events?format=ag-ui" aria-label="AG-UI 1.0 SSE stream URL" style="flex:1;min-width:120px;text-align:left;cursor:text;" />
-      <button class="btn" id="btn-ag-ui-connect">⚡ AG-UI</button>
+      <button class="btn" id="btn-ag-ui-connect"><svg class="psy-ico" aria-hidden="true" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M9 1.5L3 9h4.5L7 14.5 13 7H8.5z"/></svg>AG-UI</button>
     </div>
   </div>
   <div class="drawer-sec">
-    <div class="drawer-sec-title">Relay Bridge · Swarmsight (:8790)</div>
-    <div class="row" style="margin-bottom:6px;">
-      <span class="psy-node-chip"><span class="dot"></span>NODE-01</span>
-      <span class="psy-node-chip"><span class="dot"></span>NODE-02</span>
-      <span class="psy-node-chip"><span class="dot"></span>NODE-03</span>
+    <div class="drawer-sec-title">Relay Bridge: Swarmsight (:8790)</div>
+    <div class="row" style="margin-bottom:8px;">
+      <span class="psy-node-chip">NODE-01</span>
+      <span class="psy-node-chip">NODE-02</span>
+      <span class="psy-node-chip">NODE-03</span>
     </div>
     <div class="drawer-grid">
-      <button class="btn" id="btn-mc-pause">⏸ Pause Swarm</button>
-      <button class="btn" id="btn-mc-approve-esc">✅ Approve Pawl Catch</button>
+      <button class="btn" id="btn-mc-pause"><svg class="psy-ico" aria-hidden="true" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="3" width="2.8" height="10"/><rect x="9.2" y="3" width="2.8" height="10"/></svg>Pause Swarm</button>
+      <button class="btn" id="btn-mc-approve-esc"><svg class="psy-ico" aria-hidden="true" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><polyline points="3,8.5 6.5,12 13,4.5"/></svg>Approve Pawl Catch</button>
     </div>
-    <div class="row" style="margin-top:6px;">
+    <div class="row" style="margin-top:8px;">
       <select class="btn" id="sel-stream-cursor" aria-label="Select live stream cursor" style="flex:1;">
         <option value="c1">c1 (AI-01)</option>
         <option value="c2">c2 (AI-02)</option>
@@ -401,15 +428,15 @@
         <option value="c7">c7 (AI-07)</option>
         <option value="c8">c8 (AI-08)</option>
       </select>
-      <button class="btn" id="btn-stream-watch">📺 Watch</button>
+      <button class="btn" id="btn-stream-watch"><svg class="psy-ico" aria-hidden="true" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3" width="12" height="8.5" rx="1.5"/><path d="M5.5 13.5h5"/></svg>Watch</button>
     </div>
-    <div id="stream-preview-box" style="margin-top:6px;height:112px;border-radius:var(--psy-radius);background:var(--psy-code-bg);border:var(--psy-rule-w) solid var(--psy-rule);display:flex;align-items:center;justify-content:center;overflow:hidden;position:relative;">
-      <img id="stream-preview-img" alt="Live cursor tab stream preview" style="display:none;width:100%;height:100%;object-fit:contain;" />
-      <span id="stream-preview-status" style="font:600 10px/1.3 ui-monospace,SFMono-Regular,Menlo,monospace;color:var(--psy-ink-muted);padding:0 8px;text-align:center;">Stream idle (:8790/stream/c1)</span>
+    <div id="stream-preview-box" style="margin-top:8px;height:112px;border-radius:var(--psy-radius);background:var(--psy-code-bg);border:var(--psy-rule-w) solid var(--psy-rule);display:flex;align-items:center;justify-content:center;overflow:hidden;position:relative;">
+      <img id="stream-preview-img" src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7" alt="Live cursor tab stream preview" style="display:none;width:100%;height:100%;object-fit:contain;" />
+      <span id="stream-preview-status" style="font:400 11px/1.3 var(--psy-font-mono);color:var(--psy-ink-muted);padding:0 8px;text-align:center;">Stream idle (:8790/stream/c1)</span>
     </div>
   </div>
   <div class="drawer-hint">
-    Shortcuts: <strong>Space</strong> Play/Pause · <strong>←/→</strong> Step Frame · <strong>Drag &amp; Drop</strong> any <code>.jsonl</code> trace file · <strong>Esc</strong> closes drawer.
+    Shortcuts: <strong>Space</strong> Play/Pause, <strong>←/→</strong> Step Frame, drag and drop any <code>.jsonl</code> trace file, <strong>Esc</strong> closes drawer.
   </div>
 </aside>
 
@@ -417,20 +444,20 @@
   <!-- Top: Annotated Scrubber & KPI Strip -->
   <section class="section-box psy-glass">
     <div class="sec-head">
-      <span>TRACE LOOM · SCRUB, GHOST COMPARE &amp; REPLAY</span>
+      <span>Trace Loom: scrub, ghost compare, and replay</span>
       <div class="kpi-strip">
         <span class="pill" id="frame-readout">Frame 0 / 0</span>
         <span class="pill" id="kpi-acted">Acted: 0</span>
         <span class="pill warn" id="kpi-esc">ESC: 0</span>
-        <span class="pill" id="kpi-lat">Avg: — ms</span>
-        <span class="pill info" id="kpi-conf">Conf: —%</span>
-        <span class="pill pass" id="ghost-verdict" style="display:none;">GHOST COMPARE</span>
+        <span class="pill" id="kpi-lat">Avg: n/a</span>
+        <span class="pill info" id="kpi-conf">Conf: n/a</span>
+        <span class="pill pass" id="ghost-verdict" style="display:none;">Ghost Compare</span>
       </div>
     </div>
     <div class="row">
-      <button class="btn" id="btn-prev" aria-label="Previous frame">⏮</button>
-      <button class="btn primary" id="btn-play">▶ Play</button>
-      <button class="btn" id="btn-next" aria-label="Next frame">⏭</button>
+      <button class="btn" id="btn-prev" aria-label="Previous frame"><svg class="psy-ico" aria-hidden="true" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 3.5v9M12 3.5L6.5 8l5.5 4.5z"/></svg></button>
+      <button class="btn primary" id="btn-play"><svg class="psy-ico" aria-hidden="true" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><polygon points="4,2.5 13,8 4,13.5"/></svg>Play</button>
+      <button class="btn" id="btn-next" aria-label="Next frame"><svg class="psy-ico" aria-hidden="true" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3.5v9M4 3.5L9.5 8 4 12.5z"/></svg></button>
       <select class="btn" id="sel-speed" aria-label="Playback speed">
         <option value="0.25">0.25×</option>
         <option value="0.5">0.5×</option>
@@ -441,8 +468,8 @@
         <div class="scrubber-ticks" id="scrubber-ticks" aria-hidden="true"></div>
         <input id="scrubber" type="range" min="0" max="0" value="0" aria-label="Trace timeline scrubber" />
       </div>
-      <button class="btn" id="btn-save-cp">💾 Checkpoint</button>
-      <button class="btn" id="btn-fork-here">🔀 Fork from Here</button>
+      <button class="btn" id="btn-save-cp"><svg class="psy-ico" aria-hidden="true" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3 2.5h8l2 2v9H3z"/><path d="M5.5 2.5v3h5v-3M5.5 13.5v-4h5v4"/></svg>Checkpoint</button>
+      <button class="btn" id="btn-fork-here"><svg class="psy-ico" aria-hidden="true" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="4" cy="3.5" r="1.5"/><circle cx="12" cy="3.5" r="1.5"/><circle cx="8" cy="12.5" r="1.5"/><path d="M4 5v2a3 3 0 0 0 4 2.8A3 3 0 0 0 12 7V5M8 9.8V11"/></svg>Fork from Here</button>
     </div>
     <div class="esc-chips" id="esc-chips"></div>
     <div class="esc-chips" id="checkpoint-orbs"></div>
@@ -452,12 +479,12 @@
       <!-- Col 1: Spatial Flight Map / 3D Space-Time Sculpture -->
       <div class="pane-card">
         <div class="sec-head">
-          <span>TRACE LOOM · 4D BRAID (X, Y, TIME)</span>
+          <span>Trace Loom 4D braid (x, y, time)</span>
           <span class="view-toggle-group">
             <span id="map-overlay-state" style="color:var(--psy-ink-muted);">3D</span>
             <button type="button" class="chip filter" id="btn-view-2d" aria-label="Switch spatial map to 2D view">2D</button>
             <button type="button" class="chip filter active" id="btn-view-3d" aria-label="Switch spatial map to 3D Trace Loom">3D</button>
-            <button type="button" class="chip filter" id="btn-reset-cam" aria-label="Reset 3D camera orbit and zoom">↺ Reset</button>
+            <button type="button" class="chip filter" id="btn-reset-cam" aria-label="Reset 3D camera orbit and zoom">Reset</button>
           </span>
         </div>
         <div id="stage-map">
@@ -465,22 +492,22 @@
           <canvas id="stage-canvas-3d" tabindex="0" aria-label="Orbitable 3D Trace Loom sculpture; drag to orbit, scroll to zoom"></canvas>
         </div>
         <div class="map-legend">
-          <span style="color:var(--psy-emerald);">● Acted</span>
-          <span style="color:var(--psy-amber);">⚠ Pawl Catch</span>
-          <span style="color:var(--psy-teal);">◆ Checkpoint</span>
-          <span style="color:var(--psy-ink-muted);">--- Ghost Compare</span>
-          <span style="color:var(--psy-cobalt);">Relay: NODE-01/02/03</span>
+          <span style="color:var(--psy-emerald-text);">Acted</span>
+          <span style="color:var(--psy-amber-text);">Pawl Catch</span>
+          <span style="color:var(--psy-teal-text);">Checkpoint</span>
+          <span style="color:var(--psy-ink-muted);">Dashed: Ghost Compare</span>
+          <span style="color:var(--psy-cobalt-text);">Relay: NODE-01/02/03</span>
         </div>
       </div>
 
       <!-- Col 2: Filterable Event Timeline -->
       <div class="pane-card">
         <div class="sec-head">
-          <span>EVENT TIMELINE</span>
+          <span>Event timeline</span>
           <span class="row" style="gap:4px;">
             <button class="chip filter active" id="flt-all" data-flt="all">All</button>
-            <button class="chip filter" id="flt-esc" data-flt="escalated">⚠ ESC</button>
-            <button class="chip filter" id="flt-acted" data-flt="acted">✓ Acted</button>
+            <button class="chip filter" id="flt-esc" data-flt="escalated">ESC</button>
+            <button class="chip filter" id="flt-acted" data-flt="acted">Acted</button>
           </span>
         </div>
         <div class="event-feed" id="event-feed" role="listbox" aria-label="Trace events"></div>
@@ -489,15 +516,15 @@
       <!-- Col 3: Decision & Payload Inspector -->
       <div class="pane-card studio-inspector">
         <div class="sec-head">
-          <span>SIGHTLINES INSPECTOR</span>
-          <span id="ev-state" class="pill pass">ACTED</span>
+          <span>Sightlines inspector</span>
+          <span id="ev-state" class="pill pass">Acted</span>
         </div>
-        <div id="ev-meta" style="font:700 11.5px/1.3 ui-monospace,monospace;color:var(--psy-ink);">Select or scrub any frame.</div>
-        <div id="ev-detail" style="font:600 10.5px/1.3 ui-monospace,monospace;color:var(--psy-ink-muted);">Pane · Latency · Coordinates</div>
+        <div id="ev-meta" style="font:600 11.5px/1.3 var(--psy-font-mono);color:var(--psy-ink);">Select or scrub any frame.</div>
+        <div id="ev-detail" style="font:400 11px/1.3 var(--psy-font-sans);color:var(--psy-ink-muted);">Pane | Latency | Coordinates</div>
         <div id="prob-bars"></div>
-        <div class="sec-head" style="margin-top:2px;">
-          <span>REDACTED EVENT PAYLOAD</span>
-          <button class="btn" id="btn-copy-frame" style="min-height:24px;padding:3px 8px;font-size:10px;">📋 Copy Repro</button>
+        <div class="sec-head" style="margin-top:4px;">
+          <span>Redacted event payload</span>
+          <button class="btn" id="btn-copy-frame" style="min-height:24px;padding:4px 8px;font-size:11px;">Copy Repro</button>
         </div>
         <pre class="json-box" id="ev-json">{}</pre>
       </div>
@@ -507,10 +534,10 @@
   <!-- Bottom: Causal 6-Way Sightlines Arena -->
   <section class="section-box psy-glass">
     <div class="sec-head">
-      <span id="fork-head">SIGHTLINES · FORKING CURRENT FRAME</span>
+      <span id="fork-head">Sightlines: forking current frame</span>
       <span class="row" style="gap:8px;">
-        <span id="fork-summary" style="color:var(--psy-ink);">Pick any frame (especially ⚠ Pawl Catch) and race 6 recovery strategies</span>
-        <button class="btn success" id="btn-apply-winner" disabled>✓ Apply Winner to Timeline</button>
+        <span id="fork-summary" style="color:var(--psy-ink);">Pick any frame (especially Pawl Catch) and race 6 recovery strategies</span>
+        <button class="btn success" id="btn-apply-winner" disabled>Apply Winner to Timeline</button>
       </span>
     </div>
     <div class="fork-grid" id="fork-grid"></div>
@@ -518,8 +545,8 @@
 </main>
 
 <footer>
-  <span id="cinema-log">Trace Loom ready. Drop any .jsonl trace or click ▶ Play.</span>
-  <span style="color:var(--psy-ink-muted);">Swarmsight · Safe DOM · 100% client-side</span>
+  <span id="cinema-log">Trace Loom ready. Drop any .jsonl trace or click Play.</span>
+  <span class="footer-meta"><span>Swarmsight</span><span>Safe DOM</span><span>100% client-side</span></span>
 </footer>
 
 <script src="psycursis_fx.js"></script>
@@ -1551,7 +1578,7 @@
       orb.addEventListener('click', () => {
         renderFrame(cpIdx);
         if (window.PsyFx) window.PsyFx.rewindRipple();
-        log(`⏪ Rewound to Checkpoint #${cpIdx + 1}.`);
+        log(`Rewound to Checkpoint #${cpIdx + 1}.`);
       });
       cpOrbsEl.appendChild(orb);
     });
@@ -1573,7 +1600,7 @@
         const chip = document.createElement('button');
         chip.type = 'button';
         chip.className = 'chip';
-        chip.textContent = `⚠ ESC #${idx + 1} · ${ev.agent} (${ev.action})`;
+        chip.textContent = `ESC #${idx + 1} (${ev.agent}: ${ev.action})`;
         chip.addEventListener('click', () => renderFrame(idx));
         escChipsEl.appendChild(chip);
       }
@@ -1659,7 +1686,7 @@
         for (let i = 0; i < 6; i++) {
           prog[i] = Math.min(100, prog[i] + speeds[i] * rand(0.75, 1.25));
           const el = branchEls[i];
-          el.querySelector('.b-fill').style.width = `${prog[i].toFixed(0)}%`;
+          el.querySelector('.b-fill').style.transform = `scaleX(${(prog[i] / 100).toFixed(3)})`;
           el.querySelector('.b-status').textContent = `RACING ${Math.round(prog[i])}%`;
           if (prog[i] >= 100 && winnerIdx === -1 && hyps[i].safe) winnerIdx = i;
         }
@@ -1675,7 +1702,7 @@
     branchEls.forEach((el, i) => {
       if (i === winnerIdx) {
         el.classList.add('winner');
-        el.querySelector('.b-status').textContent = `✓ WINNER · ${win.baseConf}% · ${win.lat}ms`;
+        el.querySelector('.b-status').textContent = `WINNER: ${win.baseConf}% (${win.lat}ms)`;
         const r = el.getBoundingClientRect();
         if (window.PsyFx) window.PsyFx.burst(r.left + r.width / 2, r.top + r.height / 2, '#10b981', 22);
       } else {
@@ -1703,7 +1730,7 @@
     btnApplyWinner.disabled = false;
     document.getElementById('fork-summary').textContent =
       `WINNER: AI-0${winnerIdx + 1} (${win.name} · ${win.baseConf}% · ${win.lat}ms) in ${dt}s`;
-    log(`Forked Frame #${currentIdx + 1} → Winner AI-0${winnerIdx + 1} (${win.name}). Click ✓ Apply Winner to splice onto timeline.`);
+    log(`Forked Frame #${currentIdx + 1} → Winner AI-0${winnerIdx + 1} (${win.name}). Click Apply Winner to splice onto timeline.`);
     forkRunning = false;
   }
 
@@ -1722,7 +1749,7 @@
     renderTicks();
     renderKpis();
     renderFrame(insertAt);
-    log(`✓ Spliced winning recovery (${appliedName}) at Frame #${insertAt + 1}. Timeline now ${trace.length} frames.`);
+    log(`Spliced winning recovery (${appliedName}) at Frame #${insertAt + 1}. Timeline now ${trace.length} frames.`);
   });
 
   // Playback controls (speed changes take effect immediately mid-playback!)
@@ -1736,11 +1763,11 @@
   }
   function stopPlay() {
     if (playTimer) { clearInterval(playTimer); playTimer = null; }
-    btnPlay.textContent = '▶ Play';
+    btnPlay.textContent = 'Play';
   }
   btnPlay.addEventListener('click', () => {
     if (playTimer) { stopPlay(); return; }
-    btnPlay.textContent = '⏸ Pause';
+    btnPlay.textContent = 'Pause';
     startPlayTimer();
   });
   selSpeed.addEventListener('change', () => {
@@ -1766,7 +1793,7 @@
     checkpoints.sort((a, b) => a - b);
     renderCheckpoints();
     if (window.PsyFx) window.PsyFx.shockwave(window.innerWidth * 0.5, window.innerHeight * 0.5, '#22d3ee', 64);
-    log(`💾 Saved Checkpoint Orb at Frame #${currentIdx + 1}.`);
+    log(`Saved Checkpoint Orb at Frame #${currentIdx + 1}.`);
   });
   document.getElementById('btn-clear-cp').addEventListener('click', () => {
     checkpoints = [];
@@ -1917,7 +1944,7 @@
     a.click();
     a.remove();
     setTimeout(() => URL.revokeObjectURL(a.href), 500);
-    log(`⚡ Compiled playbook (${steps.length} steps, ${pIdx} params) → ${playbook.name}.playbook.json`);
+    log(`Compiled playbook (${steps.length} steps, ${pIdx} params) → ${playbook.name}.playbook.json`);
   });
 
   let mcPaused = false;
@@ -1927,9 +1954,9 @@
       const next = !mcPaused;
       const res = await window.PsyFx.setServerPaused(next);
       mcPaused = Boolean((res && res.result && res.result.paused) ?? next);
-      e.target.textContent = mcPaused ? '▶ Resume Swarm' : '⏸ Pause Swarm';
+      e.target.textContent = mcPaused ? 'Resume Swarm' : 'Pause Swarm';
       e.target.classList.toggle('psy-v2-active', mcPaused);
-      log(mcPaused ? '⏸ Live MCP swarm paused (:8790).' : '▶ Live MCP swarm resumed (:8790).');
+      log(mcPaused ? 'Live MCP swarm paused (:8790).' : 'Live MCP swarm resumed (:8790).');
     } catch (err) {
       log(`Swarmsight offline (${err.message}). Start: psycursis --transport http --port 8790`);
     }
@@ -1940,7 +1967,7 @@
     const cid = String((ev.data && ev.data.cursor_id) || ev.cursor_id || 'c1');
     try {
       await window.PsyFx.approveEsc(cid, 'approve');
-      log(`✅ Approved pending Pawl Catch for ${cid} via Swarmsight (:8790).`);
+      log(`Approved pending Pawl Catch for ${cid} via Swarmsight (:8790).`);
     } catch (err) {
       log(`Swarmsight offline (${err.message}). Start: psycursis --transport http --port 8790`);
     }
@@ -1957,7 +1984,7 @@
     if (streamTimer && streamTimer !== -1) clearInterval(streamTimer);
     streamTimer = null;
     btnStreamWatch.classList.remove('psy-v2-active');
-    btnStreamWatch.textContent = '📺 Watch';
+    btnStreamWatch.textContent = 'Watch';
     if (msg) {
       streamImg.style.display = 'none';
       streamStatus.style.display = 'block';
@@ -1987,12 +2014,12 @@
   };
   btnStreamWatch.addEventListener('click', () => {
     if (streamTimer) {
-      streamImg.removeAttribute('src');
+      streamImg.src = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
       stopStreamWatch(`Stream paused (:8790/stream/${selStreamCursor.value || 'c1'})`);
       return;
     }
     btnStreamWatch.classList.add('psy-v2-active');
-    btnStreamWatch.textContent = '⏹ Stop';
+    btnStreamWatch.textContent = 'Stop';
     pollStreamFrame();
   });
   selStreamCursor.addEventListener('change', () => {
@@ -2004,7 +2031,7 @@
     const txt = evJsonEl.textContent || '{}';
     try {
       await navigator.clipboard.writeText(txt);
-      log(`📋 Copied Frame #${currentIdx + 1} repro payload to clipboard.`);
+      log(`Copied Frame #${currentIdx + 1} repro payload to clipboard.`);
     } catch (_) {
       log(`Frame #${currentIdx + 1} payload ready in inspector (clipboard unavailable).`);
     }
@@ -2039,7 +2066,7 @@
       a.click();
       a.remove();
       setTimeout(() => URL.revokeObjectURL(a.href), 500);
-      log(`📦 Exported Ghost Compare bundle (${trace.length} cand / ${baselineTrace.length} base).`);
+      log(`Exported Ghost Compare bundle (${trace.length} cand / ${baselineTrace.length} base).`);
     });
   }
   const fileGhostInput = document.getElementById('file-ghost-trace');
@@ -2060,7 +2087,7 @@
       updateMapStateLabel();
       drawStageMap(currentIdx);
       drawSpaceTime3d(currentIdx);
-      log(`👻 Loaded ${parsed.length} base-branch events from "${file.name}" into 3D Ghost Compare.`);
+      log(`Loaded ${parsed.length} base-branch events from "${file.name}" into 3D Ghost Compare.`);
     } catch (err) {
       log(`Ghost Compare load failed: ${err.message}`);
     } finally {
@@ -2075,7 +2102,7 @@
   const stopAgUi = (msg) => {
     if (agUiSource) { try { agUiSource.close(); } catch (_) {} agUiSource = null; }
     btnAgUi.classList.remove('psy-v2-active');
-    btnAgUi.textContent = '⚡ AG-UI';
+    btnAgUi.textContent = 'AG-UI';
     if (msg) log(msg);
   };
   btnAgUi.addEventListener('click', () => {
@@ -2084,8 +2111,8 @@
     try {
       agUiSource = new EventSource(url);
       btnAgUi.classList.add('psy-v2-active');
-      btnAgUi.textContent = '⏹ AG-UI';
-      log(`⚡ Connecting to AG-UI 1.0 SSE: ${url}`);
+      btnAgUi.textContent = 'Stop AG-UI';
+      log(`Connecting to AG-UI 1.0 SSE: ${url}`);
       agUiSource.onmessage = (msg) => {
         try {
           const ev = JSON.parse(msg.data);
@@ -2202,7 +2229,7 @@
     updateMapStateLabel();
     drawStageMap(currentIdx);
     drawSpaceTime3d(currentIdx);
-    log(heatOn ? '🔥 In-map thermal heatmap ON (computed from real trace coordinates).' : 'Heatmap off.');
+    log(heatOn ? 'In-map thermal heatmap ON (computed from real trace coordinates).' : 'Heatmap off.');
   });
   document.getElementById('btn-ghost-diff').addEventListener('click', (e) => {
     ghostDiffOn = !ghostDiffOn;
@@ -2211,7 +2238,7 @@
     renderKpis();
     drawStageMap(currentIdx);
     drawSpaceTime3d(currentIdx);
-    log(ghostDiffOn ? '👻 In-map Ghost Compare ON — comparing baseline dashed path vs current run.' : 'Ghost Compare off.');
+    log(ghostDiffOn ? 'In-map Ghost Compare ON: comparing baseline dashed path vs current run.' : 'Ghost Compare off.');
   });
   document.getElementById('btn-psy').addEventListener('click', (e) => {
     psyCinemaOn = !psyCinemaOn;
@@ -2227,7 +2254,7 @@
   btnSfx.addEventListener('click', () => {
     const next = !(window.PsyFx && window.PsyFx.isSfxEnabled());
     if (window.PsyFx) window.PsyFx.setSfxEnabled(next);
-    btnSfx.textContent = next ? '🔊 ON' : '🔊';
+    btnSfx.textContent = next ? 'SFX ON' : 'SFX';
     btnSfx.classList.toggle('psy-sfx-on', next);
     if (next && window.PsyFx) window.PsyFx.sfx.playLock();
   });

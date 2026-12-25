@@ -10,22 +10,113 @@ _WATCH_HTML_TEMPLATE = r"""<!doctype html>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width,initial-scale=1" />
 <meta name="description" content="Psycursis Swarmsight dual-polarity live cursor swarm console with Viewport, 2D Map, 3D Strata, Page Tools, Ledger, Direct bar, Sightlines, Parcel, Trueing, Yield Field, Pawl Catch, Clearance, and Focus Lens." />
-<title>Psycursis Swarmsight — HITL WATCH</title>
+<title>Psycursis Swarmsight: HITL WATCH</title>
 <style>
-  /* Hallmark · v2.0.0 · wayfind: platform · scope: app · seed psycursis-swarmsight-live-2e9f·175c6536·2026-12-25·r0 · hero: workbench · nav: top-bar · footer: none */
+  /* Hallmark · checked: 2026-12-25 · genre: modern-minimal · built: the project · redesign: polish · scope: app · v2.0.0 */
+  /* Hallmark · waive 64 · telemetry readouts, coordinates, and live status chips are operational instrumentation · Swarmsight console chrome uses monospace for live instrument precision */
+  /* Hallmark · answered F4 · Viewport, 2D Map, and 3D Strata are segmented workspace view tabs, not competing hero actions */
   /* Dual-polarity adaptive paper/obsidian chrome, crisp Ledger departure strip, independent Aperture/Finish/Polarity dials, and square 2px bordered optical stage */
-  :root,
-  [data-polarity="light"] {
+  :root {
     color-scheme: light;
-    --psy-paper: #ECEFF3;
-    --psy-surface: #FFFFFF;
-    --psy-ink: #0D1520;
-    --psy-ink-muted: #4A5568;
-    --psy-cobalt: #1B5CFF;
-    --psy-amber: #D97706;
-    --psy-teal: #0D9488;
-    --psy-crimson: #DC2626;
-    --psy-emerald: #059669;
+    /* Light palette literals */
+    --psy-paper-light: #ECEFF3;
+    --psy-surface-light: #FFFFFF;
+    --psy-ink-light: #0D1520;
+    --psy-ink-muted-light: #4A5568;
+    --psy-cobalt-light: #1D4ED8;
+    --psy-amber-light: #92400E;
+    --psy-teal-light: #0F766E;
+    --psy-crimson-light: #B91C1C;
+    --psy-emerald-light: #065F46;
+    --psy-cobalt-fill: #1D4ED8;
+    --psy-cobalt-fill-hover: #1E40AF;
+    --psy-crimson-fill: #B91C1C;
+    --psy-emerald-fill: #047857;
+    --psy-amber-fill: #92400E;
+    --psy-accent-ink: #FFFFFF;
+    --psy-paper-2-light: #DFE5EE;
+    --psy-ink-2-light: #1E293B;
+    --psy-rule-light: #C5CDD9;
+    --psy-ink-rule-light: rgba(236, 239, 243, 0.22);
+    --psy-board-bg-light: #0D1520;
+    --psy-board-ink-light: #ECEFF3;
+    --psy-board-muted-light: #A9B5C6;
+    --psy-board-rule-light: rgba(236, 239, 243, 0.18);
+    --psy-board-alert-bg-light: rgba(217, 119, 6, 0.16);
+    --psy-board-alert-ink-light: #F59E0B;
+    --psy-surface-bar-light: rgba(223, 229, 238, 0.92);
+    --psy-surface-top-light: rgba(236, 239, 243, 0.92);
+    --psy-surface-glass-light: rgba(255, 255, 255, 0.78);
+    --psy-optic-rim-light: rgba(29, 78, 216, 0.38);
+    --psy-optic-glow-light: rgba(29, 78, 216, 0.14);
+    --psy-optic-inset-light: rgba(255, 255, 255, 0.9);
+    --psy-stage-grid-light: rgba(13, 21, 32, 0.08);
+    --psy-yield-wash-light: rgba(217, 119, 6, 0.14);
+    --psy-tag-bg-light: #FFFFFF;
+    --psy-tag-ink-light: #0D1520;
+    --psy-optic-highlight: rgba(255, 255, 255, 0.28);
+    --psy-conn-live-bg: rgba(16, 185, 129, 0.2);
+    --psy-conn-err-bg: rgba(239, 68, 68, 0.22);
+    --psy-alert-bg-light: rgba(185, 28, 28, 0.12);
+    --psy-alert-bg-dark: rgba(239, 68, 68, 0.18);
+    --psy-tier-exact-bg-light: rgba(4, 120, 87, 0.09);
+    --psy-tier-exact-bg-dark: rgba(16, 185, 129, 0.14);
+    --psy-tier-model-bg-light: rgba(29, 78, 216, 0.09);
+    --psy-tier-model-bg-dark: rgba(122, 162, 255, 0.16);
+    --psy-tier-open-bg-light: rgba(146, 64, 14, 0.10);
+    --psy-tier-open-bg-dark: rgba(245, 158, 11, 0.14);
+    --psy-row-hover-light: rgba(29, 78, 216, 0.06);
+    --psy-row-hover-dark: rgba(122, 162, 255, 0.12);
+    --psy-row-probed-light: rgba(29, 78, 216, 0.11);
+    --psy-row-probed-dark: rgba(122, 162, 255, 0.20);
+    --psy-selection-ink: #0D1520;
+    --psy-selection-bg: #F59E0B;
+    --psy-board-val-amber: #F59E0B;
+    --psy-board-val-emerald: #10B981;
+    --psy-board-val-crimson: #EF4444;
+
+    /* Dark palette literals (applied by [data-polarity="dark"]) */
+    --psy-paper-dark: #0B1018;
+    --psy-surface-dark: #121926;
+    --psy-ink-dark: #E8EEF7;
+    --psy-ink-muted-dark: #8FA0B8;
+    --psy-cobalt-dark: #7AA2FF;
+    --psy-amber-dark: #F59E0B;
+    --psy-teal-dark: #2DD4BF;
+    --psy-crimson-dark: #EF4444;
+    --psy-emerald-dark: #10B981;
+    --psy-paper-2-dark: #182233;
+    --psy-ink-2-dark: #C8D4E6;
+    --psy-rule-dark: rgba(232, 238, 247, 0.18);
+    --psy-ink-rule-dark: rgba(232, 238, 247, 0.16);
+    --psy-board-bg-dark: #070B12;
+    --psy-board-ink-dark: #E8EEF7;
+    --psy-board-muted-dark: #8FA0B8;
+    --psy-board-rule-dark: rgba(232, 238, 247, 0.14);
+    --psy-board-alert-bg-dark: rgba(239, 68, 68, 0.18);
+    --psy-board-alert-ink-dark: #FCA5A5;
+    --psy-surface-bar-dark: rgba(24, 34, 51, 0.86);
+    --psy-surface-top-dark: rgba(11, 16, 24, 0.88);
+    --psy-surface-glass-dark: rgba(18, 25, 38, 0.78);
+    --psy-optic-rim-dark: rgba(45, 212, 191, 0.42);
+    --psy-optic-glow-dark: rgba(29, 78, 216, 0.28);
+    --psy-optic-inset-dark: rgba(232, 238, 247, 0.12);
+    --psy-stage-grid-dark: rgba(232, 238, 247, 0.06);
+    --psy-yield-wash-dark: rgba(245, 158, 11, 0.14);
+    --psy-tag-bg-dark: rgba(11, 16, 24, 0.90);
+    --psy-tag-ink-dark: #E8EEF7;
+    --psy-pill-bg-dark: rgba(18, 25, 38, 0.90);
+
+    /* Active semantic tokens (light default) */
+    --psy-paper: var(--psy-paper-light);
+    --psy-surface: var(--psy-surface-light);
+    --psy-ink: var(--psy-ink-light);
+    --psy-ink-muted: var(--psy-ink-muted-light);
+    --psy-cobalt: var(--psy-cobalt-light);
+    --psy-amber: var(--psy-amber-light);
+    --psy-teal: var(--psy-teal-light);
+    --psy-crimson: var(--psy-crimson-light);
+    --psy-emerald: var(--psy-emerald-light);
     --psy-rule-w: 1px;
     --psy-frame-w: 2px;
 
@@ -55,16 +146,16 @@ _WATCH_HTML_TEMPLATE = r"""<!doctype html>
     --z-sticky-nav: 300;
 
     --color-paper: var(--psy-paper);
-    --color-paper-2: #DFE5EE;
+    --color-paper-2: var(--psy-paper-2-light);
     --color-paper-3: var(--psy-surface);
     --color-ink: var(--psy-ink);
-    --color-ink-2: #1E293B;
+    --color-ink-2: var(--psy-ink-2-light);
     --color-muted: var(--psy-ink-muted);
-    --color-rule: #C5CDD9;
-    --color-ink-rule: rgba(236, 239, 243, 0.22);
+    --color-rule: var(--psy-rule-light);
+    --color-ink-rule: var(--psy-ink-rule-light);
     --color-accent: var(--psy-cobalt);
     --color-accent-2: var(--psy-amber);
-    --color-accent-ink: #FFFFFF;
+    --color-accent-ink: var(--psy-accent-ink);
     --color-focus: var(--psy-cobalt);
     --color-error: var(--psy-crimson);
     --color-success: var(--psy-emerald);
@@ -73,61 +164,69 @@ _WATCH_HTML_TEMPLATE = r"""<!doctype html>
     --color-crimson: var(--psy-crimson);
     --color-emerald: var(--psy-emerald);
 
-    --board-bg: #0D1520;
-    --board-ink: #ECEFF3;
-    --board-muted: #A9B5C6;
-    --board-rule: rgba(236, 239, 243, 0.18);
-    --board-alert-bg: rgba(217, 119, 6, 0.16);
-    --board-alert-ink: #F59E0B;
-    --surface-bar: rgba(223, 229, 238, 0.92);
-    --surface-top: rgba(236, 239, 243, 0.92);
-    --surface-glass: rgba(255, 255, 255, 0.78);
-    --optic-rim: rgba(27, 92, 255, 0.38);
-    --optic-glow: rgba(27, 92, 255, 0.14);
-    --optic-inset: rgba(255, 255, 255, 0.9);
-    --stage-grid: rgba(13, 21, 32, 0.08);
-    --yield-wash: rgba(217, 119, 6, 0.14);
-    --tag-bg: #FFFFFF;
-    --tag-ink: #0D1520;
+    --board-bg: var(--psy-board-bg-light);
+    --board-ink: var(--psy-board-ink-light);
+    --board-muted: var(--psy-board-muted-light);
+    --board-rule: var(--psy-board-rule-light);
+    --board-alert-bg: var(--psy-board-alert-bg-light);
+    --board-alert-ink: var(--psy-board-alert-ink-light);
+    --surface-bar: var(--psy-surface-bar-light);
+    --surface-top: var(--psy-surface-top-light);
+    --surface-glass: var(--psy-surface-glass-light);
+    --optic-rim: var(--psy-optic-rim-light);
+    --optic-glow: var(--psy-optic-glow-light);
+    --optic-inset: var(--psy-optic-inset-light);
+    --stage-grid: var(--psy-stage-grid-light);
+    --yield-wash: var(--psy-yield-wash-light);
+    --tag-bg: var(--psy-tag-bg-light);
+    --tag-ink: var(--psy-tag-ink-light);
+    --tier-exact-bg: var(--psy-tier-exact-bg-light);
+    --tier-model-bg: var(--psy-tier-model-bg-light);
+    --tier-open-bg: var(--psy-tier-open-bg-light);
+    --alert-bg: var(--psy-alert-bg-light);
+    --row-hover-bg: var(--psy-row-hover-light);
+    --row-probed-bg: var(--psy-row-probed-light);
+    --pill-bg: var(--psy-paper);
 
     --font-ui: system-ui, "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
     --font-mono: ui-monospace, "SFMono-Regular", "Cascadia Mono", Menlo, Monaco, Consolas, "Liberation Mono", monospace;
     --font-display: var(--font-ui);
     --font-body: var(--font-ui);
+    --font-outlier: var(--font-mono);
     --radius-card: 0px;
     --radius-sm: 2px;
     --rule-hair: var(--psy-rule-w);
     --rule-bar: var(--psy-frame-w);
-    --tracking-display: 0.04em;
-    --tracking-label: 0.08em;
-    --display-weight: 800;
+    --tracking-display: 0.02em;
+    --tracking-label: 0em;
+    --display-weight: 700;
   }
 
   [data-polarity="dark"] {
     color-scheme: dark;
-    --psy-paper: #0B1018;
-    --psy-surface: #121926;
-    --psy-ink: #E8EEF7;
-    --psy-ink-muted: #8FA0B8;
-    --psy-cobalt: #2E74FF;
-    --psy-amber: #F59E0B;
-    --psy-teal: #2DD4BF;
-    --psy-crimson: #EF4444;
-    --psy-emerald: #10B981;
+    --psy-paper: var(--psy-paper-dark);
+    --psy-surface: var(--psy-surface-dark);
+    --psy-ink: var(--psy-ink-dark);
+    --psy-ink-muted: var(--psy-ink-muted-dark);
+    --psy-cobalt: var(--psy-cobalt-dark);
+    --psy-amber: var(--psy-amber-dark);
+    --psy-teal: var(--psy-teal-dark);
+    --psy-crimson: var(--psy-crimson-dark);
+    --psy-emerald: var(--psy-emerald-dark);
     --psy-rule-w: 1px;
     --psy-frame-w: 1px;
 
     --color-paper: var(--psy-paper);
-    --color-paper-2: #182233;
+    --color-paper-2: var(--psy-paper-2-dark);
     --color-paper-3: var(--psy-surface);
     --color-ink: var(--psy-ink);
-    --color-ink-2: #C8D4E6;
+    --color-ink-2: var(--psy-ink-2-dark);
     --color-muted: var(--psy-ink-muted);
-    --color-rule: rgba(232, 238, 247, 0.18);
-    --color-ink-rule: rgba(232, 238, 247, 0.16);
+    --color-rule: var(--psy-rule-dark);
+    --color-ink-rule: var(--psy-ink-rule-dark);
     --color-accent: var(--psy-cobalt);
     --color-accent-2: var(--psy-amber);
-    --color-accent-ink: #FFFFFF;
+    --color-accent-ink: var(--psy-accent-ink);
     --color-focus: var(--psy-cobalt);
     --color-error: var(--psy-crimson);
     --color-success: var(--psy-emerald);
@@ -136,22 +235,29 @@ _WATCH_HTML_TEMPLATE = r"""<!doctype html>
     --color-crimson: var(--psy-crimson);
     --color-emerald: var(--psy-emerald);
 
-    --board-bg: #070B12;
-    --board-ink: #E8EEF7;
-    --board-muted: #8FA0B8;
-    --board-rule: rgba(232, 238, 247, 0.14);
-    --board-alert-bg: rgba(239, 68, 68, 0.18);
-    --board-alert-ink: #EF4444;
-    --surface-bar: rgba(24, 34, 51, 0.86);
-    --surface-top: rgba(11, 16, 24, 0.88);
-    --surface-glass: rgba(18, 25, 38, 0.78);
-    --optic-rim: rgba(45, 212, 191, 0.42);
-    --optic-glow: rgba(46, 116, 255, 0.22);
-    --optic-inset: rgba(232, 238, 247, 0.12);
-    --stage-grid: rgba(232, 238, 247, 0.06);
-    --yield-wash: rgba(245, 158, 11, 0.14);
-    --tag-bg: rgba(11, 16, 24, 0.88);
-    --tag-ink: #E8EEF7;
+    --board-bg: var(--psy-board-bg-dark);
+    --board-ink: var(--psy-board-ink-dark);
+    --board-muted: var(--psy-board-muted-dark);
+    --board-rule: var(--psy-board-rule-dark);
+    --board-alert-bg: var(--psy-board-alert-bg-dark);
+    --board-alert-ink: var(--psy-board-alert-ink-dark);
+    --surface-bar: var(--psy-surface-bar-dark);
+    --surface-top: var(--psy-surface-top-dark);
+    --surface-glass: var(--psy-surface-glass-dark);
+    --optic-rim: var(--psy-optic-rim-dark);
+    --optic-glow: var(--psy-optic-glow-dark);
+    --optic-inset: var(--psy-optic-inset-dark);
+    --stage-grid: var(--psy-stage-grid-dark);
+    --yield-wash: var(--psy-yield-wash-dark);
+    --tag-bg: var(--psy-tag-bg-dark);
+    --tag-ink: var(--psy-tag-ink-dark);
+    --tier-exact-bg: var(--psy-tier-exact-bg-dark);
+    --tier-model-bg: var(--psy-tier-model-bg-dark);
+    --tier-open-bg: var(--psy-tier-open-bg-dark);
+    --alert-bg: var(--psy-alert-bg-dark);
+    --row-hover-bg: var(--psy-row-hover-dark);
+    --row-probed-bg: var(--psy-row-probed-dark);
+    --pill-bg: var(--psy-pill-bg-dark);
   }
 
   *, *::before, *::after { box-sizing: border-box; }
@@ -169,7 +275,7 @@ _WATCH_HTML_TEMPLATE = r"""<!doctype html>
     caret-color: var(--color-accent);
     transition: background-color var(--dur-short) var(--ease-out), color var(--dur-short) var(--ease-out);
   }
-  ::selection { background: var(--color-accent-2); color: #0D1520; }
+  ::selection { background: var(--psy-selection-bg); color: var(--psy-selection-ink); }
   :focus-visible { outline: 2px solid var(--color-focus); outline-offset: 2px; }
   a { color: inherit; text-decoration-thickness: 1px; text-underline-offset: 0.16em; }
   a:hover { color: var(--color-accent); }
@@ -180,6 +286,7 @@ _WATCH_HTML_TEMPLATE = r"""<!doctype html>
     font-synthesis: none;
     letter-spacing: var(--tracking-display);
     line-height: 1.1;
+    text-wrap: balance;
     overflow-wrap: break-word;
     min-width: 0;
   }
@@ -228,7 +335,7 @@ _WATCH_HTML_TEMPLATE = r"""<!doctype html>
     align-items: center;
     justify-content: space-between;
     gap: var(--space-xs) var(--space-md);
-    padding-block: 10px;
+    padding-block: var(--space-xs);
   }
   .brand {
     display: inline-flex;
@@ -237,16 +344,18 @@ _WATCH_HTML_TEMPLATE = r"""<!doctype html>
     white-space: nowrap;
   }
   .brand-org {
-    font-size: 0.68rem;
+    font-size: 0.6875rem;
     font-weight: 700;
-    letter-spacing: 0.14em;
-    text-transform: uppercase;
-    color: var(--color-muted);
+    letter-spacing: 0.12em;
+    opacity: 0.72;
   }
   .wordmark {
+    display: inline-flex;
+    align-items: baseline;
+    gap: var(--space-xs);
     font-size: var(--text-xl);
-    font-weight: 800;
-    letter-spacing: 0.08em;
+    font-weight: 700;
+    letter-spacing: 0.06em;
     text-transform: uppercase;
     line-height: 1;
     color: var(--color-ink);
@@ -273,9 +382,8 @@ _WATCH_HTML_TEMPLATE = r"""<!doctype html>
     background: transparent;
     color: var(--color-ink);
     font-size: var(--text-xs);
-    font-weight: 800;
+    font-weight: 700;
     letter-spacing: var(--tracking-label);
-    text-transform: uppercase;
     line-height: 1;
     white-space: nowrap;
     cursor: pointer;
@@ -293,12 +401,12 @@ _WATCH_HTML_TEMPLATE = r"""<!doctype html>
     color: var(--color-paper);
   }
   [data-polarity="dark"] .view-cell[aria-pressed="true"] {
-    background: var(--color-accent);
-    border-color: var(--color-accent);
-    color: var(--color-accent-ink);
+    background: var(--psy-cobalt-fill);
+    border-color: var(--psy-cobalt-fill);
+    color: var(--psy-accent-ink);
   }
   [data-finish="optic"] .view-cell[aria-pressed="true"] {
-    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.28), 0 0 10px var(--optic-glow);
+    box-shadow: inset 0 1px 0 var(--psy-optic-highlight), 0 0 10px var(--optic-glow);
   }
   .view-cell[data-view="strata"][data-dim="true"] { color: var(--color-muted); }
 
@@ -324,7 +432,7 @@ _WATCH_HTML_TEMPLATE = r"""<!doctype html>
     align-items: center;
     justify-content: space-between;
     gap: var(--space-xs) var(--space-md);
-    padding-block: 6px;
+    padding-block: var(--space-2xs);
   }
   .dial-group-row {
     display: flex;
@@ -338,25 +446,24 @@ _WATCH_HTML_TEMPLATE = r"""<!doctype html>
     gap: var(--space-xs);
   }
   .dial-label {
-    font-size: 0.66rem;
-    font-weight: 800;
-    letter-spacing: 0.1em;
-    text-transform: uppercase;
+    font-family: var(--font-ui);
+    font-size: 0.6875rem;
+    font-weight: 700;
+    letter-spacing: 0;
     color: var(--color-muted);
     white-space: nowrap;
   }
   .dial-cell {
     height: var(--dial-h);
-    padding-inline: 9px;
+    padding-inline: var(--space-xs);
     border: var(--rule-hair) solid var(--color-ink);
     border-radius: var(--radius-card);
     background: var(--color-paper-3);
     color: var(--color-ink-2);
     font-family: var(--font-mono);
-    font-size: 0.69rem;
+    font-size: 0.6875rem;
     font-weight: 700;
-    letter-spacing: 0.04em;
-    text-transform: uppercase;
+    letter-spacing: 0;
     line-height: 1;
     white-space: nowrap;
     cursor: pointer;
@@ -375,9 +482,9 @@ _WATCH_HTML_TEMPLATE = r"""<!doctype html>
   .dial-cell[aria-pressed="true"] {
     position: relative;
     z-index: var(--z-raised);
-    background: var(--color-accent);
-    border-color: var(--color-accent);
-    color: var(--color-accent-ink);
+    background: var(--psy-cobalt-fill);
+    border-color: var(--psy-cobalt-fill);
+    color: var(--psy-accent-ink);
   }
   [data-finish="line"] .dial-cell[aria-pressed="true"] {
     background: var(--color-ink);
@@ -385,16 +492,22 @@ _WATCH_HTML_TEMPLATE = r"""<!doctype html>
     color: var(--color-paper);
   }
   [data-finish="optic"] .dial-cell[aria-pressed="true"] {
-    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.28);
+    box-shadow: inset 0 1px 0 var(--psy-optic-highlight);
   }
   .dial-readout {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-xs);
     font-family: var(--font-mono);
-    font-size: 0.69rem;
+    font-size: 0.6875rem;
     font-weight: 600;
-    letter-spacing: 0.06em;
-    text-transform: uppercase;
+    letter-spacing: 0;
     color: var(--color-muted);
     white-space: nowrap;
+  }
+  .dial-readout-seg + .dial-readout-seg {
+    padding-left: var(--space-xs);
+    border-left: var(--rule-hair) solid var(--color-rule);
   }
 
   .field {
@@ -431,9 +544,8 @@ _WATCH_HTML_TEMPLATE = r"""<!doctype html>
     background: transparent;
     color: var(--color-ink);
     font-size: var(--text-xs);
-    font-weight: 800;
+    font-weight: 700;
     letter-spacing: var(--tracking-label);
-    text-transform: uppercase;
     line-height: 1;
     white-space: nowrap;
     cursor: pointer;
@@ -445,9 +557,9 @@ _WATCH_HTML_TEMPLATE = r"""<!doctype html>
   .btn:disabled { opacity: 0.48; cursor: not-allowed; }
   .btn[aria-busy="true"] { cursor: progress; }
   .btn--primary {
-    background: var(--color-accent);
-    border-color: var(--color-accent);
-    color: var(--color-accent-ink);
+    background: var(--psy-cobalt-fill);
+    border-color: var(--psy-cobalt-fill);
+    color: var(--psy-accent-ink);
   }
   .btn--primary:hover:not(:disabled) {
     background: var(--color-ink);
@@ -455,17 +567,17 @@ _WATCH_HTML_TEMPLATE = r"""<!doctype html>
     color: var(--color-paper);
   }
   [data-polarity="dark"] .btn--primary:hover:not(:disabled) {
-    background: #1B5CFF;
-    border-color: #1B5CFF;
-    color: #FFFFFF;
+    background: var(--psy-cobalt-fill-hover);
+    border-color: var(--psy-cobalt-fill-hover);
+    color: var(--psy-accent-ink);
   }
   [data-finish="optic"] .btn--primary {
-    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.25), 0 0 12px var(--optic-glow);
+    box-shadow: inset 0 1px 0 var(--psy-optic-highlight), 0 0 12px var(--optic-glow);
   }
   .btn--sm {
     height: 28px;
-    padding-inline: 10px;
-    font-size: 0.68rem;
+    padding-inline: var(--space-xs);
+    font-size: 0.6875rem;
   }
   .btn[data-state="paused"] {
     border-color: var(--color-crimson);
@@ -489,8 +601,8 @@ _WATCH_HTML_TEMPLATE = r"""<!doctype html>
     display: flex;
     flex-direction: column;
     justify-content: center;
-    gap: 3px;
-    padding-block: 10px;
+    gap: var(--space-2xs);
+    padding-block: var(--space-xs);
     padding-inline: var(--space-md);
     border-right: var(--rule-hair) solid var(--board-rule);
     min-width: 0;
@@ -515,43 +627,41 @@ _WATCH_HTML_TEMPLATE = r"""<!doctype html>
     display: flex;
     flex-direction: column;
     align-items: flex-end;
-    gap: 3px;
+    gap: var(--space-2xs);
   }
   .board-label {
-    font-size: 0.66rem;
-    font-weight: 700;
-    letter-spacing: 0.1em;
-    text-transform: uppercase;
+    font-family: var(--font-ui);
+    font-size: 0.6875rem;
+    font-weight: 600;
+    letter-spacing: 0;
     color: var(--board-muted);
   }
   .board-value {
     font-family: var(--font-mono);
     font-size: var(--text-2xl);
-    font-weight: 800;
+    font-weight: 700;
     line-height: 1;
-    color: var(--psy-amber);
+    color: var(--psy-board-val-amber);
     font-variant-numeric: tabular-nums;
   }
   .board-value--state {
     font-size: var(--text-lg);
-    color: var(--psy-emerald);
-    text-transform: uppercase;
-    letter-spacing: 0.04em;
+    color: var(--psy-board-val-emerald);
+    letter-spacing: 0;
   }
   .board-cell--alert { background: var(--board-alert-bg); }
   .board-cell--alert .board-value { color: var(--board-alert-ink); }
   .conn-badge {
     display: inline-flex;
     align-items: center;
-    gap: 6px;
-    padding-block: 3px;
-    padding-inline: 8px;
+    gap: var(--space-2xs);
+    padding-block: var(--space-2xs);
+    padding-inline: var(--space-xs);
     border: var(--rule-hair) solid var(--board-rule);
     font-family: var(--font-mono);
-    font-size: 0.68rem;
-    font-weight: 800;
-    letter-spacing: 0.06em;
-    text-transform: uppercase;
+    font-size: 0.6875rem;
+    font-weight: 700;
+    letter-spacing: 0;
     color: var(--board-ink);
     white-space: nowrap;
   }
@@ -562,27 +672,27 @@ _WATCH_HTML_TEMPLATE = r"""<!doctype html>
     background: var(--board-muted);
   }
   .conn-badge[data-status="live"] {
-    border-color: var(--psy-emerald);
-    color: #FFFFFF;
-    background: rgba(16, 185, 129, 0.2);
+    border-color: var(--psy-board-val-emerald);
+    color: var(--psy-accent-ink);
+    background: var(--psy-conn-live-bg);
   }
-  .conn-badge[data-status="live"]::before { background: var(--psy-emerald); }
+  .conn-badge[data-status="live"]::before { background: var(--psy-board-val-emerald); }
   .conn-badge[data-status="error"] {
-    border-color: var(--psy-crimson);
-    color: #FFFFFF;
-    background: rgba(239, 68, 68, 0.22);
+    border-color: var(--psy-board-val-crimson);
+    color: var(--psy-accent-ink);
+    background: var(--psy-conn-err-bg);
   }
-  .conn-badge[data-status="error"]::before { background: var(--psy-crimson); }
+  .conn-badge[data-status="error"]::before { background: var(--psy-board-val-crimson); }
   .conn-meta {
     font-family: var(--font-mono);
-    font-size: 0.68rem;
+    font-size: 0.6875rem;
     color: var(--board-muted);
   }
 
   /* Aperture 0 Quiet mode compact Ledger */
   [data-aperture="0"] .board-cell--detail { display: none; }
   [data-aperture="0"] .board-grid { grid-template-columns: minmax(140px, 1fr) minmax(220px, 1fr); }
-  [data-aperture="0"] .board-cell { padding-block: 7px; }
+  [data-aperture="0"] .board-cell { padding-block: var(--space-xs); }
 
   /* Main workspace */
   .workspace {
@@ -605,10 +715,10 @@ _WATCH_HTML_TEMPLATE = r"""<!doctype html>
     gap: var(--space-xs);
   }
   .command-label {
+    font-family: var(--font-ui);
     font-size: var(--text-xs);
-    font-weight: 800;
-    letter-spacing: 0.1em;
-    text-transform: uppercase;
+    font-weight: 700;
+    letter-spacing: 0;
     color: var(--color-ink);
     padding-right: var(--space-xs);
     white-space: nowrap;
@@ -618,7 +728,7 @@ _WATCH_HTML_TEMPLATE = r"""<!doctype html>
     min-height: 1.4em;
     font-family: var(--font-mono);
     font-size: var(--text-xs);
-    font-weight: 500;
+    font-weight: 400;
     color: var(--color-muted);
     overflow-wrap: break-word;
   }
@@ -669,10 +779,10 @@ _WATCH_HTML_TEMPLATE = r"""<!doctype html>
     gap: var(--space-sm);
   }
   .stage-title {
+    font-family: var(--font-ui);
     font-size: var(--text-md);
-    font-weight: 800;
-    letter-spacing: 0.08em;
-    text-transform: uppercase;
+    font-weight: 700;
+    letter-spacing: 0;
   }
   .stage-readout {
     font-family: var(--font-mono);
@@ -739,20 +849,19 @@ _WATCH_HTML_TEMPLATE = r"""<!doctype html>
   .clearance-pill {
     display: inline-flex;
     align-items: center;
-    gap: 6px;
-    padding: 3px 9px;
+    gap: var(--space-2xs);
+    padding: var(--space-2xs) var(--space-xs);
     border: var(--rule-hair) solid var(--color-ink);
     font-family: var(--font-mono);
-    font-size: 0.69rem;
-    font-weight: 800;
-    letter-spacing: 0.08em;
-    text-transform: uppercase;
+    font-size: 0.6875rem;
+    font-weight: 700;
+    letter-spacing: 0;
     color: var(--color-ink);
-    background: var(--color-paper);
+    background: var(--pill-bg);
   }
   [data-polarity="dark"] .clearance-pill {
     border-color: var(--color-rule);
-    background: rgba(18, 25, 38, 0.9);
+    background: var(--pill-bg);
   }
   .clearance-pill--pure { border-color: var(--psy-emerald); color: var(--psy-emerald); }
   .clearance-pill--page { border-color: var(--psy-teal); color: var(--psy-teal); }
@@ -767,14 +876,14 @@ _WATCH_HTML_TEMPLATE = r"""<!doctype html>
   .diag-item {
     display: flex;
     flex-direction: column;
-    gap: 2px;
+    gap: var(--space-3xs);
     min-width: 0;
   }
   .diag-k {
-    font-size: 0.65rem;
-    font-weight: 700;
-    letter-spacing: 0.09em;
-    text-transform: uppercase;
+    font-family: var(--font-ui);
+    font-size: 0.6875rem;
+    font-weight: 600;
+    letter-spacing: 0;
     color: var(--color-muted);
   }
   .diag-v {
@@ -826,19 +935,19 @@ _WATCH_HTML_TEMPLATE = r"""<!doctype html>
     gap: var(--space-xs);
   }
   .section-heading {
+    font-family: var(--font-ui);
     font-size: var(--text-sm);
-    font-weight: 800;
-    letter-spacing: 0.1em;
-    text-transform: uppercase;
+    font-weight: 700;
+    letter-spacing: 0;
   }
   .section-badge {
     display: inline-block;
-    padding: 2px 6px;
+    padding: var(--space-3xs) var(--space-xs);
     border: var(--rule-hair) solid var(--color-rule);
     font-family: var(--font-mono);
-    font-size: 0.65rem;
+    font-size: 0.6875rem;
     font-weight: 700;
-    letter-spacing: 0.06em;
+    letter-spacing: 0;
     color: var(--color-muted);
   }
   .section-count {
@@ -870,10 +979,10 @@ _WATCH_HTML_TEMPLATE = r"""<!doctype html>
     padding-block: var(--space-xs);
     padding-inline: var(--space-xs);
     border-bottom: var(--rule-bar) solid var(--color-ink);
-    font-size: 0.68rem;
-    font-weight: 800;
-    letter-spacing: 0.08em;
-    text-transform: uppercase;
+    font-family: var(--font-ui);
+    font-size: 0.6875rem;
+    font-weight: 700;
+    letter-spacing: 0;
     color: var(--color-ink);
     white-space: nowrap;
   }
@@ -908,90 +1017,88 @@ _WATCH_HTML_TEMPLATE = r"""<!doctype html>
   }
   .state-tag {
     display: inline-block;
-    padding: 2px 7px;
+    padding: var(--space-3xs) var(--space-xs);
     border: var(--rule-hair) solid var(--color-ink);
     font-family: var(--font-mono);
-    font-size: 0.68rem;
+    font-size: 0.6875rem;
     font-weight: 700;
-    letter-spacing: 0.04em;
-    text-transform: uppercase;
+    letter-spacing: 0;
     color: var(--color-ink);
     white-space: nowrap;
   }
   [data-polarity="dark"] .state-tag { border-color: var(--color-rule); }
   .state-tag--alert {
-    background: rgba(220, 38, 38, 0.14);
+    background: var(--alert-bg);
     border-color: var(--psy-crimson);
     color: var(--psy-crimson);
   }
   .state-tag--live {
-    background: var(--color-accent);
-    border-color: var(--color-accent);
-    color: var(--color-accent-ink);
+    background: var(--psy-cobalt-fill);
+    border-color: var(--psy-cobalt-fill);
+    color: var(--psy-accent-ink);
   }
   .tier-pill {
     display: inline-flex;
     align-items: center;
-    padding: 1px 5px;
-    margin-left: 6px;
+    padding: var(--space-3xs) var(--space-2xs);
+    margin-left: var(--space-xs);
     border: var(--rule-hair) solid var(--color-rule);
     font-family: var(--font-mono);
-    font-size: 0.6rem;
-    font-weight: 800;
-    letter-spacing: 0.06em;
-    line-height: 1.3;
-    text-transform: uppercase;
+    font-size: 0.6875rem;
+    font-weight: 700;
+    letter-spacing: 0;
+    line-height: 1.25;
     vertical-align: middle;
     white-space: nowrap;
     color: var(--color-muted);
-    background: var(--color-paper);
+    background: var(--pill-bg);
   }
   [data-polarity="dark"] .tier-pill {
-    background: rgba(18, 25, 38, 0.85);
+    background: var(--pill-bg);
     border-color: var(--color-rule);
   }
   .tier-pill--exact {
     border-color: var(--psy-emerald);
     color: var(--psy-emerald);
-    background: rgba(5, 150, 105, 0.09);
+    background: var(--tier-exact-bg);
   }
   [data-polarity="dark"] .tier-pill--exact {
     border-color: var(--psy-emerald);
     color: var(--psy-emerald);
-    background: rgba(16, 185, 129, 0.14);
+    background: var(--tier-exact-bg);
   }
   .tier-pill--model {
     border-color: var(--psy-cobalt);
     color: var(--psy-cobalt);
-    background: rgba(27, 92, 255, 0.08);
+    background: var(--tier-model-bg);
   }
   [data-polarity="dark"] .tier-pill--model {
     border-color: var(--psy-cobalt);
     color: var(--psy-cobalt);
-    background: rgba(46, 116, 255, 0.16);
+    background: var(--tier-model-bg);
   }
   .tier-pill--open {
     border-color: var(--psy-amber);
     color: var(--psy-amber);
-    background: rgba(217, 119, 6, 0.1);
+    background: var(--tier-open-bg);
   }
   [data-polarity="dark"] .tier-pill--open {
     border-color: var(--psy-amber);
     color: var(--psy-amber);
-    background: rgba(245, 158, 11, 0.14);
+    background: var(--tier-open-bg);
   }
   tbody tr.cursor-row {
     cursor: pointer;
     transition: background-color var(--dur-micro) var(--ease-out);
   }
-  tbody tr.cursor-row:hover td { background: rgba(27, 92, 255, 0.06); }
-  [data-polarity="dark"] tbody tr.cursor-row:hover td { background: rgba(46, 116, 255, 0.12); }
+  tbody tr.cursor-row:hover td { background: var(--row-hover-bg); }
+  [data-polarity="dark"] tbody tr.cursor-row:hover td { background: var(--row-hover-bg); }
   tbody tr.cursor-row[data-probed="true"] td {
-    background: rgba(27, 92, 255, 0.11);
+    background: var(--row-probed-bg);
     color: var(--color-ink);
   }
   [data-polarity="dark"] tbody tr.cursor-row[data-probed="true"] td {
-    background: rgba(46, 116, 255, 0.2);
+    background: var(--row-probed-bg);
     color: var(--color-ink);
   }
   .detail-cell {
@@ -1018,20 +1125,19 @@ _WATCH_HTML_TEMPLATE = r"""<!doctype html>
   .alert-chip {
     display: inline-flex;
     align-items: center;
-    gap: 6px;
-    padding: 4px 10px;
+    gap: var(--space-2xs);
+    padding: var(--space-2xs) var(--space-xs);
     border: var(--rule-hair) solid var(--psy-amber);
     background: var(--yield-wash);
     color: var(--psy-amber);
     font-family: var(--font-mono);
     font-size: 0.72rem;
     font-weight: 700;
-    letter-spacing: 0.05em;
-    text-transform: uppercase;
+    letter-spacing: 0;
   }
   .alert-chip--catch {
     border-color: var(--psy-crimson);
-    background: rgba(220, 38, 38, 0.14);
+    background: var(--alert-bg);
     color: var(--psy-crimson);
   }
 
@@ -1051,10 +1157,18 @@ _WATCH_HTML_TEMPLATE = r"""<!doctype html>
     .canvas-wrap { height: 340px; }
   }
   @media (max-width: 40rem) {
-    .field--token { width: 136px; }
-    .board-cell { padding-inline: var(--space-xs); }
+    :root { --gutter: var(--space-sm); }
+    .topbar-inner { gap: var(--space-2xs) var(--space-xs); padding-block: var(--space-2xs); }
+    .dial-strip-inner { gap: var(--space-2xs); padding-block: var(--space-2xs); }
+    .dial-group-row { gap: var(--space-2xs) var(--space-xs); }
+    .view-cell { height: 28px; padding-inline: var(--space-xs); }
+    .field--token { width: 120px; height: 28px; }
+    .auth-controls .btn { height: 28px; padding-inline: var(--space-xs); }
+    .board-cell { padding-block: var(--space-2xs); padding-inline: var(--space-xs); }
     .board-cell:first-child { padding-left: 0; }
-    .canvas-wrap { height: 280px; }
+    .board-value { font-size: 1.18rem; }
+    .workspace { gap: var(--space-sm); padding-block: var(--space-xs) var(--space-xl); }
+    .canvas-wrap { height: 260px; }
     .brand-org { display: none; }
   }
   @media (prefers-reduced-motion: reduce) {
@@ -1072,8 +1186,7 @@ _WATCH_HTML_TEMPLATE = r"""<!doctype html>
   <div class="container topbar-inner">
     <div class="brand">
       <span class="brand-mark" aria-hidden="true"></span>
-      <span class="brand-org">PSYCURSIS</span>
-      <h1 class="wordmark">SWARMSIGHT</h1>
+      <h1 class="wordmark"><span class="brand-org">PSYCURSIS</span> SWARMSIGHT</h1>
     </div>
     <div class="view-cells" role="tablist" aria-label="Workspace view">
       <button type="button" role="tab" class="view-cell" data-view="viewport" aria-pressed="true" aria-selected="true">Viewport</button>
@@ -1116,7 +1229,7 @@ _WATCH_HTML_TEMPLATE = r"""<!doctype html>
           </div>
         </div>
       </div>
-      <span id="dial-readout" class="dial-readout">L2 FORECAST · GLASS · DAY</span>
+      <span id="dial-readout" class="dial-readout"><span id="dial-ro-ap" class="dial-readout-seg">L2 Forecast</span><span id="dial-ro-fin" class="dial-readout-seg">Glass</span><span id="dial-ro-pol" class="dial-readout-seg">Day</span></span>
     </div>
   </div>
 </header>
@@ -1177,14 +1290,14 @@ _WATCH_HTML_TEMPLATE = r"""<!doctype html>
         <span id="stage-readout" class="stage-readout">640 x 360</span>
       </div>
       <div class="stage-tools">
-        <span id="stage-note" class="stage-note">Click to send input · Shift+click places Yield Field</span>
+        <span id="stage-note" class="stage-note">Click to send input. Shift+click places Yield Field</span>
         <button id="refresh-frame-btn" type="button" class="btn btn--sm">Refresh frame</button>
         <button id="motion-toggle" type="button" class="btn btn--sm" aria-pressed="false" hidden>Pause motion</button>
         <button id="strata-reset" type="button" class="btn btn--sm" hidden>Reset view</button>
       </div>
     </div>
     <div id="pane-viewport" class="canvas-wrap">
-      <img id="frame" class="visually-hidden" alt="Live viewport frame" />
+      <img id="frame" class="visually-hidden" alt="Live viewport frame" src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7" />
       <canvas id="viewport-canvas" class="stage-canvas" aria-label="Live overlay viewport canvas"></canvas>
     </div>
     <div id="pane-map" class="canvas-wrap" hidden>
@@ -1199,12 +1312,12 @@ _WATCH_HTML_TEMPLATE = r"""<!doctype html>
     <div class="clearance-row">
       <div class="table-head-group">
         <h2 class="section-heading">Clearance</h2>
-        <span class="section-badge">LEDGER AUDIT</span>
+        <span class="section-badge">Ledger audit</span>
       </div>
       <div id="clearance-badges" class="clearance-badges">
-        <span id="clearance-pure" class="clearance-pill clearance-pill--pure">PURE · Policy &amp; Redaction</span>
-        <span id="clearance-page" class="clearance-pill clearance-pill--page">PAGE · Page Tools &amp; Stage</span>
-        <span id="clearance-net" class="clearance-pill clearance-pill--net">NET · Bearer Header · Origin Guard</span>
+        <span id="clearance-pure" class="clearance-pill clearance-pill--pure">PURE: Policy &amp; Redaction</span>
+        <span id="clearance-page" class="clearance-pill clearance-pill--page">PAGE: Page Tools &amp; Stage</span>
+        <span id="clearance-net" class="clearance-pill clearance-pill--net">NET: Bearer Header / Origin Guard</span>
         <span id="clearance-ratchet" class="clearance-pill" hidden></span>
       </div>
     </div>
@@ -1237,7 +1350,7 @@ _WATCH_HTML_TEMPLATE = r"""<!doctype html>
       <div class="table-head-row">
         <div class="table-head-group">
           <h2 class="section-heading">Cursors</h2>
-          <span class="section-badge">SIGHTLINES · PARCEL</span>
+          <span class="section-badge">Sightlines / Parcel</span>
           <span id="cursor-count" class="section-count">0</span>
         </div>
         <button id="telemetry-refresh-btn" type="button" class="btn btn--sm">Refresh</button>
@@ -1264,7 +1377,7 @@ _WATCH_HTML_TEMPLATE = r"""<!doctype html>
         <div class="table-head-row">
           <div class="table-head-group">
             <h2 class="section-heading">Page Tools</h2>
-            <span class="section-badge">TRUEING</span>
+            <span class="section-badge">Trueing</span>
             <span id="webmcp-count" class="section-count">0</span>
           </div>
           <button id="webmcp-refresh-btn" type="button" class="btn btn--sm">Scan</button>
@@ -1355,12 +1468,13 @@ _WATCH_HTML_TEMPLATE = r"""<!doctype html>
       rule: tokCss('--color-rule', dark ? 'rgba(232,238,247,0.18)' : '#C5CDD9'),
       boardBg: tokCss('--board-bg', dark ? '#070B12' : '#0D1520'),
       boardInk: tokCss('--board-ink', '#ECEFF3'),
-      accent: tokCss('--color-accent', dark ? '#2E74FF' : '#1B5CFF'),
-      accent2: tokCss('--color-accent-2', dark ? '#F59E0B' : '#D97706'),
-      accentInk: tokCss('--color-accent-ink', '#FFFFFF'),
-      teal: tokCss('--psy-teal', dark ? '#2DD4BF' : '#0D9488'),
-      crimson: tokCss('--psy-crimson', dark ? '#EF4444' : '#DC2626'),
-      emerald: tokCss('--psy-emerald', dark ? '#10B981' : '#059669'),
+      accent: tokCss('--color-accent', dark ? '#7AA2FF' : '#1D4ED8'),
+      accentFill: tokCss('--psy-cobalt-fill', '#1D4ED8'),
+      accent2: tokCss('--color-accent-2', dark ? '#F59E0B' : '#92400E'),
+      accentInk: tokCss('--psy-accent-ink', '#FFFFFF'),
+      teal: tokCss('--psy-teal', dark ? '#2DD4BF' : '#0F766E'),
+      crimson: tokCss('--psy-crimson', dark ? '#EF4444' : '#B91C1C'),
+      emerald: tokCss('--psy-emerald', dark ? '#10B981' : '#047857'),
       grid: tokCss('--stage-grid', dark ? 'rgba(232,238,247,0.06)' : 'rgba(13,21,32,0.08)'),
       yieldWash: tokCss('--yield-wash', 'rgba(217,119,6,0.14)'),
       tagBg: tokCss('--tag-bg', dark ? 'rgba(11,16,24,0.88)' : '#FFFFFF'),
@@ -1370,7 +1484,8 @@ _WATCH_HTML_TEMPLATE = r"""<!doctype html>
     };
   };
 
-  const APERTURE_LABELS = ['QUIET', 'WORKING', 'FORECAST', 'FULL'];
+  const APERTURE_LABELS = ['Quiet', 'Working', 'Forecast', 'Full'];
+  const BLANK_FRAME_SRC = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
   const state = {
     view: 'viewport',
     mode: 'swarm',
@@ -1473,9 +1588,19 @@ _WATCH_HTML_TEMPLATE = r"""<!doctype html>
 
   const updateDialReadout = () => {
     const resolved = document.documentElement.dataset.polarity || 'light';
-    const polLabel = resolved === 'dark' ? 'NIGHT' : 'DAY';
-    const polText = state.polarityOpt === 'auto' ? 'AUTO(' + polLabel + ')' : polLabel;
-    dialReadout.textContent = 'L' + state.aperture + ' ' + APERTURE_LABELS[state.aperture] + ' · ' + state.finish.toUpperCase() + ' · ' + polText;
+    const polLabel = resolved === 'dark' ? 'Night' : 'Day';
+    const polText = state.polarityOpt === 'auto' ? 'Auto (' + polLabel + ')' : polLabel;
+    const finText = state.finish.charAt(0).toUpperCase() + state.finish.slice(1);
+    const apEl = document.getElementById('dial-ro-ap');
+    const finEl = document.getElementById('dial-ro-fin');
+    const polEl = document.getElementById('dial-ro-pol');
+    if (apEl && finEl && polEl) {
+      apEl.textContent = 'L' + state.aperture + ' ' + APERTURE_LABELS[state.aperture];
+      finEl.textContent = finText;
+      polEl.textContent = polText;
+    } else {
+      dialReadout.textContent = 'L' + state.aperture + ' ' + APERTURE_LABELS[state.aperture] + ' / ' + finText + ' / ' + polText;
+    }
     const strataBtn = document.querySelector('button[data-view="strata"]');
     if (strataBtn) {
       strataBtn.dataset.dim = state.aperture < 2 ? 'true' : 'false';
@@ -1734,14 +1859,14 @@ _WATCH_HTML_TEMPLATE = r"""<!doctype html>
     if (escCount > 0 || paused) {
       const chip = document.createElement('span');
       chip.className = 'alert-chip alert-chip--catch';
-      chip.textContent = escCount > 0 ? 'PAWL CATCH · BLOCKED (' + escCount + ')' : 'PAWL CATCH · PAUSED';
+      chip.textContent = escCount > 0 ? 'Pawl Catch: Blocked (' + escCount + ')' : 'Pawl Catch: Paused';
       quietAlerts.appendChild(chip);
       any = true;
     }
     if (t.human_bubble && t.human_bubble.active) {
       const chip = document.createElement('span');
       chip.className = 'alert-chip';
-      chip.textContent = 'YIELD FIELD · ' + Math.round(Number(t.human_bubble.x || 0)) + ', ' + Math.round(Number(t.human_bubble.y || 0));
+      chip.textContent = 'Yield Field: ' + Math.round(Number(t.human_bubble.x || 0)) + ', ' + Math.round(Number(t.human_bubble.y || 0));
       quietAlerts.appendChild(chip);
       any = true;
     }
@@ -1765,9 +1890,9 @@ _WATCH_HTML_TEMPLATE = r"""<!doctype html>
       diagEscalations.textContent = '--';
       diagYield.textContent = 'Inactive';
       diagSync.textContent = '--';
-      clearancePure.textContent = 'PURE · Policy & Redaction';
-      clearancePage.textContent = 'PAGE · Page Tools & Stage';
-      clearanceNet.textContent = 'NET · Bearer Header · Origin Guard';
+      clearancePure.textContent = 'PURE: Policy & Redaction';
+      clearancePage.textContent = 'PAGE: Page Tools & Stage';
+      clearanceNet.textContent = 'NET: Bearer Header / Origin Guard';
       clearanceRatchet.hidden = true;
       clearanceRatchet.textContent = '';
       clearanceRatchet.style.borderColor = '';
@@ -1827,20 +1952,20 @@ _WATCH_HTML_TEMPLATE = r"""<!doctype html>
     if (cl && typeof cl === 'object') {
       if (cl.pure_packages !== undefined && cl.pure_packages !== null && cl.pure_packages !== '') {
         const ppText = Array.isArray(cl.pure_packages) ? cl.pure_packages.join(', ') : String(cl.pure_packages);
-        clearancePure.textContent = 'PURE · ' + ppText;
+        clearancePure.textContent = 'PURE: ' + ppText;
       } else {
-        clearancePure.textContent = 'PURE · Policy & Redaction';
+        clearancePure.textContent = 'PURE: Policy & Redaction';
       }
       clearancePage.textContent = (cl.mode !== undefined && cl.mode !== null && cl.mode !== '')
-        ? 'PAGE · ' + String(cl.mode).toUpperCase()
-        : 'PAGE · Page Tools & Stage';
+        ? 'PAGE: ' + String(cl.mode).toUpperCase()
+        : 'PAGE: Page Tools & Stage';
       clearanceNet.textContent = (cl.net !== undefined && cl.net !== null && cl.net !== '')
-        ? 'NET · ' + String(cl.net)
-        : 'NET · Bearer Header · Origin Guard';
+        ? 'NET: ' + String(cl.net)
+        : 'NET: Bearer Header / Origin Guard';
       if (cl.ratchet !== undefined && cl.ratchet !== null && cl.ratchet !== '') {
         const rState = String(cl.ratchet).toLowerCase();
         clearanceRatchet.hidden = false;
-        clearanceRatchet.textContent = 'RATCHET · ' + String(cl.ratchet).toUpperCase();
+        clearanceRatchet.textContent = 'RATCHET: ' + String(cl.ratchet).toUpperCase();
         if (rState === 'blocked' || rState === 'tamper' || rState === 'engaged') {
           clearanceRatchet.style.borderColor = 'var(--psy-crimson)';
           clearanceRatchet.style.color = 'var(--psy-crimson)';
@@ -1858,9 +1983,9 @@ _WATCH_HTML_TEMPLATE = r"""<!doctype html>
         clearanceRatchet.style.color = '';
       }
     } else {
-      clearancePure.textContent = 'PURE · Policy & Redaction';
-      clearancePage.textContent = 'PAGE · Page Tools & Stage';
-      clearanceNet.textContent = 'NET · Bearer Header · Origin Guard';
+      clearancePure.textContent = 'PURE: Policy & Redaction';
+      clearancePage.textContent = 'PAGE: Page Tools & Stage';
+      clearanceNet.textContent = 'NET: Bearer Header / Origin Guard';
       clearanceRatchet.hidden = true;
       clearanceRatchet.textContent = '';
       clearanceRatchet.style.borderColor = '';
@@ -1991,6 +2116,31 @@ _WATCH_HTML_TEMPLATE = r"""<!doctype html>
     return { ctx, w, h };
   };
 
+  const getViewportTransform = (w, h) => {
+    const t = state.telemetry;
+    const cursors = t && Array.isArray(t.cursors) ? t.cursors : [];
+    let logicalW = 640;
+    let logicalH = 360;
+    if (!state.frameImg && cursors.length > 0) {
+      let maxCursorX = 0;
+      let maxCursorY = 0;
+      for (const c of cursors) {
+        const cx = Number(c.x || 0);
+        const cy = Number(c.y || 0);
+        if (Number.isFinite(cx) && cx > maxCursorX) maxCursorX = cx;
+        if (Number.isFinite(cy) && cy > maxCursorY) maxCursorY = cy;
+      }
+      logicalW = Math.max(640, maxCursorX + 40);
+      logicalH = Math.max(360, maxCursorY + 40);
+    }
+    const scale = Math.min(w / logicalW, h / logicalH);
+    const dw = logicalW * scale;
+    const dh = logicalH * scale;
+    const ox = (w - dw) * 0.5;
+    const oy = (h - dh) * 0.5;
+    return { logicalW, logicalH, scale, dw, dh, ox, oy };
+  };
+
   const drawViewport = () => {
     const canvas = document.getElementById('viewport-canvas');
     const { ctx, w, h } = sizeCanvas(canvas);
@@ -2004,7 +2154,7 @@ _WATCH_HTML_TEMPLATE = r"""<!doctype html>
 
     if (fin === 'optic') {
       const g = ctx.createRadialGradient(w * 0.5, h * 0.45, 24, w * 0.5, h * 0.5, Math.max(w, h) * 0.6);
-      g.addColorStop(0, p.dark ? 'rgba(46,116,255,0.10)' : 'rgba(27,92,255,0.06)');
+      g.addColorStop(0, p.dark ? 'rgba(46,116,255,0.10)' : 'rgba(29,78,216,0.06)');
       g.addColorStop(1, 'rgba(0,0,0,0)');
       ctx.fillStyle = g;
       ctx.fillRect(0, 0, w, h);
@@ -2020,11 +2170,12 @@ _WATCH_HTML_TEMPLATE = r"""<!doctype html>
       ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(w, y); ctx.stroke();
     }
 
-    const scale = Math.min(w / 640, h / 360);
-    const dw = 640 * scale;
-    const dh = 360 * scale;
-    const ox = (w - dw) * 0.5;
-    const oy = (h - dh) * 0.5;
+    const vt = getViewportTransform(w, h);
+    const { scale, dw, dh, ox, oy } = vt;
+    const minMarkerX = ox + 12;
+    const maxMarkerX = Math.max(minMarkerX, ox + dw - 12);
+    const minMarkerY = oy + 12;
+    const maxMarkerY = Math.max(minMarkerY, oy + dh - 12);
 
     if (state.frameImg) {
       ctx.save();
@@ -2032,6 +2183,12 @@ _WATCH_HTML_TEMPLATE = r"""<!doctype html>
       ctx.lineWidth = fin === 'line' ? 1 : 1.5;
       ctx.strokeRect(ox, oy, dw, dh);
       ctx.drawImage(state.frameImg, ox, oy, dw, dh);
+      ctx.restore();
+    } else if (state.telemetry && Array.isArray(state.telemetry.cursors) && state.telemetry.cursors.length > 0) {
+      ctx.save();
+      ctx.strokeStyle = fin === 'optic' ? p.teal : p.rule;
+      ctx.lineWidth = 1;
+      ctx.strokeRect(ox, oy, dw, dh);
       ctx.restore();
     }
 
@@ -2186,8 +2343,8 @@ _WATCH_HTML_TEMPLATE = r"""<!doctype html>
     ctx.font = '800 11px ' + p.font;
     for (let idx = 0; idx < cursors.length; idx++) {
       const c = cursors[idx];
-      const cx = Math.max(8, Math.min(w - 8, ox + Number(c.x || 0) * scale));
-      const cy = Math.max(8, Math.min(h - 8, oy + Number(c.y || 0) * scale));
+      const cx = Math.max(minMarkerX, Math.min(maxMarkerX, ox + Number(c.x || 0) * scale));
+      const cy = Math.max(minMarkerY, Math.min(maxMarkerY, oy + Number(c.y || 0) * scale));
       const isPaused = Boolean(c.paused);
       const markerColor = isPaused ? p.crimson : (c.color && /^#[0-9a-fA-F]{3,8}$/.test(String(c.color)) ? String(c.color) : p.accent);
 
@@ -2267,12 +2424,12 @@ _WATCH_HTML_TEMPLATE = r"""<!doctype html>
         ctx.beginPath();
         ctx.arc(cx, cy, 14, 0, Math.PI * 2);
         ctx.stroke();
-        const pTag = 'PROBE · ' + String(c.cursor_id || 'c');
-        ctx.font = '800 9px ' + p.font;
+        const pTag = 'PROBE: ' + String(c.cursor_id || 'c');
+        ctx.font = '700 10px ' + p.font;
         const pTw = ctx.measureText(pTag).width + 10;
-        const pTx = Math.max(4, Math.min(w - pTw - 4, ex - pTw * 0.5));
-        const pTy = Math.max(4, ey - ry - 18);
-        ctx.fillStyle = p.accent;
+        const pTx = Math.max(ox + 4, Math.min(ox + dw - pTw - 4, ex - pTw * 0.5));
+        const pTy = Math.max(oy + 4, ey - ry - 18);
+        ctx.fillStyle = p.accentFill;
         ctx.fillRect(pTx, pTy, pTw, 14);
         ctx.fillStyle = p.accentInk;
         ctx.fillText(pTag, pTx + 5, pTy + 10);
@@ -2300,32 +2457,49 @@ _WATCH_HTML_TEMPLATE = r"""<!doctype html>
         ? idTxt + ' ' + Math.round(Number(c.x || 0)) + ',' + Math.round(Number(c.y || 0))
         : idTxt;
       const tw = ctx.measureText(lbl).width + 12;
+      const lblX = (cx + 10 + tw > ox + dw - 4) ? Math.max(ox + 4, cx - 10 - tw) : cx + 10;
+      const lblY = Math.max(oy + 4, Math.min(oy + dh - 22, cy - 9));
       ctx.save();
       ctx.fillStyle = isPaused ? p.crimson : p.tagBg;
       ctx.strokeStyle = isPaused ? p.crimson : (fin === 'optic' ? p.teal : p.ink);
       ctx.lineWidth = 1;
-      ctx.fillRect(cx + 10, cy - 9, tw, 18);
-      ctx.strokeRect(cx + 10, cy - 9, tw, 18);
+      ctx.fillRect(lblX, lblY, tw, 18);
+      ctx.strokeRect(lblX, lblY, tw, 18);
       ctx.fillStyle = isPaused ? '#FFFFFF' : p.tagInk;
-      ctx.fillText(lbl, cx + 16, cy + 4);
+      ctx.fillText(lbl, lblX + 6, lblY + 13);
       ctx.restore();
     }
 
     if (ap >= 3 && cursors.length > 0) {
       ctx.fillStyle = p.muted;
       ctx.font = '600 10px ' + p.font;
-      ctx.fillText('SWARMSIGHT · L3 FULL · ' + fin.toUpperCase() + ' · ' + (p.dark ? 'NIGHT' : 'DAY'), 14, h - 12);
+      ctx.fillText('SWARMSIGHT / L3 FULL / ' + fin.toUpperCase() + ' / ' + (p.dark ? 'NIGHT' : 'DAY'), 14, h - 12);
     }
 
-    if (state.frameGone || (!state.frameImg && cursors.length === 0)) {
+    if (state.frameGone && cursors.length > 0) {
+      const msg = 'No live picture: tab closed or not attached';
+      ctx.save();
+      ctx.font = '600 11px ' + p.fontUi;
+      const mw = ctx.measureText(msg).width + 20;
+      const mx = ox + 12;
+      const my = oy + 12;
+      ctx.fillStyle = p.tagBg;
+      ctx.strokeStyle = fin === 'optic' ? p.accent : p.rule;
+      ctx.lineWidth = 1;
+      ctx.fillRect(mx, my, mw, 22);
+      ctx.strokeRect(mx, my, mw, 22);
+      ctx.fillStyle = p.ink;
+      ctx.fillText(msg, mx + 10, my + 15);
+      ctx.restore();
+    } else if (state.frameGone || (!state.frameImg && cursors.length === 0)) {
       ctx.strokeStyle = fin === 'optic' ? p.accent : p.rule;
       ctx.lineWidth = fin === 'line' ? 1 : 2;
       ctx.strokeRect(24, 24, w - 48, h - 48);
       ctx.fillStyle = p.ink;
-      ctx.font = '800 13px ' + p.fontUi;
-      ctx.fillText(state.frameGone ? 'No live picture' : 'LIVE VIEWPORT IDLE', 42, h / 2 - 6);
+      ctx.font = '700 13px ' + p.fontUi;
+      ctx.fillText(state.frameGone ? 'No live picture' : 'Live viewport idle', 42, h / 2 - 6);
       ctx.fillStyle = p.muted;
-      ctx.font = '500 12px ' + p.font;
+      ctx.font = '400 12px ' + p.font;
       ctx.fillText(state.frameGone
         ? 'The browser tab was closed or is not attached. The picture returns with the next tab.'
         : 'Select Connect to load live CDP frames and Ledger telemetry.', 42, h / 2 + 16);
@@ -2345,13 +2519,13 @@ _WATCH_HTML_TEMPLATE = r"""<!doctype html>
     const cats = Array.isArray(t.categories) && t.categories.length >= 5 ? t.categories : null;
     const sectors = cats ? [
       { label: String(cats[0].label || 'CURSORS').toUpperCase(), value: Number(cats[0].count || 0), fill: fin === 'line' ? p.paper3 : (p.dark ? '#182233' : '#0D1520'), text: fin === 'line' ? p.ink : '#E8EEF7', fig: p.amber, stroke: p.ink },
-      { label: 'PAGE TOOLS', value: Number(cats[1].count || 0), fill: fin === 'line' ? p.paper3 : p.accent, text: fin === 'line' ? p.ink : '#FFFFFF', fig: fin === 'line' ? p.accent : '#FFFFFF', stroke: fin === 'optic' ? p.teal : p.ink },
+      { label: 'PAGE TOOLS', value: Number(cats[1].count || 0), fill: fin === 'line' ? p.paper3 : p.accentFill, text: fin === 'line' ? p.ink : '#FFFFFF', fig: fin === 'line' ? p.accent : '#FFFFFF', stroke: fin === 'optic' ? p.teal : p.ink },
       { label: 'EVENTS', value: Number(cats[5] ? cats[5].count : 0), fill: fin === 'line' ? p.paper3 : p.paper2, text: p.ink, fig: p.ink, stroke: p.ink },
       { label: 'PARCEL CACHE', value: Number(cats[2].count || 0), fill: fin === 'line' ? p.paper3 : p.paper, text: p.ink, fig: p.teal, stroke: p.ink },
       { label: 'ESCALATIONS', value: Number(cats[4].count || 0), fill: fin === 'line' ? p.paper3 : (Number(cats[4].count || 0) > 0 ? p.crimson : p.paper2), text: fin === 'line' ? p.ink : (Number(cats[4].count || 0) > 0 ? '#FFFFFF' : p.ink), fig: fin === 'line' ? p.crimson : (Number(cats[4].count || 0) > 0 ? '#FFFFFF' : p.amber), stroke: p.ink },
     ] : [
       { label: 'CURSORS', value: Number(t.cursor_count || 0), fill: fin === 'line' ? p.paper3 : (p.dark ? '#182233' : '#0D1520'), text: fin === 'line' ? p.ink : '#E8EEF7', fig: p.amber, stroke: p.ink },
-      { label: 'PAGE TOOLS', value: Number(t.webmcp_count || t.tool_calls || state.tools.length), fill: fin === 'line' ? p.paper3 : p.accent, text: fin === 'line' ? p.ink : '#FFFFFF', fig: fin === 'line' ? p.accent : '#FFFFFF', stroke: fin === 'optic' ? p.teal : p.ink },
+      { label: 'PAGE TOOLS', value: Number(t.webmcp_count || t.tool_calls || state.tools.length), fill: fin === 'line' ? p.paper3 : p.accentFill, text: fin === 'line' ? p.ink : '#FFFFFF', fig: fin === 'line' ? p.accent : '#FFFFFF', stroke: fin === 'optic' ? p.teal : p.ink },
       { label: 'EVENTS', value: Number(t.recent_event_count || t.events_published || state.events.length), fill: fin === 'line' ? p.paper3 : p.paper2, text: p.ink, fig: p.ink, stroke: p.ink },
       { label: 'CHECKPOINTS', value: Number(t.checkpoints || 0) + Number(t.playbooks || 0) + Number(t.dom_region_count || 0), fill: fin === 'line' ? p.paper3 : p.paper, text: p.ink, fig: p.teal, stroke: p.ink },
       { label: 'ESCALATIONS', value: Number(t.escalation_count || t.devtools_finding_count || 0), fill: fin === 'line' ? p.paper3 : (Number(t.escalation_count || t.devtools_finding_count || 0) > 0 ? p.crimson : p.paper2), text: fin === 'line' ? p.ink : (Number(t.escalation_count || t.devtools_finding_count || 0) > 0 ? '#FFFFFF' : p.ink), fig: fin === 'line' ? p.crimson : (Number(t.escalation_count || t.devtools_finding_count || 0) > 0 ? '#FFFFFF' : p.amber), stroke: p.ink },
@@ -2438,7 +2612,7 @@ _WATCH_HTML_TEMPLATE = r"""<!doctype html>
     const paused = Boolean((t.pause_state && t.pause_state.paused) || t.paused);
     const layers = [
       { name: 'PAGE', detail: (t.cursor_count || 0) + ' cursors', fill: fin === 'line' ? p.paper3 : p.paper, text: p.ink, stroke: fin === 'optic' ? p.teal : p.ink },
-      { name: 'PAGE TOOLS', detail: state.tools.length + ' tools', fill: fin === 'line' ? p.paper3 : p.accent, text: fin === 'line' ? p.accent : '#FFFFFF', stroke: fin === 'optic' ? p.teal : p.ink },
+      { name: 'PAGE TOOLS', detail: state.tools.length + ' tools', fill: fin === 'line' ? p.paper3 : p.accentFill, text: fin === 'line' ? p.accent : '#FFFFFF', stroke: fin === 'optic' ? p.teal : p.ink },
       { name: 'LEDGER', detail: (t.recent_event_count || t.events_published || state.events.length) + ' events', fill: fin === 'line' ? p.paper3 : p.paper2, text: p.ink, stroke: fin === 'optic' ? p.accent : p.ink },
       { name: 'PAWL CATCH', detail: paused ? 'Paused' : 'Open', fill: fin === 'line' ? p.paper3 : (paused ? p.crimson : (p.dark ? '#070B12' : '#0D1520')), text: fin === 'line' ? (paused ? p.crimson : p.emerald) : '#FFFFFF', stroke: paused ? p.crimson : p.emerald },
     ];
@@ -2531,7 +2705,7 @@ _WATCH_HTML_TEMPLATE = r"""<!doctype html>
         const lw = ctx.measureText(lbl).width + 10;
         const lx = Math.max(4, Math.min(w - lw - 4, pTop.x - lw * 0.5));
         const ly = Math.max(4, pTop.y - 22);
-        ctx.fillStyle = p.accent;
+        ctx.fillStyle = p.accentFill;
         ctx.fillRect(lx, ly, lw, 15);
         ctx.fillStyle = p.accentInk;
         ctx.fillText(lbl, lx + 5, ly + 11);
@@ -2547,8 +2721,10 @@ _WATCH_HTML_TEMPLATE = r"""<!doctype html>
   const renderActiveView = () => {
     if (state.view === 'viewport') {
       stageTitle.textContent = 'Viewport';
-      stageNote.textContent = state.frameGone ? 'No live picture' : 'Click to send input · Shift+click places Yield Field';
-      stageReadout.textContent = '640 x 360';
+      stageNote.textContent = state.frameGone ? 'No live picture' : 'Click to send input. Shift+click places Yield Field';
+      const vc = document.getElementById('viewport-canvas');
+      const vt = vc ? getViewportTransform(Math.max(300, vc.clientWidth || 640), Math.max(200, vc.clientHeight || 390)) : { logicalW: 640, logicalH: 360 };
+      stageReadout.textContent = Math.round(vt.logicalW) + ' x ' + Math.round(vt.logicalH);
       drawViewport();
     } else if (state.view === 'map') {
       stageTitle.textContent = '2D Map';
@@ -2684,16 +2860,18 @@ _WATCH_HTML_TEMPLATE = r"""<!doctype html>
     const t = state.telemetry;
     if (!t || !Array.isArray(t.cursors) || !t.cursors.length) return null;
     const rect = viewportCanvas.getBoundingClientRect();
-    const scale = Math.min(Math.max(1, rect.width) / 640, Math.max(1, rect.height) / 360);
-    const ox = (rect.width - 640 * scale) * 0.5;
-    const oy = (rect.height - 360 * scale) * 0.5;
+    const { scale, dw, dh, ox, oy } = getViewportTransform(Math.max(1, rect.width), Math.max(1, rect.height));
+    const minMarkerX = ox + 12;
+    const maxMarkerX = Math.max(minMarkerX, ox + dw - 12);
+    const minMarkerY = oy + 12;
+    const maxMarkerY = Math.max(minMarkerY, oy + dh - 12);
     const mx = clientX - rect.left;
     const my = clientY - rect.top;
     let bestId = null;
     let bestD = maxDistPx;
     for (const c of t.cursors) {
-      const cx = Math.max(8, Math.min(rect.width - 8, ox + Number(c.x || 0) * scale));
-      const cy = Math.max(8, Math.min(rect.height - 8, oy + Number(c.y || 0) * scale));
+      const cx = Math.max(minMarkerX, Math.min(maxMarkerX, ox + Number(c.x || 0) * scale));
+      const cy = Math.max(minMarkerY, Math.min(maxMarkerY, oy + Number(c.y || 0) * scale));
       const d = Math.hypot(mx - cx, my - cy);
       if (d <= bestD) { bestD = d; bestId = String(c.cursor_id || 'c'); }
     }
@@ -2709,11 +2887,9 @@ _WATCH_HTML_TEMPLATE = r"""<!doctype html>
   });
   viewportCanvas.addEventListener('click', async (e) => {
     const rect = viewportCanvas.getBoundingClientRect();
-    const scale = Math.min(Math.max(1, rect.width) / 640, Math.max(1, rect.height) / 360);
-    const ox = (rect.width - 640 * scale) * 0.5;
-    const oy = (rect.height - 360 * scale) * 0.5;
-    const x = Math.max(0, Math.min(640, Math.round((e.clientX - rect.left - ox) / scale)));
-    const y = Math.max(0, Math.min(360, Math.round((e.clientY - rect.top - oy) / scale)));
+    const { logicalW, logicalH, scale, ox, oy } = getViewportTransform(Math.max(1, rect.width), Math.max(1, rect.height));
+    const x = Math.max(0, Math.min(Math.round(logicalW), Math.round((e.clientX - rect.left - ox) / scale)));
+    const y = Math.max(0, Math.min(Math.round(logicalH), Math.round((e.clientY - rect.top - oy) / scale)));
     try {
       const res = await postCtrl('/control/input', { type: e.shiftKey ? 'move' : 'click', x, y, bubble_radius: 96 });
       const d = res.inner || {};
@@ -2763,7 +2939,7 @@ _WATCH_HTML_TEMPLATE = r"""<!doctype html>
     state.frameImg = null;
     state.frameNumber = 0;
     state.frameGone = true;
-    if (frameEl) frameEl.removeAttribute('src');
+    if (frameEl) frameEl.src = BLANK_FRAME_SRC;
     if (state.view === 'viewport') renderActiveView();
   };
 
