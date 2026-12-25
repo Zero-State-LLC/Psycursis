@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import os
 import stat
 import subprocess
 import urllib.error
@@ -112,12 +113,14 @@ def test_control_plane_tool_profile_gating() -> None:
 def test_atomic_0600_storage_vault_and_auth_profiles(tmp_path: Path) -> None:
     target = tmp_path / "secret.json"
     atomic_write_json(target, {"ok": True}, mode=0o600)
-    assert stat.S_IMODE(target.stat().st_mode) == 0o600
+    if os.name != "nt":
+        assert stat.S_IMODE(target.stat().st_mode) == 0o600
 
     vault_path = tmp_path / "sessions.json"
     vault = SessionVault(vault_path)
     vault.save("s1", cookies=[{"name": "auth_token", "value": "tok-abc"}], redact=True)
-    assert stat.S_IMODE(vault_path.stat().st_mode) == 0o600
+    if os.name != "nt":
+        assert stat.S_IMODE(vault_path.stat().st_mode) == 0o600
     loaded = vault.load("s1")
     assert loaded is not None
     assert loaded["cookies"][0]["value"] == "REDACTED"
@@ -128,8 +131,11 @@ def test_atomic_0600_storage_vault_and_auth_profiles(tmp_path: Path) -> None:
     assert res["ok"] is True
     key_file = auth_dir / ".key"
     profile_file = auth_dir / "work.enc.json"
-    assert stat.S_IMODE(key_file.stat().st_mode) == 0o600
-    assert stat.S_IMODE(profile_file.stat().st_mode) == 0o600
+    if os.name != "nt":
+        assert stat.S_IMODE(key_file.stat().st_mode) == 0o600
+        assert stat.S_IMODE(profile_file.stat().st_mode) == 0o600
+    assert key_file.is_file()
+    assert profile_file.is_file()
 
 
 def test_cdp_session_vault_live_default_and_origin_restore(tmp_path: Path) -> None:
