@@ -15,10 +15,13 @@ _SECRET_PATTERNS = (
     re.compile(r"\bsk-[A-Za-z0-9_\-]{12,}\b"),
     re.compile(r"\bghp_[A-Za-z0-9]{12,}\b"),
     re.compile(r"\bAIza[0-9A-Za-z_\-]{16,}\b"),
+    re.compile(r"\bAKIA[0-9A-Z]{16}\b"),
+    re.compile(r"\bxox[baprs]-[A-Za-z0-9-]+\b"),
+    re.compile(r"\beyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\b"),
 )
 
 _SENSITIVE_KEY_RE = re.compile(
-    r"(password|passwd|secret|token|api[_-]?key|authorization)",
+    r"(password|passwd|secret|token|api[_-]?key|authorization|set-cookie|cookie)",
     re.IGNORECASE,
 )
 

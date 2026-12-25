@@ -1,6 +1,6 @@
 {
   "pawl_baseline": 1,
-  "updated": "2026-12-24",
+  "updated": "2026-12-25",
   "suites": {
     "overlay-browser-e2e": {
       "failures": 0,
@@ -24,7 +24,7 @@
     "python-unit": {
       "failures": 0,
       "failing_ids": [],
-      "collected": 516,
+      "collected": 525,
       "identity": "ids",
       "confirmed_orders": 2,
       "collected_ids": [
@@ -471,6 +471,15 @@
         "tests/test_v8_launch_hardening.py::test_decks_server_closes_silent_connections",
         "tests/test_v8_launch_hardening.py::test_mcp_protocol_version_negotiation_and_rejection",
         "tests/test_v8_launch_hardening.py::test_origin_validation_and_cors_preflight",
+        "tests/test_v91_depth_pass.py::test_atomic_0600_storage_vault_and_auth_profiles",
+        "tests/test_v91_depth_pass.py::test_cdp_session_vault_live_default_and_origin_restore",
+        "tests/test_v91_depth_pass.py::test_control_plane_tool_profile_gating",
+        "tests/test_v91_depth_pass.py::test_overlay_directive_and_shadow_dom_js_contracts",
+        "tests/test_v91_depth_pass.py::test_policy_redacts_aws_slack_jwt_and_cookies",
+        "tests/test_v91_depth_pass.py::test_smart_act_ramp_cache_and_rolling_calibration",
+        "tests/test_v91_depth_pass.py::test_swarm_step_live_calibration_bootstrap_ci_and_trueing_directive",
+        "tests/test_v91_depth_pass.py::test_version_is_9_1_0",
+        "tests/test_v91_depth_pass.py::test_watch_mesh_clearance_uses_list_nodes",
         "tests/test_watch_live_frames.py::test_live_frames_end_after_the_last_request",
         "tests/test_watch_live_frames.py::test_stream_after_pushes_frames_shares_them_and_falls_back_to_screenshots",
         "tests/test_watch_live_frames.py::test_watch_page_picture_follows_the_page_and_rests_when_not_shown",

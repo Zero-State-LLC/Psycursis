@@ -4,8 +4,10 @@ from __future__ import annotations
 
 import asyncio
 import base64
+import hashlib
 import importlib
 import inspect
+import json
 import logging
 import math
 import re
@@ -483,6 +485,34 @@ def run_visual_critic(
     }
 
 
+def _compute_dom_sig(elements: list[dict[str, Any]]) -> str:
+    """Compute a deterministic short signature over the current DOM elements snapshot."""
+    parts = [
+        (
+            str(el.get("tag") or ""),
+            str(el.get("role") or ""),
+            str(el.get("testid") or el.get("ref") or ""),
+            str(el.get("label") or "")[:40],
+            str(el.get("css_path") or "")[:80],
+        )
+        for el in elements[:64]
+        if isinstance(el, dict)
+    ]
+    raw = json.dumps(parts, separators=(",", ":"), ensure_ascii=True).encode("utf-8")
+    return hashlib.sha256(raw).hexdigest()[:16]
+
+
+def _compute_policy_version(policy: SecurityPolicy) -> str:
+    """Compute a deterministic version tag from active SecurityPolicy gating fields."""
+    payload = {
+        "block_destructive": bool(policy.block_destructive),
+        "allowed_hosts": sorted(str(h) for h in (policy.allowed_hosts or [])),
+        "redact_secrets": bool(policy.redact_secrets),
+    }
+    raw = json.dumps(payload, sort_keys=True, separators=(",", ":")).encode("utf-8")
+    return hashlib.sha256(raw).hexdigest()[:12]
+
+
 def _origin_from_url(url: str | None) -> str:
     if not url:
         return "default"
@@ -589,8 +619,22 @@ async def execute_smart_act(
     webmcp_tools = await _optional_discover_webmcp(cdp)
 
     action_key = f"{parsed.verb}:{_normalize(parsed.target)}"
+    dom_sig = _compute_dom_sig(elements)
+    policy_version = _compute_policy_version(policy)
     acache = cache if cache is not None else (ActionCache() if use_cache else None)
-    cached_entry = acache.lookup(origin, action_key) if (use_cache and acache is not None) else None
+    cached_entry = (
+        acache.get_qualified(action_key, origin, dom_sig=dom_sig, policy_version=policy_version)
+        if (use_cache and acache is not None)
+        else None
+    )
+    drift_entry: dict[str, Any] | None = None
+    if use_cache and acache is not None and cached_entry is None:
+        raw_entry = acache.lookup(origin, action_key)
+        if (
+            isinstance(raw_entry, dict)
+            and str(raw_entry.get("policy_version") or "1").strip() == str(policy_version).strip()
+        ):
+            drift_entry = raw_entry
 
     candidates = score_candidates(
         parsed,
@@ -628,7 +672,9 @@ async def execute_smart_act(
             "transfer_status": TransferFailureKind.DOM_DRIFT.value,
         }
 
-    conformal = build_conformal_sightline_set(candidates, cal_residuals=(), alpha=0.1)
+    raw_cals = getattr(coord, "_cal_residuals", None)
+    cal_residuals = tuple(float(v) for v in raw_cals) if raw_cals else ()
+    conformal = build_conformal_sightline_set(candidates, cal_residuals=cal_residuals, alpha=0.1)
     winner = candidates[0]
     if policy.block_destructive and not allow_destructive and bool(winner.get("destructive")):
         blocked_target_receipt = ActionReceipt(
@@ -669,20 +715,24 @@ async def execute_smart_act(
         except (OSError, TimeoutError, RuntimeError, ValueError, TypeError, AttributeError) as exc:
             logger.debug("show_candidates overlay failed: %s", exc)
 
-    cached_sel = str(cached_entry.get("selector") or "").strip() if cached_entry else ""
-    cached_tid = str(cached_entry.get("testid") or "").strip() if cached_entry else ""
+    ref_entry = cached_entry if cached_entry is not None else drift_entry
+    cached_sel = str(ref_entry.get("selector") or "").strip() if ref_entry else ""
+    cached_tid = str(ref_entry.get("testid") or "").strip() if ref_entry else ""
     winner_sel = str(winner.get("css_path") or "").strip()
     winner_tid = str(winner.get("testid") or "").strip()
 
     cache_hit = False
     healed = False
-    if winner.get("kind") == "dom" and cached_entry is not None:
+    if winner.get("kind") == "dom" and ref_entry is not None:
         if cached_sel and winner_sel and winner_sel != cached_sel:
             healed = True
-        elif (cached_sel and winner_sel == cached_sel) or (cached_tid and winner_tid == cached_tid):
-            cache_hit = True
-        elif cached_tid and winner_tid != cached_tid:
+        elif cached_tid and winner_tid and winner_tid != cached_tid:
             healed = True
+        elif cached_entry is not None and (
+            (cached_sel and winner_sel == cached_sel)
+            or (cached_tid and winner_tid == cached_tid)
+        ):
+            cache_hit = True
 
     action_result: dict[str, Any] | None = None
     ref = str(winner.get("ref") or "") or None
@@ -739,18 +789,31 @@ async def execute_smart_act(
         else:
             action_result = await _do_click()
 
-    if use_cache and acache is not None and winner.get("kind") == "dom":
+    ok = True
+    expect_check: dict[str, Any] | None = None
+    if isinstance(action_result, dict):
+        if action_result.get("ok") is False:
+            ok = False
+        chk = action_result.get("check")
+        if isinstance(chk, dict):
+            expect_check = chk
+            if chk.get("ok") is False:
+                ok = False
+
+    if use_cache and ok and acache is not None and winner.get("kind") == "dom":
         try:
-            acache.record(
+            acache.put(
                 origin,
                 action_key,
                 selector=winner_sel,
                 testid=winner_tid,
                 label=str(winner.get("label") or ""),
                 healed=healed,
+                dom_sig=dom_sig,
+                policy_version=policy_version,
             )
         except OSError as exc:
-            logger.debug("ActionCache record failed for %s: %s", action_key, exc)
+            logger.debug("ActionCache put failed for %s: %s", action_key, exc)
 
     visual_critic: dict[str, Any] | None = None
     if verify_visual and before_png is not None and cdp is not None and hasattr(cdp, "screenshot"):
@@ -770,17 +833,6 @@ async def execute_smart_act(
                 "engine": "error",
                 "error": str(exc),
             }
-
-    ok = True
-    expect_check: dict[str, Any] | None = None
-    if isinstance(action_result, dict):
-        if action_result.get("ok") is False:
-            ok = False
-        chk = action_result.get("check")
-        if isinstance(chk, dict):
-            expect_check = chk
-            if chk.get("ok") is False:
-                ok = False
 
     if expect_check is not None:
         receipt = receipt_from_expect(expect_check, request_observed=True, policy_authorized=True)
@@ -810,6 +862,22 @@ async def execute_smart_act(
     else:
         transfer_status = TransferFailureKind.OK.value
 
+    elapsed_ms = round((time.monotonic() - t0) * 1000.0, 2)
+    recorder = getattr(coord, "_record_calibration_outcome", None)
+    if callable(recorder):
+        recorder(
+            confidence=float(winner["probability"]),
+            ok=ok,
+            transfer_status=transfer_status,
+            conformal_action=conformal.action,
+            latency_ms=elapsed_ms,
+        )
+    else:
+        if hasattr(coord, "transfer_status"):
+            coord.transfer_status = transfer_status
+        if hasattr(coord, "conformal_action"):
+            coord.conformal_action = conformal.action
+
     result: dict[str, Any] = {
         "ok": ok,
         "intent": intent,
@@ -820,7 +888,7 @@ async def execute_smart_act(
         "healed": healed,
         "candidates": candidates,
         "action_result": action_result,
-        "elapsed_ms": round((time.monotonic() - t0) * 1000.0, 2),
+        "elapsed_ms": elapsed_ms,
         "receipt": receipt.to_dict(),
         "conformal_action": conformal.action,
         "conformal_set_size": conformal.set_size,
