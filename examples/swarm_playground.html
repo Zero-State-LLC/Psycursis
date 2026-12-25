@@ -2,10 +2,16 @@
 <html lang="en" data-polarity="dark" data-finish="glass">
 <head>
 <meta charset="utf-8" />
-<title>Psycursis — Swarmsight Playground &amp; Art Studio</title>
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<meta name="description" content="Psycursis Swarmsight Playground and Art Studio: live spreadsheets, drifting spectral graphs, and a multi-cursor procedural blackboard." />
+<title>Psycursis: Swarmsight Playground &amp; Art Studio</title>
 <link rel="stylesheet" href="psycursis_chrome.css" />
 <style>
+/* Hallmark · checked: 2026-12-25 · genre: modern-minimal · built: the project · redesign: restyle · scope: app · v2.0.0 */
   * { user-select: none; }
+  html, body {
+    overflow-x: clip;
+  }
   body {
     margin: 0;
     height: 100vh;
@@ -13,16 +19,26 @@
     flex-direction: column;
     background: var(--psy-paper);
     color: var(--psy-ink);
-    font: 12px/1.35 system-ui, -apple-system, sans-serif;
-    overflow: hidden;
+    font: 12px/1.35 var(--psy-font-sans);
+    overflow-y: hidden;
   }
-  header { background: var(--psy-header-bg); flex-wrap: nowrap; gap: 8px; padding: 7px 12px; }
-  header .psy-hdr-group { flex-shrink: 0; gap: 6px; display: inline-flex; align-items: center; }
-  @media (max-width: 1180px) {
-    header { flex-wrap: wrap; }
-    .psy-hdr-group { flex-wrap: wrap; }
+  header {
+    background: var(--psy-header-bg);
+    flex-wrap: wrap;
+    min-width: 0;
+    gap: var(--space-xs);
+    padding: var(--space-xs) var(--space-sm);
   }
-  .toolbar { display: flex; align-items: center; gap: 6px; flex-wrap: nowrap; }
+  header .psy-hdr-group {
+    flex-shrink: 1;
+    flex-wrap: wrap;
+    min-width: 0;
+    max-width: 100%;
+    gap: var(--space-2xs);
+    display: inline-flex;
+    align-items: center;
+  }
+  .toolbar { display: flex; align-items: center; gap: var(--space-xs); flex-wrap: wrap; }
   button.tool, a.tool {
     background: var(--psy-btn-bg);
     color: var(--psy-ink);
@@ -30,64 +46,73 @@
     border-radius: var(--psy-radius);
     min-height: 26px;
     min-width: 26px;
-    padding: 5px 10px;
-    font: 700 11px/1 system-ui, sans-serif;
+    padding: var(--space-2xs) var(--space-xs);
+    font: 600 11px/1 var(--psy-font-sans);
     cursor: pointer;
     text-decoration: none;
     display: inline-flex;
     align-items: center;
     justify-content: center;
+    gap: var(--space-2xs);
     white-space: nowrap;
-    transition: background .12s, border-color .12s, transform .08s, box-shadow .12s;
+    transition: background .12s ease, border-color .12s ease, transform .08s ease, box-shadow .12s ease;
   }
   button.tool:hover, a.tool:hover {
-    border-color: var(--psy-cobalt);
+    border-color: var(--psy-cobalt-text);
   }
-  button.tool:active, button.tool.flash { background: var(--psy-cobalt-fill); border-color: var(--psy-cobalt); color: #ffffff; transform: translateY(1px); }
+  button.tool:active, button.tool.flash { background: var(--psy-cobalt-fill); border-color: var(--psy-cobalt-fill); color: var(--psy-accent-ink); transform: translateY(1px); }
   button.tool.primary {
     background: var(--psy-cobalt-fill);
-    border-color: var(--psy-cobalt);
-    color: #ffffff;
+    border-color: var(--psy-cobalt-fill);
+    color: var(--psy-accent-ink);
   }
   button.tool.psy-v2-active, button.tool.psy-overdrive-active {
     background: var(--psy-cobalt-fill);
-    border-color: var(--psy-cobalt);
-    color: #ffffff;
+    border-color: var(--psy-cobalt-fill);
+    color: var(--psy-accent-ink);
   }
-  .stats { display: flex; align-items: center; gap: 8px; color: var(--psy-ink-muted); font-size: 11px; }
+  .stats { display: flex; align-items: center; gap: var(--space-xs); flex-wrap: wrap; color: var(--psy-ink-muted); font-size: 11px; }
   .pill {
     background: var(--psy-pill-bg);
     border: var(--psy-rule-w) solid var(--psy-rule);
     border-radius: var(--psy-radius);
-    padding: 3px 9px;
+    padding: var(--space-2xs) var(--space-xs);
     color: var(--psy-ink);
-    font: 700 10.5px/1.2 ui-monospace, SFMono-Regular, Menlo, monospace;
+    font: 600 11px/1.2 var(--psy-font-mono);
     font-variant-numeric: tabular-nums;
   }
   main {
     flex: 1;
     display: grid;
-    grid-template-columns: 1fr 1fr 1.28fr;
-    grid-template-rows: 1fr 1fr;
-    gap: 10px;
-    padding: 10px 14px;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.28fr);
+    grid-template-rows: minmax(0, 1fr) minmax(0, 1fr);
+    gap: var(--space-xs);
+    padding: var(--space-xs) var(--space-md);
     min-height: 0;
   }
   #pane-blackboard {
     grid-column: 3;
     grid-row: 1 / span 2;
+    position: relative;
+    overflow: hidden;
+  }
+  #pane-blackboard .pane-body {
+    position: relative;
+    overflow: hidden;
+    padding: var(--space-xs) var(--space-xl) var(--space-xs) var(--space-xs);
   }
   #swarm-blackboard {
     display: block;
     width: 100%;
     height: 100%;
+    max-width: 100%;
     border-radius: var(--psy-radius);
     border: var(--psy-rule-w) solid var(--psy-rule);
     background: var(--psy-stage-bg);
   }
   body.blackboard-studio main {
-    grid-template-columns: 1fr;
-    grid-template-rows: 1fr;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr);
   }
   body.blackboard-studio main .pane:not(#pane-blackboard) {
     display: none;
@@ -97,13 +122,38 @@
     grid-row: 1;
   }
   @media (max-width: 1060px) {
+    body { height: auto; min-height: 100vh; overflow-y: auto; }
     main {
-      grid-template-columns: 1fr 1fr;
-      grid-template-rows: 1fr 1fr 1.1fr;
+      grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+      grid-template-rows: auto auto minmax(320px, 1fr);
     }
     #pane-blackboard {
       grid-column: 1 / span 2;
       grid-row: 3;
+      min-height: 320px;
+    }
+    #pane-blackboard .pane-body {
+      padding: var(--space-xs) var(--space-lg) var(--space-xs) var(--space-xs);
+    }
+  }
+  @media (max-width: 660px) {
+    main {
+      grid-template-columns: minmax(0, 1fr);
+      grid-template-rows: auto;
+      padding: var(--space-xs);
+    }
+    #pane-blackboard {
+      grid-column: 1;
+      grid-row: auto;
+      min-height: 300px;
+    }
+    #pane-blackboard .pane-body {
+      padding: var(--space-xs) var(--space-lg) var(--space-xs) var(--space-xs);
+    }
+    footer {
+      height: auto;
+      flex-wrap: wrap;
+      padding: var(--space-xs);
     }
   }
   .pane {
@@ -114,21 +164,20 @@
     border: var(--psy-frame-w) solid var(--psy-rule);
     overflow: hidden;
     min-height: 0;
+    min-width: 0;
   }
   .pane-head {
     display: flex;
     justify-content: space-between;
     align-items: center;
-    gap: 8px;
-    flex-wrap: nowrap;
+    gap: var(--space-xs);
+    flex-wrap: wrap;
     min-height: 36px;
-    padding: 5px 11px;
+    padding: var(--space-2xs) var(--space-sm);
     background: var(--psy-surface-alt);
     border-bottom: var(--psy-rule-w) solid var(--psy-rule);
-    font: 700 10.5px/1.2 ui-monospace, SFMono-Regular, Menlo, monospace;
+    font: 600 11px/1.2 var(--psy-font-sans);
     color: var(--psy-ink);
-    letter-spacing: 0.06em;
-    text-transform: uppercase;
   }
   #pane-blackboard .pane-head > span:first-child {
     min-width: 0;
@@ -140,27 +189,27 @@
     white-space: nowrap;
     flex-shrink: 0;
   }
-  .pane-sub { color: var(--psy-cobalt); font-weight: 600; font-size: 10px; opacity: 0.9; text-transform: none; letter-spacing: 0.01em; }
-  .pane-body { flex: 1; position: relative; overflow: hidden; padding: 7px; min-height: 0; }
+  .pane-sub { color: var(--psy-cobalt-text); font-weight: 600; font-size: 11px; }
+  .pane-body { flex: 1; position: relative; overflow: hidden; padding: var(--space-xs); min-height: 0; }
   table.sheet {
     width: 100%;
     height: 100%;
     border-collapse: collapse;
     table-layout: fixed;
     font-variant-numeric: tabular-nums;
-    font-size: 10.5px;
-    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 11px;
+    font-family: var(--psy-font-mono);
   }
   table.sheet th, table.sheet td {
     border: 1px solid var(--grid-line);
-    padding: 2px 5px;
+    padding: var(--space-3xs) var(--space-2xs);
     text-align: right;
     overflow: hidden;
     white-space: nowrap;
   }
   table.sheet th {
     background: var(--psy-surface-alt);
-    color: var(--psy-cobalt);
+    color: var(--psy-cobalt-text);
     font-weight: 700;
     text-align: center;
   }
@@ -174,7 +223,7 @@
     position: relative;
     cursor: crosshair;
     color: var(--psy-ink);
-    transition: background 0.14s, box-shadow 0.14s, color 0.14s;
+    transition: background 0.14s ease, box-shadow 0.14s ease, color 0.14s ease;
   }
   table.sheet td.cell.hot {
     animation: psyShimmer 1.4s ease-in-out infinite;
@@ -185,12 +234,12 @@
     height: 100%;
     display: flex;
     flex-direction: column;
-    gap: 6px;
+    gap: var(--space-xs);
   }
   .graph-svg {
     flex: 1;
     width: 100%;
-    min-height: 0;
+    min-height: 120px;
     background: var(--psy-stage-bg);
     border: var(--psy-rule-w) solid var(--psy-rule);
     border-radius: var(--psy-radius);
@@ -199,34 +248,67 @@
   .slider-row {
     display: flex;
     align-items: center;
-    gap: 8px;
-    font: 600 10px ui-monospace, SFMono-Regular, Menlo, monospace;
+    gap: var(--space-xs);
+    font: 600 11px var(--psy-font-mono);
     font-variant-numeric: tabular-nums;
-    color: var(--psy-cobalt);
+    color: var(--psy-cobalt-text);
   }
-  .filter-pills { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+  .filter-pills { display: flex; gap: var(--space-xs); flex-wrap: wrap; align-items: center; }
   .chip {
     border: var(--psy-rule-w) solid var(--psy-rule);
     background: var(--psy-btn-bg);
     color: var(--psy-ink);
-    padding: 3px 8px;
+    padding: var(--space-2xs) var(--space-xs);
     border-radius: var(--psy-radius);
-    font: 700 10px ui-monospace, monospace;
+    font: 600 11px var(--psy-font-sans);
     font-variant-numeric: tabular-nums;
     cursor: pointer;
-    transition: all 0.14s;
+    transition: background-color 0.14s ease, border-color 0.14s ease, color 0.14s ease;
   }
   .chip.active {
     background: var(--psy-cobalt-fill);
-    border-color: var(--psy-cobalt);
-    color: #ffffff;
+    border-color: var(--psy-cobalt-fill);
+    color: var(--psy-accent-ink);
+  }
+  .pg-stream-grid {
+    display: none;
+    margin-top: var(--space-xs);
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: var(--space-2xs);
+  }
+  .pg-stream-tile {
+    background: var(--psy-stream-bg);
+    border: 1px solid var(--psy-prog-border);
+    border-radius: var(--space-2xs);
+    height: 54px;
+    overflow: hidden;
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .pg-stream-tile img {
+    display: none;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+  .pg-stream-lbl {
+    font: 600 11px var(--psy-font-mono);
+    color: var(--psy-stream-muted);
+  }
+  #pg-stream-status {
+    display: none;
+    margin-top: var(--space-2xs);
+    font: 400 11px var(--psy-font-mono);
+    color: var(--psy-stream-muted);
   }
   footer {
     height: 44px;
     display: flex;
     align-items: center;
-    gap: 10px;
-    padding: 6px 14px;
+    gap: var(--space-xs);
+    padding: var(--space-xs) var(--space-md);
     background: var(--psy-header-bg);
     backdrop-filter: var(--psy-blur);
     -webkit-backdrop-filter: var(--psy-blur);
@@ -236,10 +318,11 @@
   }
   #log {
     flex: 1;
+    min-width: 120px;
     overflow: hidden;
     white-space: nowrap;
     text-overflow: ellipsis;
-    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-family: var(--psy-font-mono);
     color: var(--psy-ink);
   }
   .handle { cursor: ew-resize; }
@@ -247,13 +330,13 @@
   body.psy-promo header .psy-icon-btn:not(#btn-sfx) { opacity: 0.78; }
   .pane.psy-fault-broken {
     transform: rotate(-1.8deg) translate(10px, -6px);
-    border-color: #f43f5e !important;
-    box-shadow: 0 0 28px rgba(244, 63, 94, 0.65), inset 0 0 24px rgba(244, 63, 94, 0.22) !important;
+    border-color: var(--psy-fault-border) !important;
+    box-shadow: var(--psy-shadow-neutral) !important;
     transition: transform .22s ease, border-color .22s ease, box-shadow .22s ease;
   }
   .pane.psy-healed-flash {
-    border-color: #10b981 !important;
-    box-shadow: 0 0 28px rgba(16, 185, 129, 0.58) !important;
+    border-color: var(--psy-healed-border) !important;
+    box-shadow: var(--psy-shadow-sm) !important;
     transition: transform .35s cubic-bezier(.22,1,.36,1), border-color .28s ease, box-shadow .35s ease;
   }
   #pane-fault-badge {
@@ -262,74 +345,70 @@
     top: 38px;
     right: 12px;
     z-index: 8;
-    padding: 4px 10px;
-    border-radius: 6px;
-    background: #9f1239;
-    border: 1px solid #fda4af;
-    color: #fff1f2;
-    font: 800 10px/1.2 ui-monospace, SFMono-Regular, Menlo, monospace;
-    letter-spacing: 0.05em;
-    box-shadow: 0 6px 20px rgba(0, 0, 0, 0.55);
+    padding: var(--space-2xs) var(--space-xs);
+    border-radius: var(--space-2xs);
+    background: var(--psy-fault-badge-bg);
+    border: 1px solid var(--psy-fault-badge-border);
+    color: var(--psy-fault-badge-ink);
+    font: 700 11px/1.2 var(--psy-font-sans);
+    box-shadow: var(--psy-shadow-sm);
     pointer-events: none;
   }
-  .pane.psy-fault-broken #pane-fault-badge { display: inline-flex; align-items: center; gap: 5px; }
+  .pane.psy-fault-broken #pane-fault-badge { display: inline-flex; align-items: center; gap: var(--space-2xs); }
   body.psy-clean-capture footer { display: none; }
-  body.psy-clean-capture main { padding-bottom: 14px; }
+  body.psy-clean-capture main { padding-bottom: var(--space-md); }
   #psy-reel-banner {
     position: fixed;
     left: 50%;
     bottom: 58px;
-    transform: translate(-50%, 16px);
+    transform: translate(-50%, 0);
     z-index: 2147483647;
     min-width: min(680px, 90vw);
     max-width: 92vw;
-    padding: 10px 18px 12px;
-    border-radius: 12px;
-    background: rgba(4, 10, 22, 0.92);
-    border: 1px solid rgba(34, 211, 238, 0.62);
-    box-shadow: 0 12px 40px rgba(0, 0, 0, 0.65), 0 0 28px rgba(34, 211, 238, 0.25);
-    backdrop-filter: blur(14px);
-    opacity: 0;
-    pointer-events: none;
+    padding: var(--space-sm) var(--space-md);
+    border-radius: var(--space-xs);
+    background: var(--psy-banner-bg);
+    border: 0;
+    box-shadow: var(--psy-shadow-neutral);
     transition: opacity .28s ease, transform .28s ease;
     text-align: center;
   }
+  #psy-reel-banner[hidden] {
+    display: none;
+  }
   body.psy-clean-capture #psy-reel-banner { bottom: 20px; }
   #psy-reel-banner.show {
-    opacity: 1;
-    transform: translate(-50%, 0);
+    display: block;
   }
   #psy-reel-kicker {
-    font: 800 10px/1.2 ui-monospace, SFMono-Regular, Menlo, monospace;
-    letter-spacing: 0.14em;
-    color: #67e8f9;
-    text-transform: uppercase;
+    font: 600 11px/1.2 var(--psy-font-sans);
+    color: var(--psy-banner-kicker);
   }
   #psy-reel-title {
-    margin-top: 3px;
-    font: 800 15px/1.25 system-ui, -apple-system, sans-serif;
-    letter-spacing: 0.04em;
-    color: #f0f9ff;
-    text-shadow: 0 0 14px rgba(34, 211, 238, 0.45);
+    margin-top: var(--space-2xs);
+    font: 700 15px/1.25 var(--psy-font-sans);
+    color: var(--psy-banner-title);
   }
   #psy-reel-sub {
-    margin-top: 2px;
-    font: 600 11px/1.25 ui-monospace, SFMono-Regular, Menlo, monospace;
-    color: #cbd5e1;
+    margin-top: var(--space-2xs);
+    font: 400 11px/1.25 var(--psy-font-mono);
+    color: var(--psy-banner-sub);
   }
   #psy-reel-prog {
-    margin-top: 8px;
-    height: 3px;
+    margin-top: var(--space-xs);
+    height: 4px;
     width: 100%;
     border-radius: 999px;
-    background: rgba(56, 189, 248, 0.22);
+    background: var(--psy-banner-prog-bg);
     overflow: hidden;
   }
   #psy-reel-prog-fill {
     height: 100%;
-    width: 0%;
-    background: linear-gradient(90deg, #22d3ee, #a78bfa, #10b981);
-    transition: width .12s linear;
+    width: 100%;
+    transform: scaleX(0);
+    transform-origin: left center;
+    background: var(--psy-cobalt-fill);
+    transition: transform .12s linear;
   }
   .psy-wormhole-lens {
     position: fixed;
@@ -340,9 +419,9 @@
     z-index: 2147483000;
     display: none;
     overflow: hidden;
-    border: 2px solid rgba(167,139,250,0.92);
-    box-shadow: 0 0 0 3px rgba(34,211,238,0.35), 0 0 28px rgba(139,92,246,0.55), inset 0 0 24px rgba(34,211,238,0.28);
-    background: rgba(3,7,18,0.94);
+    border: 2px solid var(--psy-lens-border);
+    box-shadow: var(--psy-shadow-neutral);
+    background: var(--psy-lens-bg);
     transform: translate(-50%, -50%);
   }
   .psy-wormhole-lens.open { display: block; }
@@ -352,14 +431,20 @@
     left: 50%;
     bottom: 12px;
     transform: translateX(-50%);
-    padding: 2px 7px;
+    padding: var(--space-3xs) var(--space-xs);
     border-radius: 999px;
-    background: rgba(4,8,18,0.92);
-    border: 1px solid rgba(34,211,238,0.65);
-    color: #e0f2fe;
-    font: 700 8.5px/1.2 ui-monospace, SFMono-Regular, Menlo, monospace;
-    letter-spacing: 0.04em;
+    background: var(--psy-lens-tag-bg);
+    border: 1px solid var(--psy-lens-border);
+    color: var(--psy-lens-tag-ink);
+    font: 600 11px/1.2 var(--psy-font-sans);
     white-space: nowrap;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+    }
   }
 </style>
 </head>
@@ -374,10 +459,10 @@
     </nav>
   </div>
   <div class="psy-hdr-group">
-    <button class="tool primary" id="btn-demo">▶ Start Swarm</button>
-    <button class="tool" id="btn-pawl-demo">🛡 Pawl Catch</button>
-    <button class="tool" id="btn-promo">🎬 Promo</button>
-    <button class="tool" id="btn-studio">⛶ Art Studio</button>
+    <button class="tool primary" id="btn-demo"><svg class="psy-ico" aria-hidden="true" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><polygon points="4,2.5 13,8 4,13.5"/></svg>Start Swarm</button>
+    <button class="tool" id="btn-pawl-demo"><svg class="psy-ico" aria-hidden="true" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M8 2l5 2v4c0 3-2.2 5.2-5 6-2.8-.8-5-3-5-6V4z"/></svg>Pawl Catch</button>
+    <button class="tool" id="btn-promo"><svg class="psy-ico" aria-hidden="true" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3.5" width="9" height="9" rx="1.5"/><path d="M11 6.5l3-2v7l-3-2"/></svg>Promo</button>
+    <button class="tool" id="btn-studio"><svg class="psy-ico" aria-hidden="true" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 6V2.5H6M10 2.5h3.5V6M13.5 10v3.5H10M6 13.5H2.5V10"/></svg>Art Studio</button>
   </div>
   <div class="psy-hdr-group">
     <div class="psy-seg" role="group" aria-label="Polarity">
@@ -389,24 +474,24 @@
       <button type="button" data-set-finish="glass" class="active" aria-pressed="true">Glass</button>
       <button type="button" data-set-finish="optic" aria-pressed="false">Optic</button>
     </div>
-    <button class="psy-icon-btn" id="btn-drawer" aria-expanded="false" aria-controls="psy-drawer">⚙ Controls</button>
-    <button class="psy-icon-btn" id="btn-sfx" title="Toggle WebAudio SFX" aria-label="Toggle WebAudio SFX">🔊</button>
-    <button class="psy-icon-btn" id="btn-help" title="Quick Guide" aria-label="Quick Guide">❓</button>
+    <button class="psy-icon-btn" id="btn-drawer" aria-expanded="false" aria-controls="psy-drawer"><svg class="psy-ico" aria-hidden="true" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M2 4h12M2 8h12M2 12h12"/><circle cx="5" cy="4" r="1.5" fill="currentColor"/><circle cx="11" cy="8" r="1.5" fill="currentColor"/><circle cx="7" cy="12" r="1.5" fill="currentColor"/></svg>Controls</button>
+    <button class="psy-icon-btn" id="btn-sfx" title="Toggle WebAudio SFX" aria-label="Toggle WebAudio SFX"><svg class="psy-ico" aria-hidden="true" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 6h3l3.5-3v10l-3.5-3h-3z"/><path d="M11.5 5.5a3.5 3.5 0 0 1 0 5"/></svg></button>
+    <button class="psy-icon-btn" id="btn-help" title="Quick Guide" aria-label="Quick Guide"><svg class="psy-ico" aria-hidden="true" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="8" r="6"/><path d="M6.2 6.2a2 2 0 1 1 3 1.7c-.8.4-1.2.9-1.2 1.8"/><circle cx="8" cy="11.8" r="0.6" fill="currentColor"/></svg></button>
   </div>
 </header>
 
 <aside class="psy-drawer" id="psy-drawer" aria-label="Controls Drawer">
   <div class="drawer-head">
-    <span>⚙ Lab &amp; FX Controls</span>
-    <button class="drawer-close" id="drawer-close" aria-label="Close Controls">✕</button>
+    <span><svg class="psy-ico" aria-hidden="true" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M2 4h12M2 8h12M2 12h12"/><circle cx="5" cy="4" r="1.5" fill="currentColor"/><circle cx="11" cy="8" r="1.5" fill="currentColor"/><circle cx="7" cy="12" r="1.5" fill="currentColor"/></svg> Lab &amp; FX Controls</span>
+    <button class="drawer-close" id="drawer-close" aria-label="Close Controls">Close</button>
   </div>
   <div class="drawer-sec">
     <div class="drawer-sec-title">FX &amp; Modes</div>
     <div class="drawer-grid">
-      <button class="tool" id="btn-psy">🌀 Psycursis</button>
-      <button class="tool" id="btn-coop">🤝 Yield Field</button>
-      <button class="tool" id="btn-portal">🕳 Relay Bridge</button>
-      <button class="tool" id="btn-radar">📡 Layout Radar</button>
+      <button class="tool" id="btn-psy"><svg class="psy-ico" aria-hidden="true" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M8 8a1.5 1.5 0 1 1 1.5 1.5A3.5 3.5 0 1 1 13 6a5.5 5.5 0 1 1-5.5-4"/></svg>Psycursis</button>
+      <button class="tool" id="btn-coop"><svg class="psy-ico" aria-hidden="true" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M8 2l5 2v4c0 3-2.2 5.2-5 6-2.8-.8-5-3-5-6V4z"/></svg>Yield Field</button>
+      <button class="tool" id="btn-portal"><svg class="psy-ico" aria-hidden="true" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="8" r="6"/><ellipse cx="8" cy="8" rx="2.5" ry="6"/><path d="M2 8h12"/></svg>Relay Bridge</button>
+      <button class="tool" id="btn-radar"><svg class="psy-ico" aria-hidden="true" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="8" r="6"/><circle cx="8" cy="8" r="3"/><path d="M8 8l4-4"/></svg>Layout Radar</button>
     </div>
   </div>
   <div class="drawer-sec">
@@ -422,51 +507,51 @@
   <div class="drawer-sec">
     <div class="drawer-sec-title">Apex (12D+)</div>
     <div class="drawer-grid">
-      <button class="tool" id="btn-webgl-warp">🌌 WebGL2 Warp</button>
-      <button class="tool" id="btn-lead-intercept">🎯 Sightlines</button>
-      <button class="tool" id="btn-dag-mission">🕸 DAG Mission</button>
-      <button class="tool" id="btn-memory">🧠 Swarm Memory</button>
+      <button class="tool" id="btn-webgl-warp"><svg class="psy-ico" aria-hidden="true" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="8" r="3"/><path d="M2 8c2-4 10-4 12 0M2 8c2 4 10 4 12 0"/></svg>WebGL2 Warp</button>
+      <button class="tool" id="btn-lead-intercept"><svg class="psy-ico" aria-hidden="true" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="8" r="5.5"/><path d="M8 1.5v3M8 11.5v3M1.5 8h3M11.5 8h3"/></svg>Sightlines</button>
+      <button class="tool" id="btn-dag-mission"><svg class="psy-ico" aria-hidden="true" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="3" cy="4" r="1.5"/><circle cx="3" cy="12" r="1.5"/><circle cx="13" cy="8" r="1.5"/><path d="M4.5 4.5L11.5 7.5M4.5 11.5L11.5 8.5"/></svg>DAG Mission</button>
+      <button class="tool" id="btn-memory"><svg class="psy-ico" aria-hidden="true" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="10" height="10" rx="1.5"/><path d="M6 6h4v4H6zM6 1.5v1.5M10 1.5v1.5M6 13v1.5M10 13v1.5"/></svg>Swarm Memory</button>
     </div>
   </div>
   <div class="drawer-sec">
     <div class="drawer-sec-title">Dimension-11 (Rust / Sys-0)</div>
     <div class="drawer-grid">
-      <button class="tool" id="btn-sys0-vision">👁 Sys-0 Vision</button>
-      <button class="tool" id="btn-boids">🧲 Boids Physics</button>
-      <button class="tool" id="btn-hyper-burst">💥 32-Cursor Burst</button>
-      <button class="tool" id="btn-native-bench">🦀 Native Core</button>
+      <button class="tool" id="btn-sys0-vision"><svg class="psy-ico" aria-hidden="true" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M1.5 8s2.5-4.5 6.5-4.5S14.5 8 14.5 8s-2.5 4.5-6.5 4.5S1.5 8 1.5 8z"/><circle cx="8" cy="8" r="2"/></svg>Sys-0 Vision</button>
+      <button class="tool" id="btn-boids"><svg class="psy-ico" aria-hidden="true" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="4" cy="4" r="1.5"/><circle cx="12" cy="5" r="1.5"/><circle cx="8" cy="12" r="1.5"/><path d="M5.2 4.4l5.3.4M4.8 5.3l2.4 5.4M11.2 6.3l-2.4 4.4"/></svg>Boids Physics</button>
+      <button class="tool" id="btn-hyper-burst"><svg class="psy-ico" aria-hidden="true" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M8 1.5v3M8 11.5v3M1.5 8h3M11.5 8h3M3.5 3.5l2 2M10.5 10.5l2 2M12.5 3.5l-2 2M5.5 10.5l-2 2"/></svg>32-Cursor Burst</button>
+      <button class="tool" id="btn-native-bench"><svg class="psy-ico" aria-hidden="true" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="2.5" width="11" height="11" rx="2"/><path d="M5.5 10.5V7M8 10.5V5.5M10.5 10.5V8"/></svg>Native Core</button>
     </div>
   </div>
   <div class="drawer-sec">
     <div class="drawer-sec-title">Orbital v4.0</div>
     <div class="drawer-grid">
-      <button class="tool" id="btn-heatmap">🔥 Heatmap</button>
-      <button class="tool" id="btn-chaos-break">⚡ Chaos 503</button>
-      <button class="tool" id="btn-autoheal">🩹 Auto-Heal</button>
-      <button class="tool" id="btn-a11y">♿ A11y Radar</button>
-      <button class="tool" id="btn-live-sse">📡 Live MCP</button>
-      <button class="tool" id="btn-mc-pause">⏸ Pause (:8790)</button>
-      <button class="tool" id="btn-stream-wall" style="grid-column:1 / span 2;">📺 Stream Wall (c1–c4 MJPEG)</button>
+      <button class="tool" id="btn-heatmap"><svg class="psy-ico" aria-hidden="true" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M8.5 1.8c.5 2.4-1.5 3.2-1.5 5 0 .9.7 1.5 1.4 1.5 1 0 1.6-1 1.6-2 1.5 1.2 2.5 2.9 2.5 4.7a4.5 4.5 0 0 1-9 0c0-2.5 1.8-4.5 5-9.2z"/></svg>Heatmap</button>
+      <button class="tool" id="btn-chaos-break"><svg class="psy-ico" aria-hidden="true" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M9 1.5L3 9h4.5L7 14.5 13 7H8.5z"/></svg>Chaos 503</button>
+      <button class="tool" id="btn-autoheal"><svg class="psy-ico" aria-hidden="true" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="4.5" width="11" height="7" rx="1.5"/><path d="M8 6.5v3M6.5 8h3"/></svg>Auto-Heal</button>
+      <button class="tool" id="btn-a11y"><svg class="psy-ico" aria-hidden="true" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="3.2" r="1.2"/><path d="M3.5 6h9M8 6v4M6 14l2-4 2 4"/></svg>A11y Radar</button>
+      <button class="tool" id="btn-live-sse"><svg class="psy-ico" aria-hidden="true" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="8" r="2"/><path d="M4.5 11.5a5 5 0 0 1 0-7M11.5 4.5a5 5 0 0 1 0 7"/></svg>Live MCP</button>
+      <button class="tool" id="btn-mc-pause"><svg class="psy-ico" aria-hidden="true" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="3" width="2.8" height="10"/><rect x="9.2" y="3" width="2.8" height="10"/></svg>Pause (:8790)</button>
+      <button class="tool" id="btn-stream-wall" style="grid-column:1 / span 2;"><svg class="psy-ico" aria-hidden="true" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3" width="12" height="8.5" rx="1.5"/><path d="M5.5 13.5h5"/></svg>Stream Wall (c1-c4 MJPEG)</button>
     </div>
-    <div id="pg-stream-wall" style="display:none;margin-top:6px;grid-template-columns:1fr 1fr;gap:4px;">
-      <div style="background:#020617;border:1px solid rgba(56,189,248,0.25);border-radius:4px;height:54px;overflow:hidden;position:relative;display:flex;align-items:center;justify-content:center;">
-        <img id="pg-stream-c1" alt="Live stream c1" style="display:none;width:100%;height:100%;object-fit:cover;" />
-        <span style="font:700 9px ui-monospace,monospace;color:#94a3b8;">c1</span>
+    <div id="pg-stream-wall" class="pg-stream-grid">
+      <div class="pg-stream-tile">
+        <img id="pg-stream-c1" src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7" alt="Live stream c1" />
+        <span class="pg-stream-lbl">c1</span>
       </div>
-      <div style="background:#020617;border:1px solid rgba(56,189,248,0.25);border-radius:4px;height:54px;overflow:hidden;position:relative;display:flex;align-items:center;justify-content:center;">
-        <img id="pg-stream-c2" alt="Live stream c2" style="display:none;width:100%;height:100%;object-fit:cover;" />
-        <span style="font:700 9px ui-monospace,monospace;color:#94a3b8;">c2</span>
+      <div class="pg-stream-tile">
+        <img id="pg-stream-c2" src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7" alt="Live stream c2" />
+        <span class="pg-stream-lbl">c2</span>
       </div>
-      <div style="background:#020617;border:1px solid rgba(56,189,248,0.25);border-radius:4px;height:54px;overflow:hidden;position:relative;display:flex;align-items:center;justify-content:center;">
-        <img id="pg-stream-c3" alt="Live stream c3" style="display:none;width:100%;height:100%;object-fit:cover;" />
-        <span style="font:700 9px ui-monospace,monospace;color:#94a3b8;">c3</span>
+      <div class="pg-stream-tile">
+        <img id="pg-stream-c3" src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7" alt="Live stream c3" />
+        <span class="pg-stream-lbl">c3</span>
       </div>
-      <div style="background:#020617;border:1px solid rgba(56,189,248,0.25);border-radius:4px;height:54px;overflow:hidden;position:relative;display:flex;align-items:center;justify-content:center;">
-        <img id="pg-stream-c4" alt="Live stream c4" style="display:none;width:100%;height:100%;object-fit:cover;" />
-        <span style="font:700 9px ui-monospace,monospace;color:#94a3b8;">c4</span>
+      <div class="pg-stream-tile">
+        <img id="pg-stream-c4" src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7" alt="Live stream c4" />
+        <span class="pg-stream-lbl">c4</span>
       </div>
     </div>
-    <span id="pg-stream-status" style="display:none;margin-top:4px;font:600 10px ui-monospace,monospace;color:#94a3b8;"></span>
+    <span id="pg-stream-status"></span>
   </div>
   <div class="drawer-sec">
     <div class="drawer-sec-title">Active Swarm Scale</div>
@@ -484,15 +569,15 @@
 
 <main>
   <section class="pane psy-glass" data-pane="Book1" id="pane-book1">
-    <div class="pane-head"><span>BOOK1 · XRD RAW INTENSITIES</span><span class="pane-sub">Multi-pointer shimmer grid</span></div>
+    <div class="pane-head"><span>Book1: XRD raw intensities</span><span class="pane-sub">Multi-pointer shimmer grid</span></div>
     <div class="pane-body"><table class="sheet" id="sheet-book1"></table></div>
   </section>
 
   <section class="pane psy-glass" data-pane="Graph1" id="pane-graph1">
-    <div class="pane-head"><span>GRAPH1 · LIVE SPECTRAL STREAM</span><span class="pane-sub">Cursors track drifting peaks</span></div>
+    <div class="pane-head"><span>Graph1: Live spectral stream</span><span class="pane-sub">Cursors track drifting peaks</span></div>
     <div class="pane-body">
       <div class="graph-wrap">
-        <svg class="graph-svg" id="svg-graph1" viewBox="0 0 500 240" preserveAspectRatio="none">
+        <svg class="graph-svg" id="svg-graph1" viewBox="0 0 500 240" preserveAspectRatio="none" role="img" aria-label="Live spectral intensity curves with movable cursors A and B">
           <defs>
             <filter id="neonGlow" x="-20%" y="-20%" width="140%" height="140%">
               <feGaussianBlur stdDeviation="2.6" result="blur"/>
@@ -524,13 +609,13 @@
   </section>
 
   <section class="pane psy-glass" data-pane="Book2" id="pane-book2">
-    <div class="pane-head"><span>BOOK2 · NORMALIZED PEAKS</span><span class="pane-sub">Live FWHM coupling</span></div>
+    <div class="pane-head"><span>Book2: Normalized peaks</span><span class="pane-sub">Live FWHM coupling</span></div>
     <div class="pane-body"><table class="sheet" id="sheet-book2"></table></div>
   </section>
 
   <section class="pane psy-glass" data-pane="Graph2" id="pane-graph2">
-    <div id="pane-fault-badge" role="status">⚠ HTTP 503 · LAYOUT OVERLAP</div>
-    <div class="pane-head"><span>GRAPH2 · REAL-TIME FWHM (°)</span><span class="pane-sub">Amber alerts above threshold</span></div>
+    <div id="pane-fault-badge" role="status">HTTP 503: Layout overlap</div>
+    <div class="pane-head"><span>Graph2: Real-time FWHM (°)</span><span class="pane-sub">Amber alerts above threshold</span></div>
     <div class="pane-body">
       <div class="graph-wrap">
         <div class="filter-pills" id="g2-filters">
@@ -538,9 +623,9 @@
           <span class="chip active" data-temp="500">500 °C</span>
           <span class="chip active" data-temp="600">600 °C</span>
           <span class="chip active" data-temp="700">700 °C</span>
-          <span style="margin-left:auto;color:var(--psy-cobalt);font:600 10px ui-monospace,monospace" id="g2-readout">Threshold: 1.20°</span>
+          <span style="margin-left:auto;color:var(--psy-cobalt-text);font:600 11px var(--psy-font-mono)" id="g2-readout">Threshold: 1.20°</span>
         </div>
-        <svg class="graph-svg" id="svg-graph2" viewBox="0 0 500 210" preserveAspectRatio="none">
+        <svg class="graph-svg" id="svg-graph2" viewBox="0 0 500 210" preserveAspectRatio="none" role="img" aria-label="Real-time FWHM bar chart with draggable threshold">
           <g id="g2-bars"></g>
           <g id="g2-threshold" class="handle-v">
             <line id="g2-thresh-line" x1="25" y1="95" x2="480" y2="95" stroke="#f59e0b" stroke-width="2" stroke-dasharray="5 3"/>
@@ -554,29 +639,29 @@
 
   <section class="pane psy-glass" data-pane="Blackboard" id="pane-blackboard">
     <div class="pane-head">
-      <span>AI BLACKBOARD · <span id="bb-title" style="color:var(--psy-cobalt);">Initializing…</span></span>
+      <span>AI Blackboard: <span id="bb-title" style="color:var(--psy-cobalt-text);">Initializing…</span></span>
       <span style="display:flex;gap:4px;flex-shrink:0;flex-wrap:nowrap;">
-        <button class="tool" id="btn-bb-mode" style="padding:3px 8px;min-height:24px;font-size:10px;">🧠 Sketch</button>
-        <button class="tool" id="btn-new-art" style="padding:3px 8px;min-height:24px;font-size:10px;">🎨 Next</button>
-        <button class="tool" id="btn-save-art" aria-label="Save artwork as PNG" style="padding:3px 8px;min-height:24px;font-size:10px;">⬇ PNG</button>
+        <button class="tool" id="btn-bb-mode" style="padding:4px 8px;min-height:24px;font-size:11px;">Sketch</button>
+        <button class="tool" id="btn-new-art" style="padding:4px 8px;min-height:24px;font-size:11px;">Next</button>
+        <button class="tool" id="btn-save-art" aria-label="Save artwork as PNG" style="padding:4px 8px;min-height:24px;font-size:11px;">PNG</button>
       </span>
     </div>
-    <div class="pane-body" style="padding:6px;">
-      <canvas id="swarm-blackboard"></canvas>
+    <div class="pane-body">
+      <canvas id="swarm-blackboard" aria-label="Autonomous multi-cursor AI blackboard canvas"></canvas>
     </div>
   </section>
 </main>
 
-<div id="psy-reel-banner" role="status" aria-live="polite" aria-label="Promo Director Reel">
-  <div id="psy-reel-kicker">PSYCURSIS · FULL-CAPACITY REEL</div>
-  <div id="psy-reel-title">READY</div>
-  <div id="psy-reel-sub">Standalone Demo · Live Browser Telemetry</div>
+<div id="psy-reel-banner" role="status" aria-live="polite" aria-label="Promo Director Reel" hidden>
+  <div id="psy-reel-kicker">Psycursis full-capacity reel</div>
+  <div id="psy-reel-title">Ready</div>
+  <div id="psy-reel-sub">Standalone Demo (Live Browser Telemetry)</div>
   <div id="psy-reel-prog"><div id="psy-reel-prog-fill"></div></div>
 </div>
 
 <footer>
-  <strong style="color:var(--psy-cobalt);letter-spacing:0.06em;">TELEMETRY:</strong>
-  <div id="log">Ready. Click ▶ Start Swarm or 🎬 Promo to launch the 8-cursor lab.</div>
+  <strong style="color:var(--psy-cobalt-text);">Telemetry:</strong>
+  <div id="log">Ready. Click Start Swarm or Promo to launch the 8-cursor lab.</div>
   <div class="stats">
     <span class="pill" id="rust-pill">Engine: n/a</span>
     <span class="pill" id="fps-pill">n/a</span>
@@ -1188,7 +1273,7 @@
   btnCoopLab.addEventListener('click', () => {
     coopOn = !coopOn;
     btnCoopLab.classList.toggle('psy-v2-active', coopOn);
-    btnCoopLab.textContent = coopOn ? '🤝 Yield Field: ON' : '🤝 Yield Field';
+    btnCoopLab.textContent = coopOn ? 'Yield Field: ON' : 'Yield Field';
     if (window.PsyFx) window.PsyFx.setCoopEnabled(coopOn);
   });
   document.getElementById('btn-radar').addEventListener('click', () => {
@@ -1218,13 +1303,18 @@
       if (!bbCtrl) return;
       const next = bbCtrl.getMode() === 'art' ? 'sketch' : 'art';
       bbCtrl.setMode(next);
-      btnBbMode.textContent = next === 'sketch' ? '🎨 Art' : '🧠 Sketch';
+      btnBbMode.textContent = next === 'sketch' ? 'Art' : 'Sketch';
       btnBbMode.classList.toggle('psy-v2-active', next === 'sketch');
-      document.getElementById('btn-new-art').textContent = next === 'sketch' ? '🧠 Next Diagram' : '🎨 Next Vision';
+      document.getElementById('btn-new-art').textContent = next === 'sketch' ? 'Next Diagram' : 'Next Vision';
     });
+    if (window.ResizeObserver) {
+      new ResizeObserver(() => {
+        if (bbCtrl && bbCtrl.resize) bbCtrl.resize();
+      }).observe(document.getElementById('pane-blackboard'));
+    }
     document.getElementById('btn-studio').addEventListener('click', (e) => {
       const studio = document.body.classList.toggle('blackboard-studio');
-      e.target.textContent = studio ? '⊠ Grid' : '⛶ Art Studio';
+      e.target.textContent = studio ? 'Grid' : 'Art Studio';
       setTimeout(() => {
         if (bbCtrl) {
           bbCtrl.resize();
@@ -1250,7 +1340,7 @@
       window.PsyFx.networkPacket(w * 0.78, h * 0.22, r.left + r.width * 0.65, r.top + r.height * 0.55, 503, 'CHAOS');
       window.PsyFx.shockwave(r.left + r.width * 0.5, r.top + r.height * 0.5, '#f43f5e', 92);
     }
-    log('[Chaos Proxy] HTTP 503 injected — GRAPH2 skewed & overlapping! Run 🩹 Auto-Heal to repair.');
+    log('[Chaos Proxy] HTTP 503 injected: GRAPH2 skewed and overlapping. Run Auto-Heal to repair.');
     return { faulted: true, pane: 'pane-graph2' };
   };
   const triggerAutoHeal = () => {
@@ -1296,7 +1386,7 @@
     window.PsyFx.onSketch((sk) => {
       if (bbCtrl && bbCtrl.loadSketch) {
         bbCtrl.loadSketch(sk);
-        document.getElementById('btn-bb-mode').textContent = '🎨 Art';
+        document.getElementById('btn-bb-mode').textContent = 'Art';
         document.getElementById('btn-bb-mode').classList.add('psy-v2-active');
       }
     });
@@ -1309,7 +1399,7 @@
     if (!window.PsyFx) return;
     sseOn = !sseOn;
     btnLiveSse.classList.toggle('psy-v2-active', sseOn);
-    btnLiveSse.textContent = sseOn ? '📡 Live: ON' : '📡 Live MCP';
+    btnLiveSse.textContent = sseOn ? 'Live: ON' : 'Live MCP';
     if (sseOn) window.PsyFx.connectMissionControl('http://127.0.0.1:8790/events');
     else window.PsyFx.disconnectMissionControl();
   });
@@ -1320,9 +1410,9 @@
       const next = !mcPaused;
       const res = await window.PsyFx.setServerPaused(next);
       mcPaused = Boolean((res && res.result && res.result.paused) ?? next);
-      e.target.textContent = mcPaused ? '▶ Resume (:8790)' : '⏸ Pause (:8790)';
+      e.target.textContent = mcPaused ? 'Resume (:8790)' : 'Pause (:8790)';
       e.target.classList.toggle('psy-v2-active', mcPaused);
-      log(mcPaused ? '⏸ Live MCP swarm paused (:8790).' : '▶ Live MCP swarm resumed (:8790).');
+      log(mcPaused ? 'Live MCP swarm paused (:8790).' : 'Live MCP swarm resumed (:8790).');
     } catch (err) {
       log(`Swarmsight offline (${err.message}). Start: psycursis --transport http --port 8790`);
     }
@@ -1334,12 +1424,15 @@
     streamWallOn = !streamWallOn;
     if (!streamWallOn) {
       e.target.classList.remove('psy-v2-active');
-      e.target.textContent = '📺 Stream Wall (c1–c4 MJPEG)';
+      e.target.textContent = 'Stream Wall (c1-c4 MJPEG)';
       pgStreamWall.style.display = 'none';
       pgStreamStatus.style.display = 'none';
       ['c1', 'c2', 'c3', 'c4'].forEach((cid) => {
         const img = document.getElementById(`pg-stream-${cid}`);
-        if (img) { img.removeAttribute('src'); img.style.display = 'none'; }
+        if (img) {
+          img.src = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
+          img.style.display = 'none';
+        }
       });
       return;
     }
@@ -1347,7 +1440,7 @@
       const resp = await fetch('http://127.0.0.1:8790/stream');
       if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
       e.target.classList.add('psy-v2-active');
-      e.target.textContent = '⏹ Hide Stream Wall';
+      e.target.textContent = 'Hide Stream Wall';
       pgStreamWall.style.display = 'grid';
       pgStreamStatus.style.display = 'block';
       pgStreamStatus.textContent = 'Live MJPEG active (:8790/stream/c{1..4}/mjpeg)';
@@ -1383,7 +1476,7 @@
   document.getElementById('btn-boids').addEventListener('click', (e) => {
     boidsOn = !boidsOn;
     e.target.classList.toggle('psy-v2-active', boidsOn);
-    e.target.textContent = boidsOn ? '🧲 Boids: ON' : '🧲 Boids Physics';
+    e.target.textContent = boidsOn ? 'Boids: ON' : 'Boids Physics';
     if (window.PsyFx) window.PsyFx.setBoidsEnabled(boidsOn);
     log(boidsOn ? '[Boids Physics] Inter-cursor separation & repulsion arcs ACTIVE.' : '[Boids Physics] Off.');
   });
@@ -1429,7 +1522,7 @@
     if (!window.PsyWebGL) return;
     const on = window.PsyWebGL.toggle();
     e.target.classList.toggle('psy-overdrive-active', on);
-    e.target.textContent = on ? '🌌 Warp: ON' : '🌌 WebGL2 Warp';
+    e.target.textContent = on ? 'Warp: ON' : 'WebGL2 Warp';
     log(on ? '[WebGL2 Warp] 12D GLSL spacetime gravity-well shader ACTIVE.' : '[WebGL2 Warp] Shader disabled.');
   });
   const triggerIntercept = () => {
@@ -1459,7 +1552,7 @@
   document.getElementById('btn-dag-mission').addEventListener('click', () => {
     if (bbCtrl) {
       bbCtrl.setMode('sketch');
-      document.getElementById('btn-bb-mode').textContent = '🎨 Art';
+      document.getElementById('btn-bb-mode').textContent = 'Art';
       document.getElementById('btn-bb-mode').classList.add('psy-v2-active');
     }
     if (window.PsyFx) window.PsyFx.shockwave(window.innerWidth * 0.75, window.innerHeight * 0.5, '#10b981', 120);
@@ -1489,7 +1582,7 @@
   btnSfx.addEventListener('click', () => {
     const next = !(window.PsyFx && window.PsyFx.isSfxEnabled());
     if (window.PsyFx) window.PsyFx.setSfxEnabled(next);
-    btnSfx.textContent = next ? '🔊 ON' : '🔊';
+    btnSfx.textContent = next ? 'SFX ON' : 'SFX';
     btnSfx.classList.toggle('psy-sfx-on', next);
     if (next && window.PsyFx) window.PsyFx.sfx.playLock();
   });
@@ -1571,13 +1664,13 @@
     if (demoRunning && !forceOn) {
       demoToken++;
       demoRunning = false;
-      btnDemo.textContent = '▶ Start Swarm';
+      btnDemo.textContent = 'Start Swarm';
       return;
     }
     if (demoRunning) return;
     demoRunning = true;
     const tok = ++demoToken;
-    btnDemo.textContent = '■ Stop Swarm';
+    btnDemo.textContent = 'Stop Swarm';
 
     let s1Count = 0, s2Count = 0;
     const ticker = [];
@@ -1722,13 +1815,14 @@
     reelKicker.textContent = `ACT 0${act} / 0${total} · PSYCURSIS`;
     reelTitle.textContent = title;
     reelSub.textContent = sub;
+    reelBanner.hidden = false;
     reelBanner.classList.add('show');
     if (reelProgTimer) { clearInterval(reelProgTimer); reelProgTimer = null; }
     const start = performance.now();
-    reelFill.style.width = '0%';
+    reelFill.style.transform = 'scaleX(0)';
     reelProgTimer = setInterval(() => {
       const pct = Math.min(100, ((performance.now() - start) / durMs) * 100);
-      reelFill.style.width = `${pct.toFixed(1)}%`;
+      reelFill.style.transform = `scaleX(${(pct / 100).toFixed(3)})`;
       if (pct >= 100) {
         clearInterval(reelProgTimer);
         reelProgTimer = null;
@@ -1741,10 +1835,11 @@
     promoMode = false;
     document.body.classList.remove('psy-promo');
     btnPromo.classList.remove('psy-promo-active');
-    btnPromo.textContent = '🎬 Promo';
+    btnPromo.textContent = 'Promo';
     reelBanner.classList.remove('show');
+    reelBanner.hidden = true;
     if (reelProgTimer) { clearInterval(reelProgTimer); reelProgTimer = null; }
-    reelFill.style.width = '0%';
+    reelFill.style.transform = 'scaleX(0)';
     if (psyLabOn) document.getElementById('btn-psy').click();
     if (boidsOn) document.getElementById('btn-boids').click();
     if (heatOn) document.getElementById('btn-heatmap').click();
@@ -1813,7 +1908,7 @@
         if (paneGraph2) paneGraph2.classList.remove('psy-fault-broken');
         if (bbCtrl) {
           bbCtrl.setMode('art');
-          document.getElementById('btn-bb-mode').textContent = '🧠 Sketch';
+          document.getElementById('btn-bb-mode').textContent = 'Sketch';
           document.getElementById('btn-bb-mode').classList.remove('psy-v2-active');
         }
         if (!coopOn) document.getElementById('btn-coop').click();
@@ -1881,7 +1976,7 @@
     promoMode = true;
     document.body.classList.toggle('psy-promo', promoMode);
     btnPromo.classList.toggle('psy-promo-active', promoMode);
-    btnPromo.textContent = '■ Exit Promo';
+    btnPromo.textContent = 'Exit Promo';
     runPromoReel();
   });
 
