@@ -23,6 +23,8 @@ from psycursis.http_transport import StreamableHttpMcpServer
 from psycursis.mcp_server import MultiCursorMcpServer
 from psycursis.models import DragSpec
 
+# Windows takes 2 seconds to refuse a connection to a port that nobody listens on.
+_REFUSED_WITHIN_S = 5
 _DETACHED = json.dumps({"method": "Inspector.detached", "params": {"reason": "target_closed"}})
 
 
@@ -135,8 +137,22 @@ def test_a_failed_reconnect_says_why_the_tab_is_gone() -> None:
         await tab.close_tab()
         await _until(lambda: not cdp.is_available())
         tab.server.close()  # type: ignore[union-attr]
-        with pytest.raises(ConnectionError, match="tab was closed, and connecting again failed"):
-            await asyncio.wait_for(cdp.send("Runtime.evaluate"), timeout=2)
+        connect, attempts = cdp._connect, []
+
+        async def _counted_connect() -> None:
+            attempts.append(1)
+            await connect()
+
+        cdp._connect = _counted_connect  # type: ignore[method-assign]
+        for expected_attempts in (1, 2):
+            waiting = (cdp.send("Runtime.evaluate") for _ in range(6))
+            errors = await asyncio.wait_for(
+                asyncio.gather(*waiting, return_exceptions=True), timeout=_REFUSED_WITHIN_S
+            )
+            for error in errors:
+                assert isinstance(error, ConnectionError)
+                assert "tab was closed, and connecting again failed" in str(error)
+            assert len(attempts) == expected_attempts, "Cursors that wait together share one failed attempt"
         await cdp.close()
 
     _with_tab(_check)
@@ -184,7 +200,7 @@ def test_input_for_a_closed_tab_never_lands_on_the_desktop(attach: str) -> None:
             actions.append(lambda: coord.parallel_drag([DragSpec("c1", 1, 1, 9, 9)]))
         for act in actions:
             with pytest.raises(ConnectionError, match="tab was closed"):
-                await asyncio.wait_for(act(), timeout=2)
+                await asyncio.wait_for(act(), timeout=_REFUSED_WITHIN_S)
         assert desktop.events == []
         await coord.close_pool()
 

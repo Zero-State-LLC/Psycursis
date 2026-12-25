@@ -118,6 +118,7 @@ class CdpMultiPointerBackend(CdpFaultsStateMixin):
         self._next_id = 1
         self._start_lock = asyncio.Lock()
         self._starting: asyncio.Task[Any] | None = None
+        self._start_error: Exception | None = None  # Why the last failed start failed
         self._lost = ""  # Why the last connection ended
         self._runtime_injected = False
         # Called after each overlay injection, because a fresh overlay has lost earlier visual state
@@ -160,13 +161,20 @@ class CdpMultiPointerBackend(CdpFaultsStateMixin):
         return self._ws is not None and self._ws.is_connected and reading
 
     async def start(self) -> None:
-        # Cursors that all notice a lost connection at once share one new connection.
+        # Cursors that all notice a lost connection at once share one new connection, or its failure:
+        # Windows takes 2 seconds to refuse one, which would add up if each cursor tried again.
+        known_error = self._start_error
         async with self._start_lock:
             if self.is_available():
                 return
+            if self._start_error is not None and self._start_error is not known_error:
+                raise self._start_error
             self._starting = asyncio.current_task()
             try:
                 await self._connect()
+            except Exception as exc:
+                self._start_error = exc
+                raise
             finally:
                 self._starting = None
 

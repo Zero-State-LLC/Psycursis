@@ -28,7 +28,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 ### Fixed
 - **`/watch` no longer keeps a dead picture when the browser tab is closed:** Chromium ends only its own side of the connection when a tab closes, so commands were still sent and then waited for an answer forever. That also held up `/stream/<cursor>` and the server's shutdown.
   - Waiting and new commands now fail at once with "The browser tab was closed". The console removes the last picture, says "No live picture", and shows the page again once a tab is attached.
-  - `auto_reconnect` still works. Cursors that notice the loss together share one new connection, and element refs of the closed page are forgotten.
+  - `auto_reconnect` still works. Cursors that notice the loss together share one new connection, or its failure, and element refs of the closed page are forgotten.
   - Clicks, typing, scrolls and drags meant for a closed tab are refused. They can no longer reach another tab of the pool or the desktop.
   - Added 9 tests in `tests/test_cdp_connection_loss.py`.
 
