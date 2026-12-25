@@ -37,7 +37,7 @@ class SessionVault:
                 self._sessions = {str(k): dict(v) for k, v in sessions.items() if isinstance(v, dict)}
 
     def _persist(self) -> None:
-        atomic_write_json(self.path, {"version": 1, "sessions": self._sessions})
+        atomic_write_json(self.path, {"version": 1, "sessions": self._sessions}, mode=0o600)
 
     def save(
         self,

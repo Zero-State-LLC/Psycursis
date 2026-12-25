@@ -4,7 +4,7 @@
 
 ### Let AI agents use browsers and apps in parallel — with up to 64 labeled cursors
 
-[![Version](https://img.shields.io/badge/version-9.0.1-ec4899?style=for-the-badge)](./VERSION)
+[![Version](https://img.shields.io/badge/version-9.1.0-ec4899?style=for-the-badge)](./VERSION)
 [![CI](https://img.shields.io/github/actions/workflow/status/Zero-State-LLC/Psycursis/ci.yml?branch=main&label=CI&style=for-the-badge)](./.github/workflows/ci.yml)
 [![Pawl Ratchet](https://img.shields.io/github/actions/workflow/status/Zero-State-LLC/Psycursis/pawl.yml?branch=main&label=Pawl%20Ratchet&style=for-the-badge)](./.github/workflows/pawl.yml)
 [![AG-UI 1.0](https://img.shields.io/badge/AG--UI-1.0%20SSE-6366f1?style=for-the-badge)](./docs/AG_UI_AND_PAWL.md)
@@ -80,8 +80,8 @@ cargo build --release --manifest-path rust/psycursis-overlay/Cargo.toml
 #### Option 3 — Docker
 
 ```bash
-docker build -t psycursis:9.0.1 .
-docker run --rm -p 8790:8790 psycursis:9.0.1
+docker build -t psycursis:9.1.0 .
+docker run --rm -p 8790:8790 psycursis:9.1.0
 ```
 
 #### Check That Everything Works
@@ -250,7 +250,7 @@ Run the benchmark suite or obstacle course directly:
 
 An honest look at how Psycursis compares with other browser and computer-use tools:
 
-| Capability | **Psycursis v9.0.1** | Playwright MCP | Chrome DevTools MCP | Browser-Use | Single-Cursor CUA |
+| Capability | **Psycursis v9.1.0** | Playwright MCP | Chrome DevTools MCP | Browser-Use | Single-Cursor CUA |
 |---|:---:|:---:|:---:|:---:|:---:|
 | True Multi-Cursor Swarm (`AI-01`..`AI-64`) | **Yes** (1–64) | No (1) | No (1) | No (1) | No (1) |
 | 1-Turn Parallel Form Fill / Multi-Drag | **Yes** (`fill_form_parallel` / `cursor_parallel_drag`) | Sequential | Sequential | Agent loop | Sequential |
@@ -340,6 +340,14 @@ Recorded live on **NVIDIA GeForce RTX 5060 Ti** (`Edge 159`, `Direct3D11`, `1920
 | **v2 Demo 1 — 9-Stage Gauntlet Blitz** | **`9/9`** stages · `1` race bug · `0` safety breaches · `stressed_cursors: 8 → 0` | **`6.6 ms`** p95 · `1.583 ms` GPU | Tier `3 → 3` (5/6 WebGL2 FX) |
 | **v2 Demo 3 — Singularity 64 + Pawl + 3D Cinema** | `64` cursors · `signals_seen: 5` · `idle_raf_delta: 0` · **`0 px`** leak | **`6.3 ms`** p95 · `2.703 ms` GPU | Tier `3 → 3` (6/6 WebGL2 FX), Pawl cage → emerald pass, 3D orbit |
 | **v4 Moat Widener (`v8.6.0`)** | `2` WebMCP tools · `smart_act` ok + policy block · `occluded=true` caught · `3`-view Swarmsight console (`/watch`) | `30.0 fps` CFR · **`0`** console errs | Midnight-indigo/cyan/violet `2D Map` + `3D Strata` neural beams |
+
+### What's New in v9.1.0 ("Depth Pass — Live L2→L4 Wiring & Hardening")
+
+Depth pass wiring existing `L2` primitives into live `L4` runtime paths, closing control-plane & storage hardening gaps, and expanding Shadow DOM traversal:
+
+- **Control-Plane, Mesh & Storage Hardening:** `/watch` clearance now queries `mesh.list_nodes()` so registered `FleetMesh` nodes elevate to `NET`; `CONTROL_REQUIRED_TOOLS` gates `input`, `pause`, `resume`, `pawl`, and `view` under `tool_profile` (`http_transport.py` trimmed to `986 < 1000` LOC); `atomic_write_text`/`atomic_write_json` support direct `0o600` temp-file creation (no pre-`chmod` race window) used by `SessionVault` and `AuthProfileStore`; `cdp_session_vault` defaults `redact=False` for live restores (honoring explicit `redact=True`) and restores `origins` (`localStorage`/`sessionStorage`) alongside cookies; `policy.py` redacts AWS keys (`AKIA...`), Slack tokens (`xox...`), JWTs (`eyJ...`), and `cookie`/`set-cookie` keys.
+- **Live RAMP Cache, Conformal Calibration & Observability:** `smart_act` computes deterministic `dom_sig`/`policy_version` and routes lookups/writes through `ActionCache.get_qualified()` / `ActionCache.put()`. `MultiCursorCoordinator` tracks bounded rolling residuals & latency samples (`deque(maxlen=64)`) to drive `build_conformal_sightline_set(...)`, `transfer_status`, `interference_mode`, and `paired_bootstrap_ci(...)` live across `smart_act` and `swarm_step`.
+- **Trueing Directives → WebGL2 Overlay & Shadow DOM:** `swarm_step` computes real `dx`/`dy` drift and `tooth` index, dispatching `OverlayDirective` payloads to `window.__psycursis.applyDirective(d)` across all 5 directive kinds (`focus_lens_peel`, `trueing_arc`, `sightline_denied`, `engage_pawl_catch`, `yield_and_dim`); `overlay/03_dom_api.js` `extract()` and `webmcp.py` now traverse open shadow roots (`overlay_bundle_bytes` `209,870 B <= 211,403 B`, `gl.drawArrays = 14`, `innerHTML = 0`).
 
 ### What's New in v9.0.1 ("Hallmark Polish & Hygiene")
 

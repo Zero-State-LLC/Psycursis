@@ -378,14 +378,28 @@ WEBMCP_DISCOVER_JS: str = r"""(() => {
     }
   } catch (_) {}
 
+  const collectRoots = (root, out) => {
+    out.push(root);
+    try {
+      const all = root.querySelectorAll ? root.querySelectorAll("*") : [];
+      for (const el of all) {
+        if (el && el.shadowRoot) collectRoots(el.shadowRoot, out);
+      }
+    } catch (_) {}
+  };
+  const domRoots = [];
+  collectRoots(document, domRoots);
+
   const labelsByFor = new Map();
   try {
-    const labelNodes = document.querySelectorAll("label[for]");
-    for (const lbl of labelNodes) {
-      const targetId = lbl.getAttribute("for");
-      if (targetId && !labelsByFor.has(targetId)) {
-        const text = trunc(lbl.textContent, 240);
-        if (text) labelsByFor.set(targetId, text);
+    for (const root of domRoots) {
+      const labelNodes = root.querySelectorAll ? root.querySelectorAll("label[for]") : [];
+      for (const lbl of labelNodes) {
+        const targetId = lbl.getAttribute("for");
+        if (targetId && !labelsByFor.has(targetId)) {
+          const text = trunc(lbl.textContent, 240);
+          if (text) labelsByFor.set(targetId, text);
+        }
       }
     }
   } catch (_) {}
@@ -407,7 +421,11 @@ WEBMCP_DISCOVER_JS: str = r"""(() => {
   };
 
   try {
-    const forms = document.querySelectorAll("form[toolname]");
+    const forms = [];
+    for (const root of domRoots) {
+      if (!root.querySelectorAll) continue;
+      for (const f of root.querySelectorAll("form[toolname]")) forms.push(f);
+    }
     for (const form of forms) {
       const name = trunc(form.getAttribute("toolname"), 160);
       if (!name || seen.has(name)) continue;
@@ -667,7 +685,22 @@ def build_webmcp_call_js(
     }}
   }}
 
-  const forms = document.querySelectorAll("form[toolname]");
+  const collectRoots = (root, out) => {{
+    out.push(root);
+    try {{
+      const all = root.querySelectorAll ? root.querySelectorAll("*") : [];
+      for (const el of all) {{
+        if (el && el.shadowRoot) collectRoots(el.shadowRoot, out);
+      }}
+    }} catch (_) {{}}
+  }};
+  const domRoots = [];
+  collectRoots(document, domRoots);
+  const forms = [];
+  for (const root of domRoots) {{
+    if (!root.querySelectorAll) continue;
+    for (const f of root.querySelectorAll("form[toolname]")) forms.push(f);
+  }}
   const targetTrim = toolName.trim();
   const targetNorm = normKey(toolName);
   const matchingForms = [];

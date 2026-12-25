@@ -19,6 +19,21 @@ from .watch_ui import build_watch_html
 logger = logging.getLogger(__name__)
 
 
+CONTROL_REQUIRED_TOOLS: dict[str, str] = {
+    "approve-esc": "swarm_resume",
+    "bubble": "coop_set_human_bubble",
+    "command": "swarm_command",
+    "playbook": "playbook_manage",
+    "webmcp": "cdp_snapshot",
+    "act": "cursor_click",
+    "input": "cursor_click",
+    "pause": "swarm_command",
+    "resume": "swarm_resume",
+    "pawl": "swarm_command",
+    "view": "cdp_snapshot",
+}
+
+
 def render_watch_html(cursor_ids: list[str], *, auth_required: bool = False) -> str:
     """Return a zero-dependency, XSS-safe interactive HITL /watch console."""
     return build_watch_html(cursor_ids, auth_required=auth_required)
@@ -492,7 +507,12 @@ async def handle_hitl_telemetry(coord: Any) -> dict[str, Any]:
     policy = getattr(coord, "policy", None)
     allowed_hosts = getattr(policy, "allowed_hosts", None) if policy is not None else None
     mesh = getattr(coord, "mesh", None)
-    mesh_nodes = getattr(mesh, "nodes", None) if mesh is not None else None
+    list_nodes = getattr(mesh, "list_nodes", None) if mesh is not None else None
+    mesh_nodes = (
+        list_nodes()
+        if callable(list_nodes)
+        else (getattr(mesh, "nodes", None) if mesh is not None else None)
+    )
     if allowed_hosts or (isinstance(mesh_nodes, (list, dict)) and len(mesh_nodes) > 0):
         clearance = "NET"
     elif cdp is not None and cdp.is_available():

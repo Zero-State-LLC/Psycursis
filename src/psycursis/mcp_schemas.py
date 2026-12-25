@@ -1228,7 +1228,7 @@ TOOL_DEFINITIONS: list[dict[str, Any]] = [
                 "cursor_id": {"type": "string"},
                 "cookies": {"type": "array"},
                 "origins": {"type": "object"},
-                "redact": {"type": "boolean", "default": True},
+                "redact": {"type": "boolean", "default": False},
             },
         },
     },
