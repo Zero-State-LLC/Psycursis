@@ -4,6 +4,15 @@ All notable changes to **Psycursis** are documented in this file.
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Fixed
+- **The live picture on `/watch` stays smooth on a busy computer:** With other programs using 12 of 32 processor cores and 12 cursors moving, the console showed about 17 pictures a second. Now it shows about 24. On a quiet computer it still shows about 28.
+  - The console decodes pictures off the main thread and asks for the next one at once.
+  - A page that stands still is no longer photographed several times a second. The console adds `unchanged=204` to `GET /stream/<cursor_id>?after=<n>`, which then answers `204` when the page has not changed. Requests without it work as before.
+  - Changing the view or browser tab no longer leaves an extra picture loop running.
+  - Added 2 tests in `tests/test_watch_live_frames_unchanged.py`.
+
 ## [9.1.0] — 2026-12-25 ("Depth Pass — Live L2→L4 Wiring & Hardening")
 
 ### Fixed

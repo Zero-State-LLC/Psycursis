@@ -90,3 +90,7 @@ file. A human reviews every entry marked LOOSENED.
 
 - owner-approved `tests/test_moat_mission_console.py` Windows SSE retry loop fix (`0` tests removed or loosened; `python-unit` steady at `516`).
 - version bump `9.0.0 -> 9.0.1` across `VERSION`, `pyproject.toml`, `server.json`, `openclaw.plugin.json`, `.claude-plugin/plugin.json`, `skills/psycursis/SKILL.md`, `src/psycursis/_version.py`, `rust/psycursis-core/Cargo.toml`, `rust/psycursis-overlay/Cargo.toml`, and `examples/{obstacle_course,swarm_playground,trace_cinema}.html`.
+
+## 2026-12-25 01:02 PST: update (tightened)
+
+- tightened python-unit: collected 525 -> 527

@@ -269,6 +269,7 @@ class LiveFrames:
         self._number = 0
         self._jpeg = b""
         self._changed = asyncio.Event()
+        self._on_screen = False
         self._asked_at = time.monotonic()
         self._task = asyncio.create_task(self._run(cdp, 1.0 / fps, quality, linger_s))
 
@@ -276,11 +277,17 @@ class LiveFrames:
     def ended(self) -> bool:
         return self._task.done()
 
+    @property
+    def complete(self) -> bool:
+        """Whether every change of the page arrives as a frame, so that no new frame means no change."""
+        return self._on_screen and self._number > 0 and not self.ended
+
     async def newer_than(self, seen: int, timeout_s: float = 0.35) -> tuple[int, bytes]:
         """Return the newest frame and its number, waiting for one if the caller has `seen` the newest.
 
-        Returns `(seen, b"")` when none came in time: the page is still, its tab is in the background, or
-        the browser cannot push. A screenshot then shows the current state.
+        Returns `(seen, b"")` when none came in time. If the frames are `complete`, the page stands still.
+        Otherwise its tab is in the background, or the browser cannot push, and only a screenshot shows
+        the current state.
         """
         self._asked_at = time.monotonic()
         if self._number in (0, seen):
@@ -311,6 +318,8 @@ class LiveFrames:
                     continue
                 msg = json.loads(recv.result())
                 recv = asyncio.create_task(ws.recv_text())
+                if msg.get("method") == "Page.screencastVisibilityChanged":
+                    self._on_screen = bool(msg["params"]["visible"])
                 if msg.get("method") != "Page.screencastFrame":
                     continue
                 self._number, self._jpeg = next(self._numbers), base64.b64decode(msg["params"]["data"])

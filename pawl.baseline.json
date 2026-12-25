@@ -24,7 +24,7 @@
     "python-unit": {
       "failures": 0,
       "failing_ids": [],
-      "collected": 525,
+      "collected": 527,
       "identity": "ids",
       "confirmed_orders": 2,
       "collected_ids": [
@@ -483,6 +483,8 @@
         "tests/test_watch_live_frames.py::test_live_frames_end_after_the_last_request",
         "tests/test_watch_live_frames.py::test_stream_after_pushes_frames_shares_them_and_falls_back_to_screenshots",
         "tests/test_watch_live_frames.py::test_watch_page_picture_follows_the_page_and_rests_when_not_shown",
+        "tests/test_watch_live_frames_unchanged.py::test_stream_says_that_a_page_on_screen_has_not_changed",
+        "tests/test_watch_live_frames_unchanged.py::test_watch_page_runs_one_picture_loop_and_takes_no_screenshots_of_a_still_page",
         "tests/test_watch_view_and_telemetry.py::test_control_view_forwards_best_effort_to_cdp_and_enforces_auth",
         "tests/test_watch_view_and_telemetry.py::test_root_advertises_control_view_and_view_validation",
         "tests/test_watch_view_and_telemetry.py::test_stream_after_fails_fast_without_stale_frame_when_tab_closed",

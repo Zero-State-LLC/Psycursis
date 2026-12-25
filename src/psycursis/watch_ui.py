@@ -1502,7 +1502,7 @@ _WATCH_HTML_TEMPLATE = r"""<!doctype html>
     frameGone: false,
     frameUrl: null,
     frameNumber: 0,
-    frameLoopActive: false,
+    frameLoop: null,
     frameTimer: null,
     frameAbort: null,
     probedCursorId: null,
@@ -2766,7 +2766,7 @@ _WATCH_HTML_TEMPLATE = r"""<!doctype html>
       state.frameAbort.abort();
       state.frameAbort = null;
     }
-    state.frameLoopActive = false;
+    state.frameLoop = null;
   };
 
   const setView = (view, pushUrl) => {
@@ -2935,6 +2935,7 @@ _WATCH_HTML_TEMPLATE = r"""<!doctype html>
   const dropFrame = () => {
     if (state.frameUrl) URL.revokeObjectURL(state.frameUrl);
     state.frameUrl = null;
+    if (state.frameImg) state.frameImg.close();
     state.frameImg = null;
     state.frameNumber = 0;
     state.frameGone = true;
@@ -2952,50 +2953,31 @@ _WATCH_HTML_TEMPLATE = r"""<!doctype html>
         : String((bootCfg.cursors && bootCfg.cursors[0]) || 'c1');
       const useAfter = !document.hidden && state.view === 'viewport' && state.connected;
       const baseUrl = '/stream/' + encodeURIComponent(cid) + '?format=jpeg';
-      const url = useAfter ? (baseUrl + '&after=' + String(state.frameNumber)) : baseUrl;
+      const url = useAfter ? (baseUrl + '&after=' + String(state.frameNumber) + '&unchanged=204') : baseUrl;
       const r = await fetch(url, { method: 'GET', headers: authHdrs(), signal: ctrl.signal });
+      if (r.status === 204) return true; // The page still looks like the last picture.
       const ct = (r.headers.get('content-type') || '').toLowerCase();
       if (!r.ok || !ct.startsWith('image/')) {
         dropFrame();
         return false;
       }
-      const xFrame = r.headers.get('x-frame');
-      if (xFrame !== null && xFrame !== '') {
-        const parsedSeq = Number(xFrame);
-        if (Number.isFinite(parsedSeq) && parsedSeq >= 0) {
-          state.frameNumber = parsedSeq;
-        }
-      }
+      // The canvas draws a bitmap, because that is decoded off the main thread and does not hold up drawing or input.
       const blob = await r.blob();
-      const nextUrl = URL.createObjectURL(blob);
-      await new Promise((resolve) => {
-        if (!frameEl) {
-          URL.revokeObjectURL(nextUrl);
-          resolve(false);
-          return;
-        }
-        const onLoad = () => {
-          frameEl.removeEventListener('load', onLoad);
-          frameEl.removeEventListener('error', onErr);
-          if (state.frameUrl) URL.revokeObjectURL(state.frameUrl);
-          state.frameUrl = nextUrl;
-          state.frameImg = frameEl;
-          state.frameGone = false;
-          if (state.view === 'viewport') renderActiveView();
-          resolve(true);
-        };
-        const onErr = () => {
-          frameEl.removeEventListener('load', onLoad);
-          frameEl.removeEventListener('error', onErr);
-          URL.revokeObjectURL(nextUrl);
-          dropFrame();
-          resolve(false);
-        };
-        frameEl.addEventListener('load', onLoad);
-        frameEl.addEventListener('error', onErr);
-        frameEl.src = nextUrl;
-      });
-      return !state.frameGone;
+      const img = await createImageBitmap(blob);
+      if (ctrl.signal.aborted) {
+        img.close();
+        return false;
+      }
+      if (state.frameImg) state.frameImg.close();
+      state.frameImg = img;
+      state.frameGone = false;
+      if (state.frameUrl) URL.revokeObjectURL(state.frameUrl);
+      state.frameUrl = URL.createObjectURL(blob);
+      if (frameEl) frameEl.src = state.frameUrl;
+      const seq = Number(r.headers.get('x-frame'));
+      if (seq > 0) state.frameNumber = seq;
+      if (state.view === 'viewport') renderActiveView();
+      return true;
     } catch (err) {
       if (err && err.name === 'AbortError') return false;
       dropFrame();
@@ -3005,24 +2987,17 @@ _WATCH_HTML_TEMPLATE = r"""<!doctype html>
     }
   };
 
+  // Asks again as soon as a picture is drawn. The server answers when the page looks different, which sets the pace.
   const scheduleFrameLoop = () => {
-    if (state.frameLoopActive) return;
-    if (!state.connected || state.view !== 'viewport') return;
-    state.frameLoopActive = true;
+    if (state.frameLoop || !state.connected || state.view !== 'viewport') return;
+    const loop = {};
+    state.frameLoop = loop;
     const step = async () => {
-      if (!state.connected || state.view !== 'viewport') {
-        state.frameLoopActive = false;
-        return;
-      }
       const ok = await refreshFrame();
-      if (!state.connected || state.view !== 'viewport') {
-        state.frameLoopActive = false;
-        return;
-      }
-      const delayMs = document.hidden ? 350 : (ok ? 16 : 500);
-      state.frameTimer = setTimeout(step, delayMs);
+      if (state.frameLoop !== loop) return; // Stopped, or replaced by a newer loop.
+      state.frameTimer = setTimeout(step, document.hidden ? 350 : (ok ? 0 : 500));
     };
-    state.frameTimer = setTimeout(step, 16);
+    step();
   };
 
   const fetchWebMcp = async () => {

@@ -593,11 +593,15 @@ class StreamableHttpMcpServer:
                     if cdp not in self._live or self._live[cdp].ended:
                         self._live = {c: live for c, live in self._live.items() if not live.ended}
                         self._live[cdp] = LiveFrames(cdp)
-                    number, raw = await self._live[cdp].newer_than(after_seq)
+                    live = self._live[cdp]
+                    number, raw = await live.newer_than(after_seq)
                     if not cdp.is_available():
                         await self._evict_live(cdp)
                         raise ConnectionError("The browser tab was closed")
                     hdrs["X-Frame"] = str(number)
+                    if not raw and live.complete and "unchanged" in qs:  # The page stands still.
+                        await self._write_response(writer, 204, "No Content", mime, b"", hdrs, cors_origin)
+                        return
                 if not raw:
                     shot = await cdp.screenshot(fmt=fmt, quality=72, hide_overlay=False)
                     raw = base64.b64decode(shot.get("data_base64") or shot.get("data") or "")
