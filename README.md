@@ -341,6 +341,39 @@ Recorded live on **NVIDIA GeForce RTX 5060 Ti** (`Edge 159`, `Direct3D11`, `1920
 | **v2 Demo 3 — Singularity 64 + Pawl + 3D Cinema** | `64` cursors · `signals_seen: 5` · `idle_raf_delta: 0` · **`0 px`** leak | **`6.3 ms`** p95 · `2.703 ms` GPU | Tier `3 → 3` (6/6 WebGL2 FX), Pawl cage → emerald pass, 3D orbit |
 | **v4 Moat Widener (`v8.6.0`)** | `2` WebMCP tools · `smart_act` ok + policy block · `occluded=true` caught · `3`-view Swarmsight console (`/watch`) | `30.0 fps` CFR · **`0`** console errs | Midnight-indigo/cyan/violet `2D Map` + `3D Strata` neural beams |
 
+### What's New in v9.2.1 ("Performance & Cross-Stack Parity Pass")
+
+Benchmark-driven optimization and parity pass following the `v9.2.0` head-to-head suite (`#55`, `python-unit` baselined at **`548`** tests, `ast_any_count = 181`, `ruff = 0`):
+
+- **Lazy Package & CLI Imports:** PEP 562 `__getattr__` in `src/psycursis/__init__.py` and `src/psycursis/cli.py` defers heavy backend/server/coordinator imports while keeping monkeypatch compatibility. Cold `--version` dropped `357.6 ms → 119.3 ms` (**3.0× faster**, `-33%` RSS) and `--doctor` dropped `399.6 ms → 190.9 ms` (**2.09× faster**).
+- **`ctypes` FFI Buffer Reuse & Scalar Fast Paths:** `threading.local()` reusable ctypes buffers for `plan_swarm_step`, `smooth_trajectory`, and `paired_bootstrap_ci` (`native_bridge.py`, `native_math_ext.py`), zero-alloc bubble check, and direct Python `beltrami_abc_3d` (`2.21 µs → 0.24 µs`, exact IEEE-754 parity). `boids_64c` FFI improved `123.2 → 44.9 µs` (`2.75×`), `min_jerk_32` improved `47.6 → 20.7 µs` (`2.30×`).
+- **`swarm_step` / `swarm_fork` Fast Path:** Shared non-CDP `window_state` coalescing (`coord_swarm.py`), ASCII + quick-prefix regex fast paths in `policy.py` secret redaction, and `n_resamples=250` live calibration bootstrap (`coordinator.py`). CPU-only `swarm_fork_mitosis` (`latency_ms=0.0`) dropped `~1.00 ms → 0.281 ms` (**3.56× faster**).
+- **Cached `/watch` HTML Bytes:** `@lru_cache(maxsize=8)` pre-encoded UTF-8 HTML payload (`watch_ui.py`, `hitl_watch.py`, `http_transport.py`), lifting `GET /watch` `2,254 → 2,878 req/s` (`+27.7%`).
+- **Cross-Stack Parity Fixes:** Pure-mock `GET /stream/<cursor>?after=N&unchanged=204` returns `204 No Content` (`0 B`) with `X-Psycursis-Viewport: 640x360`, `X-Psycursis-Frame-Seq`, `X-Frame`, and `Cache-Control: no-store` (closed CDP tabs still return `503`); `_ensure_cdp` lazily auto-starts a configured, never-started `cdp_backend` on first `cdp_snapshot` / `cdp_screenshot` without restarting closed or lost tabs.
+
+#### `v9.2.1` Head-to-Head Snapshot (`Psycursis` Python+Rust vs `Psycursis-blood`)
+
+Measured on Linux x86-64 (`AMD RYZEN AI MAX+ 395`, `35 GiB` RAM, WSL2):
+
+| Benchmark | `Psycursis` v9.2.1 (Python+Rust) | `Psycursis-blood` v9.2.1 (`-O3`) |
+|---|---:|---:|
+| Cold `--version` / RSS | `119.3 ms` (`24.1 MB`) | **`2.2 ms`** (`2.8 MB`) |
+| Cold `--doctor` | `190.9 ms` (`34.9 MB`) | **`27.8 ms`** (`4.1 MB`) |
+| `boids_64c` | `44.9 µs` *(ctypes FFI)* | **`3.88 µs`** *(native)* |
+| `min_jerk_32` | `20.7 µs` *(ctypes FFI)* | **`0.277 µs`** *(native)* |
+| `sweep_line_500` | `193.1 µs` *(ctypes FFI)* | **`50.43 µs`** *(native)* |
+| `ssim_dhash_320x180` | `204.6 µs` *(ctypes FFI)* | **`198.0 µs`** *(native)* |
+| MCP stdio throughput (500 calls) | `1,400 ops/s` (`0` errors) | **`9,986 ops/s`** (`0` errors) |
+| `mission_control_status` (MCP) | `0.325 ms` | **`0.085 ms`** |
+| `GET /watch` (122–127 KB) | `2,878 req/s` (`0.323 ms`) | **`4,941 req/s`** (`0.149 ms`) |
+| `POST /mcp` (per-req / keep-alive) | `2,570 req/s` (`0.342 ms`) | **`3,529 req/s`** / **`3,813 req/s`** |
+
+### What's New in v9.2.0 ("Total Backlog — Live Picture, Math Kernels & Typing Ratchet")
+
+- **Live Picture & Real Viewport Scaling (`#43`, `#52`):** Off-thread `createImageBitmap` decoding, `GET /stream/<cursor>?after=<n>&unchanged=204`, single active picture loop, `X-Psycursis-Viewport: <W>x<H>` header, telemetry `viewport`, and letterboxed click/cursor scaling replacing the fixed `640×360` assumption.
+- **Opt-In Runtime Wiring for 4 Math Kernels (`#52`, `mcp_tool_count == 75`):** `swarm_fork(split_lease=True)` (`MitosisShard` split/merge), `swarm_physics_plan(mode="nematic")` + `swarm_step(coherence_dispersion=True)`, additive `topology_embeddings` (`nystrom_diag0_embed`) in `swarm_matrix`, and `cursor_trajectory_plan(style="beltrami")`.
+- **`Any` Typing Paydown & Downward-Only Ratchet (`#53`):** Added `0`-`Any` `src/psycursis/_types.py`, drove AST `Any` from `1,254 → 181` (`-85.6%`, `0` added `# type: ignore`), fixed `cli_daemon.py` `pid: 0` guard before `os.kill`, and locked `ast_any_count` (`tolerance = 0`) in `pawl.toml`.
+
 ### What's New in v9.1.0 ("Depth Pass — Live L2→L4 Wiring & Hardening")
 
 Depth pass wiring existing `L2` primitives into live `L4` runtime paths, closing control-plane & storage hardening gaps, and expanding Shadow DOM traversal:
