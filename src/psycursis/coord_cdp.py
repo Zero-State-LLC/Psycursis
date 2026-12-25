@@ -512,8 +512,8 @@ class CoordinatorCdpMixin:
                         "ttl_ms": 1400,
                     },
                 )
-            except Exception:
-                pass
+            except (OSError, RuntimeError, ValueError, TypeError, AttributeError) as exc:
+                logger.debug("webmcp_call visual signal failed: %s", exc)
         self.tracer.record("webmcp_call", {"cursor_id": slot.cursor_id if slot else None, "tool_name": tool_name, "ok": bool(res.get("ok"))})
         self.event_bus.publish("webmcp_call", {"cursor_id": slot.cursor_id if slot else None, "tool_name": tool_name, "ok": bool(res.get("ok"))})
         return res
@@ -757,8 +757,8 @@ class CoordinatorCdpMixin:
                 except Exception:
                     try:
                         await self.cdp_backend.send("Target.disposeBrowserContext", {"browserContextId": context_id})
-                    except Exception:
-                        pass
+                    except (OSError, TimeoutError, RuntimeError, AttributeError) as exc:
+                        logger.debug("Target.disposeBrowserContext fallback failed: %s", exc)
             return self.context_registry.remove(context_id)
         raise ValueError(f"Unsupported cdp_context_manage action: {action!r}")
 
@@ -796,8 +796,8 @@ class CoordinatorCdpMixin:
                     _s, cdp = self._require_cdp(cursor_id)
                     res = await cdp.set_cookies(list(entry.get("cookies") or []))
                     applied = int(res.get("set_count", 0))
-                except Exception:
-                    pass
+                except (OSError, TimeoutError, RuntimeError, ValueError, TypeError, AttributeError) as exc:
+                    logger.debug("cdp_session_vault cookie apply failed: %s", exc)
             return {"ok": True, "name": name, "cookies_loaded": len(entry.get("cookies") or []), "cookies_applied": applied, "redacted": entry.get("redacted")}
         raise ValueError(f"Unsupported cdp_session_vault action: {action!r}")
 
@@ -829,8 +829,8 @@ class CoordinatorCdpMixin:
                     "Browser.setDownloadBehavior",
                     {"behavior": "allowAndName", "downloadPath": ddir, "eventsEnabled": True},
                 )
-            except Exception:
-                pass
+            except (OSError, TimeoutError, RuntimeError, AttributeError) as exc:
+                logger.debug("Browser.setDownloadBehavior failed: %s", exc)
         seen = set(before_files) if before_files is not None else summarize_download_dir(ddir)
         return await wait_for_download_file(ddir, seen, timeout_s=timeout_s)
 
@@ -963,8 +963,8 @@ class CoordinatorCdpMixin:
                     label=str(resolved.get("label") or ""),
                     healed=bool(resolved.get("healed")),
                 )
-            except OSError:
-                pass
+            except OSError as exc:
+                logger.debug("ActionCache record failed: %s", exc)
         if resolved.get("found") and cursor_id:
             try:
                 self._show_located_element(resolved, elems, cursor_id)

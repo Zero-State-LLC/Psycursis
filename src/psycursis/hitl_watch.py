@@ -5,6 +5,7 @@ from __future__ import annotations
 import contextlib
 import importlib
 import json
+import logging
 import math
 from pathlib import Path
 from typing import Any
@@ -14,6 +15,8 @@ from .native_bridge import evaluate_swarm_coherence
 from .parcel_sightlines import ViewLayerConfig
 from .policy import redact_sensitive_data, redact_sensitive_text
 from .watch_ui import build_watch_html
+
+logger = logging.getLogger(__name__)
 
 
 def render_watch_html(cursor_ids: list[str], *, auth_required: bool = False) -> str:
@@ -42,8 +45,8 @@ def _publish_event(coord: Any, event_type: str, payload: dict[str, Any]) -> None
         return
     try:
         bus.publish(event_type, redact_sensitive_data(payload))
-    except Exception:
-        pass
+    except (RuntimeError, ValueError, TypeError, AttributeError) as exc:
+        logger.debug("HITL event publish failed for %s: %s", event_type, exc)
 
 
 async def handle_hitl_input(coord: Any, data: dict[str, Any]) -> dict[str, Any]:
@@ -61,8 +64,8 @@ async def handle_hitl_input(coord: Any, data: dict[str, Any]) -> dict[str, Any]:
         # Keep the Co-op Human Safety Bubble centered around the live human pointer.
         try:
             await cdp.set_human_bubble(x, y, float(data.get("bubble_radius", 96.0)), True)
-        except Exception:
-            pass
+        except (OSError, TimeoutError, RuntimeError, ValueError, TypeError, AttributeError) as exc:
+            logger.debug("HITL set_human_bubble failed: %s", exc)
         if kind == "click":
             # The person clicks with the same real mouse as the agents, so take turns with them.
             async with getattr(cdp, "mouse_lock", None) or contextlib.nullcontext():
@@ -317,8 +320,8 @@ async def handle_hitl_view(coord: Any, data: dict[str, Any]) -> dict[str, Any]:
                     "Runtime.evaluate",
                     {"expression": js_expr, "returnByValue": True},
                 )
-        except Exception:
-            pass
+        except (OSError, TimeoutError, RuntimeError, ValueError, TypeError, AttributeError) as exc:
+            logger.debug("HITL setView overlay update failed: %s", exc)
 
     _publish_event(coord, "view_layer", view_dict)
     return {"ok": True, "view_layer": view_dict}
@@ -369,15 +372,15 @@ async def handle_hitl_telemetry(coord: Any) -> dict[str, Any]:
     if coord_cache is not None and callable(getattr(coord_cache, "stats", None)):
         try:
             cache_stats = dict(coord_cache.stats())
-        except Exception:
-            pass
+        except (OSError, ValueError, TypeError, AttributeError) as exc:
+            logger.debug("HITL coordinator action_cache.stats failed: %s", exc)
     else:
         default_cache_path = Path.home() / ".psycursis" / "action_cache.json"
         if default_cache_path.is_file():
             try:
                 cache_stats = dict(ActionCache(path=default_cache_path).stats())
-            except Exception:
-                pass
+            except (OSError, json.JSONDecodeError, ValueError, TypeError, AttributeError) as exc:
+                logger.debug("HITL default action_cache.stats failed: %s", exc)
 
     bus = getattr(coord, "event_bus", None)
     recent_events: list[Any] = []

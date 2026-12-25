@@ -6,10 +6,13 @@ Items intentionally **not** changed in this pass, with explicit reasons grounded
 
 1. **`F-018` — Rename release-versioned test files (`test_v1_*` .. `test_v8_*`) & clean 6 unused `# noqa` comments in existing tests:**
    - *Reason:* Pawl tracks tests by ID; renaming/moving triggers `REMOVED_TEST`, and editing existing test files triggers `TEST_MODIFIED` in `pawl guard`.
-2. **`F-023` — Mass cleanup of 63 silent `except ...: pass/continue`, 758 `Any` refs, and secondary hotspots (`coord_qa.py:823`, `coord_swarm.py:23`):**
-   - *Reason:* Low risk-adjusted payoff to rewrite across 24+ files in one pass; better tightened incrementally during feature work.
-3. **`F-024` — Raise coverage of OS-hardware backends (`multitouch.py`, `cua_driver.py`, `mpx_x11.py`):**
-   - *Reason:* Safe test environment forbids live native pointer backends (`<boundary>`).
+2. **`F-023` — Partial cleanup complete; remaining silent `except`s, 758 `Any` refs, and secondary hotspots (`coord_qa.py:823`, `coord_swarm.py:23`):**
+   - *Done in `#46`:* Eliminated `55` → `0` silent `except ...: pass/continue` blocks across 11 hotspot modules (`cdp_diagnostics.py`: 9, `http_transport.py`: 8, `backends/cdp.py`: 7, `hitl_watch.py`: 5, `screencast.py`: 5, `coord_cdp.py`: 5, `pawl_bridge.py`: 4, `ag_ui.py`: 3, `auth_profiles.py`: 3, `backends/cdp_faults.py`: 3, `backends/cdp_ws.py`: 3), narrowing broad `except Exception:` clauses and logging via `logger.debug(...)`.
+   - *Remaining (out of scope for this pass):* `44` silent `except ...: pass/continue` blocks across 25 other files (including `browser_launcher.py`: 3, `cli.py`: 3, `coord_swarm.py`: 3, `coord_vision.py`: 3, `desktop_sort.py`: 3, `backends/cua_driver.py`: 2, `backends/multitouch.py`: 2, `backends/mpx_x11.py`: 1, etc.), `Any` narrowing, and secondary CCs.
+   - *Reason:* Remaining items are lower-churn / out of file scope for `#46`; tighten incrementally during feature work.
+3. **`F-024` — Live OS-hardware execution for `multitouch.py`, `cua_driver.py`, `mpx_x11.py`, `cdp_windows.py`:**
+   - *Done in `#46`:* Added deterministic, fully mocked cross-platform unit tests in `tests/test_hardware_backends_coverage.py` covering happy paths, unavailable/error branches, cleanup/teardown, and guardrails for all 4 backends (no live hardware required).
+   - *Remaining (deferred):* Live native pointer/uinput/X11/Windows hardware tests remain out of safe CI environment scope (`<boundary>`).
 4. **`F-025` — Decompose `examples/*.html` (`~12.3k` LOC):**
    - *Reason:* Project explicitly forbids build steps/CDNs (`T-01`); HTML decks work cleanly offline and pass all UI-QA checks.
 

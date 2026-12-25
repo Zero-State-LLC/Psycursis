@@ -4,7 +4,10 @@ from __future__ import annotations
 
 import asyncio
 import json
+import logging
 from typing import Any
+
+logger = logging.getLogger(__name__)
 
 _COMPUTED_STYLE_PROPS: tuple[str, ...] = (
     "display",
@@ -55,7 +58,8 @@ def _metrics_dict(resp: Any) -> dict[str, float]:
         if isinstance(entry, dict) and entry.get("name") is not None:
             try:
                 out[str(entry["name"])] = float(entry.get("value") or 0.0)
-            except (TypeError, ValueError):
+            except (TypeError, ValueError) as exc:
+                logger.debug("Skipping invalid CDP metric %r: %s", entry.get("name"), exc)
                 continue
     return out
 
@@ -127,8 +131,8 @@ async def capture_cdp_heap(cdp: Any, *, collect_gc: bool = False) -> dict[str, A
     if collect_gc:
         try:
             await cdp.send("HeapProfiler.collectGarbage", {})
-        except Exception:
-            pass
+        except (OSError, TimeoutError, RuntimeError, ValueError, AttributeError) as exc:
+            logger.debug("HeapProfiler.collectGarbage failed: %s", exc)
     metrics: dict[str, float] = {}
     try:
         await cdp.send("Performance.enable", {})
@@ -142,8 +146,8 @@ async def capture_cdp_heap(cdp: Any, *, collect_gc: bool = False) -> dict[str, A
             hu = await cdp.send("Runtime.getHeapUsage", {})
             heap_used_b = float(hu.get("usedSize") or 0.0)
             heap_total_b = float(hu.get("totalSize") or 0.0)
-        except Exception:
-            pass
+        except (OSError, TimeoutError, RuntimeError, ValueError, TypeError, AttributeError) as exc:
+            logger.debug("Runtime.getHeapUsage failed: %s", exc)
     dom_nodes = int(metrics.get("Nodes", 0))
     listeners = int(metrics.get("JSEventListeners", 0))
     documents = int(metrics.get("Documents", 0))
@@ -167,13 +171,13 @@ async def capture_cdp_trace(cdp: Any, *, duration_ms: int = 1200) -> dict[str, A
     tracing_ok = False
     try:
         await cdp.send("Performance.enable", {})
-    except Exception:
-        pass
+    except (OSError, TimeoutError, RuntimeError, ValueError, AttributeError) as exc:
+        logger.debug("Performance.enable failed: %s", exc)
     before = {}
     try:
         before = _metrics_dict(await cdp.send("Performance.getMetrics", {}))
-    except Exception:
-        pass
+    except (OSError, TimeoutError, RuntimeError, ValueError, TypeError, AttributeError) as exc:
+        logger.debug("Performance.getMetrics (before) failed: %s", exc)
     try:
         await cdp.send(
             "Tracing.start",
@@ -186,13 +190,13 @@ async def capture_cdp_trace(cdp: Any, *, duration_ms: int = 1200) -> dict[str, A
     if tracing_ok:
         try:
             await cdp.send("Tracing.end", {})
-        except Exception:
-            pass
+        except (OSError, TimeoutError, RuntimeError, ValueError, AttributeError) as exc:
+            logger.debug("Tracing.end failed: %s", exc)
     after = {}
     try:
         after = _metrics_dict(await cdp.send("Performance.getMetrics", {}))
-    except Exception:
-        pass
+    except (OSError, TimeoutError, RuntimeError, ValueError, TypeError, AttributeError) as exc:
+        logger.debug("Performance.getMetrics (after) failed: %s", exc)
     delta_keys = ("ScriptDuration", "LayoutDuration", "RecalcStyleDuration", "TaskDuration", "Frames")
     deltas: dict[str, float] = {}
     for k in delta_keys:
@@ -319,8 +323,8 @@ async def inspect_css_cascade(cdp: Any, selector: str) -> dict[str, Any]:
     try:
         try:
             await cdp.send("DOM.enable", {})
-        except Exception:
-            pass
+        except (OSError, TimeoutError, RuntimeError, ValueError, AttributeError) as exc:
+            logger.debug("DOM.enable failed: %s", exc)
         await cdp.send("CSS.enable", {})
         doc = await cdp.send("DOM.getDocument", {"depth": 1})
         root = doc.get("root") if isinstance(doc, dict) else None
@@ -391,8 +395,8 @@ async def inspect_css_cascade(cdp: Any, selector: str) -> dict[str, Any]:
             if not fb_err and isinstance(fb_val, list):
                 matched_rules = [r for r in fb_val if isinstance(r, dict)]
                 rule_source = "stylesheets"
-        except Exception:
-            pass
+        except (OSError, TimeoutError, RuntimeError, ValueError, TypeError, AttributeError) as exc:
+            logger.debug("Stylesheet fallback evaluation failed: %s", exc)
 
     raw_rect = _as_dict(data.get("rect"))
     raw_computed = _as_dict(data.get("computed"))

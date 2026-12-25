@@ -6,12 +6,15 @@ import asyncio
 import base64
 import hashlib
 import json
+import logging
 import os
 import struct
 import time
 import urllib.parse
 import urllib.request
 from typing import Any
+
+logger = logging.getLogger(__name__)
 
 _WS_GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
 
@@ -90,8 +93,8 @@ class AsyncWebSocketClient:
                 self._writer.close()
                 try:
                     await self._writer.wait_closed()
-                except OSError:
-                    pass
+                except OSError as exc:
+                    logger.debug("WebSocket wait_closed failed after handshake error: %s", exc)
             self._reader = None
             self._writer = None
             raise
@@ -193,13 +196,13 @@ class AsyncWebSocketClient:
         if self._writer is not None:
             try:
                 await self._send_frame(0x8, b"")
-            except (OSError, ConnectionError):
-                pass
+            except (OSError, ConnectionError) as exc:
+                logger.debug("WebSocket close frame send failed: %s", exc)
             self._writer.close()
             try:
                 await self._writer.wait_closed()
-            except OSError:
-                pass
+            except OSError as exc:
+                logger.debug("WebSocket wait_closed failed: %s", exc)
         self._reader = None
         self._writer = None
 
