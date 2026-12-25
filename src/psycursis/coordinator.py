@@ -184,14 +184,14 @@ class MultiCursorCoordinator(
                     n = min(len(self._baseline_latencies), len(self._current_latencies))
                     a = list(self._baseline_latencies)[-n:]
                     b = list(self._current_latencies)[-n:]
-                    mean_diff, lo, hi = paired_bootstrap_ci(a, b)
+                    mean_diff, lo, hi = paired_bootstrap_ci(a, b, n_resamples=250)
                     self.bootstrap_ci = {"mean_diff": mean_diff, "lo": lo, "hi": hi, "n": n}
                 elif len(self._latency_samples) >= 4:
                     samples = list(self._latency_samples)
                     mid = len(samples) // 2
                     a = samples[:mid]
                     b = samples[len(samples) - mid :]
-                    mean_diff, lo, hi = paired_bootstrap_ci(a, b)
+                    mean_diff, lo, hi = paired_bootstrap_ci(a, b, n_resamples=250)
                     self.bootstrap_ci = {"mean_diff": mean_diff, "lo": lo, "hi": hi, "n": mid}
 
     def _get_lock(self, target: TargetWindow) -> asyncio.Lock:

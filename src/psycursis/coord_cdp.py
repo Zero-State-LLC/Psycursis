@@ -151,6 +151,22 @@ class CoordinatorCdpMixin:
             )
         return slot, cdp
 
+    async def _ensure_cdp(
+        self, cursor_id: str | None = None
+    ) -> tuple[CursorSlot | None, CdpMultiPointerBackend]:
+        pooled = self.cdp_pool.backend_for_cursor(cursor_id) if cursor_id is not None else None
+        if (
+            pooled is None
+            and self.cdp_backend is not None
+            and not self.cdp_backend.is_available()
+            and getattr(self.cdp_backend, "_ws", None) is None
+            and getattr(self.cdp_backend, "_reader_task", None) is None
+            and not getattr(self.cdp_backend, "_lost", "")
+            and callable(getattr(self.cdp_backend, "start", None))
+        ):
+            await self.cdp_backend.start()
+        return self._require_cdp(cursor_id)
+
     def _active_cdp(self, cursor_id: str | None = None, target: TargetWindow | None = None) -> CdpMultiPointerBackend | None:
         resolved = self._resolve_target(target)
         if cursor_id is not None:
@@ -341,7 +357,7 @@ class CoordinatorCdpMixin:
         save_baseline: str | None = None,
         diff_baseline: str | None = None,
     ) -> dict[str, object]:
-        slot, cdp = self._require_cdp(cursor_id)
+        slot, cdp = await self._ensure_cdp(cursor_id)
         res = await cdp.screenshot(
             fmt=fmt, quality=quality, full_page=full_page, out_path=out_path
         )
@@ -410,6 +426,16 @@ class CoordinatorCdpMixin:
                 b = self.cdp_pool.backend_for_cursor(cid)
                 if b is not None:
                     targets.append((cid, b))
+            if (
+                not targets
+                and self.cdp_backend is not None
+                and not self.cdp_backend.is_available()
+                and getattr(self.cdp_backend, "_ws", None) is None
+                and getattr(self.cdp_backend, "_reader_task", None) is None
+                and not getattr(self.cdp_backend, "_lost", "")
+                and callable(getattr(self.cdp_backend, "start", None))
+            ):
+                await self.cdp_backend.start()
             if not targets and self.cdp_backend is not None and self.cdp_backend.is_available():
                 targets.append(("default", self.cdp_backend))
             if not targets:
@@ -425,17 +451,7 @@ class CoordinatorCdpMixin:
             tabs = dict(results)
             return {"all_tabs": True, "count": len(tabs), "tabs": tabs}
 
-        if cursor_id is not None:
-            slot = self._resolve_slot(cursor_id)
-            cdp = self._cdp_for_cursor(slot, self.default_target)
-        elif self.cdp_backend is not None and self.cdp_backend.is_available():
-            cdp = self.cdp_backend
-        elif self.cdp_pool.all_backends():
-            cdp = self.cdp_pool.all_backends()[0]
-        else:
-            cdp = None
-        if cdp is None:
-            raise RuntimeError("No active CDP backend. Pass cdp_url to pool_init or call cdp_attach_tabs.")
+        _slot, cdp = await self._ensure_cdp(cursor_id)
         snap = await cdp.snapshot_dom(max_elements=max_elements)
         elems = list(snap.get("elements") or [])
         if save_baseline or diff_baseline:

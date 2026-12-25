@@ -617,6 +617,12 @@ class StreamableHttpMcpServer:
         elif cdp is not None:
             await self._evict_live(cdp)
             err_msg = "The browser tab was closed"
+        elif after_seq is not None and "unchanged" in qs:
+            mock_seq = coord.event_bus._seq + 1
+            if after_seq >= mock_seq:
+                hdr204 = {"Cache-Control": "no-store", "X-Frame": str(mock_seq), "X-Psycursis-Frame-Seq": str(mock_seq), "X-Psycursis-Viewport": "640x360"}
+                await self._write_response(writer, 204, "No Content", mime, b"", extra_headers=hdr204, cors_origin=cors_origin)
+                return
         body_obj: dict[str, object] = {"ok": False, "cursor_id": cid, "reason": "no_live_cdp_tab"}
         if err_msg:
             body_obj["error"] = err_msg

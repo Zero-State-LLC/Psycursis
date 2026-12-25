@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import ctypes
 import math
+import threading
 from typing import Any
 
 _GOLDEN_ANGLE = 2.399_963_229_7
@@ -20,6 +21,19 @@ _MASK64 = 0xFFFF_FFFF_FFFF_FFFF
 
 _NATIVE_LIB: ctypes.CDLL | None = None
 _CHECKED_FFI_SYMBOLS: set[str] = set()
+_TLS_BOOT_BUFFERS = threading.local()
+
+
+def _get_bootstrap_buffers(n: int) -> tuple[ctypes.Array[ctypes.c_double], ctypes.Array[ctypes.c_double], _PsyBootstrapCi]:
+    cached = getattr(_TLS_BOOT_BUFFERS, "boot", None)
+    if cached is not None and cached[0] >= n:
+        return cached[1], cached[2], cached[3]
+    cap = 64
+    while cap < n:
+        cap *= 2
+    pair = (cap, (ctypes.c_double * cap)(), (ctypes.c_double * cap)(), _PsyBootstrapCi())
+    _TLS_BOOT_BUFFERS.boot = pair
+    return pair[1], pair[2], pair[3]
 
 
 class _PsyReachabilityCone(ctypes.Structure):
@@ -700,9 +714,10 @@ def paired_bootstrap_ci(
     u_seed = int(seed) & _MASK64
 
     if _NATIVE_LIB is not None and not force_python and "psy_paired_bootstrap_ci" in _CHECKED_FFI_SYMBOLS:
-        a_arr = (ctypes.c_double * n)(*fa)
-        b_arr = (ctypes.c_double * n)(*fb)
-        out = _PsyBootstrapCi()
+        a_arr, b_arr, out = _get_bootstrap_buffers(n)
+        for i in range(n):
+            a_arr[i] = fa[i]
+            b_arr[i] = fb[i]
         rc = int(
             _NATIVE_LIB.psy_paired_bootstrap_ci(
                 a_arr, b_arr, n, r_cnt, u_seed, float(alpha), ctypes.byref(out)

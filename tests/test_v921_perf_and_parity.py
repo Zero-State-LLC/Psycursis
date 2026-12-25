@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import asyncio
+import http.client
+import json
 import math
 import subprocess
 import sys
@@ -11,12 +13,16 @@ from typing import Any
 from psycursis.backends.mock import MockMultiCursorBackend
 from psycursis.coordinator import MultiCursorCoordinator
 from psycursis.hitl_watch import render_watch_html, render_watch_html_bytes
+from psycursis.http_transport import StreamableHttpMcpServer
+from psycursis.mcp_server import MultiCursorMcpServer
 from psycursis.native_bridge import (
     EXPECTED_ABI_VERSION,
     beltrami_abc_3d,
+    paired_bootstrap_ci,
     plan_swarm_step,
     smooth_trajectory,
 )
+from psycursis.policy import redact_sensitive_data, redact_sensitive_text
 from psycursis.watch_ui import build_watch_html_bytes
 
 
@@ -134,3 +140,129 @@ def test_render_watch_html_bytes_cached_and_exact() -> None:
     assert b1 is b2
     info = build_watch_html_bytes.cache_info()
     assert info.hits >= 1
+
+
+def test_policy_redaction_fast_path_preserves_all_patterns() -> None:
+    assert redact_sensitive_text("ok") == "ok"
+    assert redact_sensitive_text("click submit button") == "click submit button"
+    assert redact_sensitive_text("a\u200bb\ufeffc") == "abc"
+    samples = [
+        "Authorization: Bearer abcdefgh123456",
+        "key=sk-1234567890abcdef",
+        "tok=ghp_1234567890abcdef",
+        "g=AIzaSyA1234567890abcdef",
+        "aws=AKIAIOSFODNN7EXAMPLE",
+        "sl=xoxb-123456-abcdef",
+        "jwt=eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.dozjgNryP4J3jVmNHl0w5N_XgL0n3I9PlFUP0THsR8U",
+    ]
+    for s in samples:
+        redacted = redact_sensitive_text(s)
+        assert "[REDACTED]" in redacted, f"failed to redact {s}"
+    data = redact_sensitive_data({
+        "password": "secret-value",
+        "api_key": 12345,
+        "count": 3,
+        "nested": {"authorization": "Bearer xyz123456789", "ok": True, "empty": ""},
+        "items": ("ok", "sk-1234567890abcdef"),
+    })
+    assert data["password"] == "[REDACTED]"
+    assert data["api_key"] == 12345
+    assert data["count"] == 3
+    assert data["nested"]["authorization"] == "[REDACTED]"
+    assert data["nested"]["empty"] == ""
+    assert data["items"] == ["ok", "[REDACTED]"]
+
+
+def test_paired_bootstrap_ci_buffer_reuse() -> None:
+    for n in (4, 32, 80, 5):
+        a = [float(i) * 0.5 + 1.0 for i in range(n)]
+        b = [float(i) * 0.3 for i in range(n)]
+        rs = paired_bootstrap_ci(a, b, n_resamples=250, seed=77, force_python=False)
+        py = paired_bootstrap_ci(a, b, n_resamples=250, seed=77, force_python=True)
+        for v_r, v_p in zip(rs, py):
+            assert abs(v_r - v_p) < 1e-9
+
+
+def test_stream_mock_unchanged_204_parity() -> None:
+    def _fetch(host: str, port: int, path: str) -> tuple[int, dict[str, str], bytes]:
+        conn = http.client.HTTPConnection(host, port, timeout=2.0)
+        conn.request("GET", path)
+        resp = conn.getresponse()
+        data = resp.read()
+        hdrs = {k.lower(): v for k, v in resp.getheaders()}
+        conn.close()
+        return int(resp.status), hdrs, data
+
+    async def _run() -> None:
+        coord = MultiCursorCoordinator(MockMultiCursorBackend(latency_ms=0.0))
+        await coord.init_pool(count=1)
+        srv = StreamableHttpMcpServer(MultiCursorMcpServer(coord), host="127.0.0.1", port=0)
+        host, port = await srv.start()
+        try:
+            st, hdrs, body = await asyncio.to_thread(_fetch, host, port, "/stream/c1?after=1&unchanged=204")
+            assert st == 204
+            assert body == b""
+            assert hdrs["x-psycursis-viewport"] == "640x360"
+            assert hdrs["x-psycursis-frame-seq"] == "1"
+            assert hdrs["x-frame"] == "1"
+            assert hdrs["cache-control"] == "no-store"
+
+            st2, _hdrs2, body2 = await asyncio.to_thread(_fetch, host, port, "/stream/c1?format=jpeg")
+            assert st2 == 200
+            assert json.loads(body2.decode("utf-8"))["reason"] == "no_live_cdp_tab"
+        finally:
+            await srv.stop()
+            await coord.close_pool()
+
+    asyncio.run(_run())
+
+
+def test_ensure_cdp_auto_starts_unstarted_backend_and_skips_lost() -> None:
+    class _StubCdp:
+        def __init__(self, *, lost: str = "") -> None:
+            self.cdp_url = "http://127.0.0.1:9999"
+            self._ws: object | None = None
+            self._reader_task: object | None = None
+            self._lost = lost
+            self.starts = 0
+
+        def is_available(self) -> bool:
+            return self._ws is not None and not self._lost
+
+        async def start(self) -> None:
+            self.starts += 1
+            self._ws = object()
+
+        async def snapshot_dom(self, max_elements: int = 120) -> dict[str, object]:
+            return {"url": "https://example.test", "title": "stub", "elements": [], "max_elements": max_elements}
+
+        async def screenshot(self, **_kwargs: Any) -> dict[str, object]:
+            return {"ok": True, "data_base64": ""}
+
+        async def close(self) -> None:
+            return None
+
+    async def _run() -> None:
+        coord = MultiCursorCoordinator(MockMultiCursorBackend(latency_ms=0.0))
+        await coord.init_pool(count=1)
+        stub = _StubCdp()
+        coord.cdp_backend = stub  # type: ignore[assignment]
+        snap = await coord.cdp_snapshot()
+        assert snap["title"] == "stub"
+        assert stub.starts == 1
+        shot = await coord.cdp_screenshot()
+        assert shot["ok"] is True
+        assert stub.starts == 1
+
+        # Lost backend must NOT be auto-restarted
+        lost = _StubCdp(lost="target closed")
+        coord.cdp_backend = lost  # type: ignore[assignment]
+        try:
+            await coord.cdp_snapshot()
+            raise AssertionError("Expected RuntimeError for lost backend")
+        except RuntimeError:
+            pass
+        assert lost.starts == 0
+        await coord.close_pool()
+
+    asyncio.run(_run())
