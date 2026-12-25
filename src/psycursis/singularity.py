@@ -5,8 +5,8 @@ from __future__ import annotations
 import time
 from collections import deque
 from pathlib import Path
-from typing import Any
 
+from ._types import as_float, as_int, as_list
 from .policy import redact_sensitive_data
 from .storage import atomic_write_json, read_json_safe
 
@@ -20,7 +20,7 @@ class SwarmMemory:
             if storage_path is not None
             else Path.home() / ".psycursis" / "memory.json"
         )
-        self._data: dict[str, dict[str, dict[str, Any]]] = {}
+        self._data: dict[str, dict[str, dict[str, object]]] = {}
         self._load()
 
     def _load(self) -> None:
@@ -38,7 +38,7 @@ class SwarmMemory:
         latency_ms: float = 0.0,
         selector: str | None = None,
         note: str = "",
-    ) -> dict[str, Any]:
+    ) -> dict[str, object]:
         dom = str(redact_sensitive_data(domain or "default"))[:120]
         k = str(redact_sensitive_data(key or "action"))[:120]
         bucket = self._data.setdefault(dom, {})
@@ -53,19 +53,21 @@ class SwarmMemory:
             "notes": [],
             "updated_at": 0.0,
         }
-        prev_att = int(entry["attempts"])
-        entry["attempts"] = prev_att + 1
-        if success:
-            entry["successes"] = int(entry["successes"]) + 1
-        entry["success_rate"] = round(entry["successes"] / max(1, entry["attempts"]), 4)
+        prev_att = as_int(entry["attempts"])
+        attempts = prev_att + 1
+        successes = as_int(entry["successes"]) + (1 if success else 0)
+        entry["attempts"] = attempts
+        entry["successes"] = successes
+        entry["success_rate"] = round(successes / max(1, attempts), 4)
         lat = max(0.0, float(latency_ms))
         entry["avg_latency_ms"] = round(
-            ((float(entry["avg_latency_ms"]) * prev_att) + lat) / entry["attempts"], 2
+            ((as_float(entry["avg_latency_ms"]) * prev_att) + lat) / attempts, 2
         )
         if selector and success:
             entry["best_selector"] = str(redact_sensitive_data(selector))[:120]
         if note:
-            notes = list(entry.get("notes") or [])
+            raw_notes = entry.get("notes")
+            notes = list(raw_notes) if isinstance(raw_notes, list) else []
             notes.append(str(redact_sensitive_data(note))[:160])
             entry["notes"] = notes[-5:]
         entry["updated_at"] = round(time.time(), 4)
@@ -73,24 +75,24 @@ class SwarmMemory:
         self._save()
         return dict(entry)
 
-    def query(self, domain: str, key: str | None = None) -> dict[str, Any]:
+    def query(self, domain: str, key: str | None = None) -> dict[str, object]:
         bucket = self._data.get(str(domain), {})
         if key is not None:
             item = bucket.get(str(key))
             return {"domain": domain, "key": key, "found": item is not None, "entry": item}
         return {"domain": domain, "count": len(bucket), "entries": dict(bucket)}
 
-    def list_domains(self) -> list[dict[str, Any]]:
+    def list_domains(self) -> list[dict[str, object]]:
         return [
             {
                 "domain": dom,
                 "keys": len(entries),
-                "total_attempts": sum(int(e.get("attempts", 0)) for e in entries.values()),
+                "total_attempts": sum(as_int(e.get("attempts", 0)) for e in entries.values()),
             }
             for dom, entries in sorted(self._data.items())
         ]
 
-    def snapshot(self) -> dict[str, Any]:
+    def snapshot(self) -> dict[str, object]:
         return {
             "storage_path": str(self.storage_path),
             "domain_count": len(self._data),
@@ -98,7 +100,7 @@ class SwarmMemory:
             "data": self._data,
         }
 
-    def clear(self, domain: str | None = None) -> dict[str, Any]:
+    def clear(self, domain: str | None = None) -> dict[str, object]:
         if domain is not None:
             removed = self._data.pop(str(domain), None) is not None
             self._save()
@@ -108,11 +110,11 @@ class SwarmMemory:
         return {"cleared": True, "domain": None}
 
 
-def plan_dag_waves(nodes: list[dict[str, Any]]) -> list[list[dict[str, Any]]]:
+def plan_dag_waves(nodes: list[dict[str, object]]) -> list[list[dict[str, object]]]:
     """Group DAG nodes into parallel topological execution waves (Kahn's algorithm)."""
     if not nodes:
         return []
-    by_id: dict[str, dict[str, Any]] = {}
+    by_id: dict[str, dict[str, object]] = {}
     deps_map: dict[str, list[str]] = {}
     for idx, raw in enumerate(nodes):
         if not isinstance(raw, dict):
@@ -121,8 +123,8 @@ def plan_dag_waves(nodes: list[dict[str, Any]]) -> list[list[dict[str, Any]]]:
         if nid in by_id:
             raise ValueError(f"Duplicate DAG node id: {nid!r}")
         by_id[nid] = {**raw, "id": nid}
-        raw_deps = raw.get("depends_on") or raw.get("deps") or []
-        deps_map[nid] = [str(d) for d in raw_deps]
+        raw_deps = raw.get("depends_on") or raw.get("deps")
+        deps_map[nid] = [str(d) for d in as_list(raw_deps)] if isinstance(raw_deps, list) else []
 
     indegree: dict[str, int] = dict.fromkeys(by_id, 0)
     children: dict[str, list[str]] = {nid: [] for nid in by_id}
@@ -134,7 +136,7 @@ def plan_dag_waves(nodes: list[dict[str, Any]]) -> list[list[dict[str, Any]]]:
             indegree[nid] += 1
 
     ready = deque([nid for nid, deg in indegree.items() if deg == 0])
-    waves: list[list[dict[str, Any]]] = []
+    waves: list[list[dict[str, object]]] = []
     visited = 0
     while ready:
         wave_ids = list(ready)
@@ -154,14 +156,14 @@ def plan_dag_waves(nodes: list[dict[str, Any]]) -> list[list[dict[str, Any]]]:
 
 def dag_to_sketch(
     title: str,
-    waves: list[list[dict[str, Any]]],
-    results: dict[str, dict[str, Any]] | None = None,
-) -> dict[str, Any]:
+    waves: list[list[dict[str, object]]],
+    results: dict[str, dict[str, object]] | None = None,
+) -> dict[str, object]:
     """Convert layered DAG waves into a CognitiveSketchBoard diagram payload."""
     res_map = results or {}
     num_waves = max(1, len(waves))
-    sk_nodes: list[dict[str, Any]] = []
-    sk_edges: list[dict[str, Any]] = []
+    sk_nodes: list[dict[str, object]] = []
+    sk_edges: list[dict[str, object]] = []
     colors = ["#22d3ee", "#38bdf8", "#a78bfa", "#10b981", "#fbbf24"]
     for wi, wave in enumerate(waves):
         y = 0.18 + (wi / max(1, num_waves - 1)) * 0.64 if num_waves > 1 else 0.5
@@ -181,7 +183,8 @@ def dag_to_sketch(
                     "color": "#f43f5e" if not ok else colors[wi % len(colors)],
                 }
             )
-            for dep in (node.get("depends_on") or node.get("deps") or []):
+            raw_nd = node.get("depends_on") or node.get("deps")
+            for dep in (raw_nd if isinstance(raw_nd, list) else []):
                 sk_edges.append(
                     {
                         "from": str(dep),

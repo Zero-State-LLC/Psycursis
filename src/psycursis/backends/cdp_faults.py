@@ -9,6 +9,7 @@ import json
 import logging
 from typing import TYPE_CHECKING, Any
 
+from .._types import as_int
 from .cdp_extensions import build_fetch_fulfill_params
 
 logger = logging.getLogger(__name__)
@@ -19,44 +20,46 @@ class CdpFaultsStateMixin:
 
     if TYPE_CHECKING:
         mock_registry: Any
-        _fault_rules: list[dict[str, Any]]
+        _fault_rules: list[dict[str, object]]
         _fault_hits: int
         _dialog_tasks: set[asyncio.Task[None]]
 
         async def send(
             self,
             method: str,
-            params: dict[str, Any] | None = None,
+            params: dict[str, object] | None = None,
             *,
             session_id: str | None = None,
             timeout: float = 15.0,
-        ) -> dict[str, Any]: ...
+        ) -> dict[str, object]: ...
 
-        async def _eval_runtime(self, js_expr: str) -> dict[str, Any]: ...
+        async def _eval_runtime(self, js_expr: str) -> dict[str, object]: ...
 
         @staticmethod
-        def _extract_eval_value(resp: dict[str, Any]) -> Any: ...
+        def _extract_eval_value(resp: dict[str, object]) -> Any: ...
 
-        def send_visual_signal(self, slot: Any, signal: dict[str, Any]) -> None: ...
+        def send_visual_signal(self, slot: Any, signal: dict[str, object]) -> None: ...
 
-    async def get_all_cookies(self) -> list[dict[str, Any]]:
+    async def get_all_cookies(self) -> list[dict[str, object]]:
         try:
             res = await self.send("Network.getAllCookies", {})
-            return list((res or {}).get("cookies") or [])
+            raw_cookies = (res or {}).get("cookies")
+            return list(raw_cookies) if isinstance(raw_cookies, list) else []
         except (OSError, TimeoutError, RuntimeError) as exc:
             logger.debug("Network.getAllCookies failed: %s", exc)
             return []
 
-    async def set_cookies(self, cookies: list[dict[str, Any]]) -> dict[str, Any]:
+    async def set_cookies(self, cookies: list[dict[str, object]]) -> dict[str, object]:
         if not cookies:
             return {"ok": True, "set_count": 0}
         await self.send("Network.setCookies", {"cookies": cookies})
         return {"ok": True, "set_count": len(cookies)}
 
-    def _schedule_fault_handler(self, params: dict[str, Any]) -> None:
+    def _schedule_fault_handler(self, params: dict[str, object]) -> None:
         async def _handle() -> None:
             req_id = params.get("requestId")
-            req = params.get("request") or {}
+            raw_req = params.get("request")
+            req = raw_req if isinstance(raw_req, dict) else {}
             url = str(req.get("url") or "")
             if not req_id:
                 return
@@ -67,7 +70,7 @@ class CdpFaultsStateMixin:
                 except (OSError, TimeoutError, RuntimeError) as exc:
                     logger.warning("Fetch.fulfillRequest mock failed for %s: %s", url, exc)
                 return
-            matched: dict[str, Any] | None = None
+            matched: dict[str, object] | None = None
             for rule in list(self._fault_rules):
                 pattern = str(rule.get("url_pattern") or "*")
                 if fnmatch.fnmatch(url, pattern):
@@ -77,9 +80,9 @@ class CdpFaultsStateMixin:
                 if matched is None:
                     await self.send("Fetch.continueRequest", {"requestId": req_id})
                     return
-                matched["hits"] = int(matched.get("hits", 0)) + 1
+                matched["hits"] = as_int(matched.get("hits", 0)) + 1
                 self._fault_hits += 1
-                delay_ms = int(matched.get("delay_ms", 0) or 0)
+                delay_ms = as_int(matched.get("delay_ms", 0) or 0)
                 if delay_ms > 0:
                     await asyncio.sleep(delay_ms / 1000.0)
                 fail_reason = matched.get("fail_reason")
@@ -92,7 +95,8 @@ class CdpFaultsStateMixin:
                     return
                 status = matched.get("status")
                 if status is not None:
-                    if int(status) >= 500:
+                    status_code = as_int(status)
+                    if status_code >= 500:
                         self.send_visual_signal(None, {"fault_level": 0.85, "ttl_ms": 2200})
                     body_raw = str(matched.get("body", "")).encode("utf-8")
                     headers = [
@@ -105,7 +109,7 @@ class CdpFaultsStateMixin:
                         "Fetch.fulfillRequest",
                         {
                             "requestId": req_id,
-                            "responseCode": int(status),
+                            "responseCode": status_code,
                             "responseHeaders": headers,
                             "body": base64.b64encode(body_raw).decode("ascii"),
                         },
@@ -119,8 +123,8 @@ class CdpFaultsStateMixin:
         self._dialog_tasks.add(task)
         task.add_done_callback(self._dialog_tasks.discard)
 
-    async def set_network_faults(self, rules: list[dict[str, Any]]) -> dict[str, Any]:
-        normalized: list[dict[str, Any]] = []
+    async def set_network_faults(self, rules: list[dict[str, object]]) -> dict[str, object]:
+        normalized: list[dict[str, object]] = []
         for idx, r in enumerate(rules or []):
             if not isinstance(r, dict):
                 continue
@@ -128,10 +132,10 @@ class CdpFaultsStateMixin:
                 {
                     "id": str(r.get("id") or f"fault-{idx + 1}"),
                     "url_pattern": str(r.get("url_pattern") or "*"),
-                    "status": int(r["status"]) if r.get("status") is not None else None,
+                    "status": as_int(r["status"]) if r.get("status") is not None else None,
                     "body": str(r.get("body") or '{"error":"psycursis_injected_fault"}'),
                     "content_type": str(r.get("content_type") or "application/json"),
-                    "delay_ms": max(0, int(r.get("delay_ms", 0) or 0)),
+                    "delay_ms": max(0, as_int(r.get("delay_ms", 0) or 0)),
                     "fail_reason": str(r["fail_reason"]) if r.get("fail_reason") else None,
                     "hits": 0,
                 }
@@ -155,12 +159,12 @@ class CdpFaultsStateMixin:
         except (OSError, TimeoutError, RuntimeError) as exc:
             logger.warning("sync_fetch_interception failed: %s", exc)
 
-    async def clear_network_faults(self) -> dict[str, Any]:
+    async def clear_network_faults(self) -> dict[str, object]:
         self._fault_rules.clear()
         await self.sync_fetch_interception()
         return self.list_network_faults()
 
-    def list_network_faults(self) -> dict[str, Any]:
+    def list_network_faults(self) -> dict[str, object]:
         return {
             "active": bool(self._fault_rules),
             "rule_count": len(self._fault_rules),
@@ -168,21 +172,22 @@ class CdpFaultsStateMixin:
             "rules": list(self._fault_rules),
         }
 
-    async def capture_state(self) -> dict[str, Any]:
+    async def capture_state(self) -> dict[str, object]:
         resp = await self._eval_runtime("window.__psycursis.captureState()")
         data = self._extract_eval_value(resp)
         state = dict(data) if isinstance(data, dict) else {}
-        cookies: list[dict[str, Any]] = []
+        cookies: list[dict[str, object]] = []
         try:
             cresp = await self.send("Network.getCookies", {})
-            if isinstance(cresp.get("cookies"), list):
-                cookies = list(cresp["cookies"])
+            raw_c = cresp.get("cookies")
+            if isinstance(raw_c, list):
+                cookies = list(raw_c)
         except (OSError, TimeoutError, RuntimeError, AttributeError) as exc:
             logger.debug("capture_state Network.getCookies failed: %s", exc)
         state["cookies"] = cookies
         return state
 
-    async def restore_state(self, snap: dict[str, Any]) -> dict[str, Any]:
+    async def restore_state(self, snap: dict[str, object]) -> dict[str, object]:
         cookies = snap.get("cookies")
         if isinstance(cookies, list) and cookies:
             try:
@@ -201,7 +206,7 @@ class CdpFaultsStateMixin:
 
     async def apply_hotfix(
         self, hotfix_id: str, css_text: str = "", revert: bool = False
-    ) -> dict[str, Any]:
+    ) -> dict[str, object]:
         expr = (
             f"window.__psycursis.applyHotfix({json.dumps(hotfix_id)}, "
             f"{json.dumps(css_text)}, {json.dumps(bool(revert))})"
@@ -210,7 +215,7 @@ class CdpFaultsStateMixin:
         val = self._extract_eval_value(resp)
         return val if isinstance(val, dict) else {"ok": True}
 
-    async def a11y_audit(self, highlight: bool = True) -> dict[str, Any]:
+    async def a11y_audit(self, highlight: bool = True) -> dict[str, object]:
         expr = f"window.__psycursis.a11yAudit({json.dumps(bool(highlight))})"
         resp = await self._eval_runtime(expr)
         val = self._extract_eval_value(resp)
@@ -222,8 +227,8 @@ class CdpFaultsStateMixin:
         height: int,
         mobile: bool = False,
         color_scheme: str | None = None,
-    ) -> dict[str, Any]:
-        out: dict[str, Any] = {"width": int(width), "height": int(height), "mobile": bool(mobile)}
+    ) -> dict[str, object]:
+        out: dict[str, object] = {"width": int(width), "height": int(height), "mobile": bool(mobile)}
         self._viewport = (int(width), int(height))
         try:
             await self.send(

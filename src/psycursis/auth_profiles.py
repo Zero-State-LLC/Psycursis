@@ -11,7 +11,6 @@ import os
 import re
 import time
 from pathlib import Path
-from typing import Any
 
 from .storage import atomic_write_bytes, atomic_write_json
 
@@ -70,12 +69,19 @@ def _encrypt_payload(payload: bytes, master_key: bytes) -> dict[str, str]:
     }
 
 
-def _decrypt_payload(envelope: dict[str, Any], master_key: bytes) -> bytes:
-    salt = base64.b64decode(envelope["salt"])
-    nonce = base64.b64decode(envelope["nonce"])
-    ciphertext = base64.b64decode(envelope["ciphertext"])
-    stored_tag = base64.b64decode(envelope["tag"])
-    iters = int(envelope.get("iters") or _PBKDF2_ITERS)
+def _b64_str(value: object) -> bytes:
+    if isinstance(value, (str, bytes, bytearray)):
+        return base64.b64decode(value)
+    raise ValueError("Invalid base64 envelope field")
+
+
+def _decrypt_payload(envelope: dict[str, object], master_key: bytes) -> bytes:
+    salt = _b64_str(envelope["salt"])
+    nonce = _b64_str(envelope["nonce"])
+    ciphertext = _b64_str(envelope["ciphertext"])
+    stored_tag = _b64_str(envelope["tag"])
+    raw_iters = envelope.get("iters")
+    iters = int(raw_iters) if isinstance(raw_iters, (int, float, str)) else _PBKDF2_ITERS
     derived = hashlib.pbkdf2_hmac("sha256", master_key, salt, iters, dklen=64)
     enc_key, mac_key = derived[:32], derived[32:]
     expected_tag = hmac.new(mac_key, salt + nonce + ciphertext, hashlib.sha256).digest()
@@ -96,20 +102,20 @@ class AuthProfileStore:
     def save_profile(
         self,
         name: str,
-        session_state: dict[str, Any],
+        session_state: dict[str, object],
         *,
         passphrase: str | None = None,
-    ) -> dict[str, Any]:
+    ) -> dict[str, object]:
         clean = _clean_name(name)
         key = _resolve_key(self.base_dir, passphrase=passphrase)
         raw = json.dumps(session_state).encode("utf-8")
         enc = _encrypt_payload(raw, key)
         raw_cookies = session_state.get("cookies")
-        cookies: list[Any] = raw_cookies if isinstance(raw_cookies, list) else []
+        cookies: list[object] = raw_cookies if isinstance(raw_cookies, list) else []
         raw_ls = session_state.get("local_storage")
-        ls: dict[str, Any] = raw_ls if isinstance(raw_ls, dict) else {}
+        ls: dict[str, object] = raw_ls if isinstance(raw_ls, dict) else {}
         raw_ss = session_state.get("session_storage")
-        ss: dict[str, Any] = raw_ss if isinstance(raw_ss, dict) else {}
+        ss: dict[str, object] = raw_ss if isinstance(raw_ss, dict) else {}
         doc = {
             "schema_version": 1,
             "profile_name": clean,
@@ -130,7 +136,7 @@ class AuthProfileStore:
             "encrypted": True,
         }
 
-    def load_profile(self, name: str, *, passphrase: str | None = None) -> dict[str, Any]:
+    def load_profile(self, name: str, *, passphrase: str | None = None) -> dict[str, object]:
         clean = _clean_name(name)
         path = self._profile_path(clean)
         if not path.is_file():
@@ -143,10 +149,10 @@ class AuthProfileStore:
             raise ValueError("Corrupted auth profile payload")
         return data
 
-    def list_profiles(self) -> list[dict[str, Any]]:
+    def list_profiles(self) -> list[dict[str, object]]:
         if not self.base_dir.is_dir():
             return []
-        out: list[dict[str, Any]] = []
+        out: list[dict[str, object]] = []
         for path in sorted(self.base_dir.glob("*.enc.json")):
             try:
                 doc = json.loads(path.read_text(encoding="utf-8"))

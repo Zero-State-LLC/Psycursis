@@ -13,7 +13,6 @@ import urllib.error
 import urllib.request
 from collections.abc import Mapping, Sequence
 from pathlib import Path
-from typing import Any
 
 logger = logging.getLogger(__name__)
 
@@ -98,9 +97,9 @@ def _playwright_candidates() -> list[tuple[str, str, str]]:
     return out
 
 
-def discover_browsers() -> list[dict[str, Any]]:
+def discover_browsers() -> list[dict[str, object]]:
     """Discover installed Chromium-family browsers across Linux, macOS, Windows, Playwright, and WSL2."""
-    found: list[dict[str, Any]] = []
+    found: list[dict[str, object]] = []
     seen_paths: set[str] = set()
 
     def _add(path: str, name: str, platform_hint: str) -> None:
@@ -189,10 +188,10 @@ def discover_all_running_cdp(
     ports: Sequence[int] = range(9222, 9260),
     host: str = "127.0.0.1",
     timeout: float = 0.3,
-) -> list[dict[str, Any]]:
+) -> list[dict[str, object]]:
     """Return all reachable local CDP browser endpoints ranked by live loaded pages."""
     opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
-    candidates: list[tuple[tuple[int, int], dict[str, Any]]] = []
+    candidates: list[tuple[tuple[int, int], dict[str, object]]] = []
     for port in ports:
         url = f"http://{host}:{int(port)}/json/version"
         try:
@@ -226,7 +225,7 @@ def discover_running_cdp(
     ports: Sequence[int] = range(9222, 9230),
     host: str = "127.0.0.1",
     timeout: float = 0.35,
-) -> dict[str, Any] | None:
+) -> dict[str, object] | None:
     """Probe local ports for CDP and prefer endpoints hosting real loaded pages."""
     found = discover_all_running_cdp(ports=ports, host=host, timeout=timeout)
     return found[0] if found else None
@@ -264,7 +263,7 @@ def launch_browser_cdp(
     binary: str | None = None,
     user_data_dir: str | None = None,
     enable_gpu: bool = False,
-) -> dict[str, Any]:
+) -> dict[str, object]:
     """Launch a Chromium-family browser configured for remote CDP debugging."""
     chosen = binary
     if not chosen:
@@ -335,7 +334,7 @@ def launch_engine_cdp(
     url: str = "about:blank",
     headless: bool = True,
     enable_gpu: bool = True,
-) -> dict[str, Any]:
+) -> dict[str, object]:
     """Launch or attach a CDP endpoint for `chromium`, `lightpanda`, or `remote` engines."""
     eng = str(engine or "chromium").strip().lower()
     if eng == "remote":

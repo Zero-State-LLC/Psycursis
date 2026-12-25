@@ -16,6 +16,7 @@ from collections import deque
 from dataclasses import dataclass, field
 from typing import Any
 
+from ._types import as_float, as_int
 from .win_com import POINT, lib
 from .win_desktop import capture, shows_at
 from .win_gl import Batch, GlWindow, overlay_constant
@@ -23,6 +24,20 @@ from .win_overlay import EXCLUDE_FROM_CAPTURE, DesktopOverlay, parse_color
 
 _VP = ctypes.c_void_p
 _CORE, _LIGHT, _LIQUID, _PATHS = "02_core.js", "11_effect_light.js", "13_effect_mitosis.js", "14_effect_futures.js"
+
+
+def _as_xy(val: object) -> tuple[float, float]:
+    if isinstance(val, (tuple, list)) and len(val) == 2:
+        return (as_float(val[0]), as_float(val[1]))
+    raise TypeError(f"Expected 2-tuple point, got {type(val).__name__}")
+
+
+def _beam_seen(beam: dict[str, object]) -> bool:
+    raw_over = beam["over"]
+    if not isinstance(raw_over, (tuple, list)) or len(raw_over) != 2:
+        return True
+    pts = (_as_xy(beam["start"]), _as_xy(beam["end"]))
+    return all(not hwnd or shows_at(as_int(hwnd), *at) for hwnd, at in zip(raw_over, pts, strict=True))
 _ATLAS = 2048
 _TRAIL_POINTS = 26
 _FADE_S = 0.18
@@ -187,7 +202,7 @@ class GlowOverlay(DesktopOverlay):
     def _setup(self) -> None:
         self._things: dict[str, Sprite] = {}
         self._pulses: list[tuple[float, float, Rgb, float, float]] = []
-        self._beams: list[dict[str, Any]] = []
+        self._beams: list[dict[str, object]] = []
         self._boxes: list[tuple[float, float, float, float]] = []
         self._slots: dict[tuple[Any, ...], tuple[float, float, int, int]] = {}
         self._shelf = [2, 2, 0]  # next x, next y, height of this row
@@ -233,7 +248,7 @@ class GlowOverlay(DesktopOverlay):
 
     def _moving(self, now: float) -> bool:
         return self._stale or bool(self._pulses) or any(
-            now - b["since"] < (_PATH_REVEAL_S if b["key"] else b["seconds"]) for b in self._beams
+            now - as_float(b["since"]) < (_PATH_REVEAL_S if b["key"] else as_float(b["seconds"])) for b in self._beams
         ) or any(
             s.path is not None or s.leaves or s.alpha != (1.0 if s.seen else 0.0)
             or (s.trail and now - s.trail[-1][2] < self._trail_s) or (s.split and now - s.born < self._split_s)
@@ -270,7 +285,7 @@ class GlowOverlay(DesktopOverlay):
                 if (key == command[1] or kind == "clear" and key.startswith(command[1])) and not sprite.leaves:
                     sprite.leaves = now + _FADE_S
             if kind == "clear":
-                self._beams = [b for b in self._beams if not b["key"] or not b["key"].startswith(command[1])]
+                self._beams = [b for b in self._beams if not b["key"] or not str(b["key"]).startswith(command[1])]
                 self._boxes = []
         elif kind == "merge":
             _, prefix, x, y = command
@@ -309,7 +324,7 @@ class GlowOverlay(DesktopOverlay):
             if sprite.leaves and now >= sprite.leaves:
                 del self._things[key]
         self._pulses = [p for p in self._pulses if now - p[4] < 0.6]
-        self._beams = [b for b in self._beams if b["key"] or now - b["since"] < b["seconds"]]
+        self._beams = [b for b in self._beams if b["key"] or now - as_float(b["since"]) < as_float(b["seconds"])]
         self._stale = False
         self._sprites = {key: {"visible": s.seen} for key, s in self._things.items() if not s.leaves}
         self._draw(now)
@@ -322,8 +337,8 @@ class GlowOverlay(DesktopOverlay):
             x, y = sprite.anchor or (sprite.x, sprite.y)
             sprite.seen = not sprite.over or shows_at(sprite.over, x, y)
         for beam in self._beams:
-            seen = all(not hwnd or shows_at(hwnd, *at) for hwnd, at in zip(beam["over"], (beam["start"], beam["end"]), strict=True))
-            expired = beam["key"] and now - beam["since"] > beam["seconds"]
+            seen = _beam_seen(beam)
+            expired = bool(beam["key"]) and now - as_float(beam["since"]) > as_float(beam["seconds"])
             if seen != beam["seen"] or expired:
                 beam["seen"], self._stale = seen, True
             if expired:
@@ -367,7 +382,7 @@ class GlowOverlay(DesktopOverlay):
         boxes = array("f")
         for x, y, w, h in nearest_boxes(self._boxes, [(s.x, s.y) for s in lit], self._box_limit):
             boxes.extend((x + w / 2 - left, y + h / 2 - top, w / 2, h / 2))
-        uniforms: dict[str, Any] = {"u_rects": boxes} if boxes else {}
+        uniforms: dict[str, array[float] | None] = {"u_rects": boxes} if boxes else {}
         gl.glBindFramebuffer(0x8D40, self._light_target)
         gl.glViewport(0, 0, *_LIGHT_SIZE)
         gl.glClear(0x4000)
@@ -385,16 +400,19 @@ class GlowOverlay(DesktopOverlay):
         for beam in self._beams:
             if not beam["seen"]:
                 continue
-            passed, stays = now - beam["since"], bool(beam["key"])
-            age = min(passed, _PATH_REVEAL_S) / _PATH_REVEAL_S * 0.62 if stays else passed / beam["seconds"]
+            passed, stays = now - as_float(beam["since"]), bool(beam["key"])
+            age = min(passed, _PATH_REVEAL_S) / _PATH_REVEAL_S * 0.62 if stays else passed / as_float(beam["seconds"])
             fade = 0.72 if stays else min(1.0, (1.0 - age) * 4.0)
-            (x0, y0), (cx, cy), (x1, y1) = beam["start"], beam["middle"], beam["end"]
+            start_pt, mid_pt, end_pt = _as_xy(beam["start"]), _as_xy(beam["middle"]), _as_xy(beam["end"])
+            (x0, y0), (cx, cy), (x1, y1) = start_pt, mid_pt, end_pt
+            rgb_raw = beam["rgb"]
+            rgb_t = tuple(as_float(v) for v in rgb_raw) if isinstance(rgb_raw, (tuple, list)) else (1.0, 1.0, 1.0)
             arcs.extend((x0 - left, y0 - top, cx - left, cy - top, x1 - left, y1 - top))
-            arcs.extend((0.35 if stays else 0.9, 0.0 if stays else 1.0, *beam["rgb"], fade, age))
+            arcs.extend((0.35 if stays else 0.9, 0.0 if stays else 1.0, *rgb_t, fade, age))
             if not stays:
-                x, y = along(beam["start"], beam["middle"], beam["end"], ease(age))
+                x, y = along(start_pt, mid_pt, end_pt, ease(age))
                 for radius, alpha in ((26.0, 0.35), (7.0, 1.0)):
-                    dots.extend((x - left, y - top, radius * self._scale, -1.0, *beam["rgb"], alpha * fade))
+                    dots.extend((x - left, y - top, radius * self._scale, -1.0, *rgb_t, alpha * fade))
         self._arcs.draw(arcs, u_res=res, u_light=light, u_time=now - self._opened)
         self._circles.draw(dots, u_res=res, u_light=light)
 
@@ -467,12 +485,15 @@ class GlowOverlay(DesktopOverlay):
             self._slots[key] = (x, y, width, height)
         return self._slots[key]
 
-    def _picture_slot(self, picture: dict[str, Any]) -> None:
+    def _picture_slot(self, picture: dict[str, object]) -> None:
         key = ("picture", str(picture["id"]))
         if key not in self._slots:
-            x, y = self._reserve(picture["width"], picture["height"])
-            self._gl.patch_texture(self._atlas, x, y, picture["width"], picture["height"], picture["rgba"])
-            self._slots[key] = (x, y, picture["width"], picture["height"])
+            pw, ph = as_int(picture["width"]), as_int(picture["height"])
+            raw_rgba = picture["rgba"]
+            rgba = raw_rgba if isinstance(raw_rgba, (bytes, bytearray)) else b""
+            x, y = self._reserve(pw, ph)
+            self._gl.patch_texture(self._atlas, x, y, pw, ph, bytes(rgba))
+            self._slots[key] = (x, y, pw, ph)
 
 
 def _rgb(color: str) -> Rgb:
@@ -487,7 +508,8 @@ def _seed(key: str) -> int:
 def _backdrop_is_light() -> float:
     """1.0 when the screen is mostly bright, so that effects switch to dark ink as in the browser."""
     try:
-        rgb = capture(None, 64)["rgb"]
+        raw_rgb = capture(None, 64)["rgb"]
+        rgb = raw_rgb if isinstance(raw_rgb, (bytes, bytearray)) else b""
     except (OSError, RuntimeError):
         return 0.0
     return 1.0 if sum(rgb) / max(1, len(rgb)) > 165 else 0.0

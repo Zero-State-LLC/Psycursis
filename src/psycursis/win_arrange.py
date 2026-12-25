@@ -4,8 +4,8 @@ from __future__ import annotations
 
 import ctypes
 import time
-from typing import Any
 
+from ._types import as_int, as_list
 from .win_com import RECT, lib, make_dpi_aware
 from .win_desktop import (
     class_name,
@@ -85,9 +85,9 @@ def _is_topmost(hwnd: int) -> bool:
     return bool(fn(hwnd, -20) & 0x8)
 
 
-def remember(hwnds: list[int]) -> list[dict[str, Any]]:
+def remember(hwnds: list[int]) -> list[dict[str, object]]:
     """Note where windows are, how they are shown, and which windows lie on top of them."""
-    order = [int(w["window_id"]) for w in list_windows()]
+    order = [as_int(w["window_id"]) for w in list_windows()]
     saved = []
     for hwnd in hwnds:
         place = _placement(hwnd)
@@ -101,7 +101,7 @@ def remember(hwnds: list[int]) -> list[dict[str, Any]]:
     return saved
 
 
-def arrange(cells: dict[int, dict[str, int]]) -> list[dict[str, Any]]:
+def arrange(cells: dict[int, dict[str, int]]) -> list[dict[str, object]]:
     """Slide windows into their cells and bring them into view. The focus stays where it was."""
     make_dpi_aware()
     moving: dict[int, tuple[tuple[int, int], tuple[int, int, int, int]]] = {}
@@ -144,10 +144,10 @@ def _wait_until_normal(hwnd: int, timeout_s: float = 1.0) -> None:
         time.sleep(0.02)
 
 
-def _report(cells: dict[int, dict[str, int]], failed: dict[int, str], timeout_s: float = 1.0) -> list[dict[str, Any]]:
+def _report(cells: dict[int, dict[str, int]], failed: dict[int, str], timeout_s: float = 1.0) -> list[dict[str, object]]:
     """Say where each window really ended up. Some apps refuse to become smaller."""
     deadline = time.monotonic() + timeout_s
-    out: list[dict[str, Any]] = []
+    out: list[dict[str, object]] = []
     while True:
         out = []
         for hwnd, cell in cells.items():
@@ -161,7 +161,7 @@ def _report(cells: dict[int, dict[str, int]], failed: dict[int, str], timeout_s:
                 out.append({"window_id": hwnd, "ok": False, "error": str(exc)})
                 continue
             fits = all(abs(a - b) <= 2 for a, b in zip(frame, wanted, strict=True))
-            entry: dict[str, Any] = {"window_id": hwnd, "ok": fits, "frame": frame}
+            entry: dict[str, object] = {"window_id": hwnd, "ok": fits, "frame": frame}
             if not fits:
                 entry["error"] = f"it did not take the size and place asked for, {wanted}"
             out.append(entry)
@@ -170,14 +170,14 @@ def _report(cells: dict[int, dict[str, int]], failed: dict[int, str], timeout_s:
         time.sleep(0.05)
 
 
-def put_back(saved: list[dict[str, Any]]) -> dict[str, Any]:
+def put_back(saved: list[dict[str, object]]) -> dict[str, object]:
     """Return windows to where they were, how they were shown, and to their old layer."""
     make_dpi_aware()
     user32 = lib("user32")
     user32.SetWindowPlacement.argtypes = [_VP, _VP]
     restored, missing, failed, before = 0, [], [], foreground_window()
-    for entry in sorted(saved, key=lambda e: len(e["above"])):  # topmost first, so that layers can build on it
-        hwnd = int(entry["window_id"])
+    for entry in sorted(saved, key=lambda e: len(as_list(e["above"]))):  # topmost first, so that layers can build on it
+        hwnd = as_int(entry["window_id"])
         try:
             same = window_pid(hwnd) == entry["pid"] and class_name(hwnd) == entry["class"]
             place = _placement(hwnd)
@@ -187,16 +187,17 @@ def put_back(saved: list[dict[str, Any]]) -> dict[str, Any]:
         if not same:
             missing.append(hwnd)  # closed since, or the number now belongs to another window
             continue
-        place.normal = RECT(*entry["normal"])
+        place.normal = RECT(*(as_int(v) for v in as_list(entry["normal"])))
         # minimized stays minimized without a focus change; a normal window is shown but not activated
-        place.showCmd = {2: 7, 3: 3}.get(entry["show"], 4)
+        show_val = as_int(entry["show"])
+        place.showCmd = {2: 7, 3: 3}.get(show_val, 4)
         place.flags |= 4  # asynchronous
         user32.SetWindowPlacement(hwnd, ctypes.byref(place))
         try:
-            if entry["show"] == 1:
-                x, y, width, height = entry["rect"]
+            if show_val == 1:
+                x, y, width, height = (as_int(v) for v in as_list(entry["rect"]))
                 _set_pos(hwnd, 0, x, y, width, height, _NOZORDER)  # a snapped window is not where its placement says
-            below = [h for h in entry["above"] if h != hwnd and not is_minimized(h) and not _is_topmost(h) and window_pid(h)]
+            below = [h for h in (as_int(v) for v in as_list(entry["above"])) if h != hwnd and not is_minimized(h) and not _is_topmost(h) and window_pid(h)]
             if not _is_topmost(hwnd):
                 _set_pos(hwnd, below[-1] if below else 0, 0, 0, 0, 0, _NOMOVE | _NOSIZE)
         except OSError as exc:

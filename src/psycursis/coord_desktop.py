@@ -12,6 +12,17 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
+from ._types import (
+    as_dict,
+    as_dict_list,
+    as_float,
+    as_int,
+    as_list,
+    as_str_list,
+    opt_str,
+    opt_str_dict,
+    opt_str_list,
+)
 from .desktop_sort import DesktopSorter, build_plan, scan_folder, suggest_folder
 from .icon_places import Place, lined_up
 from .models import CursorSlot
@@ -72,9 +83,9 @@ def check_sortable(folder: Path) -> Path:
     return root
 
 
-def _places(view: dict[str, Any] | None) -> dict[str, Place]:
+def _places(view: dict[str, object] | None) -> dict[str, Place]:
     """Where each desktop icon is. Empty for a folder window, where Windows arranges the icons."""
-    return {i["path"]: (i["x"], i["y"]) for i in view["icons"] if "x" in i} if view else {}
+    return {str(i["path"]): (as_int(i["x"]), as_int(i["y"])) for i in as_dict_list(view["icons"]) if "x" in i} if view else {}
 
 
 def _shell(root: Path, fn: Callable[..., Any], *args: Any) -> Future[Any]:
@@ -126,12 +137,13 @@ def badge_places(
     return [(min(right + 150.0, end_x - _BADGE_W), first + step * n) for n in range(count)]
 
 
-def tag_place(icon: dict[str, Any], first_x: float, spacing: float) -> tuple[float, float]:
+def tag_place(icon: dict[str, object], first_x: float, spacing: float) -> tuple[float, float]:
     """Where an icon's tag goes. Close neighbours get theirs at two heights, so that both can be read."""
     if "row_end" in icon:
-        return icon["row_end"] + 8, icon["screen_y"] - 10
-    lower = spacing < 110 and round((icon["screen_x"] - first_x) / max(1.0, spacing)) % 2 == 1
-    return icon["screen_x"] - 34, icon["screen_y"] - (14 if lower else 40)
+        return as_float(icon["row_end"]) + 8, as_float(icon["screen_y"]) - 10
+    sx = as_float(icon["screen_x"])
+    lower = spacing < 110 and round((sx - first_x) / max(1.0, spacing)) % 2 == 1
+    return sx - 34, as_float(icon["screen_y"]) - (14 if lower else 40)
 
 
 class CoordinatorDesktopMixin:
@@ -142,14 +154,26 @@ class CoordinatorDesktopMixin:
     tracer: TraceRecorder
     _wait_if_paused: Callable[..., Any]
 
-    async def desktop_sort_action(self, arguments: dict[str, Any]) -> dict[str, Any]:
+    async def desktop_sort_action(self, arguments: dict[str, object]) -> dict[str, object]:
         """Run `desktop_sort` with arguments that came from a tool call."""
         for name, value in arguments.items():
             if name not in _ARGUMENTS:
                 raise ValueError(f"desktop_sort has no argument {name!r}; it takes {', '.join(_ARGUMENTS)}")
             if not isinstance(value, _ARGUMENTS[name]):
                 raise ValueError(f"desktop_sort argument {name!r} must be a {_ARGUMENTS[name][0].__name__}")
-        return await self.desktop_sort(**arguments)
+        return await self.desktop_sort(
+            str(arguments.get("mode", "plan")),
+            folder=opt_str(arguments.get("folder")),
+            plan_id=opt_str(arguments.get("plan_id")),
+            sort_id=opt_str(arguments.get("sort_id")),
+            assign=dict(opt_str_dict(arguments.get("assign")) or {}) if arguments.get("assign") is not None else None,
+            keep=opt_str_list(arguments.get("keep")),
+            include_folders=bool(arguments.get("include_folders", False)),
+            min_group=as_int(arguments.get("min_group", 2)),
+            show=bool(arguments.get("show", True)),
+            pace_ms=as_int(arguments.get("pace_ms", 220)),
+            tidy=bool(arguments.get("tidy", True)),
+        )
 
     async def desktop_sort(
         self,
@@ -165,7 +189,7 @@ class CoordinatorDesktopMixin:
         show: bool = True,
         pace_ms: int = 220,
         tidy: bool = True,
-    ) -> dict[str, Any]:
+    ) -> dict[str, object]:
         """Read, plan, apply or undo a desktop sort. Only `apply` with a `plan_id`, and `undo`, move files.
 
         With `tidy`, `apply` also closes the gaps that sorted icons leave on the desktop.
@@ -199,7 +223,7 @@ class CoordinatorDesktopMixin:
                 "not_movable": self._not_movable(root, view),
             }
         plan = build_plan(root, items, assign=assign, keep=keep or (), include_folders=include_folders, min_group=min_group)
-        plan["kept"].extend(self._not_movable(root, view))
+        as_list(plan["kept"]).extend(self._not_movable(root, view))
         await asyncio.to_thread(sorter.save_plan, plan)
         shown = self._show_preview(plan, view) if show else 0
         self.event_bus.publish("desktop_sort", {"phase": "planned", "plan_id": plan["plan_id"], "moves": plan["move_count"]})
@@ -229,7 +253,7 @@ class CoordinatorDesktopMixin:
             await asyncio.wrap_future(_shell(root, refresh_folder, str(root)))
 
     @staticmethod
-    async def _read_view(root: Path) -> dict[str, Any] | None:
+    async def _read_view(root: Path) -> dict[str, object] | None:
         """Icon positions, when this folder is the desktop or is open in Explorer."""
         if os.name != "nt":
             return None
@@ -239,23 +263,23 @@ class CoordinatorDesktopMixin:
         except (OSError, LookupError, RuntimeError):
             return None
         view["by_name"] = {
-            os.path.basename(i["path"]): i
-            for i in view["icons"]
-            if not i["virtual"] and os.path.normcase(os.path.dirname(i["path"])) == os.path.normcase(root)
+            os.path.basename(str(i["path"])): i
+            for i in as_dict_list(view["icons"])
+            if not i["virtual"] and os.path.normcase(os.path.dirname(str(i["path"]))) == os.path.normcase(root)
         }
         return view
 
     @staticmethod
-    def _not_movable(root: Path, view: dict[str, Any] | None) -> list[dict[str, str]]:
+    def _not_movable(root: Path, view: dict[str, object] | None) -> list[dict[str, str]]:
         """Icons that are on screen but not in the person's own folder."""
         if view is None:
             return []
         out = []
-        for icon in view["icons"]:
+        for icon in as_dict_list(view["icons"]):
             if icon["virtual"]:
-                out.append({"name": icon["label"], "reason": "part of Windows"})
-            elif os.path.normcase(os.path.dirname(icon["path"])) != os.path.normcase(root):
-                out.append({"name": icon["label"], "reason": "shared by all users of this PC"})
+                out.append({"name": str(icon["label"]), "reason": "part of Windows"})
+            elif os.path.normcase(os.path.dirname(str(icon["path"]))) != os.path.normcase(root):
+                out.append({"name": str(icon["label"]), "reason": "shared by all users of this PC"})
         return out
 
     def _color_for(self, lane: int) -> str:
@@ -265,56 +289,68 @@ class CoordinatorDesktopMixin:
         return slots[lane % len(slots)].color if slots else DEFAULT_CURSOR_COLORS[lane % len(DEFAULT_CURSOR_COLORS)]
 
     @staticmethod
-    def _boxes(view: dict[str, Any]) -> list[tuple[float, float, float, float]]:
+    def _boxes(view: dict[str, object]) -> list[tuple[float, float, float, float]]:
         """Where the icons are on screen: left, top, width and height."""
         return [
-            (i["screen_x"] - 26, i["screen_y"] - 26, 52, 52) for i in view["icons"] if "screen_x" in i and "row_end" not in i
+            (as_float(i["screen_x"]) - 26, as_float(i["screen_y"]) - 26, 52, 52)
+            for i in as_dict_list(view["icons"]) if "screen_x" in i and "row_end" not in i
         ]
 
-    def _show_preview(self, plan: dict[str, Any], view: dict[str, Any] | None) -> int:
+    def _show_preview(self, plan: dict[str, object], view: dict[str, object] | None) -> int:
         """Pin a tag on every icon that would move, and draw its path to the folder it would go to."""
         overlay = self._overlay(view is not None)
         if overlay is None or view is None:
             return 0
         prefix = f"{_SORT_PREFIX}{plan['root']}:"
         overlay.clear(prefix)
-        hwnd, known = view["hwnd"], view["by_name"]
-        moving = [(m, known[m["name"]]) for m in plan["moves"] if "screen_x" in known.get(m["name"], {})]
+        hwnd = as_int(view["hwnd"])
+        known = as_dict(view["by_name"])
+        plan_moves = as_dict_list(plan["moves"])
+        plan_folders = as_dict_list(plan["folders"])
+        moving = [
+            (m, icon_d) for m in plan_moves
+            if isinstance((icon_d := known.get(str(m["name"]))), dict) and "screen_x" in icon_d
+        ]
         places: list[tuple[float, float, float, float]] = [
-            (i["row_end"] if "row_end" in i else i["screen_x"] + 26, i["screen_y"] - 26, 100 if "row_end" in i else 0, 52)
+            (as_float(i["row_end"]) if "row_end" in i else as_float(i["screen_x"]) + 26, as_float(i["screen_y"]) - 26, 100 if "row_end" in i else 0, 52)
             for _m, i in moving
         ]
-        spots = badge_places(places, len(plan["folders"]), window_rect(hwnd))
-        badges = dict(zip((f["name"] for f in plan["folders"]), spots, strict=False))
-        first_x = min((i["screen_x"] for _m, i in moving), default=0.0)
-        for lane, folder in enumerate(plan["folders"]):
-            if folder["name"] in badges:
-                x, y = badges[folder["name"]]
+        spots = badge_places(places, len(plan_folders), window_rect(hwnd))
+        badges = dict(zip((str(f["name"]) for f in plan_folders), spots, strict=False))
+        first_x = min((as_float(i["screen_x"]) for _m, i in moving), default=0.0)
+        for lane, folder in enumerate(plan_folders):
+            fname = str(folder["name"])
+            if fname in badges:
+                x, y = badges[fname]
                 overlay.show(
-                    f"{prefix}folder:{lane}", f"{folder['name']}  {len(folder['items'])}", self._color_for(lane), x, y - 11,
+                    f"{prefix}folder:{lane}", f"{fname}  {len(as_list(folder['items']))}", self._color_for(lane), x, y - 11,
                     arrow=False, over=hwnd, ttl_s=_PREVIEW_S,
                 )
-        lanes = {f["name"]: n for n, f in enumerate(plan["folders"])}
+        lanes = {str(f["name"]): n for n, f in enumerate(plan_folders)}
+        spacing_x = as_float(as_list(view["spacing"])[0]) if isinstance(view.get("spacing"), (list, tuple)) else 100.0
         for move, icon in moving:
-            color, listed = self._color_for(lanes[move["folder"]]), "row_end" in icon
-            x, y = tag_place(icon, first_x, view["spacing"][0])
+            mfolder = str(move["folder"])
+            color, listed = self._color_for(lanes[mfolder]), "row_end" in icon
+            x, y = tag_place(icon, first_x, spacing_x)
+            ix, iy = as_float(icon["screen_x"]), as_float(icon["screen_y"])
             overlay.show(
-                f"{prefix}tag:{move['name']}", f"\u2192 {move['folder']}", color, x, y, arrow=False,
-                over=hwnd, anchor=(icon["screen_x"], icon["screen_y"]), ttl_s=_PREVIEW_S,
+                f"{prefix}tag:{move['name']}", f"\u2192 {mfolder}", color, x, y, arrow=False,
+                over=hwnd, anchor=(ix, iy), ttl_s=_PREVIEW_S,
             )
-            start = (icon["row_end"] + 100, icon["screen_y"]) if listed else (icon["screen_x"], icon["screen_y"])
+            start = (as_float(icon["row_end"]) + 100, iy) if listed else (ix, iy)
             overlay.beam(
-                start, badges[move["folder"]], color, key=f"{prefix}path:{move['name']}", seconds=_PREVIEW_S, over=(hwnd, hwnd)
+                start, badges[mfolder], color, key=f"{prefix}path:{move['name']}", seconds=_PREVIEW_S, over=(hwnd, hwnd)
             )
         return overlay.flush()
 
     async def _apply_sort(
-        self, sorter: DesktopSorter, plan: dict[str, Any], show: bool, pace_ms: int, tidy: bool
-    ) -> dict[str, Any]:
-        root = check_sortable(Path(plan["root"]))
+        self, sorter: DesktopSorter, plan: dict[str, object], show: bool, pace_ms: int, tidy: bool
+    ) -> dict[str, object]:
+        root = check_sortable(Path(str(plan["root"])))
         view = await self._read_view(root)
         overlay = self._overlay(show and view is not None)
-        lanes = max(1, min(len(self.slots) or 6, len(plan["folders"]) or 1))
+        plan_folders = as_dict_list(plan["folders"])
+        lanes = max(1, min(len(self.slots) or 6, len(plan_folders) or 1))
         seconds = max(0, min(2000, pace_ms)) / 1000.0
         folder_spots: dict[str, tuple[float, float]] = {}
         spots_read = asyncio.Lock()
@@ -326,36 +362,39 @@ class CoordinatorDesktopMixin:
         async def read_folder_spots() -> None:
             """New folders take a moment to appear in Explorer, so look a few times."""
             async with spots_read:
-                wanted = {f["name"] for f in plan["folders"]} - set(folder_spots)
+                wanted = {str(f["name"]) for f in plan_folders} - set(folder_spots)
                 for _ in range(8 if wanted and not folder_spots else 0):
                     now = await self._read_view(root)
-                    for name, icon in (now["by_name"] if now else {}).items():
-                        if name in wanted and "screen_x" in icon:
-                            folder_spots[name] = (icon["screen_x"], icon["screen_y"])
+                    by_name = as_dict(now["by_name"]) if now else {}
+                    for name, icon in by_name.items():
+                        if name in wanted and isinstance(icon, dict) and "screen_x" in icon:
+                            folder_spots[name] = (as_float(icon["screen_x"]), as_float(icon["screen_y"]))
                     if wanted <= set(folder_spots):
                         return
                     await asyncio.sleep(0.1)
 
-        async def before_move(lane: int, move: dict[str, Any]) -> None:
+        async def before_move(lane: int, move: dict[str, object]) -> None:
             if not await self._wait_if_paused(timeout_s=600.0):
                 raise RuntimeError("it stayed paused for 10 minutes")
-            icon = view["by_name"].get(move["from"]) if view is not None else None
-            if view is None or overlay is None or icon is None or "screen_x" not in icon:
+            mfrom = str(move["from"])
+            icon = as_dict(view["by_name"]).get(mfrom) if view is not None else None
+            if view is None or overlay is None or not isinstance(icon, dict) or "screen_x" not in icon:
                 await asyncio.sleep(0)
                 return
-            hwnd, at = view["hwnd"], (icon["screen_x"], icon["screen_y"])
+            hwnd = as_int(view["hwnd"])
+            at = (as_float(icon["screen_x"]), as_float(icon["screen_y"]))
             if not shows_at(hwnd, *at):
                 await asyncio.sleep(0)  # a window covers this icon, so do not wait for a show nobody sees
                 return
-            picture = await self._picture(root / move["from"]) if seconds else None
-            folder, color, key = move["to"].split("/", 1)[0], self._color_for(lane), f"{prefix}lane:{lane}"
+            picture = await self._picture(root / mfrom) if seconds else None
+            folder, color, key = str(move["to"]).split("/", 1)[0], self._color_for(lane), f"{prefix}lane:{lane}"
             started[:] = started or [at]
             overlay.show(
-                key, f"{labels[lane % len(labels)]}  {move['from']}", color, *at, over=hwnd, carries=picture,
+                key, f"{labels[lane % len(labels)]}  {mfrom}", color, *at, over=hwnd, carries=picture,
                 born_at=None if lane in flying else started[0],  # new cursors split off from the first one
             )
             flying.add(lane)
-            overlay.hide(f"{prefix}tag:{move['from']}")
+            overlay.hide(f"{prefix}tag:{mfrom}")
             await asyncio.gather(read_folder_spots(), asyncio.sleep(seconds / 2))
             overlay.pulse(*at, color, over=hwnd)
             if folder in folder_spots:
@@ -385,10 +424,14 @@ class CoordinatorDesktopMixin:
                 overlay.clear(prefix)
         result["cursors"] = lanes
         if tidy and view is not None and view["on_grid"] and result["status"] == "done" and result["moved"]:
-            before, new = _places(view), result["created_folders"]
+            before, new = _places(view), as_str_list(result["created_folders"])
+            failed_names = {str(f["name"]) for f in as_dict_list(result["failed"])}
             result["icons_lined_up"] = await self._arrange_icons(
-                root, set(new), {m["name"] for m in plan["moves"]} - {f["name"] for f in result["failed"]},
-                lambda now: lined_up(before, _places(now), [now["by_name"][n]["path"] for n in new], tuple(now["spacing"])),
+                root, set(new), {str(m["name"]) for m in as_dict_list(plan["moves"])} - failed_names,
+                lambda now: lined_up(
+                    before, _places(now), [str(as_dict(as_dict(now["by_name"])[n])["path"]) for n in new],
+                    (as_int(as_list(now["spacing"])[0]), as_int(as_list(now["spacing"])[1])),
+                ),
             )
         if result["moved"]:
             result["undo"] = f"Call undo with sort_id {result['sort_id']!r} to put everything back."
@@ -397,7 +440,7 @@ class CoordinatorDesktopMixin:
         return result
 
     @staticmethod
-    async def _picture(path: Path) -> dict[str, Any] | None:
+    async def _picture(path: Path) -> dict[str, object] | None:
         """The icon a cursor carries. It is only decoration, so a problem with it stops nothing."""
         if os.name != "nt":
             return None
@@ -407,25 +450,25 @@ class CoordinatorDesktopMixin:
             return None
 
     async def _arrange_icons(
-        self, root: Path, present: set[str], absent: set[str], goal: Callable[[dict[str, Any]], dict[str, Place]]
+        self, root: Path, present: set[str], absent: set[str], goal: Callable[[dict[str, object]], dict[str, Place]]
     ) -> int:
         """Put icons on their spots once Explorer shows the files as they are now. Returns how many are there."""
         for _ in range(20):
             view = await self._read_view(root)
             if view is None or not view["placeable"]:
                 return 0
-            if present <= set(view["by_name"]) and not absent & set(view["by_name"]):
+            if present <= set(as_dict(view["by_name"])) and not absent & set(as_dict(view["by_name"])):
                 return await asyncio.wrap_future(submit_com(place_icons, goal(view)))
             await asyncio.sleep(0.15)  # it still shows an older state
         return 0
 
-    async def _undo_sort(self, sorter: DesktopSorter, sort_id: str | None) -> dict[str, Any]:
+    async def _undo_sort(self, sorter: DesktopSorter, sort_id: str | None) -> dict[str, object]:
         result = await asyncio.to_thread(sorter.undo, sort_id)
-        root, names = Path(result["root"]), set(result.pop("restored_names"))
-        old = {path: (spot[0], spot[1]) for path, spot in result.pop("positions").items()}
+        root, names = Path(str(result["root"])), set(as_str_list(result.pop("restored_names")))
+        old = {k: (as_int(as_list(spot)[0]), as_int(as_list(spot)[1])) for k, spot in as_dict(result.pop("positions")).items()}
         await self._refresh(root)
         result["icons_repositioned"] = (
-            await self._arrange_icons(root, names, set(result["removed_folders"]), lambda _now: old) if old else 0
+            await self._arrange_icons(root, names, set(as_str_list(result["removed_folders"])), lambda _now: old) if old else 0
         )
         self.tracer.record("desktop_sort_undo", {"sort_id": result["sort_id"], "restored": result["restored"]})
         self.event_bus.publish("desktop_sort", {"phase": "undone", "sort_id": result["sort_id"]})

@@ -136,7 +136,7 @@ _SELECTORS_JS = """((list) => {
 class Expectation:
     """What the page should show after an action. Every condition must hold."""
 
-    conditions: dict[str, Any]
+    conditions: dict[str, object]
     timeout_ms: int = DEFAULT_TIMEOUT_MS
 
 
@@ -186,7 +186,7 @@ async def check_page_first(cdp: Any, wanted: Iterable[Expectation]) -> None:
 
 async def _look(
     cdp: Any, wanted: Expectation, ref: str | None, *, full: bool, timeout_s: float = _LOOK_TIMEOUT_S
-) -> dict[str, Any] | None:
+) -> dict[str, object] | None:
     """Read the page once. None means that it could not answer, for example while it navigates."""
     want = {k: v for k, v in wanted.conditions.items() if k != "change"}
     call = f"{_PROBE_JS}({json.dumps(want)},{json.dumps(ref)},{json.dumps(full)})"
@@ -194,8 +194,9 @@ async def _look(
     return value if isinstance(value, dict) else None
 
 
-def _unmet(look: dict[str, Any], before: dict[str, Any] | None, wanted: Expectation) -> dict[str, str]:
-    missing = {str(k): str(v) for k, v in (look.get("why") or {}).items()}
+def _unmet(look: dict[str, object], before: dict[str, object] | None, wanted: Expectation) -> dict[str, str]:
+    raw_why = look.get("why")
+    missing = {str(k): str(v) for k, v in (raw_why.items() if isinstance(raw_why, dict) else ())}
     if "change" in wanted.conditions and before is not None:
         keys = ("url", "text_sig", "controls_sig")
         if all(look.get(k) == before.get(k) for k in keys):
@@ -216,15 +217,20 @@ def _extra_lines(lines: Iterable[str], other: Iterable[str]) -> list[str]:
     return extra if more <= 0 else [*extra[:_MAX_LINES], f"... and {more} more"]
 
 
-def _describe_changes(before: dict[str, Any] | None, after: dict[str, Any] | None) -> dict[str, Any]:
+def _describe_changes(before: dict[str, object] | None, after: dict[str, object] | None) -> dict[str, object]:
     if after is None:
         return {"page": "not responding"}
     old = before or {}
-    changes: dict[str, Any] = {}
+    changes: dict[str, object] = {}
     if after.get("url") != old.get("url"):
         changes["url"] = after.get("url")
     for name, one, two in (("appeared", after, old), ("gone", old, after)):
-        extra = _extra_lines(one.get("lines") or [], two.get("lines") or [])
+        one_lines = one.get("lines")
+        two_lines = two.get("lines")
+        extra = _extra_lines(
+            [str(s) for s in one_lines] if isinstance(one_lines, list) else [],
+            [str(s) for s in two_lines] if isinstance(two_lines, list) else [],
+        )
         if extra:
             changes[name] = extra
     if not changes and after.get("controls_sig") != old.get("controls_sig"):
@@ -232,7 +238,7 @@ def _describe_changes(before: dict[str, Any] | None, after: dict[str, Any] | Non
     return changes
 
 
-def _problems(cdp: Any) -> dict[str, list[dict[str, Any]]]:
+def _problems(cdp: Any) -> dict[str, list[dict[str, object]]]:
     return {
         "dialogs": list(cdp.dialog_events),
         "page_errors": list(cdp.console_errors),
@@ -243,11 +249,11 @@ def _problems(cdp: Any) -> dict[str, list[dict[str, Any]]]:
 async def run_checked(
     cdp: Any,
     wanted: Expectation,
-    act: Callable[[], Awaitable[dict[str, Any]]],
+    act: Callable[[], Awaitable[dict[str, object]]],
     *,
     ref: str | None = None,
     leaves_page: bool = False,
-) -> tuple[dict[str, Any], dict[str, Any]]:
+) -> tuple[dict[str, object], dict[str, object]]:
     """Run `act` once and report whether the page then showed what was expected.
 
     The action is never repeated: a second click could buy twice. `leaves_page` is for navigation,
@@ -288,11 +294,12 @@ async def run_checked(
     waited_ms = round((time.monotonic() - started) * 1000)
 
     after = await _look(cdp, wanted, ref, full=True)
-    check: dict[str, Any] = {"ok": not missing, "waited_ms": waited_ms}
+    check: dict[str, object] = {"ok": not missing, "waited_ms": waited_ms}
     if missing:
         check["missing"] = missing
     # A condition that already held says nothing about this action, so the caller must know.
-    already = [k for k, met in ((before or {}).get("met") or {}).items() if met]
+    raw_met = (before or {}).get("met")
+    already = [k for k, met in (raw_met.items() if isinstance(raw_met, dict) else ()) if met]
     if already:
         check["already_true"] = already
     check["changes"] = _describe_changes(before, after)

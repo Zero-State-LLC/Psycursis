@@ -42,7 +42,7 @@ class CuaDriverBackend(CursorBackend):
         self.command = list(command) if command is not None else None
         self._proc: asyncio.subprocess.Process | None = None
         self._reader_task: asyncio.Task[None] | None = None
-        self._pending: dict[int, asyncio.Future[dict[str, Any]]] = {}
+        self._pending: dict[int, asyncio.Future[dict[str, object]]] = {}
         self._write_lock = asyncio.Lock()
         self._next_id = 1
         self._sdk_driver: Any = None
@@ -137,9 +137,10 @@ class CuaDriverBackend(CursorBackend):
         )
         await self._notify("notifications/initialized", {})
         tools_resp = await self._rpc("tools/list", {})
+        raw_tools = tools_resp.get("tools", [])
         self._tools = {
             str(tool["name"])
-            for tool in tools_resp.get("tools", [])
+            for tool in (raw_tools if isinstance(raw_tools, list) else [])
             if isinstance(tool, dict) and "name" in tool
         }
 
@@ -190,27 +191,27 @@ class CuaDriverBackend(CursorBackend):
                     fut.set_exception(RuntimeError("cua-driver stdio stream closed"))
             self._pending.clear()
 
-    async def _write_json(self, payload: dict[str, Any]) -> None:
+    async def _write_json(self, payload: dict[str, object]) -> None:
         assert self._proc is not None and self._proc.stdin is not None
         data = (json.dumps(payload) + "\n").encode("utf-8")
         async with self._write_lock:
             self._proc.stdin.write(data)
             await self._proc.stdin.drain()
 
-    async def _notify(self, method: str, params: dict[str, Any]) -> None:
+    async def _notify(self, method: str, params: dict[str, object]) -> None:
         await self._write_json({"jsonrpc": "2.0", "method": method, "params": params})
 
-    async def _rpc(self, method: str, params: dict[str, Any]) -> dict[str, Any]:
+    async def _rpc(self, method: str, params: dict[str, object]) -> dict[str, object]:
         req_id = self._next_id
         self._next_id += 1
         loop = asyncio.get_running_loop()
-        fut: asyncio.Future[dict[str, Any]] = loop.create_future()
+        fut: asyncio.Future[dict[str, object]] = loop.create_future()
         self._pending[req_id] = fut
         await self._write_json({"jsonrpc": "2.0", "id": req_id, "method": method, "params": params})
         return await fut
 
     @staticmethod
-    def _unwrap_mcp_result(tool: str, resp: dict[str, Any]) -> dict[str, Any]:
+    def _unwrap_mcp_result(tool: str, resp: dict[str, object]) -> dict[str, object]:
         content = resp.get("content")
         text_payload: str | None = None
         if isinstance(content, list) and len(content) == 1:
@@ -229,7 +230,7 @@ class CuaDriverBackend(CursorBackend):
         return resp
 
     @staticmethod
-    def _unwrap_sdk_result(tool: str, res: Any) -> dict[str, Any]:
+    def _unwrap_sdk_result(tool: str, res: Any) -> dict[str, object]:
         text = getattr(res, "text", None)
         if getattr(res, "is_error", False):
             raise RuntimeError(f"cua-driver SDK tool {tool!r} failed: {text or res}")
@@ -241,7 +242,7 @@ class CuaDriverBackend(CursorBackend):
                 return {"text": text}
         return res if isinstance(res, dict) else {"result": res}
 
-    async def _call_tool(self, tool: str, args: dict[str, Any]) -> dict[str, Any]:
+    async def _call_tool(self, tool: str, args: dict[str, object]) -> dict[str, object]:
         if self.active_transport is None:
             await self.start()
         if self.active_transport == "sdk":
@@ -295,8 +296,8 @@ class CuaDriverBackend(CursorBackend):
             self._sdk_driver = None
         self.active_transport = None
 
-    async def ensure_session(self, slot: CursorSlot) -> dict[str, Any]:
-        info: dict[str, Any] = {
+    async def ensure_session(self, slot: CursorSlot) -> dict[str, object]:
+        info: dict[str, object] = {
             "cursor_id": slot.cursor_id,
             "session": slot.session_name,
             "ready": True,
@@ -331,8 +332,8 @@ class CuaDriverBackend(CursorBackend):
         return info
 
     @staticmethod
-    def _window_ids(target: TargetWindow) -> dict[str, Any]:
-        extra: dict[str, Any] = {}
+    def _window_ids(target: TargetWindow) -> dict[str, object]:
+        extra: dict[str, object] = {}
         if target.pid is not None:
             extra["pid"] = target.pid
         if target.window_id is not None:
@@ -346,9 +347,9 @@ class CuaDriverBackend(CursorBackend):
         x: float,
         y: float,
         delivery_mode: str = "background",
-    ) -> dict[str, Any]:
+    ) -> dict[str, object]:
         del delivery_mode  # move_cursor schema does not accept delivery_mode
-        args: dict[str, Any] = {
+        args: dict[str, object] = {
             "session": slot.session_name,
             "cursor_id": slot.cursor_id,
             "target": target.to_cua_target(),
@@ -367,8 +368,8 @@ class CuaDriverBackend(CursorBackend):
         clicks: int = 1,
         element_token: str | None = None,
         delivery_mode: str = "background",
-    ) -> dict[str, Any]:
-        args: dict[str, Any] = {
+    ) -> dict[str, object]:
+        args: dict[str, object] = {
             "session": slot.session_name,
             "cursor_id": slot.cursor_id,
             "target": target.to_cua_target(),
@@ -392,9 +393,9 @@ class CuaDriverBackend(CursorBackend):
         y: float,
         button: str = "left",
         delivery_mode: str = "background",
-    ) -> dict[str, Any]:
+    ) -> dict[str, object]:
         del delivery_mode  # mouse_button_down schema does not accept delivery_mode
-        args: dict[str, Any] = {
+        args: dict[str, object] = {
             "session": slot.session_name,
             "cursor_id": slot.cursor_id,
             "x": x,
@@ -412,9 +413,9 @@ class CuaDriverBackend(CursorBackend):
         y: float,
         button: str = "left",
         delivery_mode: str = "background",
-    ) -> dict[str, Any]:
+    ) -> dict[str, object]:
         del delivery_mode  # mouse_button_up schema does not accept delivery_mode
-        args: dict[str, Any] = {
+        args: dict[str, object] = {
             "session": slot.session_name,
             "cursor_id": slot.cursor_id,
             "x": x,
@@ -436,8 +437,8 @@ class CuaDriverBackend(CursorBackend):
         duration_ms: int = 250,
         button: str = "left",
         delivery_mode: str = "background",
-    ) -> dict[str, Any]:
-        args: dict[str, Any] = {
+    ) -> dict[str, object]:
+        args: dict[str, object] = {
             "session": slot.session_name,
             "cursor_id": slot.cursor_id,
             "target": target.to_cua_target(),
@@ -462,7 +463,7 @@ class CuaDriverBackend(CursorBackend):
         dx: float = 0.0,
         dy: float = 0.0,
         delivery_mode: str = "background",
-    ) -> dict[str, Any]:
+    ) -> dict[str, object]:
         if dy > 0:
             direction = "down"
         elif dy < 0:
@@ -476,7 +477,7 @@ class CuaDriverBackend(CursorBackend):
         magnitude = max(abs(dx), abs(dy))
         amount = max(1, min(50, int(round(magnitude / 40.0)) if magnitude > 0 else 3))
 
-        args: dict[str, Any] = {
+        args: dict[str, object] = {
             "session": slot.session_name,
             "cursor_id": slot.cursor_id,
             "target": target.to_cua_target(),
@@ -497,8 +498,8 @@ class CuaDriverBackend(CursorBackend):
         text: str,
         element_token: str | None = None,
         delivery_mode: str = "background",
-    ) -> dict[str, Any]:
-        args: dict[str, Any] = {
+    ) -> dict[str, object]:
+        args: dict[str, object] = {
             "session": slot.session_name,
             "target": target.to_cua_target(),
             "delivery_mode": delivery_mode,
@@ -516,12 +517,12 @@ class CuaDriverBackend(CursorBackend):
         element_token: str,
         value: str,
         delivery_mode: str = "background",
-    ) -> dict[str, Any]:
+    ) -> dict[str, object]:
         if "set_value" not in self._tools:
             return await self.type_text(
                 slot, target, value, element_token=element_token, delivery_mode=delivery_mode
             )
-        args: dict[str, Any] = {
+        args: dict[str, object] = {
             "session": slot.session_name,
             "delivery_mode": delivery_mode,
             "element_token": element_token,
@@ -537,8 +538,8 @@ class CuaDriverBackend(CursorBackend):
         include_screenshot: bool = False,
         tree_format: str = "elements",
         since: str | None = None,
-    ) -> dict[str, Any]:
-        args: dict[str, Any] = {
+    ) -> dict[str, object]:
+        args: dict[str, object] = {
             "session": slot.session_name,
             "include_screenshot": include_screenshot,
             "tree_format": tree_format,
@@ -552,7 +553,7 @@ class CuaDriverBackend(CursorBackend):
         self,
         slots_and_drags: list[tuple[CursorSlot, DragSpec]],
         target: TargetWindow,
-    ) -> dict[str, Any]:
+    ) -> dict[str, object]:
         if "parallel_mouse_drag" not in self._tools:
             raise NotImplementedError("cua-driver did not advertise parallel_mouse_drag")
         if len(slots_and_drags) < 2:

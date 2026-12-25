@@ -9,6 +9,7 @@ import math
 import time
 from typing import TYPE_CHECKING, Any
 
+from ._types import as_float, as_int, as_list
 from .models import CursorSlot, TargetWindow
 from .native_bridge import (
     beltrami_abc_3d,
@@ -55,7 +56,7 @@ class CoordinatorVisionMixin:
 
     def native_engine_status(
         self, run_bench: bool = False, cursors: int = 64, frames: int = 40
-    ) -> dict[str, Any]:
+    ) -> dict[str, object]:
         """Return Rust native `libpsycursis_core` status and optional micro-benchmark."""
         if run_bench:
             res = run_native_benchmark(cursors=cursors, frames=frames)
@@ -72,14 +73,14 @@ class CoordinatorVisionMixin:
 
     async def swarm_physics_plan(
         self,
-        targets: list[dict[str, Any]],
+        targets: list[dict[str, object]],
         steps: int = 4,
         repulsion_radius: float = 44.0,
         step_fraction: float = 0.4,
         apply: bool = False,
         target: TargetWindow | None = None,
         mode: str = "boids",
-    ) -> dict[str, Any]:
+    ) -> dict[str, object]:
         """Plan collision-free Boids (or opt-in nematic dispersion) cursor trajectories."""
         if not self.slots:
             raise RuntimeError("Cursor pool is empty — call pool_init first")
@@ -88,7 +89,7 @@ class CoordinatorVisionMixin:
             raise ValueError(f"Unsupported swarm_physics_plan mode: {mode!r} (expected 'boids' or 'nematic')")
         resolved = self._resolve_target(target)
         slots = list(self.slots.values())
-        cur_state: list[dict[str, Any]] = []
+        cur_state: list[dict[str, object]] = []
         for s in slots:
             lease = self.leases.get(s.cursor_id)
             lb = lease.bounds.to_dict() if (lease is not None and lease.bounds is not None and not lease.is_expired()) else None
@@ -106,11 +107,11 @@ class CoordinatorVisionMixin:
         nematic_energy = 0.0
         nematic_headings: list[float] = []
         if norm_mode == "nematic":
-            positions = [(float(s["x"]), float(s["y"])) for s in cur_state]
+            positions = [(as_float(s["x"]), as_float(s["y"])) for s in cur_state]
             nematic_headings = [
                 math.atan2(
-                    float(targets[i].get("y", positions[i][1])) - positions[i][1],
-                    float(targets[i].get("x", positions[i][0])) - positions[i][0],
+                    as_float(targets[i].get("y", positions[i][1])) - positions[i][1],
+                    as_float(targets[i].get("x", positions[i][0])) - positions[i][0],
                 )
                 if i < len(targets) and isinstance(targets[i], dict)
                 else 0.0
@@ -121,9 +122,11 @@ class CoordinatorVisionMixin:
             for _ in range(total_steps):
                 step_res = nematic_dispersion_step(positions, nematic_headings, strength=strength, dt=dt)
                 backend = str(step_res["backend"])
-                positions = list(step_res["positions"])
-                nematic_headings = list(step_res["headings"])
-                nematic_energy = float(step_res["energy"])
+                raw_pos = step_res["positions"]
+                positions = [(float(px), float(py)) for px, py in raw_pos] if isinstance(raw_pos, list) else positions
+                raw_hd = step_res["headings"]
+                nematic_headings = [float(h) for h in raw_hd] if isinstance(raw_hd, list) else nematic_headings
+                nematic_energy = as_float(step_res["energy"])
                 pos = [{"x": float(px), "y": float(py)} for px, py in positions]
                 trajectory.append(pos)
                 for i, p in enumerate(pos):
@@ -139,8 +142,9 @@ class CoordinatorVisionMixin:
                     step_fraction=step_fraction,
                 )
                 backend = str(step_res["backend"])
-                pos = step_res["positions"]
-                trajectory.append(pos)
+                raw_p = step_res["positions"]
+                pos = [p for p in as_list(raw_p) if isinstance(p, dict)] if isinstance(raw_p, list) else []
+                trajectory.append([{str(k): as_float(v) for k, v in p.items()} for p in pos])
                 for i, p in enumerate(pos):
                     cur_state[i]["x"] = p["x"]
                     cur_state[i]["y"] = p["y"]
@@ -156,13 +160,13 @@ class CoordinatorVisionMixin:
             {"cursor_id": cur_state[i]["cursor_id"], "x": cur_state[i]["x"], "y": cur_state[i]["y"]}
             for i in range(len(cur_state))
         ]
-        ev_data: dict[str, Any] = {
+        ev_data: dict[str, object] = {
             "backend": backend,
             "cursor_count": len(cur_state),
             "steps": total_steps,
             "applied": bool(apply),
         }
-        out: dict[str, Any] = {
+        out: dict[str, object] = {
             "backend": backend,
             "cursor_count": len(cur_state),
             "steps": total_steps,
@@ -209,7 +213,7 @@ class CoordinatorVisionMixin:
         delay_ms: int = 250,
         threshold: int = 24,
         cell_size: int = 16,
-    ) -> dict[str, Any]:
+    ) -> dict[str, object]:
         """Detect System-0 visual motion hotspots between two PNG frames or live CDP screenshots."""
         from .vision import load_image_rgb
 
@@ -244,7 +248,7 @@ class CoordinatorVisionMixin:
         min_score: float = 0.75,
         click: bool = False,
         target: TargetWindow | None = None,
-    ) -> dict[str, Any]:
+    ) -> dict[str, object]:
         """Locate a visual template patch inside a screen frame (Rust-accelerated) and optionally click it."""
         from .vision import load_image_rgb
 
@@ -256,12 +260,12 @@ class CoordinatorVisionMixin:
             scr_rgb, sw, sh = load_image_rgb(b64_png=shot_b64)
 
         res = native_locate_template(scr_rgb, sw, sh, tpl_rgb, tw, th)
-        res["matched"] = bool(res.get("found")) and float(res.get("score", 0.0)) >= float(min_score)
+        res["matched"] = bool(res.get("found")) and as_float(res.get("score", 0.0)) >= float(min_score)
         res["clicked"] = False
         if click and res["matched"]:
             cid = cursor_id or (next(iter(self.slots.keys()), None))
             if cid is not None:
-                res["click_result"] = await self.click(cid, x=float(res["cx"]), y=float(res["cy"]), target=target)
+                res["click_result"] = await self.click(cid, x=as_float(res["cx"]), y=as_float(res["cy"]), target=target)
                 res["clicked"] = True
         self.event_bus.publish(
             "vision_locate",
@@ -282,7 +286,7 @@ class CoordinatorVisionMixin:
         cursor_id: str | None = None,
         click: bool = False,
         target: TargetWindow | None = None,
-    ) -> dict[str, Any]:
+    ) -> dict[str, object]:
         """Predict future intercept coordinates of a moving visual patch via Rust optical flow."""
         from .vision import load_image_rgb
 
@@ -309,7 +313,7 @@ class CoordinatorVisionMixin:
             cid = cursor_id or next(iter(self.slots.keys()), None)
             if cid is not None:
                 res["click_result"] = await self.click(
-                    cid, x=float(res["pred_x"]), y=float(res["pred_y"]), target=target
+                    cid, x=as_float(res["pred_x"]), y=as_float(res["pred_y"]), target=target
                 )
                 res["clicked"] = True
         self.event_bus.publish(
@@ -323,7 +327,7 @@ class CoordinatorVisionMixin:
         width: int = 640,
         height: int = 360,
         include_png_b64: bool = True,
-    ) -> dict[str, Any]:
+    ) -> dict[str, object]:
         """Composite all active cursors + Co-Op Shield to a transparent PNG via Rust RGBA compositor."""
         from .vision import encode_rgba_png
 
@@ -343,8 +347,10 @@ class CoordinatorVisionMixin:
             "active": self.human_bubble.active,
         }
         rendered = native_render_overlay(width, height, cursors, bubble=bubble)
-        png = encode_rgba_png(rendered["rgba_bytes"], rendered["width"], rendered["height"])
-        out: dict[str, Any] = {
+        rgba_raw = rendered["rgba_bytes"]
+        rgba = rgba_raw if isinstance(rgba_raw, (bytes, bytearray)) else b""
+        png = encode_rgba_png(bytes(rgba), as_int(rendered["width"]), as_int(rendered["height"]))
+        out: dict[str, object] = {
             "backend": rendered["backend"],
             "width": rendered["width"],
             "height": rendered["height"],
@@ -363,7 +369,7 @@ class CoordinatorVisionMixin:
         include_screenshot: bool = False,
         tree_format: str = "elements",
         since: str | None = None,
-    ) -> dict[str, Any]:
+    ) -> dict[str, object]:
         resolved = self._resolve_target(target)
         if cursor_id is not None:
             slot = self._resolve_slot(cursor_id)
@@ -391,7 +397,7 @@ class CoordinatorVisionMixin:
         image_b_path: str | None = None,
         image_a_b64: str | None = None,
         image_b_b64: str | None = None,
-    ) -> dict[str, Any]:
+    ) -> dict[str, object]:
         from .vision import load_image_rgb
 
         if image_a_path or image_a_b64:
@@ -472,7 +478,7 @@ class CoordinatorVisionMixin:
         image_b64: str | None = None,
         auto_poll: bool = False,
         interval_ms: int = 500,
-    ) -> dict[str, Any]:
+    ) -> dict[str, object]:
         from .vision import load_image_rgb
 
         act = str(action or "status").lower()
@@ -522,7 +528,7 @@ class CoordinatorVisionMixin:
         apply: bool = False,
         target: TargetWindow | None = None,
         style: str = "min_jerk",
-    ) -> dict[str, Any]:
+    ) -> dict[str, object]:
         """Plan (and optionally execute) a minimum-jerk or Beltrami 3D-projected curved trajectory."""
         norm_style = str(style or "min_jerk").strip().lower()
         if norm_style not in {"min_jerk", "beltrami"}:
@@ -574,7 +580,7 @@ class CoordinatorVisionMixin:
                 math.hypot(waypoints[i]["x"] - waypoints[i - 1]["x"], waypoints[i]["y"] - waypoints[i - 1]["y"])
                 for i in range(1, len(waypoints))
             )
-            plan: dict[str, Any] = {
+            plan: dict[str, object] = {
                 "backend": "beltrami_abc_3d",
                 "abi_version": None,
                 "steps": n_pts,
@@ -595,7 +601,8 @@ class CoordinatorVisionMixin:
                 avoid_y=ay,
                 avoid_radius=ar,
             )
-        waypoints = plan["waypoints"]
+        raw_wp = plan["waypoints"]
+        waypoints = [w for w in raw_wp if isinstance(w, dict)] if isinstance(raw_wp, list) else []
         applied = False
         if apply and waypoints:
             resolved = self._resolve_target(target)
@@ -606,7 +613,7 @@ class CoordinatorVisionMixin:
                     await asyncio.sleep(min(delay_s, 0.05))
             applied = True
 
-        result: dict[str, Any] = {
+        result: dict[str, object] = {
             "ok": True,
             "cursor_id": cursor_id,
             "start": {"x": round(start_x, 3), "y": round(start_y, 3)},

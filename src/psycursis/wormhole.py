@@ -37,7 +37,7 @@ def encode_file_artifact(
     dest_filename: str | None = None,
     max_bytes: int = DEFAULT_MAX_FILE_BYTES,
     chunk_bytes: int = DEFAULT_CHUNK_BYTES,
-) -> dict[str, Any]:
+) -> dict[str, object]:
     """Read a regular file, enforce size bounds, chunk in base64, and attach SHA-256 digest."""
     path = Path(source_path)
     if not path.is_file():
@@ -84,13 +84,13 @@ def _allowed_artifact_roots(allowed_roots: Sequence[str | Path] | None = None) -
 
 
 def materialize_file_artifact(
-    artifact: dict[str, Any],
+    artifact: dict[str, object],
     *,
     dest_dir: str | Path | None = None,
     dest_filename: str | None = None,
     max_bytes: int = DEFAULT_MAX_FILE_BYTES,
     allowed_roots: Sequence[str | Path] | None = None,
-) -> dict[str, Any]:
+) -> dict[str, object]:
     """Decode, verify SHA-256, sanitize filename, and write a teleported file artifact safely."""
     if not isinstance(artifact, dict) or artifact.get("kind") != "file_artifact":
         raise ValueError("Invalid wormhole file_artifact payload")
@@ -158,7 +158,7 @@ def _is_sensitive_key(name: str) -> bool:
     return any(tok in low for tok in _SENSITIVE_STORAGE_KEYS)
 
 
-def sanitize_session_summary(session_payload: Any) -> dict[str, Any]:
+def sanitize_session_summary(session_payload: Any) -> dict[str, object]:
     """Return a redacted summary of a session payload without exposing raw cookie/token values."""
     if not isinstance(session_payload, dict):
         return {"type": type(session_payload).__name__, "cookies": 0, "local_storage_keys": [], "session_storage_keys": []}
@@ -205,8 +205,8 @@ class WormholeHub:
 
     def __init__(self, max_queue_per_channel: int = 256) -> None:
         self._max_queue = max(8, int(max_queue_per_channel))
-        self._channels: dict[str, dict[str, Any]] = {}
-        self._queues: dict[str, deque[dict[str, Any]]] = {}
+        self._channels: dict[str, dict[str, object]] = {}
+        self._queues: dict[str, deque[dict[str, object]]] = {}
         self._packets_transferred: int = 0
         self._bytes_transferred: int = 0
 
@@ -216,8 +216,8 @@ class WormholeHub:
         source: str = "",
         dest: str = "",
         payload_type: str = "auto",
-        metadata: dict[str, Any] | None = None,
-    ) -> dict[str, Any]:
+        metadata: dict[str, object] | None = None,
+    ) -> dict[str, object]:
         cid = str(channel_id).strip()
         if not cid:
             raise ValueError("channel_id must be non-empty")
@@ -256,9 +256,9 @@ class WormholeHub:
         source: str = "",
         dest: str = "",
         dest_node: str | None = None,
-    ) -> dict[str, Any]:
+    ) -> dict[str, object]:
         ch = self.open_channel(channel_id, source=source, dest=dest, payload_type=payload_type)
-        cid = ch["channel_id"]
+        cid = str(ch["channel_id"])
         inferred = str(payload_type or "auto")
         if inferred == "auto":
             if isinstance(value, dict) and value.get("kind") == "file_artifact":
@@ -289,8 +289,10 @@ class WormholeHub:
         self._packets_transferred += 1
         self._bytes_transferred += nbytes
         meta = self._channels[cid]
-        meta["packets"] = int(meta["packets"]) + 1
-        meta["bytes"] = int(meta["bytes"]) + nbytes
+        prev_packets = meta["packets"]
+        prev_bytes = meta["bytes"]
+        meta["packets"] = (int(prev_packets) if isinstance(prev_packets, (int, float, str)) else 0) + 1
+        meta["bytes"] = (int(prev_bytes) if isinstance(prev_bytes, (int, float, str)) else 0) + nbytes
         meta["updated_at"] = packet["ts"]
         return {
             "seq": packet["seq"],
@@ -305,13 +307,13 @@ class WormholeHub:
             "queued": len(self._queues[cid]),
         }
 
-    def pull(self, channel_id: str, consumer: str = "", limit: int = 1) -> list[dict[str, Any]]:
+    def pull(self, channel_id: str, consumer: str = "", limit: int = 1) -> list[dict[str, object]]:
         cid = str(channel_id).strip()
         q = self._queues.get(cid)
         if not q:
             return []
         take = max(1, int(limit))
-        items: list[dict[str, Any]] = []
+        items: list[dict[str, object]] = []
         for _ in range(min(take, len(q))):
             pkt = q.popleft()
             if consumer:
@@ -321,8 +323,8 @@ class WormholeHub:
             self._channels[cid]["updated_at"] = time.time()
         return items
 
-    def list_channels(self) -> list[dict[str, Any]]:
-        out: list[dict[str, Any]] = []
+    def list_channels(self) -> list[dict[str, object]]:
+        out: list[dict[str, object]] = []
         for cid, meta in self._channels.items():
             out.append({**meta, "queued": len(self._queues.get(cid, ()))})
         return out
@@ -339,7 +341,7 @@ class WormholeHub:
         ch_score = len(self._channels) / 4.0
         return round(min(1.0, max(c_score, ch_score)), 3)
 
-    def stats(self, active_cursors: int = 0) -> dict[str, Any]:
+    def stats(self, active_cursors: int = 0) -> dict[str, object]:
         return {
             "active_channels": len(self._channels),
             "active_links": sum(1 for c in self._channels.values() if c.get("source") and c.get("dest")),

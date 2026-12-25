@@ -31,7 +31,7 @@ _executors: dict[int, ThreadPoolExecutor] = {}
 _executor_lock = threading.Lock()
 _uia_start = threading.Lock()
 _uia_ready: list[bool] = []
-_libs: dict[str, Any] = {}
+_libs: dict[str, object] = {}
 _protos: dict[tuple[Any, ...], Any] = {}
 
 
@@ -142,7 +142,7 @@ class ComScope:
     """Holds the interface pointers made during one task and releases them together."""
 
     def __init__(self) -> None:
-        self._held: list[Any] = []
+        self._held: list[object] = []
 
     def __enter__(self) -> ComScope:
         return self
@@ -191,7 +191,7 @@ def take_bstr(raw: int | None) -> str:
         oleaut.SysFreeString(raw)
 
 
-def picture_of(path: str, size: int = 48) -> dict[str, Any] | None:
+def picture_of(path: str, size: int = 48) -> dict[str, object] | None:
     """The icon or thumbnail Explorer shows for a file, as straight RGBA, or None if it has none."""
     shell32, gdi32, user32 = lib("shell32"), lib("gdi32"), lib("user32")
     shell32.SHCreateItemFromParsingName.argtypes = [ctypes.c_wchar_p, _VP, _VP, _VP]
@@ -384,18 +384,21 @@ def _listed_places(hwnd: int) -> dict[str, dict[str, int]]:
         seen: dict[str, list[dict[str, int]]] = {}
         for element in tree.elements:
             if element["role"] == "listitem":
-                left, top, width, height = element["screen"]
+                raw_screen = element["screen"]
+                if not isinstance(raw_screen, (tuple, list)) or len(raw_screen) != 4:
+                    continue
+                left, top, width, height = (int(v) for v in raw_screen)
                 place = {"screen_x": left + min(48, width // 2), "screen_y": top + min(40, height // 2)}
                 if width > 4 * height:  # a row in a list, where the end is free and the start holds the name
                     place["row_end"] = left + width
-                seen.setdefault(element["name"], []).append(place)
+                seen.setdefault(str(element["name"]), []).append(place)
     finally:
         tree.close()
     # With file extensions hidden, two items can look the same. Point at neither rather than guess.
     return {name: spots[0] for name, spots in seen.items() if len(spots) == 1}
 
 
-def read_icons(folder: str | None = None) -> dict[str, Any]:
+def read_icons(folder: str | None = None) -> dict[str, object]:
     """List every icon in the view with its name, path and place on screen. Changes nothing.
 
     `x` and `y`, which `place_icons` accepts, exist only on the desktop. `screen_x` and `screen_y` are
@@ -418,7 +421,7 @@ def read_icons(folder: str | None = None) -> dict[str, Any]:
                 break  # the view shrank while it was being read
             try:
                 attrs = view.attributes(pidl)
-                icon: dict[str, Any] = {
+                icon: dict[str, object] = {
                     "label": view.name(pidl),
                     "path": view.name(pidl, _SHGDN_FORPARSING),
                     "virtual": not attrs & _SFGAO_FILESYSTEM,
@@ -457,7 +460,7 @@ def place_icons(goal: dict[str, tuple[int, int]]) -> int:
 
 
 def _put_icons(view: _IconView, goal: dict[str, tuple[int, int]]) -> int:
-    icons: dict[str, Any] = {}
+    icons: dict[str, object] = {}
     size = RECT()
     lib("user32").GetClientRect(_VP(view.hwnd), ctypes.byref(size))
     if view.flags() & _FWF_AUTOARRANGE:
@@ -530,10 +533,10 @@ class UiTree:
 
     def __init__(self, hwnd: int, limit: int = 300) -> None:
         self.hwnd = hwnd
-        self.elements: list[dict[str, Any]] = []
+        self.elements: list[dict[str, object]] = []
         self.truncated = False
         self._scope = ComScope()
-        self._pointers: list[Any] = []
+        self._pointers: list[object] = []
         try:
             self._read(limit)
         except BaseException:
@@ -581,7 +584,7 @@ class UiTree:
         com_call(element, index, (_VP,), ctypes.byref(out))
         return take_bstr(out.value)
 
-    def _describe(self, element: Any) -> dict[str, Any] | None:
+    def _describe(self, element: Any) -> dict[str, object] | None:
         rect = RECT()
         com_call(element, 75, (_VP,), ctypes.byref(rect), what="CachedBoundingRectangle")
         width, height = rect.right - rect.left, rect.bottom - rect.top
@@ -594,7 +597,7 @@ class UiTree:
         value = "" if password else self._cached_value(element)
         if not name and not value and not automation_id and role in {"pane", "group", "custom", "image", "text"}:
             return None  # layout containers only add noise
-        info: dict[str, Any] = {
+        info: dict[str, object] = {
             "role": role,
             "name": name[:200],
             "enabled": bool(self._cached_int(element, 60)),

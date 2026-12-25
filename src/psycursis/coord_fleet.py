@@ -42,7 +42,7 @@ class CoordinatorFleetMixin:
         max_file_bytes: int = DEFAULT_MAX_FILE_BYTES,
         upload_dest_ref: str | None = None,
         target: TargetWindow | None = None,
-    ) -> dict[str, Any]:
+    ) -> dict[str, object]:
         """Open a wormhole between cursors, windows, or fleet nodes and teleport typed payloads."""
         src = self._resolve_slot(source_cursor_id)
         dst = self._resolve_slot(dest_cursor_id)
@@ -110,11 +110,11 @@ class CoordinatorFleetMixin:
             except (OSError, TimeoutError, RuntimeError, ValueError, TypeError, KeyError, AttributeError) as exc:
                 logger.debug("Source portal visual failed for %s: %s", src.cursor_id, exc)
 
-        relay_result: dict[str, Any] | None = None
-        session_imported: dict[str, Any] | None = None
-        file_materialized: dict[str, Any] | None = None
+        relay_result: dict[str, object] | None = None
+        session_imported: dict[str, object] | None = None
+        file_materialized: dict[str, object] | None = None
         pasted = False
-        paste_res: dict[str, Any] | None = None
+        paste_res: dict[str, object] | None = None
 
         if dest_node:
             relay_result = await self.mesh.relay_wormhole(
@@ -204,8 +204,8 @@ class CoordinatorFleetMixin:
         retry_failover: bool = True,
         required_tag: str | None = None,
         tool_name: str | None = None,
-        calls: list[dict[str, Any]] | None = None,
-    ) -> dict[str, Any]:
+        calls: list[dict[str, object]] | None = None,
+    ) -> dict[str, object]:
         """Manage or fan out authenticated capacity-weighted calls across FleetMesh."""
         if action == "register":
             if not name or not url:
@@ -248,11 +248,11 @@ class CoordinatorFleetMixin:
         max_browsers: int = 10,
         tags: list[str] | None = None,
         tool_name: str | None = None,
-        calls: list[dict[str, Any]] | None = None,
+        calls: list[dict[str, object]] | None = None,
         urls: list[str] | None = None,
         strategy: str = "capacity",
         retry_failover: bool = True,
-    ) -> dict[str, Any]:
+    ) -> dict[str, object]:
         """Provision, scale, health-check, and fan out across 20-30+ browsers on 1..N machines."""
         act = str(action or "status").strip().lower()
         if act == "status":
@@ -339,7 +339,7 @@ class CoordinatorFleetMixin:
             return {"requested_browsers": total, "allocation": alloc, "dispatch": dispatch_res}
         if act == "fanout":
             tname = tool_name or ("cdp_navigate" if urls else "pool_status")
-            arg_list: list[dict[str, Any]] = (
+            arg_list: list[dict[str, object]] = (
                 calls if calls is not None else ([{"url": u} for u in urls] if urls else [{}])
             )
             return await self.mesh.dispatch_tool(

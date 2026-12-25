@@ -4,7 +4,8 @@ from __future__ import annotations
 
 from dataclasses import asdict, dataclass, field
 from enum import Enum
-from typing import Any
+
+from ._types import as_float, as_int
 
 
 class BackendTier(str, Enum):
@@ -47,16 +48,16 @@ class TargetWindow:
             return f"app:{self.app}"
         return "desktop:primary"
 
-    def to_cua_target(self) -> dict[str, Any]:
+    def to_cua_target(self) -> dict[str, object]:
         """Convert to the cua-driver `target` parameter shape."""
         if self.pid is not None:
-            target: dict[str, Any] = {"kind": "window", "pid": self.pid}
+            target: dict[str, object] = {"kind": "window", "pid": self.pid}
             if self.window_id is not None:
                 target["window_id"] = self.window_id
             return target
         return {"kind": "desktop", "display_id": "primary"}
 
-    def to_dict(self) -> dict[str, Any]:
+    def to_dict(self) -> dict[str, object]:
         return {
             "pid": self.pid,
             "window_id": self.window_id,
@@ -66,12 +67,12 @@ class TargetWindow:
         }
 
     @classmethod
-    def from_dict(cls, data: dict[str, Any] | None) -> TargetWindow | None:
+    def from_dict(cls, data: dict[str, object] | None) -> TargetWindow | None:
         if not data:
             return None
         return cls(
-            pid=int(data["pid"]) if data.get("pid") is not None else None,
-            window_id=int(data["window_id"]) if data.get("window_id") is not None else None,
+            pid=as_int(data["pid"]) if data.get("pid") is not None else None,
+            window_id=as_int(data["window_id"]) if data.get("window_id") is not None else None,
             app=str(data["app"]) if data.get("app") is not None else None,
             cdp_url=str(data["cdp_url"]) if data.get("cdp_url") is not None else None,
         )
@@ -106,14 +107,14 @@ class RegionBounds:
         }
 
     @classmethod
-    def from_dict(cls, data: dict[str, Any] | None) -> RegionBounds | None:
+    def from_dict(cls, data: dict[str, object] | None) -> RegionBounds | None:
         if not data:
             return None
         return cls(
-            x=float(data["x"]),
-            y=float(data["y"]),
-            width=float(data["width"]),
-            height=float(data["height"]),
+            x=as_float(data["x"]),
+            y=as_float(data["y"]),
+            width=as_float(data["width"]),
+            height=as_float(data["height"]),
         )
 
 
@@ -138,7 +139,7 @@ class CursorLease:
         current = _time.time() if now is None else now
         return current >= self.expires_at
 
-    def to_dict(self) -> dict[str, Any]:
+    def to_dict(self) -> dict[str, object]:
         return {
             "cursor_id": self.cursor_id,
             "owner": self.owner,
@@ -167,7 +168,7 @@ class CursorSlot:
     owner: str | None = None
     cdp_target_id: str | None = None
 
-    def to_dict(self) -> dict[str, Any]:
+    def to_dict(self) -> dict[str, object]:
         return asdict(self)
 
 
@@ -184,19 +185,19 @@ class DragSpec:
     duration_ms: int = 250
     button: str = "left"
 
-    def to_dict(self) -> dict[str, Any]:
+    def to_dict(self) -> dict[str, object]:
         return asdict(self)
 
     @classmethod
-    def from_dict(cls, data: dict[str, Any]) -> DragSpec:
+    def from_dict(cls, data: dict[str, object]) -> DragSpec:
         return cls(
             cursor_id=str(data["cursor_id"]),
-            from_x=float(data["from_x"]),
-            from_y=float(data["from_y"]),
-            to_x=float(data["to_x"]),
-            to_y=float(data["to_y"]),
-            steps=max(1, int(data.get("steps", 12))),
-            duration_ms=max(0, int(data.get("duration_ms", 250))),
+            from_x=as_float(data["from_x"]),
+            from_y=as_float(data["from_y"]),
+            to_x=as_float(data["to_x"]),
+            to_y=as_float(data["to_y"]),
+            steps=max(1, as_int(data.get("steps", 12))),
+            duration_ms=max(0, as_int(data.get("duration_ms", 250))),
             button=str(data.get("button", "left")),
         )
 
@@ -215,7 +216,7 @@ class Capabilities:
     parallel_drag_mode: str
     notes: list[str] = field(default_factory=list)
 
-    def to_dict(self) -> dict[str, Any]:
+    def to_dict(self) -> dict[str, object]:
         return asdict(self)
 
 
@@ -235,20 +236,20 @@ class SwarmTuning:
     max_elements_per_snapshot: int = 120
     wait_poll_ms: int = 120
 
-    def to_dict(self) -> dict[str, Any]:
+    def to_dict(self) -> dict[str, object]:
         return asdict(self)
 
-    def merged(self, overrides: dict[str, Any]) -> SwarmTuning:
-        data = self.to_dict()
-        for key, val in overrides.items():
-            if key in data and val is not None:
-                cur = data[key]
-                if isinstance(cur, bool):
-                    data[key] = bool(val)
-                elif isinstance(cur, int):
-                    data[key] = int(val)
-                elif isinstance(cur, float):
-                    data[key] = float(val)
-                else:
-                    data[key] = str(val)
-        return SwarmTuning(**data)
+    def merged(self, overrides: dict[str, object]) -> SwarmTuning:
+        return SwarmTuning(
+            preset=str(overrides["preset"]) if overrides.get("preset") is not None else self.preset,
+            confidence_threshold=as_float(overrides["confidence_threshold"]) if overrides.get("confidence_threshold") is not None else self.confidence_threshold,
+            stuck_threshold=as_int(overrides["stuck_threshold"]) if overrides.get("stuck_threshold") is not None else self.stuck_threshold,
+            drag_steps=as_int(overrides["drag_steps"]) if overrides.get("drag_steps") is not None else self.drag_steps,
+            drag_duration_ms=as_int(overrides["drag_duration_ms"]) if overrides.get("drag_duration_ms") is not None else self.drag_duration_ms,
+            move_steps=as_int(overrides["move_steps"]) if overrides.get("move_steps") is not None else self.move_steps,
+            move_duration_ms=as_int(overrides["move_duration_ms"]) if overrides.get("move_duration_ms") is not None else self.move_duration_ms,
+            snapshot_ttl_ms=as_int(overrides["snapshot_ttl_ms"]) if overrides.get("snapshot_ttl_ms") is not None else self.snapshot_ttl_ms,
+            max_actions_per_cursor=as_int(overrides["max_actions_per_cursor"]) if overrides.get("max_actions_per_cursor") is not None else self.max_actions_per_cursor,
+            max_elements_per_snapshot=as_int(overrides["max_elements_per_snapshot"]) if overrides.get("max_elements_per_snapshot") is not None else self.max_elements_per_snapshot,
+            wait_poll_ms=as_int(overrides["wait_poll_ms"]) if overrides.get("wait_poll_ms") is not None else self.wait_poll_ms,
+        )

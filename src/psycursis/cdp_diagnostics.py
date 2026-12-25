@@ -41,11 +41,11 @@ def _safe_int(value: Any, default: int = 0) -> int:
         return default
 
 
-def _as_dict(value: Any) -> dict[str, Any]:
+def _as_dict(value: Any) -> dict[str, object]:
     return value if isinstance(value, dict) else {}
 
 
-def _as_list(value: Any) -> list[Any]:
+def _as_list(value: Any) -> list[object]:
     return value if isinstance(value, list) else []
 
 
@@ -97,8 +97,8 @@ def _extract_css_props(style_obj: Any) -> dict[str, str]:
     return props
 
 
-def _extract_cdp_matched_rules(resp: Any, *, max_rules: int = 40) -> list[dict[str, Any]]:
-    rules: list[dict[str, Any]] = []
+def _extract_cdp_matched_rules(resp: Any, *, max_rules: int = 40) -> list[dict[str, object]]:
+    rules: list[dict[str, object]] = []
     if not isinstance(resp, dict):
         return rules
     inline_props = _extract_css_props(resp.get("inlineStyle"))
@@ -126,7 +126,7 @@ def _extract_cdp_matched_rules(resp: Any, *, max_rules: int = 40) -> list[dict[s
     return rules
 
 
-async def capture_cdp_heap(cdp: Any, *, collect_gc: bool = False) -> dict[str, Any]:
+async def capture_cdp_heap(cdp: Any, *, collect_gc: bool = False) -> dict[str, object]:
     """Inspect JS heap, DOM node count, event listeners, and documents via CDP."""
     if collect_gc:
         try:
@@ -165,7 +165,7 @@ async def capture_cdp_heap(cdp: Any, *, collect_gc: bool = False) -> dict[str, A
     }
 
 
-async def capture_cdp_trace(cdp: Any, *, duration_ms: int = 1200) -> dict[str, Any]:
+async def capture_cdp_trace(cdp: Any, *, duration_ms: int = 1200) -> dict[str, object]:
     """Capture a short CDP Performance trace + metric delta (falls back cleanly when unsupported)."""
     dur = max(100, min(8000, int(duration_ms)))
     tracing_ok = False
@@ -223,7 +223,7 @@ async def capture_cdp_trace(cdp: Any, *, duration_ms: int = 1200) -> dict[str, A
     }
 
 
-async def inspect_css_cascade(cdp: Any, selector: str) -> dict[str, Any]:
+async def inspect_css_cascade(cdp: Any, selector: str) -> dict[str, object]:
     """Inspect computed styles, bounding rect, hit-test occlusion, and matched CSS rules for a selector."""
     sel_js = json.dumps(selector)
     props_js = json.dumps(list(_COMPUTED_STYLE_PROPS))
@@ -302,7 +302,7 @@ async def inspect_css_cascade(cdp: Any, selector: str) -> dict[str, Any]:
             "error": err or "invalid_eval_result",
         }
     if not data.get("found"):
-        out: dict[str, Any] = {
+        out: dict[str, object] = {
             "ok": data.get("error") is None,
             "found": False,
             "selector": selector,
@@ -318,7 +318,7 @@ async def inspect_css_cascade(cdp: Any, selector: str) -> dict[str, Any]:
             out["error"] = str(data["error"])
         return out
 
-    matched_rules: list[dict[str, Any]] = []
+    matched_rules: list[dict[str, object]] = []
     rule_source = "none"
     try:
         try:
@@ -419,9 +419,9 @@ async def inspect_css_cascade(cdp: Any, selector: str) -> dict[str, Any]:
     }
 
 
-async def analyze_lcp_and_cls(cdp: Any) -> dict[str, Any]:
+async def analyze_lcp_and_cls(cdp: Any) -> dict[str, object]:
     """Collect LCP, CLS (with top shifted sources), long-task blocking time, and paint timings."""
-    empty_result: dict[str, Any] = {
+    empty_result: dict[str, object] = {
         "ok": False,
         "lcp": {"ms": 0.0, "element": "", "tag": "", "text": "", "url": "", "size": 0},
         "cls": {"score": 0.0, "shift_count": 0, "top_shifts": []},
@@ -517,7 +517,7 @@ async def analyze_lcp_and_cls(cdp: Any) -> dict[str, Any]:
     raw_lt = _as_dict(data.get("long_tasks"))
     raw_paint = _as_dict(data.get("paint"))
     raw_shifts = _as_list(raw_cls.get("top_shifts"))
-    top_shifts: list[dict[str, Any]] = []
+    top_shifts: list[dict[str, object]] = []
     for s in raw_shifts[:5]:
         if isinstance(s, dict):
             top_shifts.append(
@@ -555,9 +555,9 @@ async def analyze_lcp_and_cls(cdp: Any) -> dict[str, Any]:
     }
 
 
-def summarize_network_waterfall(entries: list[dict[str, Any]]) -> dict[str, Any]:
+def summarize_network_waterfall(entries: list[dict[str, object]]) -> dict[str, object]:
     """Summarize PerformanceResourceTiming and/or CDP network request dicts into a waterfall digest."""
-    normalized: list[dict[str, Any]] = []
+    normalized: list[dict[str, object]] = []
     by_type: dict[str, int] = {}
     by_status: dict[str, int] = {}
     failed_requests = 0
@@ -617,8 +617,8 @@ def summarize_network_waterfall(entries: list[dict[str, Any]]) -> dict[str, Any]
             slow_requests += 1
         total_kb += transfer_kb
 
-    top_slowest = sorted(normalized, key=lambda item: item["duration_ms"], reverse=True)[:5]
-    top_largest = sorted(normalized, key=lambda item: item["transfer_kb"], reverse=True)[:5]
+    top_slowest = sorted(normalized, key=lambda item: _safe_float(item["duration_ms"]), reverse=True)[:5]
+    top_largest = sorted(normalized, key=lambda item: _safe_float(item["transfer_kb"]), reverse=True)[:5]
     return {
         "total_requests": len(normalized),
         "failed_requests": failed_requests,
@@ -632,12 +632,12 @@ def summarize_network_waterfall(entries: list[dict[str, Any]]) -> dict[str, Any]
 
 
 def build_diagnostic_findings(
-    perf_tab: dict[str, Any],
+    perf_tab: dict[str, object],
     *,
-    css_info: dict[str, Any] | None = None,
-    lcp_cls: dict[str, Any] | None = None,
-    waterfall: dict[str, Any] | None = None,
-    heap: dict[str, Any] | None = None,
+    css_info: dict[str, object] | None = None,
+    lcp_cls: dict[str, object] | None = None,
+    waterfall: dict[str, object] | None = None,
+    heap: dict[str, object] | None = None,
 ) -> list[dict[str, str]]:
     """Produce deterministic, graded, actionable diagnostic findings from collected DevTools data."""
     findings: list[dict[str, str]] = []
@@ -748,7 +748,8 @@ def build_diagnostic_findings(
             )
         total_kb = _safe_float(waterfall.get("total_transfer_kb"))
         slow_count = _safe_int(waterfall.get("slow_requests"))
-        top_slowest = waterfall.get("top_slowest") if isinstance(waterfall.get("top_slowest"), list) else []
+        raw_slowest = waterfall.get("top_slowest")
+        top_slowest = raw_slowest if isinstance(raw_slowest, list) else []
         slow_detail = ""
         if top_slowest and isinstance(top_slowest[0], dict) and top_slowest[0].get("url"):
             slow_detail = f" (slowest: {top_slowest[0]['url']} at {_safe_float(top_slowest[0].get('duration_ms')):.0f}ms)"

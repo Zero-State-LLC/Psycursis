@@ -49,7 +49,7 @@ class _PsyBootstrapCi(ctypes.Structure):
     ]
 
 
-def optional_math_ffi_specs() -> list[tuple[str, list[Any], Any]]:
+def optional_math_ffi_specs() -> list[tuple[str, list[object], Any]]:
     """Return optional additive C-ABI specs for Kerr, Beltrami, and Tier 1+2 coherence symbols."""
     return [
         ("psy_kerr_horizon_radius", [ctypes.c_double, ctypes.c_double], ctypes.c_double),
@@ -407,7 +407,7 @@ def step_coherence_ascent(
     dt: float = 0.05,
     *,
     force_python: bool = False,
-) -> dict[str, Any]:
+) -> dict[str, object]:
     """Advance S^1 phase-oscillator state along exact free-capital gradient ascent."""
     n = len(phases)
     e_count = n * (n - 1) // 2
@@ -582,7 +582,7 @@ def nematic_dispersion_step(
     dt: float = 0.1,
     *,
     force_python: bool = False,
-) -> dict[str, Any]:
+) -> dict[str, object]:
     """Run one convex nematic spatial dispersion and heading alignment step."""
     n = min(len(positions), len(headings))
     if n == 0:

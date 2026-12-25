@@ -366,7 +366,9 @@ def build_mcp_config(args: argparse.Namespace) -> dict[str, object]:
     )
     if args.cdp_url and args.cdp_mode == "hybrid":
         # Preserve historical explicit --cdp-mode inclusion when --cdp-url is passed.
-        entry["args"].extend(["--cdp-mode", args.cdp_mode])
+        entry_args = entry["args"]
+        if isinstance(entry_args, list):
+            entry_args.extend(["--cdp-mode", args.cdp_mode])
     return {"mcpServers": {"psycursis": entry}}
 
 
@@ -483,8 +485,9 @@ async def _configure_fleet(args: argparse.Namespace, coordinator: MultiCursorCoo
                 contexts_per_browser=int(getattr(args, "contexts_per_browser", 5)),
                 headless=bool(args.headless),
             )
-            if not args.cdp_url and st.get("cdp_urls"):
-                args.cdp_url = str(st["cdp_urls"][0])
+            raw_urls = st.get("cdp_urls")
+            if not args.cdp_url and isinstance(raw_urls, list) and raw_urls:
+                args.cdp_url = str(raw_urls[0])
                 coordinator.default_target = TargetWindow(cdp_url=args.cdp_url)
             sys.stderr.write(
                 f"[psycursis] Worker fleet ready: {st['total_browsers']} browsers "

@@ -11,6 +11,7 @@ import urllib.parse
 import urllib.request
 from typing import Any
 
+from ._types import as_int, opt_str
 from .backends.cdp_ws import _is_local_host
 
 _MCP_PROTO_VERSION = "2025-11-25"
@@ -20,7 +21,7 @@ def _http_get_json_auth(
     url: str,
     timeout: float = 3.0,
     auth_token: str | None = None,
-) -> dict[str, Any]:
+) -> dict[str, object]:
     parsed = urllib.parse.urlparse(url)
     headers: dict[str, str] = {"Accept": "application/json"}
     if auth_token:
@@ -36,10 +37,10 @@ def _http_get_json_auth(
 
 def _post_json_rpc(
     url: str,
-    payload: dict[str, Any],
+    payload: dict[str, object],
     timeout: float = 8.0,
     auth_token: str | None = None,
-) -> dict[str, Any]:
+) -> dict[str, object]:
     parsed = urllib.parse.urlparse(url)
     body = json.dumps(payload).encode("utf-8")
     headers: dict[str, str] = {
@@ -58,20 +59,21 @@ def _post_json_rpc(
         return dict(json.loads(resp.read().decode("utf-8")))
 
 
-def _public_node(node: dict[str, Any]) -> dict[str, Any]:
+def _public_node(node: dict[str, object]) -> dict[str, object]:
     """Strip secret auth_token before returning node descriptors."""
+    raw_tags = node.get("tags")
     return {
         "name": node["name"],
         "url": node["url"],
         "weight": node["weight"],
         "max_browsers": node["max_browsers"],
-        "tags": list(node.get("tags") or ()),
+        "tags": list(raw_tags) if isinstance(raw_tags, (list, tuple)) else [],
         "has_auth": bool(node.get("auth_token")),
         "healthy": bool(node.get("healthy", True)),
         "latency_ms": node.get("latency_ms"),
         "available_slots": node.get("available_slots", node["max_browsers"]),
         "active_browsers": node.get("active_browsers", 0),
-        "consecutive_failures": int(node.get("consecutive_failures", 0)),
+        "consecutive_failures": as_int(node.get("consecutive_failures", 0)),
     }
 
 
@@ -129,7 +131,7 @@ class FleetMesh:
         allowed_hosts: set[str] | list[str] | None = None,
         allow_insecure_remote_token: bool = False,
     ) -> None:
-        self._nodes: dict[str, dict[str, Any]] = {}
+        self._nodes: dict[str, dict[str, object]] = {}
         if allowed_hosts is not None:
             self.allowed_hosts: set[str] | None = {
                 str(h).strip().lower() for h in allowed_hosts if str(h).strip()
@@ -150,7 +152,7 @@ class FleetMesh:
         max_browsers: int = 10,
         tags: list[str] | tuple[str, ...] | None = None,
         allow_insecure_remote_token: bool | None = None,
-    ) -> dict[str, Any]:
+    ) -> dict[str, object]:
         node_name = str(name)
         tok = (auth_token.strip() or None) if isinstance(auth_token, str) else None
         allow_insecure = (
@@ -165,7 +167,7 @@ class FleetMesh:
             allow_insecure_remote_token=allow_insecure,
         )
         cap = max(1, int(max_browsers))
-        node: dict[str, Any] = {
+        node: dict[str, object] = {
             "name": node_name,
             "url": clean,
             "weight": max(1, int(weight)),
@@ -184,31 +186,31 @@ class FleetMesh:
     def remove_node(self, name: str) -> bool:
         return self._nodes.pop(str(name), None) is not None
 
-    def get_raw_node(self, name: str) -> dict[str, Any] | None:
+    def get_raw_node(self, name: str) -> dict[str, object] | None:
         return self._nodes.get(str(name))
 
-    def list_nodes(self, include_secrets: bool = False) -> list[dict[str, Any]]:
+    def list_nodes(self, include_secrets: bool = False) -> list[dict[str, object]]:
         if include_secrets:
             return list(self._nodes.values())
         return [_public_node(n) for n in self._nodes.values()]
 
-    def _eligible_nodes(self, required_tag: str | None = None) -> list[dict[str, Any]]:
+    def _eligible_nodes(self, required_tag: str | None = None) -> list[dict[str, object]]:
         nodes = list(self._nodes.values())
         if required_tag:
-            nodes = [n for n in nodes if required_tag in (n.get("tags") or ())]
+            nodes = [n for n in nodes if isinstance((ts := n.get("tags")), (list, tuple)) and required_tag in ts]
         healthy = [n for n in nodes if n.get("healthy", True)]
         return healthy if healthy else nodes
 
     def _pick_node(
         self,
-        pool: list[dict[str, Any]],
+        pool: list[dict[str, object]],
         idx: int,
         strategy: str,
-    ) -> dict[str, Any]:
+    ) -> dict[str, object]:
         if strategy == "capacity" and len(pool) > 1:
             # Smooth interleaved weighted round-robin so consecutive calls spread across nodes.
             quotas = [
-                max(1, min(32, max(int(n.get("weight") or 1), int(n.get("available_slots") or 1))))
+                max(1, min(32, max(as_int(n.get("weight") or 1), as_int(n.get("available_slots") or 1))))
                 for n in pool
             ]
             # Normalize by gcd so equal-capacity nodes strictly alternate (w1, w2, w1, w2).
@@ -216,7 +218,7 @@ class FleetMesh:
             for q in quotas[1:]:
                 g = math.gcd(g, q)
             quotas = [max(1, q // g) for q in quotas]
-            schedule: list[dict[str, Any]] = []
+            schedule: list[dict[str, object]] = []
             max_q = max(quotas)
             for layer in range(max_q):
                 for n, q in zip(pool, quotas):
@@ -226,17 +228,17 @@ class FleetMesh:
                 return schedule[idx % len(schedule)]
         return pool[idx % len(pool)]
 
-    async def health_check(self, timeout: float = 3.0) -> dict[str, Any]:
+    async def health_check(self, timeout: float = 3.0) -> dict[str, object]:
         raw_nodes = list(self._nodes.values())
 
-        async def _probe(node: dict[str, Any]) -> dict[str, Any]:
+        async def _probe(node: dict[str, object]) -> dict[str, object]:
             t0 = time.monotonic()
             try:
                 data = await asyncio.to_thread(
                     _http_get_json_auth,
                     f"{node['url']}/health",
                     timeout,
-                    node.get("auth_token"),
+                    opt_str(node.get("auth_token")),
                 )
                 dt = round((time.monotonic() - t0) * 1000.0, 2)
                 node["healthy"] = True
@@ -251,7 +253,7 @@ class FleetMesh:
                 return {**_public_node(node), "health": data}
             except Exception as exc:
                 node["healthy"] = False
-                node["consecutive_failures"] = int(node.get("consecutive_failures", 0)) + 1
+                node["consecutive_failures"] = as_int(node.get("consecutive_failures", 0)) + 1
                 return {**_public_node(node), "error": str(exc)}
 
         results = list(await asyncio.gather(*(_probe(n) for n in raw_nodes))) if raw_nodes else []
@@ -265,12 +267,12 @@ class FleetMesh:
     async def dispatch_tool(
         self,
         tool_name: str,
-        arguments_list: list[dict[str, Any]] | None = None,
+        arguments_list: list[dict[str, object]] | None = None,
         timeout: float = 8.0,
         strategy: str = "capacity",
         retry_failover: bool = True,
         required_tag: str | None = None,
-    ) -> dict[str, Any]:
+    ) -> dict[str, object]:
         if not self._nodes:
             raise RuntimeError(
                 "FleetMesh has no registered nodes (use mesh_dispatch action='register')"
@@ -283,7 +285,7 @@ class FleetMesh:
         strat = str(strategy or "capacity").lower()
 
         if strat == "broadcast":
-            targets: list[tuple[int, dict[str, Any], dict[str, Any]]] = []
+            targets: list[tuple[int, dict[str, object], dict[str, object]]] = []
             seq = 0
             for args in calls:
                 for node in pool:
@@ -297,9 +299,9 @@ class FleetMesh:
 
         async def _call_one(
             rpc_id: int,
-            primary: dict[str, Any],
-            args: dict[str, Any],
-        ) -> dict[str, Any]:
+            primary: dict[str, object],
+            args: dict[str, object],
+        ) -> dict[str, object]:
             rpc = {
                 "jsonrpc": "2.0",
                 "id": rpc_id,
@@ -318,7 +320,7 @@ class FleetMesh:
                         f"{node['url']}/mcp",
                         rpc,
                         timeout,
-                        node.get("auth_token"),
+                        opt_str(node.get("auth_token")),
                     )
                     node["healthy"] = True
                     node["consecutive_failures"] = 0
@@ -333,7 +335,7 @@ class FleetMesh:
                 except Exception as exc:
                     last_err = str(exc)
                     node["healthy"] = False
-                    node["consecutive_failures"] = int(node.get("consecutive_failures", 0)) + 1
+                    node["consecutive_failures"] = as_int(node.get("consecutive_failures", 0)) + 1
                     if not retry_failover:
                         break
             return {
@@ -360,9 +362,9 @@ class FleetMesh:
         self,
         node_name: str,
         tool_name: str,
-        arguments: dict[str, Any] | None = None,
+        arguments: dict[str, object] | None = None,
         timeout: float = 8.0,
-    ) -> dict[str, Any]:
+    ) -> dict[str, object]:
         """Dispatch one MCP tool call directly to a named registered node."""
         node = self._nodes.get(str(node_name))
         if node is None:
@@ -379,14 +381,14 @@ class FleetMesh:
                 f"{node['url']}/mcp",
                 rpc,
                 timeout,
-                node.get("auth_token"),
+                opt_str(node.get("auth_token")),
             )
             node["healthy"] = True
             node["consecutive_failures"] = 0
             return {"node": node["name"], "url": node["url"], "ok": True, "response": resp}
         except Exception as exc:
             node["healthy"] = False
-            node["consecutive_failures"] = int(node.get("consecutive_failures", 0)) + 1
+            node["consecutive_failures"] = as_int(node.get("consecutive_failures", 0)) + 1
             return {"node": node["name"], "url": node["url"], "ok": False, "error": str(exc)}
 
     async def relay_wormhole(
@@ -404,12 +406,12 @@ class FleetMesh:
         dest_dir: str | None = None,
         max_file_bytes: int | None = None,
         timeout: float = 10.0,
-    ) -> dict[str, Any]:
+    ) -> dict[str, object]:
         """Relay a wormhole packet directly to a remote worker node's `portal_teleport`."""
         node = self._nodes.get(str(dest_node))
         if node is None:
             raise KeyError(f"Unknown fleet node: {dest_node!r}")
-        args: dict[str, Any] = {
+        args: dict[str, object] = {
             "source_cursor_id": str(source_cursor_id),
             "dest_cursor_id": str(dest_cursor_id),
             "key": str(key),
@@ -438,7 +440,7 @@ class FleetMesh:
             f"{node['url']}/mcp",
             rpc,
             timeout,
-            node.get("auth_token"),
+            opt_str(node.get("auth_token")),
         )
         return {
             "relayed": True,

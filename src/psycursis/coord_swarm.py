@@ -9,6 +9,7 @@ import math
 import time
 from typing import TYPE_CHECKING, Any
 
+from ._types import as_dict, as_dict_list, as_float, as_int, opt_dict, opt_str, opt_str_dict
 from .backends.cdp import CdpMultiPointerBackend
 from .conductor import parse_swarm_command
 from .conformal_observability import (
@@ -39,20 +40,21 @@ class CoordinatorSwarmMixin:
     """High-level multi-cursor swarm orchestration mixed into MultiCursorCoordinator."""
 
     conformal_action: str
+    coherence_state: dict[str, object]
 
     if TYPE_CHECKING:
         def __getattr__(self, name: str) -> Any: ...
 
     async def swarm_step(
         self,
-        goals: list[dict[str, Any]],
+        goals: list[dict[str, object]],
         confidence_threshold: float | None = None,
         allow_destructive: bool = False,
         allowed_hosts: list[str] | None = None,
         target: TargetWindow | None = None,
         step_index: int = 0,
         coherence_dispersion: bool = False,
-    ) -> dict[str, Any]:
+    ) -> dict[str, object]:
         """Run one parallel System-1 Jev decision + execution cycle across multiple cursors."""
         if not self.slots:
             raise RuntimeError("Cursor pool is empty — call pool_init first")
@@ -65,28 +67,30 @@ class CoordinatorSwarmMixin:
         )
         t0 = time.monotonic()
 
-        async def _step_one(idx: int, spec: dict[str, Any]) -> dict[str, Any]:
+        async def _step_one(idx: int, spec: dict[str, object]) -> dict[str, object]:
             cursor_ids = list(self.slots.keys())
             cid = str(spec.get("cursor_id") or cursor_ids[idx % len(cursor_ids)])
             slot = self._resolve_slot(cid)
             prev_x, prev_y = float(slot.x), float(slot.y)
             goal = str(spec["goal"])
             lease = self.leases.get(slot.cursor_id)
-            pane = spec.get("pane") or (lease.pane if lease else slot.pane)
-            bounds = RegionBounds.from_dict(spec.get("bounds")) or (lease.bounds if lease else None)
-            preset_values = spec.get("preset_values")
+            pane = opt_str(spec.get("pane")) or (lease.pane if lease else slot.pane)
+            bounds = RegionBounds.from_dict(opt_dict(spec.get("bounds"))) or (lease.bounds if lease else None)
+            preset_values = opt_str_dict(spec.get("preset_values"))
             cdp = self._cdp_for_cursor(slot, resolved)
-            scroll_info: dict[str, Any] | None = None
+            scroll_info: dict[str, object] | None = None
             page_excerpt: str | None = None
             page_url = ""
 
             if cdp is not None:
                 snap = await cdp.snapshot_dom(
-                    max_elements=int(spec.get("max_elements", self.tuning.max_elements_per_snapshot)),
+                    max_elements=as_int(spec.get("max_elements", self.tuning.max_elements_per_snapshot)),
                     ttl_ms=self.tuning.snapshot_ttl_ms,
                 )
-                elements = list(snap.get("elements", []))
-                scroll_info = snap.get("scroll") if isinstance(snap.get("scroll"), dict) else None
+                raw_elems = snap.get("elements")
+                elements = as_dict_list(raw_elems) if isinstance(raw_elems, list) else []
+                raw_scroll = snap.get("scroll")
+                scroll_info = raw_scroll if isinstance(raw_scroll, dict) else None
                 page_url = str(snap.get("url", ""))
                 state_summary = (
                     f"url={page_url} title={snap.get('title', '')} "
@@ -102,7 +106,8 @@ class CoordinatorSwarmMixin:
                 snap = await self.window_state(
                     cursor_id=slot.cursor_id, target=resolved, include_screenshot=False
                 )
-                elements = list(snap.get("elements", []))
+                raw_elems = snap.get("elements")
+                elements = as_dict_list(raw_elems) if isinstance(raw_elems, list) else []
                 state_summary = f"window={resolved.window_key()} pane={pane or 'all'}"
 
             actions = build_legal_action_table(
@@ -113,7 +118,7 @@ class CoordinatorSwarmMixin:
                 preset_values=preset_values,
                 scroll_info=scroll_info,
                 allowed_hosts=effective_hosts,
-                max_actions=int(spec.get("max_actions", self.tuning.max_actions_per_cursor)),
+                max_actions=as_int(spec.get("max_actions", self.tuning.max_actions_per_cursor)),
             )
             by_id = {a.action_id: a for a in actions}
             decision = await self.jev_client.decide_action(
@@ -209,7 +214,7 @@ class CoordinatorSwarmMixin:
                     },
                 )
 
-            exec_result: dict[str, Any] | None = None
+            exec_result: dict[str, object] | None = None
             status = "escalated" if decision.escalated else (
                 "done" if decision.chosen_id == "done" else "acted"
             )
@@ -384,9 +389,9 @@ class CoordinatorSwarmMixin:
         step_velocities: dict[int, tuple[float, float]] = {}
         results = list(await asyncio.gather(*(_step_one(i, g) for i, g in enumerate(goals))))
         ordered_vels = [step_velocities.get(i, (0.0, 0.0)) for i in range(len(results))]
-        dispersion_info: dict[str, Any] | None = None
+        dispersion_info: dict[str, object] | None = None
         if any(vx != 0.0 or vy != 0.0 for vx, vy in ordered_vels):
-            weights = [max(0.0, float(r["decision"].get("confidence", 1.0))) for r in results]
+            weights = [max(0.0, as_float(as_dict(r["decision"]).get("confidence", 1.0))) for r in results]
             order_param, coherence_pr, alert = evaluate_swarm_coherence(ordered_vels, weights)
             self.coherence_state = {
                 "coherence_pr": float(coherence_pr),
@@ -397,25 +402,29 @@ class CoordinatorSwarmMixin:
                 self.interference_mode = InterferenceMode.SPATIAL.value
                 if coherence_dispersion and len(results) >= 2:
                     positions = [
-                        (float(self.slots[r["cursor_id"]].x), float(self.slots[r["cursor_id"]].y))
+                        (float(self.slots[str(r["cursor_id"])].x), float(self.slots[str(r["cursor_id"])].y))
                         for r in results
                     ]
                     headings = [math.atan2(vy, vx) for vx, vy in ordered_vels]
                     disp = nematic_dispersion_step(positions, headings, strength=1.0, dt=0.1)
-                    disp_positions: list[dict[str, Any]] = []
-                    for r, (nx, ny) in zip(results, disp["positions"], strict=False):
-                        slot_obj = self.slots[r["cursor_id"]]
-                        slot_obj.x = float(nx)
-                        slot_obj.y = float(ny)
-                        disp_positions.append({"cursor_id": r["cursor_id"], "x": float(nx), "y": float(ny)})
+                    disp_positions: list[dict[str, object]] = []
+                    disp_pos_raw = disp["positions"]
+                    disp_pos_list = disp_pos_raw if isinstance(disp_pos_raw, list) else []
+                    for r, pt in zip(results, disp_pos_list, strict=False):
+                        nx, ny = (float(pt[0]), float(pt[1]))
+                        slot_obj = self.slots[str(r["cursor_id"])]
+                        slot_obj.x = nx
+                        slot_obj.y = ny
+                        disp_positions.append({"cursor_id": r["cursor_id"], "x": nx, "y": ny})
+                    disp_energy = as_float(disp["energy"])
                     dispersion_info = {
                         "dispersion_applied": True,
                         "backend": str(disp["backend"]),
-                        "energy": float(disp["energy"]),
+                        "energy": disp_energy,
                         "positions": disp_positions,
                     }
                     self.coherence_state["dispersion_applied"] = True
-                    self.coherence_state["dispersion_energy"] = float(disp["energy"])
+                    self.coherence_state["dispersion_energy"] = disp_energy
                     self.event_bus.publish(
                         "coherence_dispersion",
                         {
@@ -423,7 +432,7 @@ class CoordinatorSwarmMixin:
                             "dispersion_applied": True,
                             "order_param": float(order_param),
                             "coherence_pr": float(coherence_pr),
-                            "energy": float(disp["energy"]),
+                            "energy": disp_energy,
                             "backend": str(disp["backend"]),
                         },
                     )
@@ -437,11 +446,11 @@ class CoordinatorSwarmMixin:
         s1_count = sum(1 for r in results if r["status"] in {"acted", "done"})
         esc_count = sum(1 for r in results if r["status"] == "escalated")
         avg_lat = round(
-            sum(r["decision"]["latency_ms"] for r in results) / max(len(results), 1), 2
+            sum(as_float(as_dict(r["decision"])["latency_ms"]) for r in results) / max(len(results), 1), 2
         )
         hz = round(len(results) / max(elapsed_ms / 1000.0, 0.001), 2)
         ticker = [
-            f"{r['label']} -> {r['decision']['chosen_id']} [{r['decision']['confidence']:.2f}] {r['status'].upper()}"
+            f"{r['label']} -> {as_dict(r['decision'])['chosen_id']} [{as_float(as_dict(r['decision'])['confidence']):.2f}] {str(r['status']).upper()}"
             for r in results
         ]
 
@@ -461,7 +470,7 @@ class CoordinatorSwarmMixin:
         if cdp_targets:
             await asyncio.gather(*(b.update_hud(hud_stats) for b in cdp_targets))
 
-        out_step: dict[str, Any] = {
+        out_step: dict[str, object] = {
             "step_index": step_index,
             "provider": self.jev_client.active_provider(),
             "elapsed_ms": elapsed_ms,
@@ -478,14 +487,14 @@ class CoordinatorSwarmMixin:
 
     async def swarm_run(
         self,
-        goals: list[dict[str, Any]],
+        goals: list[dict[str, object]],
         max_steps: int = 6,
         confidence_threshold: float = 0.65,
         allow_destructive: bool = False,
         allowed_hosts: list[str] | None = None,
         target: TargetWindow | None = None,
         pause_wait_s: float = 15.0,
-    ) -> dict[str, Any]:
+    ) -> dict[str, object]:
         """Run parallel System-1 Jev loops with history memory and stuck-loop escalation."""
         if not goals:
             return {
@@ -508,12 +517,12 @@ class CoordinatorSwarmMixin:
             }
             for i, g in enumerate(goals)
         ]
-        histories: dict[str, list[str]] = {g["cursor_id"]: [] for g in active}
+        histories: dict[str, list[str]] = {str(g["cursor_id"]): [] for g in active}
         last_signature: dict[str, tuple[str, str]] = {}
         stuck_counts: dict[str, int] = {}
         completed: list[str] = []
         escalated: list[str] = []
-        timeline: list[dict[str, Any]] = []
+        timeline: list[dict[str, object]] = []
         total_actions = 0
         s1_total = 0
         esc_total = 0
@@ -529,7 +538,7 @@ class CoordinatorSwarmMixin:
                     paused_stopped = True
                     break
             step_goals = [
-                {**g, "action_history": list(histories.get(g["cursor_id"], []))}
+                {**g, "action_history": list(histories.get(str(g["cursor_id"]), []))}
                 for g in active
             ]
             step_res = await self.swarm_step(
@@ -541,15 +550,16 @@ class CoordinatorSwarmMixin:
                 step_index=step_idx,
             )
             timeline.append(step_res)
-            total_actions += len(step_res["results"])
-            s1_total += step_res["system1_actions"]
-            esc_total += step_res["escalations"]
-            latencies.extend(r["decision"]["latency_ms"] for r in step_res["results"])
+            step_results = as_dict_list(step_res["results"])
+            total_actions += len(step_results)
+            s1_total += as_int(step_res["system1_actions"])
+            esc_total += as_int(step_res["escalations"])
+            latencies.extend(as_float(as_dict(r["decision"])["latency_ms"]) for r in step_results)
 
-            next_active: list[dict[str, Any]] = []
-            for spec, res in zip(active, step_res["results"]):
-                cid = res["cursor_id"]
-                chosen_id = res["decision"]["chosen_id"]
+            next_active: list[dict[str, object]] = []
+            for spec, res in zip(active, step_results):
+                cid = str(res["cursor_id"])
+                chosen_id = str(as_dict(res["decision"])["chosen_id"])
                 histories.setdefault(cid, []).append(chosen_id)
                 sig = (str(res.get("url", "")), str(chosen_id))
                 if res["status"] == "done":
@@ -564,8 +574,9 @@ class CoordinatorSwarmMixin:
                     last_signature[cid] = sig
                     if stuck_counts[cid] >= self.tuning.stuck_threshold:
                         res["status"] = "escalated"
-                        res["decision"]["escalated"] = True
-                        res["decision"]["escalation_reason"] = (
+                        dec = as_dict(res["decision"])
+                        dec["escalated"] = True
+                        dec["escalation_reason"] = (
                             f"Stuck loop detected (repeated {chosen_id!r} on {sig[0]!r})"
                         )
                         esc_total += 1
@@ -592,10 +603,10 @@ class CoordinatorSwarmMixin:
         self,
         cursor_id: str,
         decision: str = "abort",
-        override_action: dict[str, Any] | None = None,
+        override_action: dict[str, object] | None = None,
         reason: str | None = None,
         target: TargetWindow | None = None,
-    ) -> dict[str, Any]:
+    ) -> dict[str, object]:
         """Resolve an ESC-paused cursor via approve, override, or abort."""
         if decision not in {"approve", "override", "abort"}:
             raise ValueError(
@@ -604,7 +615,7 @@ class CoordinatorSwarmMixin:
         slot = self._resolve_slot(cursor_id)
         resolved = self._resolve_target(target)
         pending = self._escalations.pop(slot.cursor_id, None)
-        exec_result: dict[str, Any] | None = None
+        exec_result: dict[str, object] | None = None
 
         if decision == "approve":
             chosen = (pending or {}).get("chosen_action")
@@ -661,13 +672,13 @@ class CoordinatorSwarmMixin:
 
     async def swarm_fork(
         self,
-        branches: list[dict[str, Any]],
+        branches: list[dict[str, object]],
         collapse_on_win: bool = True,
         confidence_threshold: float = 0.65,
         target: TargetWindow | None = None,
         split_lease: bool = False,
         mitosis_bounds: dict[str, float] | None = None,
-    ) -> dict[str, Any]:
+    ) -> dict[str, object]:
         """Speculatively race N hypothesis branches concurrently and collapse losers on win."""
         if not self.slots:
             raise RuntimeError("Cursor pool is empty — call pool_init first")
@@ -702,24 +713,25 @@ class CoordinatorSwarmMixin:
             clearance: ClearanceTier = "NET" if has_net else ("PAGE" if self._cdp_active_for(resolved) else "PURE")
             parent_seal = ParcelSeal(
                 lease_id=f"mitosis:{parent_cid}:{parent_epoch}",
-                cursor_id=parent_cid,
+                cursor_id=str(parent_cid),
                 rect=parent_rect,
                 clearance=clearance,
                 epoch=parent_epoch,
             )
-            mitosis_pair = split_mitosis(parent_seal, parent_cid, right_cid)
+            mitosis_pair = split_mitosis(parent_seal, str(parent_cid), str(right_cid))
 
         step_res = await self.swarm_step(
             goals=goals,
             confidence_threshold=confidence_threshold,
             target=resolved,
         )
-        branch_results: list[dict[str, Any]] = []
-        for idx, res in enumerate(step_res["results"]):
+        branch_results: list[dict[str, object]] = []
+        for idx, res in enumerate(as_dict_list(step_res["results"])):
             status = str(res.get("status", ""))
-            conf = float((res.get("decision") or {}).get("confidence", 0.0))
+            raw_dec = res.get("decision")
+            conf = as_float(raw_dec.get("confidence", 0.0)) if isinstance(raw_dec, dict) else 0.0
             rank_score = (2.0 if status == "done" else (1.0 if status == "acted" else 0.0)) + conf
-            entry: dict[str, Any] = {
+            entry: dict[str, object] = {
                 "branch_index": idx,
                 "cursor_id": res["cursor_id"],
                 "label": res["label"],
@@ -732,21 +744,21 @@ class CoordinatorSwarmMixin:
             if mitosis_pair is not None and idx < 2:
                 entry["mitosis_shard"] = mitosis_pair[idx].to_dict()
             branch_results.append(entry)
-        ranked = sorted(branch_results, key=lambda b: b["rank_score"], reverse=True)
+        ranked = sorted(branch_results, key=lambda b: as_float(b["rank_score"]), reverse=True)
         winner = ranked[0]
         collapsed_count = 0
         if collapse_on_win:
             for item in ranked[1:]:
                 item["collapsed"] = True
                 collapsed_count += 1
-        outcome: dict[str, Any] = {
+        outcome: dict[str, object] = {
             "winner": winner,
             "winning_cursor": winner["cursor_id"],
             "collapsed_count": collapsed_count,
             "elapsed_ms": round((time.monotonic() - t0) * 1000.0, 2),
             "branches": ranked,
         }
-        ev_payload: dict[str, Any] = {
+        ev_payload: dict[str, object] = {
             "winning_cursor": winner["cursor_id"],
             "branch_count": len(ranked),
             "collapsed_count": collapsed_count,
@@ -771,9 +783,9 @@ class CoordinatorSwarmMixin:
 
     async def swarm_relay(
         self,
-        stages: list[dict[str, Any]],
+        stages: list[dict[str, object]],
         target: TargetWindow | None = None,
-    ) -> dict[str, Any]:
+    ) -> dict[str, object]:
         """Run a producer->consumer relay pipeline passing values via the Swarm Blackboard."""
         if not self.slots:
             raise RuntimeError("Cursor pool is empty — call pool_init first")
@@ -781,8 +793,8 @@ class CoordinatorSwarmMixin:
             raise ValueError("stages must contain at least one stage")
         resolved = self._resolve_target(target)
         cursor_ids = list(self.slots.keys())
-        handoffs: list[dict[str, Any]] = []
-        results: list[dict[str, Any]] = []
+        handoffs: list[dict[str, object]] = []
+        results: list[dict[str, object]] = []
         prev_slot: CursorSlot | None = None
 
         for idx, stage in enumerate(stages):
@@ -790,7 +802,7 @@ class CoordinatorSwarmMixin:
             slot = self._resolve_slot(cid)
             bb_keys = self.blackboard.snapshot()["keys"]
 
-            def _interp(val: Any, _bb_keys: dict[str, Any] = bb_keys) -> Any:
+            def _interp(val: Any, _bb_keys: dict[str, object] = bb_keys) -> Any:
                 if not isinstance(val, str):
                     return val
                 out = val
@@ -798,12 +810,12 @@ class CoordinatorSwarmMixin:
                     out = out.replace("{" + k + "}", str(v))
                 return out
 
-            stage_res: dict[str, Any]
+            stage_res: dict[str, object]
             if stage.get("action") == "extract":
                 stage_res = await self.cdp_extract(
                     cursor_id=slot.cursor_id,
                     mode=str(stage.get("mode", "text")),
-                    max_chars=int(stage.get("max_chars", 600)),
+                    max_chars=as_int(stage.get("max_chars", 600)),
                 )
                 extracted_val = stage_res.get("text") if isinstance(stage_res, dict) else str(stage_res)
             elif stage.get("action") == "type":
@@ -811,20 +823,20 @@ class CoordinatorSwarmMixin:
                 stage_res = await self.type_text(
                     slot.cursor_id,
                     text=text_val,
-                    element_token=stage.get("element_token"),
-                    ref=stage.get("ref"),
-                    x=float(stage["x"]) if stage.get("x") is not None else None,
-                    y=float(stage["y"]) if stage.get("y") is not None else None,
+                    element_token=opt_str(stage.get("element_token")),
+                    ref=opt_str(stage.get("ref")),
+                    x=as_float(stage["x"]) if stage.get("x") is not None else None,
+                    y=as_float(stage["y"]) if stage.get("y") is not None else None,
                     target=resolved,
                 )
                 extracted_val = text_val
             elif stage.get("action") == "click":
                 stage_res = await self.click(
                     slot.cursor_id,
-                    x=float(stage["x"]) if stage.get("x") is not None else None,
-                    y=float(stage["y"]) if stage.get("y") is not None else None,
-                    element_token=stage.get("element_token"),
-                    ref=stage.get("ref"),
+                    x=as_float(stage["x"]) if stage.get("x") is not None else None,
+                    y=as_float(stage["y"]) if stage.get("y") is not None else None,
+                    element_token=opt_str(stage.get("element_token")),
+                    ref=opt_str(stage.get("ref")),
                     target=resolved,
                 )
                 extracted_val = stage.get("value", "clicked")
@@ -835,7 +847,7 @@ class CoordinatorSwarmMixin:
                     target=resolved,
                     step_index=idx,
                 )
-                stage_res = step["results"][0]
+                stage_res = as_dict_list(step["results"])[0]
                 extracted_val = stage.get("value", stage_res.get("status"))
 
             pub_key = stage.get("publish_key")
@@ -871,7 +883,7 @@ class CoordinatorSwarmMixin:
         radius: float = 110.0,
         active: bool = True,
         target: TargetWindow | None = None,
-    ) -> dict[str, Any]:
+    ) -> dict[str, object]:
         """Configure the human operator's moving personal force-field bubble for co-op play."""
         resolved = self._resolve_target(target)
         self.human_bubble = HumanBubble(
@@ -899,10 +911,10 @@ class CoordinatorSwarmMixin:
         self,
         action: str,
         name: str | None = None,
-        steps: list[dict[str, Any]] | None = None,
+        steps: list[dict[str, object]] | None = None,
         fallback_to_jev: bool = True,
         target: TargetWindow | None = None,
-    ) -> dict[str, Any]:
+    ) -> dict[str, object]:
         """Compile, list, delete, or replay zero-token muscle-memory reflexes with Jev self-healing."""
         if action == "list":
             return {"count": len(self.reflexes.list_reflexes()), "reflexes": self.reflexes.list_reflexes()}
@@ -926,7 +938,7 @@ class CoordinatorSwarmMixin:
             cursor_ids = list(self.slots.keys())
             if not cursor_ids:
                 raise RuntimeError("Cursor pool is empty — call pool_init first")
-            results: list[dict[str, Any]] = []
+            results: list[dict[str, object]] = []
             self_healed = 0
             for idx, step in enumerate(reflex.steps):
                 spec = {**step, "cursor_id": str(step.get("cursor_id") or cursor_ids[idx % len(cursor_ids)])}
@@ -967,7 +979,7 @@ class CoordinatorSwarmMixin:
                         target=resolved,
                         step_index=idx,
                     )
-                    results.append({"step": idx, "mode": "jev_self_heal", "error": str(exc), "result": heal["results"][0]})
+                    results.append({"step": idx, "mode": "jev_self_heal", "error": str(exc), "result": as_dict_list(heal["results"])[0]})
             reflex.hit_count += 1
             return {
                 "name": reflex.name,
@@ -984,29 +996,29 @@ class CoordinatorSwarmMixin:
         x: float | None = None,
         y: float | None = None,
         target: TargetWindow | None = None,
-    ) -> dict[str, Any]:
+    ) -> dict[str, object]:
         """Parse and execute a natural-language voice or text command."""
         parsed = parse_swarm_command(utterance, x=x, y=y)
         intent = parsed["intent"]
-        params = parsed["params"]
+        params = as_dict(parsed["params"])
         if intent == "preset":
-            result: dict[str, Any] = self.set_tuning(preset=params["preset"])
+            result: dict[str, object] = self.set_tuning(preset=opt_str(params["preset"]))
         elif intent == "coop_shield":
             result = await self.coop_set_human_bubble(
-                x=params["x"], y=params["y"], active=params["active"], target=target
+                x=as_float(params["x"]), y=as_float(params["y"]), active=bool(params["active"]), target=target
             )
         elif intent == "chaos":
-            result = await self.qa_chaos_swarm(cursor_count=params["cursor_count"], target=target)
+            result = await self.qa_chaos_swarm(cursor_count=as_int(params["cursor_count"]), target=target)
         elif intent == "layout_audit":
-            result = await self.cdp_layout_audit(highlight=params["highlight"])
+            result = await self.cdp_layout_audit(highlight=bool(params["highlight"]))
         elif intent == "fork":
             if not self.slots:
                 await self.init_pool(count=3, target=target)
-            result = await self.swarm_fork(branches=params["branches"], target=target)
+            result = await self.swarm_fork(branches=as_dict_list(params["branches"]), target=target)
         elif intent == "policy_lock":
-            result = self.set_policy(block_destructive=params["block_destructive"])
+            result = self.set_policy(block_destructive=bool(params["block_destructive"]))
         elif intent == "reflex":
-            result = await self.reflex_manage(action=params["action"], target=target)
+            result = await self.reflex_manage(action=str(params["action"]), target=target)
         elif intent == "a11y_audit":
             result = await self.cdp_a11y_audit(highlight=bool(params.get("highlight", True)))
         elif intent == "auto_heal":
@@ -1014,7 +1026,7 @@ class CoordinatorSwarmMixin:
         elif intent == "sketch":
             result = self.blackboard_sketch(action=str(params.get("action", "get")))
         elif intent == "matrix":
-            result = await self.swarm_matrix(realities=list(params.get("realities", [])), target=target)
+            result = await self.swarm_matrix(realities=as_dict_list(params.get("realities", [])), target=target)
         elif intent == "checkpoint":
             result = await self.cdp_state_checkpoint(action=str(params.get("action", "list")), name="latest")
         elif intent == "fault":
@@ -1024,7 +1036,7 @@ class CoordinatorSwarmMixin:
         elif intent == "native":
             result = self.native_engine_status(run_bench=bool(params.get("run_bench", False)))
         elif intent == "physics":
-            result = await self.swarm_physics_plan(targets=list(params.get("targets", [])), apply=False, target=target)
+            result = await self.swarm_physics_plan(targets=as_dict_list(params.get("targets", [])), apply=False, target=target)
         elif intent == "vision":
             result = self.native_engine_status(run_bench=True)
         elif intent == "dag":
@@ -1040,18 +1052,18 @@ class CoordinatorSwarmMixin:
 
     async def swarm_plan_dag(
         self,
-        nodes: list[dict[str, Any]],
+        nodes: list[dict[str, object]],
         title: str = "Swarm DAG",
         execute: bool = True,
         sketch: bool = True,
         target: TargetWindow | None = None,
         pause_wait_s: float = 15.0,
-    ) -> dict[str, Any]:
+    ) -> dict[str, object]:
         """Layer a task DAG into parallel topological waves, execute across cursors, and sketch it."""
         waves = plan_dag_waves(nodes)
         resolved = self._resolve_target(target)
         cursor_ids = list(self.slots.keys())
-        node_results: dict[str, dict[str, Any]] = {}
+        node_results: dict[str, dict[str, object]] = {}
         paused_stopped = False
 
         if execute:
@@ -1065,15 +1077,15 @@ class CoordinatorSwarmMixin:
                         break
                 async def _run_node(
                     idx: int,
-                    node: dict[str, Any],
+                    node: dict[str, object],
                     _wi: int = wi,
-                ) -> tuple[str, dict[str, Any]]:
+                ) -> tuple[str, dict[str, object]]:
                     nid = str(node["id"])
                     cid = str(node.get("cursor_id") or cursor_ids[idx % len(cursor_ids)])
                     t0 = time.monotonic()
                     try:
-                        if isinstance(node.get("action"), dict):
-                            act = {**node["action"], "cursor_id": cid}
+                        if isinstance((raw_act := node.get("action")), dict):
+                            act = {**raw_act, "cursor_id": cid}
                             out = await self._dispatch_action(act, resolved)
                         else:
                             step = await self.swarm_step(
@@ -1081,7 +1093,7 @@ class CoordinatorSwarmMixin:
                                 target=resolved,
                                 step_index=_wi,
                             )
-                            out = step["results"][0]
+                            out = as_dict_list(step["results"])[0]
                         dt = round((time.monotonic() - t0) * 1000.0, 2)
                         self.blackboard.publish(f"dag:{nid}", out.get("status", "ok"), publisher=cid)
                         self.memory.record("dag", nid, success=True, latency_ms=dt, note=title)
@@ -1132,7 +1144,7 @@ class CoordinatorSwarmMixin:
         latency_ms: float = 0.0,
         selector: str | None = None,
         note: str = "",
-    ) -> dict[str, Any]:
+    ) -> dict[str, object]:
         """Record, query, list, or clear persistent episodic SwarmMemory entries."""
         if action == "list":
             return self.memory.snapshot()

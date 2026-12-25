@@ -19,7 +19,7 @@ class ActionCache:
 
     def __init__(self, path: Path | None = None) -> None:
         self.path = Path(path) if path is not None else (Path.home() / ".psycursis" / "action_cache.json")
-        self._data: dict[str, dict[str, Any]] = {}
+        self._data: dict[str, dict[str, object]] = {}
         self._load()
 
     def _load(self) -> None:
@@ -38,7 +38,7 @@ class ActionCache:
     def _key(self, origin: str, action_key: str) -> str:
         return f"{str(origin or 'default').strip().lower()}::{str(action_key).strip()}"
 
-    def lookup(self, origin: str, action_key: str) -> dict[str, Any] | None:
+    def lookup(self, origin: str, action_key: str) -> dict[str, object] | None:
         entry = self._data.get(self._key(origin, action_key))
         return dict(entry) if isinstance(entry, dict) else None
 
@@ -48,7 +48,7 @@ class ActionCache:
         origin: str,
         dom_sig: str = "",
         policy_version: str = "1",
-    ) -> dict[str, Any] | None:
+    ) -> dict[str, object] | None:
         """Return a cached entry only if RAMP applicability accepts its DOM signature and policy version."""
         entry = self._data.get(self._key(origin, intent))
         if not isinstance(entry, dict):
@@ -72,7 +72,7 @@ class ActionCache:
         healed: bool = False,
         dom_sig: str = "",
         policy_version: str | None = None,
-    ) -> dict[str, Any]:
+    ) -> dict[str, object]:
         k = self._key(origin, action_key)
         prev = self._data.get(k) or {}
         entry = {
@@ -87,8 +87,8 @@ class ActionCache:
                 if policy_version is not None
                 else (prev.get("policy_version") or "1")
             ),
-            "hits": int(prev.get("hits") or 0) + 1,
-            "heals": int(prev.get("heals") or 0) + (1 if healed else 0),
+            "hits": (int(prev_hits) if isinstance((prev_hits := prev.get("hits")), (int, float, str)) else 0) + 1,
+            "heals": (int(prev_heals) if isinstance((prev_heals := prev.get("heals")), (int, float, str)) else 0) + (1 if healed else 0),
             "updated_at": round(time.time(), 2),
         }
         self._data[k] = entry
@@ -106,7 +106,7 @@ class ActionCache:
         healed: bool = False,
         dom_sig: str = "",
         policy_version: str = "1",
-    ) -> dict[str, Any]:
+    ) -> dict[str, object]:
         """Insert or update a cached selector entry with optional RAMP applicability metadata."""
         return self.record(
             origin,
@@ -119,11 +119,11 @@ class ActionCache:
             policy_version=policy_version,
         )
 
-    def stats(self) -> dict[str, Any]:
+    def stats(self) -> dict[str, object]:
         return {
             "entries": len(self._data),
-            "total_hits": sum(int(v.get("hits") or 0) for v in self._data.values()),
-            "total_heals": sum(int(v.get("heals") or 0) for v in self._data.values()),
+            "total_hits": sum(int(h) if isinstance((h := v.get("hits")), (int, float, str)) else 0 for v in self._data.values()),
+            "total_heals": sum(int(h) if isinstance((h := v.get("heals")), (int, float, str)) else 0 for v in self._data.values()),
         }
 
 
@@ -148,7 +148,7 @@ def _coerce(value: str, type_spec: str) -> Any:
 def _match_field_value(
     field_name: str,
     type_spec: str,
-    elements: list[dict[str, Any]],
+    elements: list[dict[str, object]],
     page_text: str,
 ) -> tuple[Any, str | None]:
     norm = field_name.lower().replace("_", " ").strip()
@@ -183,15 +183,16 @@ def _match_field_value(
 
 
 def extract_with_schema(
-    elements: list[dict[str, Any]],
+    elements: list[dict[str, object]],
     page_text: str,
-    schema: dict[str, Any],
-) -> dict[str, Any]:
+    schema: dict[str, object],
+) -> dict[str, object]:
     """Deterministically extract and type-validate structured fields from DOM/AX elements & text."""
     raw_props = schema.get("properties")
-    props: dict[str, Any] = raw_props if isinstance(raw_props, dict) else schema
-    required = list(schema.get("required") or []) if isinstance(raw_props, dict) else []
-    data: dict[str, Any] = {}
+    props: dict[str, object] = raw_props if isinstance(raw_props, dict) else schema
+    raw_req = schema.get("required")
+    required = list(raw_req) if isinstance(raw_req, list) and isinstance(raw_props, dict) else []
+    data: dict[str, object] = {}
     sources: dict[str, str] = {}
     missing: list[str] = []
 

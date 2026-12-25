@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 import sys
 from pathlib import Path
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
 from .mcp_server import TOOL_PROFILES, filter_tools
 
@@ -49,7 +49,7 @@ def build_stdio_server_entry(
     preset: str | None = None,
     python_exe: str | None = None,
     allow_foreground: bool = False,
-) -> dict[str, Any]:
+) -> dict[str, object]:
     """Canonical builder for stdio MCP server configuration entries."""
     if tool_profile not in TOOL_PROFILES:
         valid = ", ".join(TOOL_PROFILES.keys())
@@ -140,8 +140,10 @@ def render_client_config(
         allow_foreground=allow_foreground,
     )
     exe = str(stdio_entry["command"])
-    cli_args = list(stdio_entry["args"])
-    src_path = str(stdio_entry["env"]["PYTHONPATH"])
+    raw_args = stdio_entry["args"]
+    cli_args = list(raw_args) if isinstance(raw_args, list) else []
+    raw_env = stdio_entry["env"]
+    src_path = str(raw_env["PYTHONPATH"]) if isinstance(raw_env, dict) else ""
 
     http_url = f"http://{host}:{port}/mcp"
 
@@ -210,7 +212,7 @@ def render_client_config(
         return "\n".join(lines) + "\n"
 
     if client == "openclaw":
-        entry: dict[str, Any] = (
+        entry: dict[str, object] = (
             {"transport": "streamable-http", "url": http_url}
             if transport == "http"
             else stdio_entry
@@ -237,7 +239,7 @@ def render_client_config(
         return "\n".join(lines) + "\n"
 
     # claude, cursor, antigravity, windsurf -> standard mcpServers JSON
-    server_entry: dict[str, Any] = {"url": http_url} if transport == "http" else stdio_entry
+    server_entry: dict[str, object] = {"url": http_url} if transport == "http" else stdio_entry
     return json.dumps({"mcpServers": {"psycursis": server_entry}}, indent=2) + "\n"
 
 
@@ -251,7 +253,7 @@ async def run_doctor(
     coordinator: MultiCursorCoordinator,
     *,
     tool_profile: str = "full",
-) -> dict[str, Any]:
+) -> dict[str, object]:
     """Run environment, Rust core, capability, and in-process MCP self-tests."""
     from . import __version__
     from .mcp_server import TOOL_DEFINITIONS, MultiCursorMcpServer
@@ -279,10 +281,17 @@ async def run_doctor(
         {"jsonrpc": "2.0", "id": 4, "method": "prompts/list", "params": {}}
     )
 
-    init_result = (init_resp or {}).get("result") or {}
-    tools_list = ((tools_resp or {}).get("result") or {}).get("tools") or []
-    resources_list = ((resources_resp or {}).get("result") or {}).get("resources") or []
-    prompts_list = ((prompts_resp or {}).get("result") or {}).get("prompts") or []
+    raw_init_res = (init_resp or {}).get("result")
+    init_result: dict[str, object] = raw_init_res if isinstance(raw_init_res, dict) else {}
+    raw_tools_res = (tools_resp or {}).get("result")
+    raw_tools = raw_tools_res.get("tools") if isinstance(raw_tools_res, dict) else None
+    tools_list = raw_tools if isinstance(raw_tools, list) else []
+    raw_resources_res = (resources_resp or {}).get("result")
+    raw_resources = raw_resources_res.get("resources") if isinstance(raw_resources_res, dict) else None
+    resources_list = raw_resources if isinstance(raw_resources, list) else []
+    raw_prompts_res = (prompts_resp or {}).get("result")
+    raw_prompts = raw_prompts_res.get("prompts") if isinstance(raw_prompts_res, dict) else None
+    prompts_list = raw_prompts if isinstance(raw_prompts, list) else []
 
     profile_counts = {
         name: len(filter_tools(TOOL_DEFINITIONS, name))
@@ -309,7 +318,7 @@ async def run_doctor(
         "self_test": {
             "ok": self_test_ok,
             "protocol_version": init_result.get("protocolVersion"),
-            "server_capabilities": list((init_result.get("capabilities") or {}).keys()),
+            "server_capabilities": list(caps.keys()) if isinstance((caps := init_result.get("capabilities")), dict) else [],
             "notification_ignored": notif_resp is None,
             "tools": len(tools_list),
             "resources": len(resources_list),

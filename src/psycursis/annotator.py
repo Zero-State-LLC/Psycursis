@@ -12,6 +12,7 @@ import re
 import urllib.request
 from typing import Any
 
+from ._types import as_float
 from .ax_snapshot import format_ax_snapshot
 from .jev import JevClient, build_legal_action_table, is_destructive_label, sanitize_untrusted_text
 from .vision import decode_png_to_rgb, encode_rgb_png
@@ -91,27 +92,27 @@ def _priority_color(priority: float, destructive: bool) -> str:
     return "#22d3ee"
 
 
-def _elem_bounds(el: dict[str, Any]) -> dict[str, float]:
+def _elem_bounds(el: dict[str, object]) -> dict[str, float]:
     b = el.get("bounds")
-    if isinstance(b, dict) and float(b.get("width") or 0) > 0 and float(b.get("height") or 0) > 0:
+    if isinstance(b, dict) and as_float(b.get("width") or 0) > 0 and as_float(b.get("height") or 0) > 0:
         return {
-            "x": float(b["x"]),
-            "y": float(b["y"]),
-            "width": float(b["width"]),
-            "height": float(b["height"]),
+            "x": as_float(b["x"]),
+            "y": as_float(b["y"]),
+            "width": as_float(b["width"]),
+            "height": as_float(b["height"]),
         }
-    cx = float(el.get("x") or 40.0)
-    cy = float(el.get("y") or 40.0)
+    cx = as_float(el.get("x") or 40.0)
+    cy = as_float(el.get("y") or 40.0)
     return {"x": max(0.0, cx - 28.0), "y": max(0.0, cy - 14.0), "width": 56.0, "height": 28.0}
 
 
 def _normalize_direct_annotations(
-    elements: list[dict[str, Any]],
-    annotations: list[dict[str, Any]],
+    elements: list[dict[str, object]],
+    annotations: list[dict[str, object]],
     max_annotations: int,
-) -> list[dict[str, Any]]:
+) -> list[dict[str, object]]:
     by_ref = {str(el.get("ref") or "").lstrip("@"): el for el in elements if isinstance(el, dict)}
-    out: list[dict[str, Any]] = []
+    out: list[dict[str, object]] = []
     for raw in annotations:
         if not isinstance(raw, dict):
             continue
@@ -124,7 +125,7 @@ def _normalize_direct_annotations(
             continue
         label = str(raw.get("label") or (el.get("label") if el else "") or ref or "target")[:48]
         destructive = bool(raw.get("destructive", is_destructive_label(label)))
-        priority = max(0.0, min(1.0, float(raw.get("priority", 0.85))))
+        priority = max(0.0, min(1.0, as_float(raw.get("priority", 0.85))))
         out.append(
             {
                 "ref": ref or f"a{len(out) + 1}",
@@ -148,7 +149,7 @@ def _normalize_direct_annotations(
 
 
 async def _plan_with_llm(
-    elements: list[dict[str, Any]],
+    elements: list[dict[str, object]],
     goal: str,
     *,
     max_annotations: int,
@@ -156,7 +157,7 @@ async def _plan_with_llm(
     llm_api_key: str | None = None,
     llm_model: str | None = None,
     timeout_s: float = 8.0,
-) -> list[dict[str, Any]] | None:
+) -> list[dict[str, object]] | None:
     key = (
         llm_api_key
         or os.environ.get("OPENAI_API_KEY")
@@ -176,7 +177,7 @@ async def _plan_with_llm(
         return None
     ax = format_ax_snapshot(elements, interactive_only=True, compact=True, max_elements=60)
     safe_goal = sanitize_untrusted_text(goal, max_chars=240)
-    safe_ax = sanitize_untrusted_text(ax["ax_text"], max_chars=2400)
+    safe_ax = sanitize_untrusted_text(str(ax["ax_text"]), max_chars=2400)
     prompt = (
         "Return ONLY a JSON array of up to "
         f"{max_annotations} objects with keys ref, reason, priority (0..1), intent. "
@@ -220,17 +221,17 @@ async def _plan_with_llm(
 
 
 async def plan_annotations(
-    elements: list[dict[str, Any]],
+    elements: list[dict[str, object]],
     *,
     goal: str | None = None,
-    annotations: list[dict[str, Any]] | None = None,
+    annotations: list[dict[str, object]] | None = None,
     strategy: str = "auto",
     max_annotations: int = 12,
     jev_client: JevClient | None = None,
     llm_url: str | None = None,
     llm_api_key: str | None = None,
     llm_model: str | None = None,
-) -> dict[str, Any]:
+) -> dict[str, object]:
     """Produce reasoned element annotations steered by direct specs, Jev, LLM, or heuristics."""
     limit = max(1, min(32, int(max_annotations)))
     strat = str(strategy or "auto").strip().lower()
@@ -262,7 +263,7 @@ async def plan_annotations(
     probs = decision.probabilities or {}
 
     by_ref = {str(el.get("ref") or "").lstrip("@"): el for el in elements if isinstance(el, dict)}
-    ranked: list[dict[str, Any]] = []
+    ranked: list[dict[str, object]] = []
     seen_refs: set[str] = set()
     for act in actions:
         if act.kind not in {"click", "type"} or not act.ref:
@@ -386,7 +387,7 @@ def _draw_text(buf: bytearray, w: int, h: int, x: int, y: int, text: str, rgb: t
 
 def render_annotated_png(
     png_bytes: bytes,
-    annotations: list[dict[str, Any]],
+    annotations: list[dict[str, object]],
     *,
     show_legend: bool = True,
 ) -> bytes:
@@ -397,11 +398,12 @@ def render_annotated_png(
         return png_bytes
 
     for item in annotations:
-        b = item.get("bounds") or {}
-        x0 = max(0, int(round(float(b.get("x") or 0))))
-        y0 = max(0, int(round(float(b.get("y") or 0))))
-        x1 = min(w, int(round(x0 + float(b.get("width") or 24))))
-        y1 = min(h, int(round(y0 + float(b.get("height") or 18))))
+        raw_b = item.get("bounds")
+        b = raw_b if isinstance(raw_b, dict) else {}
+        x0 = max(0, int(round(as_float(b.get("x") or 0))))
+        y0 = max(0, int(round(as_float(b.get("y") or 0))))
+        x1 = min(w, int(round(x0 + as_float(b.get("width") or 24))))
+        y1 = min(h, int(round(y0 + as_float(b.get("height") or 18))))
         col = _hex_to_rgb(str(item.get("color") or "#22d3ee"))
         _fill_rect(buf, w, h, x0, y0, x1, y1, col, alpha=0.14)
         _draw_box(buf, w, h, x0, y0, x1, y1, col, thickness=2)
@@ -426,7 +428,7 @@ def render_annotated_png(
                     break
                 col = _hex_to_rgb(str(item.get("color") or "#22d3ee"))
                 _fill_rect(buf, w, h, 8, ry + 1, 16, ry + 9, col)
-                pct = int(round(float(item.get("priority") or 0) * 100))
+                pct = int(round(as_float(item.get("priority") or 0) * 100))
                 txt = f"@{item.get('ref', '?')} [{pct}%] {item.get('label', '')} - {item.get('reason', '')}"
                 max_chars = max(12, (w - 30) // 6)
                 _draw_text(buf, w, h, 22, ry + 1, txt[:max_chars], (230, 238, 248), scale=1)
@@ -434,14 +436,14 @@ def render_annotated_png(
     return encode_rgb_png(bytes(buf), w, h)
 
 
-def push_live_annotations(cdp: Any, slot: Any, annotations: list[dict[str, Any]]) -> None:
+def push_live_annotations(cdp: Any, slot: Any, annotations: list[dict[str, object]]) -> None:
     """Push top reasoned annotations to the live WebGL2 overlay via Visible Futures + Lens."""
     if not annotations or cdp is None or not getattr(cdp, "_runtime_injected", False):
         return
     cands = [
         {
             "bounds": item["bounds"],
-            "probability": float(item.get("priority") or 0.5),
+            "probability": as_float(item.get("priority") or 0.5),
             "chosen": idx == 0,
             "label": f"@{item.get('ref', '?')} {item.get('intent', '')}".strip()[:20],
         }
@@ -453,5 +455,5 @@ def push_live_annotations(cdp: Any, slot: Any, annotations: list[dict[str, Any]]
         f"window.__psycursis && typeof window.__psycursis.showCandidates === 'function' "
         f"&& window.__psycursis.showCandidates({pid}, {json.dumps(color)}, {json.dumps(cands)})"
     )
-    top_conf = float(annotations[0].get("priority") or 0.85)
+    top_conf = as_float(annotations[0].get("priority") or 0.85)
     cdp.send_visual_signal(slot, {"kind": "inspect", "confidence": top_conf, "ttl_ms": 2200})

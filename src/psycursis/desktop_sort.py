@@ -16,8 +16,8 @@ import struct
 import time
 from collections.abc import Awaitable, Callable, Iterable
 from pathlib import Path
-from typing import Any
 
+from ._types import as_dict_list, as_list, as_str_list
 from .storage import atomic_write_json, read_json_safe
 from .store_apps import StoreRecords
 
@@ -114,10 +114,10 @@ def _shortcut_target(path: Path) -> str:
     return match.group(1).decode("utf-8", "replace").strip() if match else ""
 
 
-def scan_folder(root: Path, stores: StoreRecords | None = None) -> list[dict[str, Any]]:
+def scan_folder(root: Path, stores: StoreRecords | None = None) -> list[dict[str, object]]:
     """List what a person sees in a folder. Hidden and system files are left out."""
     stores = stores or StoreRecords.of_this_pc()
-    items: list[dict[str, Any]] = []
+    items: list[dict[str, object]] = []
     with os.scandir(root) as entries:
         for entry in entries:
             try:
@@ -131,7 +131,7 @@ def scan_folder(root: Path, stores: StoreRecords | None = None) -> list[dict[str
             # Junctions count as links. OneDrive folders also carry a reparse tag, but are real folders.
             link = entry.is_symlink() or getattr(info, "st_reparse_tag", 0) == 0xA0000003
             is_folder = entry.is_dir()
-            item: dict[str, Any] = {
+            item: dict[str, object] = {
                 "name": entry.name,
                 "is_folder": is_folder,
                 "is_link": link and is_folder,
@@ -139,8 +139,9 @@ def scan_folder(root: Path, stores: StoreRecords | None = None) -> list[dict[str
                 "modified_ns": info.st_mtime_ns,
             }
             if not is_folder and entry.name.lower().endswith((".lnk", ".url")):
-                item["target"] = _shortcut_target(Path(entry.path))
-                item["store_tool"] = stores.is_tool(item["target"])
+                target = _shortcut_target(Path(entry.path))
+                item["target"] = target
+                item["store_tool"] = stores.is_tool(target)
             items.append(item)
             if len(items) > MAX_ITEMS:
                 raise ValueError(f"{root} holds more than {MAX_ITEMS} items; sort a smaller folder")
@@ -152,7 +153,7 @@ def scan_folder(root: Path, stores: StoreRecords | None = None) -> list[dict[str
 # ---------------------------------------------------------------------------
 
 
-def suggest_folder(item: dict[str, Any]) -> tuple[str, str]:
+def suggest_folder(item: dict[str, object]) -> tuple[str, str]:
     """Suggest a folder for one file, and say why."""
     name = str(item["name"])
     ext = name.rsplit(".", 1)[-1].lower() if "." in name else ""
@@ -201,20 +202,20 @@ def _match_existing(folder: str, existing: dict[str, str]) -> str:
     return folder
 
 
-def _plan_id(root: str, moves: list[dict[str, Any]]) -> str:
+def _plan_id(root: str, moves: list[dict[str, object]]) -> str:
     raw = json.dumps([root, [[m["name"], m["folder"], m["size"], m["modified_ns"]] for m in moves]])
     return hashlib.sha256(raw.encode("utf-8", "surrogatepass")).hexdigest()[:12]
 
 
 def build_plan(
     root: Path | str,
-    items: list[dict[str, Any]],
+    items: list[dict[str, object]],
     *,
     assign: dict[str, str | None] | None = None,
     keep: Iterable[str] = (),
     include_folders: bool = False,
     min_group: int = 2,
-) -> dict[str, Any]:
+) -> dict[str, object]:
     """Decide where each item goes, without touching any file.
 
     `assign` maps an item's name to a folder, or to None to leave it. It wins over the suggestions,
@@ -283,12 +284,13 @@ def build_plan(
         }
         for name, (folder, why) in sorted(chosen.items(), key=lambda kv: (kv[1][0].lower(), kv[0].lower()))
     ]
-    folders: dict[str, dict[str, Any]] = {}
+    folders: dict[str, dict[str, object]] = {}
     for move in moves:
+        fname = str(move["folder"])
         entry = folders.setdefault(
-            move["folder"], {"name": move["folder"], "exists": move["folder"].lower() in existing, "items": []}
+            fname, {"name": fname, "exists": fname.lower() in existing, "items": []}
         )
-        entry["items"].append(move["name"])
+        as_list(entry["items"]).append(move["name"])
     root_text = str(root)
     return {
         "plan_id": _plan_id(root_text, moves),
@@ -349,10 +351,10 @@ class DesktopSorter:
             raise ValueError(f"{item_id!r} is not a valid id")
         return self.store / kind / f"{item_id}.json"
 
-    def save_plan(self, plan: dict[str, Any]) -> None:
-        atomic_write_json(self._file("plans", plan["plan_id"]), plan)
+    def save_plan(self, plan: dict[str, object]) -> None:
+        atomic_write_json(self._file("plans", str(plan["plan_id"])), plan)
 
-    def load_plan(self, plan_id: str) -> dict[str, Any]:
+    def load_plan(self, plan_id: str) -> dict[str, object]:
         plan = read_json_safe(self._file("plans", plan_id))
         if not isinstance(plan, dict):
             raise KeyError(f"No plan {plan_id!r}. Make one first with mode 'plan'.")
@@ -370,18 +372,20 @@ class DesktopSorter:
         return max(open_sorts, key=lambda e: e["started_at"])["sort_id"] if open_sorts else None
 
     @staticmethod
-    def check_fresh(plan: dict[str, Any]) -> None:
+    def check_fresh(plan: dict[str, object]) -> None:
         """Refuse a plan if any planned item changed, vanished, or its folder became a file."""
-        root = Path(plan["root"])
+        root = Path(str(plan["root"]))
         now = {i["name"]: i for i in scan_folder(root)}
+        moves_list = as_dict_list(plan["moves"])
+        folders_list = as_dict_list(plan["folders"])
         changed = [
-            m["name"]
-            for m in plan["moves"]
+            str(m["name"])
+            for m in moves_list
             if m["name"] not in now
-            or now[m["name"]]["size"] != m["size"]
-            or (now[m["name"]]["modified_ns"] != m["modified_ns"] and not now[m["name"]]["is_folder"])
+            or now[str(m["name"])]["size"] != m["size"]
+            or (now[str(m["name"])]["modified_ns"] != m["modified_ns"] and not now[str(m["name"])]["is_folder"])
         ]
-        blocked = [f["name"] for f in plan["folders"] if os.path.lexists(root / f["name"]) and not (root / f["name"]).is_dir()]
+        blocked = [str(f["name"]) for f in folders_list if os.path.lexists(root / str(f["name"])) and not (root / str(f["name"])).is_dir()]
         if changed or blocked:
             raise StalePlanError(
                 f"The folder changed since this plan was made ({', '.join((changed + blocked)[:5])}). "
@@ -390,49 +394,54 @@ class DesktopSorter:
 
     async def apply(
         self,
-        plan: dict[str, Any],
+        plan: dict[str, object],
         *,
         lanes: int = 1,
-        before_move: Callable[[int, dict[str, Any]], Awaitable[None]] | None = None,
+        before_move: Callable[[int, dict[str, object]], Awaitable[None]] | None = None,
         stop_reason: Callable[[], str | None] | None = None,
         positions: dict[str, list[int]] | None = None,
-    ) -> dict[str, Any]:
+    ) -> dict[str, object]:
         """Carry out a plan with up to `lanes` folders filled at the same time.
 
         `positions` says where every icon is, by full path, so that undo can restore the whole layout.
         """
         self.check_fresh(plan)
-        root = Path(plan["root"])
+        root = Path(str(plan["root"]))
         started = time.time()
         sort_id = hashlib.sha256(f"{plan['plan_id']}{started}".encode()).hexdigest()[:12]
-        journal: dict[str, Any] = {
+        journal_moves: list[dict[str, object]] = []
+        created_folders: list[str] = []
+        journal: dict[str, object] = {
             "sort_id": sort_id,
             "plan_id": plan["plan_id"],
             "root": plan["root"],
             "started_at": started,
             "status": "moving",
-            "created_folders": [],
+            "created_folders": created_folders,
             "positions": positions or {},
-            "moves": [],
+            "moves": journal_moves,
         }
         path = self._file("journal", sort_id)
-        queues: list[list[dict[str, Any]]] = []
-        for folder in plan["folders"]:
-            wanted = set(folder["items"])
+        queues: list[list[dict[str, object]]] = []
+        plan_moves = as_dict_list(plan["moves"])
+        for folder in as_dict_list(plan["folders"]):
+            fname = str(folder["name"])
+            wanted = set(as_str_list(folder["items"]))
             taken: set[str] = set()
-            queue = []
-            for move in plan["moves"]:
-                if move["folder"] == folder["name"] and move["name"] in wanted:
-                    new_name = _free_name(root / folder["name"], move["name"], taken)
-                    queue.append({"from": move["name"], "to": f"{folder['name']}/{new_name}", "state": "planned"})
-            journal["moves"].extend(queue)
+            queue: list[dict[str, object]] = []
+            for move in plan_moves:
+                mname = str(move["name"])
+                if move["folder"] == fname and mname in wanted:
+                    new_name = _free_name(root / fname, mname, taken)
+                    queue.append({"from": mname, "to": f"{fname}/{new_name}", "state": "planned"})
+            journal_moves.extend(queue)
             queues.append(queue)
-            if not (root / folder["name"]).exists():
-                journal["created_folders"].append(folder["name"])
+            if not (root / fname).exists():
+                created_folders.append(fname)
         atomic_write_json(path, journal)  # written first, so a crash can always be undone
         made: list[Path] = []
         try:
-            for name in journal["created_folders"]:
+            for name in created_folders:
                 (root / name).mkdir()
                 made.append(root / name)
         except OSError:  # for example a folder that Windows protects against changes
@@ -459,7 +468,7 @@ class DesktopSorter:
                         if must_stop():  # stopped while the cursor was on its way
                             return
                     try:
-                        _rename_new(root / move["from"], root / move["to"])
+                        _rename_new(root / str(move["from"]), root / str(move["to"]))
                         move["state"] = "moved"
                     except OSError as exc:
                         move["state"] = "failed"
@@ -475,36 +484,36 @@ class DesktopSorter:
         try:
             await asyncio.gather(*(guarded(n) for n in range(max(1, min(lanes, len(queues) or 1)))))
         finally:
-            for name in list(journal["created_folders"]):
+            for name in list(created_folders):
                 try:
                     (root / name).rmdir()  # succeeds only when nothing went into it
-                    journal["created_folders"].remove(name)
+                    created_folders.remove(name)
                 except OSError as exc:
                     logger.debug("Keeping non-empty folder %s during apply cleanup: %s", name, exc)
             journal["status"] = "stopped" if stopped or any(queues) else "done"
             atomic_write_json(path, journal)
 
         # Trust the disk, not our own bookkeeping.
-        moved = [m for m in journal["moves"] if m["state"] == "moved"]
+        moved = [m for m in journal_moves if m["state"] == "moved"]
         verified = [
-            m for m in moved if os.path.lexists(root / m["to"]) and not os.path.lexists(root / m["from"])
+            m for m in moved if os.path.lexists(root / str(m["to"])) and not os.path.lexists(root / str(m["from"]))
         ]
-        failed = [{"name": m["from"], "error": m["error"]} for m in journal["moves"] if m["state"] == "failed"]
+        failed = [{"name": m["from"], "error": m["error"]} for m in journal_moves if m["state"] == "failed"]
         return {
             "sort_id": sort_id,
             "status": journal["status"],
-            "ok": not stopped and not failed and len(verified) == len(plan["moves"]),
+            "ok": not stopped and not failed and len(verified) == len(plan_moves),
             "stopped_because": stopped[0] if stopped else None,
-            "planned": len(plan["moves"]),
+            "planned": len(plan_moves),
             "moved": len(moved),
             "verified": len(verified),
             "failed": failed,
-            "renamed": [{"name": m["from"], "to": m["to"]} for m in moved if m["to"].split("/", 1)[1] != m["from"]],
-            "created_folders": list(journal["created_folders"]),
+            "renamed": [{"name": m["from"], "to": m["to"]} for m in moved if str(m["to"]).split("/", 1)[1] != m["from"]],
+            "created_folders": list(created_folders),
             "elapsed_ms": round((time.time() - started) * 1000),
         }
 
-    def undo(self, sort_id: str | None = None) -> dict[str, Any]:
+    def undo(self, sort_id: str | None = None) -> dict[str, object]:
         """Put everything from one sort back. Never overwrites; reports what it had to leave."""
         chosen = sort_id or self.last_sort_id()
         if chosen is None:

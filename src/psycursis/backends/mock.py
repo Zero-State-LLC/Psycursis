@@ -18,8 +18,8 @@ class MockMultiCursorBackend(CursorBackend):
     def __init__(self, simulate_parallel_drag: bool = False, latency_ms: float = 2.0) -> None:
         self.simulate_parallel_drag = simulate_parallel_drag
         self.latency_ms = latency_ms
-        self.events: list[dict[str, Any]] = []
-        self.sessions: dict[str, dict[str, Any]] = {}
+        self.events: list[dict[str, object]] = []
+        self.sessions: dict[str, dict[str, object]] = {}
         self.active_pixel_ops = 0
         self.max_concurrent_pixel_ops = 0
         self.active_ax_ops = 0
@@ -42,7 +42,7 @@ class MockMultiCursorBackend(CursorBackend):
             tools.add("parallel_mouse_drag")
         return tools
 
-    async def ensure_session(self, slot: CursorSlot) -> dict[str, Any]:
+    async def ensure_session(self, slot: CursorSlot) -> dict[str, object]:
         info = {
             "cursor_id": slot.cursor_id,
             "session": slot.session_name,
@@ -57,7 +57,7 @@ class MockMultiCursorBackend(CursorBackend):
         if self.latency_ms > 0:
             await asyncio.sleep(self.latency_ms / 1000.0)
 
-    def _record(self, action: str, slot: CursorSlot, target: TargetWindow, **extra: Any) -> dict[str, Any]:
+    def _record(self, action: str, slot: CursorSlot, target: TargetWindow, **extra: Any) -> dict[str, object]:
         event = {
             "action": action,
             "cursor_id": slot.cursor_id,
@@ -76,7 +76,7 @@ class MockMultiCursorBackend(CursorBackend):
         x: float,
         y: float,
         delivery_mode: str = "background",
-    ) -> dict[str, Any]:
+    ) -> dict[str, object]:
         await self._sleep()
         return self._record("move", slot, target, x=x, y=y, delivery_mode=delivery_mode)
 
@@ -90,7 +90,7 @@ class MockMultiCursorBackend(CursorBackend):
         clicks: int = 1,
         element_token: str | None = None,
         delivery_mode: str = "background",
-    ) -> dict[str, Any]:
+    ) -> dict[str, object]:
         is_ax = element_token is not None
         if is_ax:
             self.active_ax_ops += 1
@@ -129,7 +129,7 @@ class MockMultiCursorBackend(CursorBackend):
         duration_ms: int = 250,
         button: str = "left",
         delivery_mode: str = "background",
-    ) -> dict[str, Any]:
+    ) -> dict[str, object]:
         self.active_pixel_ops += 1
         self.max_concurrent_pixel_ops = max(self.max_concurrent_pixel_ops, self.active_pixel_ops)
         try:
@@ -159,7 +159,7 @@ class MockMultiCursorBackend(CursorBackend):
         dx: float = 0.0,
         dy: float = 0.0,
         delivery_mode: str = "background",
-    ) -> dict[str, Any]:
+    ) -> dict[str, object]:
         self.active_pixel_ops += 1
         self.max_concurrent_pixel_ops = max(self.max_concurrent_pixel_ops, self.active_pixel_ops)
         try:
@@ -175,7 +175,7 @@ class MockMultiCursorBackend(CursorBackend):
         text: str,
         element_token: str | None = None,
         delivery_mode: str = "background",
-    ) -> dict[str, Any]:
+    ) -> dict[str, object]:
         await self._sleep()
         return self._record(
             "type_text",
@@ -193,7 +193,7 @@ class MockMultiCursorBackend(CursorBackend):
         element_token: str,
         value: str,
         delivery_mode: str = "background",
-    ) -> dict[str, Any]:
+    ) -> dict[str, object]:
         await self._sleep()
         return self._record(
             "set_value",
@@ -211,7 +211,7 @@ class MockMultiCursorBackend(CursorBackend):
         include_screenshot: bool = False,
         tree_format: str = "elements",
         since: str | None = None,
-    ) -> dict[str, Any]:
+    ) -> dict[str, object]:
         await self._sleep()
         return {
             "window": target.to_dict(),
@@ -230,7 +230,7 @@ class MockMultiCursorBackend(CursorBackend):
         self,
         slots_and_drags: list[tuple[CursorSlot, DragSpec]],
         target: TargetWindow,
-    ) -> dict[str, Any]:
+    ) -> dict[str, object]:
         if not self.simulate_parallel_drag:
             raise NotImplementedError("Mock backend parallel_drag disabled")
         await self._sleep()

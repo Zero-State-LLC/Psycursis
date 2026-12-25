@@ -11,7 +11,6 @@ import shutil
 import subprocess
 import sys
 from collections.abc import Awaitable, Callable
-from typing import Any
 
 from ..models import BackendTier
 
@@ -84,12 +83,12 @@ class LinuxMpxBackend:
             created.append(name)
         return created
 
-    async def list_masters(self) -> list[dict[str, Any]]:
+    async def list_masters(self) -> list[dict[str, object]]:
         """Parse `xinput list --short` and return master pointer entries."""
         rc, out, err = await self._runner(["xinput", "list", "--short"])
         if rc != 0:
             raise RuntimeError(f"xinput list failed: {err.strip()}")
-        masters: list[dict[str, Any]] = []
+        masters: list[dict[str, object]] = []
         for line in out.splitlines():
             if "master" not in line or "pointer" not in line:
                 continue

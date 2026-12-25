@@ -113,6 +113,13 @@ direction = "down"
 extract = "regex:([0-9]+)"
 tolerance = 0
 
+[[metric]]
+name = "ast_any_count"
+command = "python3 -c \"import ast, glob, json; n = sum(1 for p in sorted(glob.glob('src/psycursis/**/*.py', recursive=True)) for node in ast.walk(ast.parse(open(p, encoding='utf-8').read())) if isinstance(node, ast.Name) and node.id == 'Any'); print(json.dumps({'value': n}))\""
+direction = "down"
+extract = "json:value"
+tolerance = 0
+
 [guard]
 extra_protected = [
   "tests/test_architecture_governance.py",

@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 from abc import ABC, abstractmethod
-from typing import Any
 
 from ..models import CursorSlot, DragSpec, TargetWindow
 
@@ -27,7 +26,7 @@ class CursorBackend(ABC):
         """Return the set of upstream tool names advertised by this backend."""
         return set()
 
-    async def ensure_session(self, slot: CursorSlot) -> dict[str, Any]:
+    async def ensure_session(self, slot: CursorSlot) -> dict[str, object]:
         """Prepare a persistent visual cursor/session for the slot."""
         return {"cursor_id": slot.cursor_id, "session": slot.session_name, "ready": True}
 
@@ -39,7 +38,7 @@ class CursorBackend(ABC):
         x: float,
         y: float,
         delivery_mode: str = "background",
-    ) -> dict[str, Any]:
+    ) -> dict[str, object]:
         """Move the virtual cursor to (x, y)."""
 
     @abstractmethod
@@ -53,7 +52,7 @@ class CursorBackend(ABC):
         clicks: int = 1,
         element_token: str | None = None,
         delivery_mode: str = "background",
-    ) -> dict[str, Any]:
+    ) -> dict[str, object]:
         """Perform a click via element token (AX) or pixel coordinates."""
 
     async def mouse_down(
@@ -64,7 +63,7 @@ class CursorBackend(ABC):
         y: float,
         button: str = "left",
         delivery_mode: str = "background",
-    ) -> dict[str, Any]:
+    ) -> dict[str, object]:
         """Press a mouse button at (x, y)."""
         raise NotImplementedError(f"{self.name} does not implement mouse_down")
 
@@ -76,7 +75,7 @@ class CursorBackend(ABC):
         y: float,
         button: str = "left",
         delivery_mode: str = "background",
-    ) -> dict[str, Any]:
+    ) -> dict[str, object]:
         """Release a mouse button at (x, y)."""
         raise NotImplementedError(f"{self.name} does not implement mouse_up")
 
@@ -93,7 +92,7 @@ class CursorBackend(ABC):
         duration_ms: int = 250,
         button: str = "left",
         delivery_mode: str = "background",
-    ) -> dict[str, Any]:
+    ) -> dict[str, object]:
         """Drag a single cursor along a line segment."""
 
     @abstractmethod
@@ -106,7 +105,7 @@ class CursorBackend(ABC):
         dx: float = 0.0,
         dy: float = 0.0,
         delivery_mode: str = "background",
-    ) -> dict[str, Any]:
+    ) -> dict[str, object]:
         """Scroll at (x, y)."""
 
     @abstractmethod
@@ -117,7 +116,7 @@ class CursorBackend(ABC):
         text: str,
         element_token: str | None = None,
         delivery_mode: str = "background",
-    ) -> dict[str, Any]:
+    ) -> dict[str, object]:
         """Type text into the target window or element."""
 
     async def set_value(
@@ -127,7 +126,7 @@ class CursorBackend(ABC):
         element_token: str,
         value: str,
         delivery_mode: str = "background",
-    ) -> dict[str, Any]:
+    ) -> dict[str, object]:
         """Set an accessibility element's value directly, falling back to type_text."""
         return await self.type_text(
             slot,
@@ -145,13 +144,13 @@ class CursorBackend(ABC):
         include_screenshot: bool = False,
         tree_format: str = "elements",
         since: str | None = None,
-    ) -> dict[str, Any]:
+    ) -> dict[str, object]:
         """Snapshot a window's accessibility tree and optional screenshot."""
 
     async def parallel_drag(
         self,
         slots_and_drags: list[tuple[CursorSlot, DragSpec]],
         target: TargetWindow,
-    ) -> dict[str, Any]:
+    ) -> dict[str, object]:
         """Execute multiple drag gestures simultaneously if supported."""
         raise NotImplementedError(f"{self.name} does not support native parallel_drag")

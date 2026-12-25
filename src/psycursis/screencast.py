@@ -158,8 +158,8 @@ def encode_frames_or_manifest(
     fps: float = 30.0,
     width: int = 1920,
     height: int = 1080,
-    events: list[dict[str, Any]] | None = None,
-) -> dict[str, Any]:
+    events: list[dict[str, object]] | None = None,
+) -> dict[str, object]:
     """Encode screencast frames to H.264 MP4 when ffmpeg is available, else write JSON manifest."""
     target = Path(out_path)
     target.parent.mkdir(parents=True, exist_ok=True)
@@ -220,7 +220,7 @@ def encode_frames_or_manifest(
         kf = manifest_path.with_suffix(".keyframe.jpg")
         kf.write_bytes(frames[-1][1])
         keyframe_path = str(kf)
-    payload: dict[str, Any] = {
+    payload: dict[str, object] = {
         "schema_version": 1,
         "format": "manifest",
         "fps": float(fps),
@@ -292,7 +292,7 @@ class CdpScreencastSession:
         )
         self._task = asyncio.create_task(self._read_loop())
 
-    async def _send_raw(self, method: str, params: dict[str, Any]) -> None:
+    async def _send_raw(self, method: str, params: dict[str, object]) -> None:
         if self._ws is None or not self._ws.is_connected:
             return
         rid = self._next_id
@@ -324,7 +324,7 @@ class CdpScreencastSession:
         except Exception:
             return
 
-    async def stop(self, out_path: str | Path, *, events: list[dict[str, Any]] | None = None) -> dict[str, Any]:
+    async def stop(self, out_path: str | Path, *, events: list[dict[str, object]] | None = None) -> dict[str, object]:
         self.t_end = time.monotonic()
         if self._ws is not None and self._ws.is_connected:
             try:

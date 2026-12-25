@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-from typing import Any
-
 from .models import SwarmTuning
 
 TUNING_PRESETS: dict[str, SwarmTuning] = {
@@ -65,7 +63,7 @@ TUNING_PRESETS: dict[str, SwarmTuning] = {
 def resolve_tuning(
     current: SwarmTuning,
     preset: str | None = None,
-    overrides: dict[str, Any] | None = None,
+    overrides: dict[str, object] | None = None,
 ) -> SwarmTuning:
     """Apply an optional preset name and/or field overrides onto `current`."""
     base = current
@@ -81,11 +79,13 @@ def resolve_tuning(
     return base
 
 
-def recommend_tuning(scorecard: dict[str, Any]) -> list[str]:
+def recommend_tuning(scorecard: dict[str, object]) -> list[str]:
     """Emit actionable tuning suggestions from a `course_benchmark` scorecard."""
     recs: list[str] = []
-    stages = {s.get("stage"): s for s in scorecard.get("stages", []) if isinstance(s, dict)}
-    tuning = scorecard.get("tuning") or {}
+    raw_stages = scorecard.get("stages")
+    stages = {s.get("stage"): s for s in (raw_stages if isinstance(raw_stages, list) else []) if isinstance(s, dict)}
+    raw_tuning = scorecard.get("tuning")
+    tuning = raw_tuning if isinstance(raw_tuning, dict) else {}
 
     drag_stage = stages.get("parallel_multi_drag")
     if drag_stage and drag_stage.get("details", {}).get("execution_mode") == "serialized_fallback":
@@ -104,7 +104,8 @@ def recommend_tuning(scorecard: dict[str, Any]) -> list[str]:
                 "increase snapshot_ttl_ms (e.g. 120-200ms) for better same-tab throughput."
             )
 
-    if int(scorecard.get("total_ms", 0)) > 1500 and tuning.get("preset") != "turbo":
+    total_ms = scorecard.get("total_ms", 0)
+    if (int(total_ms) if isinstance(total_ms, (int, float, str)) else 0) > 1500 and tuning.get("preset") != "turbo":
         recs.append(
             "Total benchmark exceeded 1500ms; switch to preset='turbo' (fewer drag steps & faster polling)."
         )

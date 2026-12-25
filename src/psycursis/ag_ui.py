@@ -53,7 +53,7 @@ def _now_ms() -> int:
 # ---------------------------------------------------------------------------
 
 
-def format_ag_ui_sse(event: dict[str, Any]) -> bytes:
+def format_ag_ui_sse(event: dict[str, object]) -> bytes:
     """Encode an AG-UI 1.0 event dictionary as a single redacted SSE frame."""
     safe = redact_sensitive_data(event)
     if not isinstance(safe, dict):
@@ -63,9 +63,9 @@ def format_ag_ui_sse(event: dict[str, Any]) -> bytes:
     return f"data: {encoded}\n\n".encode("utf-8")
 
 
-def parse_ag_ui_sse_lines(lines: Iterable[str]) -> list[dict[str, Any]]:
+def parse_ag_ui_sse_lines(lines: Iterable[str]) -> list[dict[str, object]]:
     """Parse SSE text lines into decoded AG-UI 1.0 JSON event dictionaries."""
-    events: list[dict[str, Any]] = []
+    events: list[dict[str, object]] = []
     data_buf: list[str] = []
 
     def _flush() -> None:
@@ -103,7 +103,7 @@ def parse_ag_ui_sse_lines(lines: Iterable[str]) -> list[dict[str, Any]]:
 # ---------------------------------------------------------------------------
 
 
-def make_run_started(thread_id: str, run_id: str) -> dict[str, Any]:
+def make_run_started(thread_id: str, run_id: str) -> dict[str, object]:
     return {
         "type": "RUN_STARTED",
         "threadId": str(thread_id),
@@ -117,8 +117,8 @@ def make_run_finished(
     thread_id: str,
     run_id: str,
     result: Any = None,
-) -> dict[str, Any]:
-    ev: dict[str, Any] = {
+) -> dict[str, object]:
+    ev: dict[str, object] = {
         "type": "RUN_FINISHED",
         "threadId": str(thread_id),
         "runId": str(run_id),
@@ -129,8 +129,8 @@ def make_run_finished(
     return ev
 
 
-def make_run_error(message: str, code: str | None = None) -> dict[str, Any]:
-    ev: dict[str, Any] = {
+def make_run_error(message: str, code: str | None = None) -> dict[str, object]:
+    ev: dict[str, object] = {
         "type": "RUN_ERROR",
         "message": redact_sensitive_text(str(message)),
         "timestamp": _now_ms(),
@@ -140,8 +140,8 @@ def make_run_error(message: str, code: str | None = None) -> dict[str, Any]:
     return ev
 
 
-def make_step_started(step_name: str, step_id: str | None = None) -> dict[str, Any]:
-    ev: dict[str, Any] = {
+def make_step_started(step_name: str, step_id: str | None = None) -> dict[str, object]:
+    ev: dict[str, object] = {
         "type": "STEP_STARTED",
         "stepName": str(step_name),
         "timestamp": _now_ms(),
@@ -151,8 +151,8 @@ def make_step_started(step_name: str, step_id: str | None = None) -> dict[str, A
     return ev
 
 
-def make_step_finished(step_name: str, step_id: str | None = None) -> dict[str, Any]:
-    ev: dict[str, Any] = {
+def make_step_finished(step_name: str, step_id: str | None = None) -> dict[str, object]:
+    ev: dict[str, object] = {
         "type": "STEP_FINISHED",
         "stepName": str(step_name),
         "timestamp": _now_ms(),
@@ -166,7 +166,7 @@ def make_text_message_events(
     message_id: str,
     text: str,
     role: str = "assistant",
-) -> list[dict[str, Any]]:
+) -> list[dict[str, object]]:
     mid = str(message_id)
     ts = _now_ms()
     safe_text = redact_sensitive_text(str(text))
@@ -181,8 +181,8 @@ def make_tool_call_start(
     tool_call_id: str,
     tool_call_name: str,
     parent_message_id: str | None = None,
-) -> dict[str, Any]:
-    ev: dict[str, Any] = {
+) -> dict[str, object]:
+    ev: dict[str, object] = {
         "type": "TOOL_CALL_START",
         "toolCallId": str(tool_call_id),
         "toolCallName": str(tool_call_name),
@@ -193,7 +193,7 @@ def make_tool_call_start(
     return ev
 
 
-def make_tool_call_args(tool_call_id: str, delta: str) -> dict[str, Any]:
+def make_tool_call_args(tool_call_id: str, delta: str) -> dict[str, object]:
     return {
         "type": "TOOL_CALL_ARGS",
         "toolCallId": str(tool_call_id),
@@ -202,7 +202,7 @@ def make_tool_call_args(tool_call_id: str, delta: str) -> dict[str, Any]:
     }
 
 
-def make_tool_call_end(tool_call_id: str) -> dict[str, Any]:
+def make_tool_call_end(tool_call_id: str) -> dict[str, object]:
     return {
         "type": "TOOL_CALL_END",
         "toolCallId": str(tool_call_id),
@@ -214,7 +214,7 @@ def make_tool_call_result(
     tool_call_id: str,
     content: str,
     message_id: str | None = None,
-) -> dict[str, Any]:
+) -> dict[str, object]:
     return {
         "type": "TOOL_CALL_RESULT",
         "toolCallId": str(tool_call_id),
@@ -225,7 +225,7 @@ def make_tool_call_result(
     }
 
 
-def make_state_snapshot(snapshot: dict[str, Any]) -> dict[str, Any]:
+def make_state_snapshot(snapshot: dict[str, object]) -> dict[str, object]:
     return {
         "type": "STATE_SNAPSHOT",
         "snapshot": redact_sensitive_data(snapshot),
@@ -233,7 +233,7 @@ def make_state_snapshot(snapshot: dict[str, Any]) -> dict[str, Any]:
     }
 
 
-def make_state_delta(ops: list[dict[str, Any]]) -> dict[str, Any]:
+def make_state_delta(ops: list[dict[str, object]]) -> dict[str, object]:
     return {
         "type": "STATE_DELTA",
         "delta": redact_sensitive_data(ops),
@@ -241,7 +241,7 @@ def make_state_delta(ops: list[dict[str, Any]]) -> dict[str, Any]:
     }
 
 
-def make_custom_event(name: str, value: Any) -> dict[str, Any]:
+def make_custom_event(name: str, value: Any) -> dict[str, object]:
     return {
         "type": "CUSTOM",
         "name": str(name),
@@ -255,12 +255,12 @@ def make_custom_event(name: str, value: Any) -> dict[str, Any]:
 # ---------------------------------------------------------------------------
 
 
-def build_state_snapshot(coord: Any) -> dict[str, Any]:
+def build_state_snapshot(coord: Any) -> dict[str, object]:
     """Build a redacted AG-UI ``STATE_SNAPSHOT`` payload from a coordinator."""
     from . import __version__
 
     slots = getattr(coord, "slots", {}) or {}
-    cursors_out: list[dict[str, Any]] = []
+    cursors_out: list[dict[str, object]] = []
     for cid, slot in slots.items():
         cursors_out.append(
             {
@@ -301,25 +301,26 @@ def build_state_snapshot(coord: Any) -> dict[str, Any]:
         "wormholes": wormholes,
         "pawl": getattr(coord, "_last_pawl_verdict", None),
     }
-    res: dict[str, Any] = redact_sensitive_data(raw)
+    res: dict[str, object] = redact_sensitive_data(raw)
     return res
 
 
 def translate_bus_event_to_ag_ui(
-    ev: dict[str, Any],
+    ev: dict[str, object],
     *,
     thread_id: str,
     run_id: str,
-) -> list[dict[str, Any]]:
+) -> list[dict[str, object]]:
     """Translate one Psycursis ``EventBus`` event into 1+ AG-UI 1.0 events."""
     ev_type = str(ev.get("type") or "custom")
-    seq = int(ev.get("seq") or 0)
+    raw_seq = ev.get("seq")
+    seq = int(raw_seq) if isinstance(raw_seq, (int, float, str)) else 0
     raw_data = ev.get("data")
-    data: dict[str, Any] = redact_sensitive_data(raw_data if isinstance(raw_data, dict) else {})
+    data: dict[str, object] = redact_sensitive_data(raw_data if isinstance(raw_data, dict) else {})
     ts_raw = ev.get("ts")
     ts_ms = int(float(ts_raw) * 1000) if isinstance(ts_raw, (int, float)) else _now_ms()
 
-    out: list[dict[str, Any]] = []
+    out: list[dict[str, object]] = []
     if ev_type in {"tool_call", "cursor_action", "click", "move", "type", "batch"}:
         call_id = str(data.get("tool_call_id") or data.get("call_id") or f"{run_id}-tc-{seq or uuid.uuid4().hex[:8]}")
         tool_name = str(data.get("tool") or data.get("action") or ev_type)
@@ -350,7 +351,8 @@ def translate_bus_event_to_ag_ui(
         out.append(make_custom_event("psycursis.pawl_gate", data))
         out.append(make_state_delta([{"op": "replace", "path": "/pawl", "value": data}]))
         if data.get("blocked") and str(data.get("status") or "").lower() != "pass":
-            rules = data.get("rules") or []
+            raw_rules = data.get("rules")
+            rules = raw_rules if isinstance(raw_rules, list) else []
             first_rule = rules[0].get("rule") if rules and isinstance(rules[0], dict) else "PAWL_GATE_FAIL"
             out.append(make_run_error(f"Pawl gate blocked: {first_rule}", code=str(first_rule)))
     else:
@@ -453,7 +455,7 @@ class AgUiVisualBridge:
             except (OSError, TimeoutError, RuntimeError, ValueError, TypeError, AttributeError) as exc:
                 logger.debug("AG-UI overlay _eval_runtime failed: %s", exc)
 
-    async def apply_event(self, event: dict[str, Any]) -> dict[str, Any]:
+    async def apply_event(self, event: dict[str, object]) -> dict[str, object]:
         """Map one AG-UI 1.0 event onto the live Psycursis overlay and EventBus."""
         self._event_count += 1
         ev_type = str(event.get("type") or "")
@@ -515,10 +517,12 @@ class AgUiVisualBridge:
 
         elif ev_type in {"STATE_SNAPSHOT", "STATE_DELTA"}:
             candidates = None
-            if ev_type == "STATE_SNAPSHOT" and isinstance(event.get("snapshot"), dict):
-                candidates = event["snapshot"].get("candidates")
-            elif ev_type == "STATE_DELTA" and isinstance(event.get("delta"), list):
-                for op in event["delta"]:
+            raw_snap = event.get("snapshot")
+            raw_delta = event.get("delta")
+            if ev_type == "STATE_SNAPSHOT" and isinstance(raw_snap, dict):
+                candidates = raw_snap.get("candidates")
+            elif ev_type == "STATE_DELTA" and isinstance(raw_delta, list):
+                for op in raw_delta:
                     if isinstance(op, dict) and str(op.get("path") or "").endswith("candidates"):
                         candidates = op.get("value")
                         break
@@ -570,7 +574,7 @@ class AgUiVisualBridge:
         url: str,
         *,
         auth_token: str | None = None,
-        request_body: dict[str, Any] | None = None,
+        request_body: dict[str, object] | None = None,
         allowed_hosts: Iterable[str] | None = None,
         stop_event: asyncio.Event | None = None,
         connect_timeout_s: float = 15.0,

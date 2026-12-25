@@ -19,8 +19,8 @@ import sys
 import time
 from collections.abc import Callable
 from pathlib import Path
-from typing import Any
 
+from .._types import as_float, as_int
 from ..models import BackendTier, CursorSlot, TargetWindow
 from ..policy import redact_sensitive_text
 from .base import CursorBackend
@@ -72,7 +72,7 @@ def _default_runner(cmd: list[str], timeout_s: float) -> tuple[int, str, str]:
     return proc.returncode, proc.stdout, proc.stderr
 
 
-def _parse_json_stdout(stdout: str) -> dict[str, Any]:
+def _parse_json_stdout(stdout: str) -> dict[str, object]:
     text = stdout.strip()
     if not text:
         return {}
@@ -99,7 +99,7 @@ def _scroll_direction_and_amount(dx: float, dy: float) -> tuple[str, int]:
     return direction, amount
 
 
-def _extract_ax_state_id(envelope: dict[str, Any]) -> str | None:
+def _extract_ax_state_id(envelope: dict[str, object]) -> str | None:
     body = envelope.get("body")
     if isinstance(body, dict):
         data = body.get("data")
@@ -116,16 +116,16 @@ def _extract_ax_state_id(envelope: dict[str, Any]) -> str | None:
     return None
 
 
-def _point_target(x: float, y: float) -> dict[str, Any]:
+def _point_target(x: float, y: float) -> dict[str, object]:
     return {"point": {"space": "capture_px", "x": int(round(x)), "y": int(round(y))}}
 
 
-def _is_ax_action(action: dict[str, Any]) -> bool:
+def _is_ax_action(action: dict[str, object]) -> bool:
     target = action.get("target")
     return isinstance(target, dict) and "ref" in target
 
 
-def _is_visual_action(action: dict[str, Any]) -> bool:
+def _is_visual_action(action: dict[str, object]) -> bool:
     target = action.get("target")
     if isinstance(target, dict) and ("point" in target or target.get("focused") is True):
         return True
@@ -156,9 +156,9 @@ class NocaLiteBackend(CursorBackend):
         self._runner: CommandRunner = runner or _default_runner
         self._started_session = False
 
-        self._visual_state: dict[str, Any] | None = None
+        self._visual_state: dict[str, object] | None = None
         self._visual_ts: float = 0.0
-        self._ax_state: dict[str, Any] | None = None
+        self._ax_state: dict[str, object] | None = None
         self._ax_ts: float = 0.0
 
     def is_available(self) -> bool:
@@ -209,7 +209,7 @@ class NocaLiteBackend(CursorBackend):
             )
             self._started_session = False
 
-    async def _ensure_visual_state(self, force: bool = False) -> dict[str, Any]:
+    async def _ensure_visual_state(self, force: bool = False) -> dict[str, object]:
         now = time.monotonic()
         if (
             not force
@@ -235,8 +235,8 @@ class NocaLiteBackend(CursorBackend):
 
         self._visual_state = {
             "state_id": str(state_id),
-            "width": int(data.get("width", 0) or 0),
-            "height": int(data.get("height", 0) or 0),
+            "width": as_int(data.get("width", 0) or 0),
+            "height": as_int(data.get("height", 0) or 0),
             "screenshot_png": png_bytes,
             "path": data.get("path"),
         }
@@ -248,11 +248,11 @@ class NocaLiteBackend(CursorBackend):
         service: str,
         method: str,
         path: str,
-        payload: dict[str, Any] | None = None,
+        payload: dict[str, object] | None = None,
         params: dict[str, str] | None = None,
         *,
         secret_payload: bool = False,
-    ) -> dict[str, Any]:
+    ) -> dict[str, object]:
         args = [
             "task",
             "send",
@@ -280,7 +280,7 @@ class NocaLiteBackend(CursorBackend):
             raise RuntimeError(f"noca task send {service} {method} {path} failed: {detail}")
         return envelope
 
-    async def _ensure_ax_state(self, force: bool = False) -> dict[str, Any]:
+    async def _ensure_ax_state(self, force: bool = False) -> dict[str, object]:
         now = time.monotonic()
         if (
             not force
@@ -299,7 +299,7 @@ class NocaLiteBackend(CursorBackend):
         if not state_id:
             raise RuntimeError("NOCA Lite accessibility snapshot missing state_id")
 
-        status_code = int(envelope.get("status_code", 200))
+        status_code = as_int(envelope.get("status_code", 200))
         if status_code >= 400:
             body_text = redact_sensitive_text(json.dumps(envelope.get("body", {})))
             raise RuntimeError(
@@ -314,17 +314,17 @@ class NocaLiteBackend(CursorBackend):
         self._ax_ts = time.monotonic()
         return self._ax_state
 
-    def _is_stale_response(self, envelope: dict[str, Any]) -> bool:
+    def _is_stale_response(self, envelope: dict[str, object]) -> bool:
         blob = json.dumps(envelope)
         return _contains_marker(blob, _STALE_STATE_MARKERS)
 
     async def _send_with_state_retry(
         self,
         mode: str,
-        build_request: Callable[[str], tuple[str, str, dict[str, Any]]],
+        build_request: Callable[[str], tuple[str, str, dict[str, object]]],
         *,
         secret_payload: bool = False,
-    ) -> tuple[str, dict[str, Any]]:
+    ) -> tuple[str, dict[str, object]]:
         if mode not in {"visual", "ax"}:
             raise ValueError(f"Unsupported NOCA Lite state mode {mode!r}; expected 'visual' or 'ax'")
 
@@ -344,7 +344,7 @@ class NocaLiteBackend(CursorBackend):
             )
             if attempt == 0 and self._is_stale_response(envelope):
                 continue
-            status_code = int(envelope.get("status_code", 200))
+            status_code = as_int(envelope.get("status_code", 200))
             if status_code >= 400:
                 if secret_payload:
                     raise RuntimeError(
@@ -357,7 +357,7 @@ class NocaLiteBackend(CursorBackend):
 
         raise RuntimeError("NOCA Lite state retry exhausted")
 
-    def _adopt_successor_state(self, mode: str, envelope: dict[str, Any]) -> str | None:
+    def _adopt_successor_state(self, mode: str, envelope: dict[str, object]) -> str | None:
         """Adopt `body.data.final_successor` returned by mutating NOCA Lite actions."""
         body = envelope.get("body")
         if not isinstance(body, dict):
@@ -375,7 +375,7 @@ class NocaLiteBackend(CursorBackend):
         lane = str(succ.get("lane") or "").lower()
 
         if mode == "visual" or lane == "visual":
-            state: dict[str, Any] = dict(self._visual_state) if self._visual_state is not None else {
+            state: dict[str, object] = dict(self._visual_state) if self._visual_state is not None else {
                 "width": 0,
                 "height": 0,
                 "screenshot_png": b"",
@@ -403,7 +403,7 @@ class NocaLiteBackend(CursorBackend):
             return new_sid
 
         if mode == "ax" or lane in {"ax", "accessibility"}:
-            ax_state: dict[str, Any] = dict(self._ax_state) if self._ax_state is not None else {
+            ax_state: dict[str, object] = dict(self._ax_state) if self._ax_state is not None else {
                 "status_code": 200,
                 "body": {},
             }
@@ -431,7 +431,7 @@ class NocaLiteBackend(CursorBackend):
         return bytes(png)
 
     @staticmethod
-    def build_batch_item(action: dict[str, Any]) -> tuple[str, dict[str, Any]] | None:
+    def build_batch_item(action: dict[str, object]) -> tuple[str, dict[str, object]] | None:
         """Convert a coordinator batch action into `(mode, noca_action_dict)` for `POST /actions`.
 
         Returns None for ops not accepted by NOCA `0.0.1` `POST /actions` (`move`, `type`, or CDP `ref`).
@@ -443,14 +443,14 @@ class NocaLiteBackend(CursorBackend):
         if kind == "click":
             token = action.get("element_token")
             button = str(action.get("button", "left"))
-            clicks = int(action.get("clicks", 1))
+            clicks = as_int(action.get("clicks", 1))
             if token is not None:
-                item: dict[str, Any] = {"action": "click", "target": {"ref": str(token)}}
+                item: dict[str, object] = {"action": "click", "target": {"ref": str(token)}}
                 mode = "ax"
             elif action.get("x") is not None and action.get("y") is not None:
                 item = {
                     "action": "click",
-                    "target": _point_target(float(action["x"]), float(action["y"])),
+                    "target": _point_target(as_float(action["x"]), as_float(action["y"])),
                 }
                 mode = "visual"
             else:
@@ -465,14 +465,14 @@ class NocaLiteBackend(CursorBackend):
             if action.get("x") is None or action.get("y") is None:
                 return None
             direction, amount = _scroll_direction_and_amount(
-                float(action.get("dx", 0.0)),
-                float(action.get("dy", 0.0)),
+                as_float(action.get("dx", 0.0)),
+                as_float(action.get("dy", 0.0)),
             )
             return (
                 "visual",
                 {
                     "action": "scroll",
-                    "target": _point_target(float(action["x"]), float(action["y"])),
+                    "target": _point_target(as_float(action["x"]), as_float(action["y"])),
                     "direction": direction,
                     "amount": amount,
                 },
@@ -482,10 +482,10 @@ class NocaLiteBackend(CursorBackend):
             required = ("from_x", "from_y", "to_x", "to_y")
             if any(action.get(k) is None for k in required):
                 return None
-            drag_item: dict[str, Any] = {
+            drag_item: dict[str, object] = {
                 "action": "drag",
-                "from": _point_target(float(action["from_x"]), float(action["from_y"])),
-                "to": _point_target(float(action["to_x"]), float(action["to_y"])),
+                "from": _point_target(as_float(action["from_x"]), as_float(action["from_y"])),
+                "to": _point_target(as_float(action["to_x"]), as_float(action["to_y"])),
             }
             button = str(action.get("button", "left"))
             if button != "left":
@@ -501,7 +501,7 @@ class NocaLiteBackend(CursorBackend):
         x: float,
         y: float,
         delivery_mode: str = "background",
-    ) -> dict[str, Any]:
+    ) -> dict[str, object]:
         pt = _point_target(x, y)
         state_id, env = await self._send_with_state_retry(
             "visual",
@@ -515,7 +515,7 @@ class NocaLiteBackend(CursorBackend):
             "x": x,
             "y": y,
             "state_id": state_id,
-            "status_code": int(env.get("status_code", 200)),
+            "status_code": as_int(env.get("status_code", 200)),
             "delivery_mode": delivery_mode,
         }
 
@@ -529,18 +529,18 @@ class NocaLiteBackend(CursorBackend):
         clicks: int = 1,
         element_token: str | None = None,
         delivery_mode: str = "background",
-    ) -> dict[str, Any]:
+    ) -> dict[str, object]:
         if element_token is not None:
             mode = "ax"
-            tgt: dict[str, Any] = {"ref": element_token}
+            tgt: dict[str, object] = {"ref": element_token}
         else:
             if x is None or y is None:
                 raise ValueError("click requires either element_token or both x and y coordinates")
             mode = "visual"
             tgt = _point_target(x, y)
 
-        def _build(sid: str) -> tuple[str, str, dict[str, Any]]:
-            body: dict[str, Any] = {"state_id": sid, "target": tgt}
+        def _build(sid: str) -> tuple[str, str, dict[str, object]]:
+            body: dict[str, object] = {"state_id": sid, "target": tgt}
             if button != "left":
                 body["button"] = button
             if clicks != 1:
@@ -560,7 +560,7 @@ class NocaLiteBackend(CursorBackend):
             "clicks": clicks,
             "element_token": element_token,
             "state_id": state_id,
-            "status_code": int(env.get("status_code", 200)),
+            "status_code": as_int(env.get("status_code", 200)),
             "delivery_mode": delivery_mode,
         }
 
@@ -576,9 +576,9 @@ class NocaLiteBackend(CursorBackend):
         duration_ms: int = 250,
         button: str = "left",
         delivery_mode: str = "background",
-    ) -> dict[str, Any]:
-        def _build_drag(sid: str) -> tuple[str, str, dict[str, Any]]:
-            body: dict[str, Any] = {
+    ) -> dict[str, object]:
+        def _build_drag(sid: str) -> tuple[str, str, dict[str, object]]:
+            body: dict[str, object] = {
                 "state_id": sid,
                 "from": _point_target(from_x, from_y),
                 "to": _point_target(to_x, to_y),
@@ -601,7 +601,7 @@ class NocaLiteBackend(CursorBackend):
             "duration_ms": duration_ms,
             "button": button,
             "state_id": state_id,
-            "status_code": int(env.get("status_code", 200)),
+            "status_code": as_int(env.get("status_code", 200)),
             "delivery_mode": delivery_mode,
         }
 
@@ -614,7 +614,7 @@ class NocaLiteBackend(CursorBackend):
         dx: float = 0.0,
         dy: float = 0.0,
         delivery_mode: str = "background",
-    ) -> dict[str, Any]:
+    ) -> dict[str, object]:
         direction, amount = _scroll_direction_and_amount(dx, dy)
         pt = _point_target(x, y)
         state_id, env = await self._send_with_state_retry(
@@ -637,7 +637,7 @@ class NocaLiteBackend(CursorBackend):
             "direction": direction,
             "amount": amount,
             "state_id": state_id,
-            "status_code": int(env.get("status_code", 200)),
+            "status_code": as_int(env.get("status_code", 200)),
             "delivery_mode": delivery_mode,
         }
 
@@ -648,11 +648,11 @@ class NocaLiteBackend(CursorBackend):
         text: str,
         element_token: str | None = None,
         delivery_mode: str = "background",
-    ) -> dict[str, Any]:
+    ) -> dict[str, object]:
         # NEVER echo raw typed text in return payloads, logs, or exceptions.
         if element_token is not None:
             mode = "ax"
-            tgt: dict[str, Any] = {"ref": element_token}
+            tgt: dict[str, object] = {"ref": element_token}
         else:
             mode = "visual"
             tgt = {"focused": True}
@@ -672,7 +672,7 @@ class NocaLiteBackend(CursorBackend):
             "typed_chars": len(text),
             "redacted": True,
             "state_id": state_id,
-            "status_code": int(env.get("status_code", 200)),
+            "status_code": as_int(env.get("status_code", 200)),
             "delivery_mode": delivery_mode,
         }
 
@@ -683,9 +683,9 @@ class NocaLiteBackend(CursorBackend):
         include_screenshot: bool = False,
         tree_format: str = "elements",
         since: str | None = None,
-    ) -> dict[str, Any]:
+    ) -> dict[str, object]:
         ax = await self._ensure_ax_state(force=True)
-        out: dict[str, Any] = {
+        out: dict[str, object] = {
             "backend": self.name,
             "cursor_id": slot.cursor_id,
             "window_key": target.window_key(),
@@ -702,10 +702,10 @@ class NocaLiteBackend(CursorBackend):
 
     async def batch_actions(
         self,
-        actions: list[dict[str, Any]],
+        actions: list[dict[str, object]],
         *,
         mode: str = "visual",
-    ) -> dict[str, Any]:
+    ) -> dict[str, object]:
         """Execute up to 20 homogeneous visual or AX actions per `POST /actions` call."""
         if mode not in {"visual", "ax"}:
             raise ValueError(f"Unsupported batch mode {mode!r}; expected 'visual' or 'ax'")
@@ -722,14 +722,14 @@ class NocaLiteBackend(CursorBackend):
                     f"Action index {idx} uses a visual coordinate target inside an 'ax' batch; keep batches homogeneous."
                 )
 
-        results: list[dict[str, Any]] = []
+        results: list[dict[str, object]] = []
         for start_idx in range(0, len(actions), MAX_BATCH_ACTIONS):
             chunk = actions[start_idx : start_idx + MAX_BATCH_ACTIONS]
 
             def _build_chunk(
                 sid: str,
-                items: list[dict[str, Any]] = chunk,
-            ) -> tuple[str, str, dict[str, Any]]:
+                items: list[dict[str, object]] = chunk,
+            ) -> tuple[str, str, dict[str, object]]:
                 return "POST", "/actions", {"state_id": sid, "actions": items}
 
             state_id, env = await self._send_with_state_retry(mode, _build_chunk)
@@ -737,7 +737,7 @@ class NocaLiteBackend(CursorBackend):
                 {
                     "state_id": state_id,
                     "count": len(chunk),
-                    "status_code": int(env.get("status_code", 200)),
+                    "status_code": as_int(env.get("status_code", 200)),
                     "body": env.get("body", {}),
                 }
             )

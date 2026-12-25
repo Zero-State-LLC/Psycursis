@@ -10,6 +10,7 @@ import math
 from pathlib import Path
 from typing import Any
 
+from ._types import as_float, as_int
 from .action_cache import ActionCache
 from .native_bridge import evaluate_swarm_coherence
 from .parcel_sightlines import ViewLayerConfig
@@ -54,7 +55,7 @@ def _resolve_cdp(coord: Any, cursor_id: str | None = None) -> tuple[Any | None, 
     return slot, cdp
 
 
-def _publish_event(coord: Any, event_type: str, payload: dict[str, Any]) -> None:
+def _publish_event(coord: Any, event_type: str, payload: dict[str, object]) -> None:
     """Best-effort redacted event emission onto coordinator.event_bus."""
     bus = getattr(coord, "event_bus", None)
     if bus is None:
@@ -65,7 +66,7 @@ def _publish_event(coord: Any, event_type: str, payload: dict[str, Any]) -> None
         logger.debug("HITL event publish failed for %s: %s", event_type, exc)
 
 
-async def handle_hitl_input(coord: Any, data: dict[str, Any]) -> dict[str, Any]:
+async def handle_hitl_input(coord: Any, data: dict[str, object]) -> dict[str, object]:
     """Forward a human click/move/scroll/type/key event from /watch into CDP + shield bubble."""
     kind = str(data.get("type") or "click").strip().lower()
     cid = str(data.get("cursor_id") or "") or None
@@ -73,13 +74,13 @@ async def handle_hitl_input(coord: Any, data: dict[str, Any]) -> dict[str, Any]:
     if cdp is None or not cdp.is_available():
         return {"ok": False, "reason": "no_live_cdp_backend", "type": kind}
 
-    x = float(data.get("x", 0.0) or 0.0)
-    y = float(data.get("y", 0.0) or 0.0)
+    x = as_float(data.get("x", 0.0) or 0.0)
+    y = as_float(data.get("y", 0.0) or 0.0)
 
     if kind in {"click", "move", "down", "up"}:
         # Keep the Co-op Human Safety Bubble centered around the live human pointer.
         try:
-            await cdp.set_human_bubble(x, y, float(data.get("bubble_radius", 96.0)), True)
+            await cdp.set_human_bubble(x, y, as_float(data.get("bubble_radius", 96.0)), True)
         except (OSError, TimeoutError, RuntimeError, ValueError, TypeError, AttributeError) as exc:
             logger.debug("HITL set_human_bubble failed: %s", exc)
         if kind == "click":
@@ -109,8 +110,8 @@ async def handle_hitl_input(coord: Any, data: dict[str, Any]) -> dict[str, Any]:
         return {"ok": True, "type": kind, "x": x, "y": y}
 
     if kind == "scroll":
-        dx = float(data.get("dx", 0.0) or 0.0)
-        dy = float(data.get("dy", 240.0) or 240.0)
+        dx = as_float(data.get("dx", 0.0) or 0.0)
+        dy = as_float(data.get("dy", 240.0) or 240.0)
         await cdp.send(
             "Input.dispatchMouseEvent",
             {"type": "mouseWheel", "x": x, "y": y, "deltaX": dx, "deltaY": dy},
@@ -131,7 +132,7 @@ async def handle_hitl_input(coord: Any, data: dict[str, Any]) -> dict[str, Any]:
     return {"ok": False, "reason": f"unsupported_input_type:{kind}"}
 
 
-async def handle_hitl_act(coord: Any, data: dict[str, Any]) -> dict[str, Any]:
+async def handle_hitl_act(coord: Any, data: dict[str, object]) -> dict[str, object]:
     """Execute a Smart-Act natural-language intent from /watch and emit a redacted event."""
     intent = str(data.get("intent") or "").strip()
     if not intent:
@@ -179,7 +180,7 @@ async def handle_hitl_act(coord: Any, data: dict[str, Any]) -> dict[str, Any]:
         _publish_event(coord, "hitl_act", out)
         return out
 
-    result: dict[str, Any] = (
+    result: dict[str, object] = (
         dict(raw_res) if isinstance(raw_res, dict) else {"ok": bool(raw_res), "result": raw_res}
     )
     safe_result = redact_sensitive_data(result)
@@ -194,10 +195,10 @@ async def handle_hitl_act(coord: Any, data: dict[str, Any]) -> dict[str, Any]:
 
 async def handle_hitl_webmcp(
     coord: Any,
-    data: dict[str, Any] | None = None,
+    data: dict[str, object] | None = None,
     *,
     action: str = "list",
-) -> dict[str, Any]:
+) -> dict[str, object]:
     """Discover or invoke WebMCP tools on the live CDP page with coordinator policy enforcement."""
     payload = dict(data or {})
     act = str(action or "list").strip().lower()
@@ -270,7 +271,7 @@ async def handle_hitl_webmcp(
             _publish_event(coord, "hitl_webmcp", out)
             return out
 
-        res_dict: dict[str, Any] = (
+        res_dict: dict[str, object] = (
             dict(raw_res) if isinstance(raw_res, dict) else {"ok": True, "result": raw_res}
         )
         safe_res = redact_sensitive_data(res_dict)
@@ -285,7 +286,7 @@ async def handle_hitl_webmcp(
     return {"ok": False, "reason": f"unsupported_webmcp_action:{act}"}
 
 
-async def handle_hitl_view(coord: Any, data: dict[str, Any]) -> dict[str, Any]:
+async def handle_hitl_view(coord: Any, data: dict[str, object]) -> dict[str, object]:
     """Validate and apply progressive layering / dual-polarity view settings."""
     if not isinstance(data, dict):
         return {"ok": False, "reason": "invalid_view_layer", "error": "Expected JSON object"}
@@ -300,7 +301,7 @@ async def handle_hitl_view(coord: Any, data: dict[str, Any]) -> dict[str, Any]:
     except Exception:
         base = ViewLayerConfig().to_dict()
 
-    merged: dict[str, Any] = {
+    merged: dict[str, object] = {
         "aperture": data["aperture"] if "aperture" in data else base["aperture"],
         "finish": data["finish"] if "finish" in data else base["finish"],
         "polarity": data["polarity"] if "polarity" in data else base["polarity"],
@@ -343,11 +344,11 @@ async def handle_hitl_view(coord: Any, data: dict[str, Any]) -> dict[str, Any]:
     return {"ok": True, "view_layer": view_dict}
 
 
-async def handle_hitl_telemetry(coord: Any) -> dict[str, Any]:
+async def handle_hitl_telemetry(coord: Any) -> dict[str, object]:
     """Return honest live JSON telemetry for the /watch 2D Map treemap, 3D Strata, and bars."""
     slots = getattr(coord, "slots", None) or {}
     leases = getattr(coord, "leases", None) or {}
-    cursors: list[dict[str, Any]] = []
+    cursors: list[dict[str, object]] = []
     for slot in slots.values():
         cursors.append(
             {
@@ -380,10 +381,10 @@ async def handle_hitl_telemetry(coord: Any) -> dict[str, Any]:
     # Discover live WebMCP tools only when CDP is live and module exists.
     webmcp_info = await handle_hitl_webmcp(coord, action="list")
     raw_tools = webmcp_info.get("tools")
-    webmcp_tools: list[Any] = raw_tools if isinstance(raw_tools, list) else []
+    webmcp_tools: list[object] = raw_tools if isinstance(raw_tools, list) else []
 
     # ActionCache stats (never writes to disk).
-    cache_stats: dict[str, Any] = {"entries": 0, "total_hits": 0, "total_heals": 0}
+    cache_stats: dict[str, object] = {"entries": 0, "total_hits": 0, "total_heals": 0}
     coord_cache = getattr(coord, "action_cache", None)
     if coord_cache is not None and callable(getattr(coord_cache, "stats", None)):
         try:
@@ -399,7 +400,7 @@ async def handle_hitl_telemetry(coord: Any) -> dict[str, Any]:
                 logger.debug("HITL default action_cache.stats failed: %s", exc)
 
     bus = getattr(coord, "event_bus", None)
-    recent_events: list[Any] = []
+    recent_events: list[object] = []
     if bus is not None and callable(getattr(bus, "recent", None)):
         try:
             recent_events = list(bus.recent(200) or ())
@@ -424,9 +425,9 @@ async def handle_hitl_telemetry(coord: Any) -> dict[str, Any]:
     )
 
     paused = bool(getattr(coord, "paused", False))
-    cache_total = int(cache_stats.get("total_hits") or 0) + int(cache_stats.get("entries") or 0)
+    cache_total = as_int(cache_stats.get("total_hits") or 0) + as_int(cache_stats.get("entries") or 0)
 
-    raw_cats: list[dict[str, Any]] = [
+    raw_cats: list[dict[str, object]] = [
         {
             "id": "cursors",
             "label": "Swarm Cursors",
@@ -476,11 +477,11 @@ async def handle_hitl_telemetry(coord: Any) -> dict[str, Any]:
             "detail": f"{recent_event_count} recent bus events",
         },
     ]
-    total_count = sum(int(c["count"]) for c in raw_cats)
+    total_count = sum(as_int(c["count"]) for c in raw_cats)
     categories = [
         {
             **c,
-            "share": round((int(c["count"]) / total_count) * 100.0, 1) if total_count > 0 else 0.0,
+            "share": round((as_int(c["count"]) / total_count) * 100.0, 1) if total_count > 0 else 0.0,
         }
         for c in raw_cats
     ]
@@ -497,7 +498,7 @@ async def handle_hitl_telemetry(coord: Any) -> dict[str, Any]:
 
     raw_active_leases = getattr(coord, "active_leases", None)
     if isinstance(raw_active_leases, dict):
-        active_lease_list: list[dict[str, Any]] = [
+        active_lease_list: list[dict[str, object]] = [
             dict(v) for v in raw_active_leases.values() if isinstance(v, dict)
         ]
     elif isinstance(raw_active_leases, list):
@@ -533,7 +534,7 @@ async def handle_hitl_telemetry(coord: Any) -> dict[str, Any]:
         weights.append(1.0)
     if has_motion and velocities:
         order_param, coherence_pr, alert = evaluate_swarm_coherence(velocities, weights)
-        coherence: dict[str, Any] = {
+        coherence: dict[str, object] = {
             "coherence_pr": float(coherence_pr),
             "order_param": float(order_param),
             "alert": bool(alert),
@@ -550,7 +551,7 @@ async def handle_hitl_telemetry(coord: Any) -> dict[str, Any]:
             coherence = {"coherence_pr": 0.0, "order_param": 0.0, "alert": False}
 
     raw_ci = getattr(coord, "bootstrap_ci", None)
-    bootstrap_ci: dict[str, Any] | None = dict(raw_ci) if isinstance(raw_ci, dict) else None
+    bootstrap_ci: dict[str, object] | None = dict(raw_ci) if isinstance(raw_ci, dict) else None
     vp = resolve_viewport(cdp) or extract_viewport_from_metadata(getattr(coord, "viewport", None))
     viewport: dict[str, int] | None = {"width": int(vp[0]), "height": int(vp[1])} if vp is not None else None
 
