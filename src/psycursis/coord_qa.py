@@ -317,6 +317,9 @@ class CoordinatorQaMixin:
                         slot.x, slot.y = spec.to_x, spec.to_y
                     outcome = res
 
+            if outcome is None:
+                self._refuse_lost_page(resolved)
+
             # Tier 2: Linux X11 MPX via cua-driver's parallel_mouse_drag
             if outcome is None and preferred_tier in {"auto", BackendTier.LINUX_MPX.value}:
                 if "parallel_mouse_drag" in self.primary_backend.list_tools():
@@ -863,7 +866,7 @@ class CoordinatorQaMixin:
             seen_ids: set[int] = set()
             for cid in list(self.cdp_pool._cursor_to_target.keys()):
                 pooled = self.cdp_pool.backend_for_cursor(cid)
-                if pooled is not None and id(pooled) not in seen_ids:
+                if pooled is not None and pooled.is_available() and id(pooled) not in seen_ids:
                     seen_ids.add(id(pooled))
                     targets.append((str(cid), pooled))
             for idx, pooled in enumerate(self.cdp_pool.all_backends()):

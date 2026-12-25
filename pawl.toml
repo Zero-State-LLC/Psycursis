@@ -106,6 +106,13 @@ extract = "json:overlay_dom_nodes_16c"
 ci_only = true
 tolerance = 4
 
+[[metric]]
+name = "swarmsight_forbidden_ui_labels"
+command = "python3 -c \"import re, sys; from pathlib import Path; sys.path.insert(0, 'src'); from psycursis.watch_ui import build_watch_html; pat = re.compile(r'mission\\s+control|\\bblood\\b', re.I); texts = [build_watch_html(['c1'], auth_required=True)] + [p.read_text(encoding='utf-8') for p in sorted(Path('src/psycursis/overlay').glob('*.js'))] + [Path(f'examples/{n}.html').read_text(encoding='utf-8') for n in ('trace_cinema', 'swarm_playground', 'obstacle_course')]; print(sum(len(pat.findall(t)) for t in texts))\""
+direction = "down"
+extract = "regex:([0-9]+)"
+tolerance = 0
+
 [guard]
 extra_protected = [
   "tests/test_architecture_governance.py",

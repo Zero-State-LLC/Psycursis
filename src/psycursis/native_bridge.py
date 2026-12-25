@@ -11,6 +11,26 @@ from collections import deque
 from pathlib import Path
 from typing import Any
 
+from .native_math_ext import (
+    _PsyReachabilityCone,
+    _py_clamp_reachability_cone,
+    _py_kerr_laminar_deflect,
+    beltrami_abc_3d,
+    beltrami_curl_2d,
+    bind_native_math_lib,
+    evaluate_swarm_coherence,
+    kerr_ergosphere_radius,
+    kerr_frame_drag_omega,
+    kerr_horizon_radius,
+    kerr_laminar_deflect,
+    nematic_dispersion_step,
+    nystrom_diag0_embed,
+    optional_math_ffi_specs,
+    paired_bootstrap_ci,
+    participation_ratio,
+    step_coherence_ascent,
+)
+
 EXPECTED_ABI_VERSION = 800
 MAX_OVERLAY_DIM = 16384
 MAX_OVERLAY_PIXELS = 67_108_864
@@ -294,6 +314,7 @@ def _load_native_lib() -> tuple[ctypes.CDLL | None, str | None, str | None]:
                     ],
                     ctypes.c_int32,
                 ),
+                *optional_math_ffi_specs(),
             ]
             _CHECKED_FFI_SYMBOLS.clear()
             for sym, argtypes, restype in _optional_specs:
@@ -398,6 +419,7 @@ def _load_native_lib() -> tuple[ctypes.CDLL | None, str | None, str | None]:
 
 
 _NATIVE_LIB, _NATIVE_PATH, _NATIVE_ERROR = _load_native_lib()
+bind_native_math_lib(_NATIVE_LIB, _CHECKED_FFI_SYMBOLS)
 
 
 def _cli_binary_path() -> str | None:
@@ -522,15 +544,10 @@ def plan_swarm_step(
                     ry += (dy / dist) * push
         nx += rx
         ny += ry
-        if b_active:
-            dx, dy = nx - hx, ny - hy
-            dist = math.hypot(dx, dy)
-            if dist < safe_r:
-                if dist < 1e-3:
-                    nx, ny = hx + safe_r, hy
-                else:
-                    s = safe_r / dist
-                    nx, ny = hx + dx * s, hy + dy * s
+        if b_active and hr > 0.0:
+            tx = float(t.get("x", cx))
+            ty = float(t.get("y", cy))
+            nx, ny = _py_kerr_laminar_deflect(nx, ny, tx, ty, hx, hy, safe_r, 0.9)
         lease = c.get("lease_bounds")
         if isinstance(lease, dict):
             min_x, max_x = float(lease["x"]), float(lease["x"]) + float(lease["width"])
@@ -1324,6 +1341,7 @@ def _py_smooth_trajectory(
     avoid_x: float = 0.0,
     avoid_y: float = 0.0,
     avoid_radius: float = 0.0,
+    reachability_cone: dict[str, Any] | None = None,
 ) -> list[tuple[float, float, float]]:
     n = max(2, min(512, int(steps)))
     dx = x1 - x0
@@ -1341,15 +1359,24 @@ def _py_smooth_trajectory(
             px += perp_x * bow
             py += perp_y * bow
         if avoid_radius > 0.0 and 0 < i < n - 1:
+            clear_r = avoid_radius + 1.5
+            px, py = _py_kerr_laminar_deflect(px, py, x1, y1, avoid_x, avoid_y, clear_r, 0.9)
             vx = px - avoid_x
             vy = py - avoid_y
             d = math.hypot(vx, vy)
-            if d < avoid_radius:
+            if d < clear_r:
                 nx, ny = (vx / d, vy / d) if d > 1e-6 else (perp_x, perp_y)
-                push = avoid_radius + 1.5
-                px = avoid_x + nx * push
-                py = avoid_y + ny * push
+                px = avoid_x + nx * clear_r
+                py = avoid_y + ny * clear_r
         out.append((px, py, t))
+    if reachability_cone is not None:
+        out = _py_clamp_reachability_cone(
+            out,
+            float(reachability_cone.get("max_vel", 0.0)),
+            float(reachability_cone.get("max_accel", 0.0)),
+            float(reachability_cone.get("dt", 0.0)),
+            int(reachability_cone.get("horizon_steps", 0)),
+        )
     return out
 
 
@@ -1364,6 +1391,7 @@ def smooth_trajectory(
     avoid_y: float = 0.0,
     avoid_radius: float = 0.0,
     force_python: bool = False,
+    reachability_cone: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Generate a Flash & Hogan 5th-order minimum-jerk curved trajectory with Co-Op bubble avoidance."""
     n = max(2, min(512, int(steps)))
@@ -1387,19 +1415,39 @@ def smooth_trajectory(
     abi: int | None = None
     if _NATIVE_LIB is not None and not force_python:
         buf = (ctypes.c_double * (n * 3))()
-        written = int(
-            _NATIVE_LIB.psy_smooth_trajectory(
-                fx0, fy0, fx1, fy1, n, fcurv, fax, fay, far, buf, n
+        if reachability_cone is not None and "psy_smooth_trajectory_constrained" in _CHECKED_FFI_SYMBOLS:
+            cone = _PsyReachabilityCone(
+                max_vel=float(reachability_cone.get("max_vel", 0.0)),
+                max_accel=float(reachability_cone.get("max_accel", 0.0)),
+                dt=float(reachability_cone.get("dt", 0.0)),
+                horizon_steps=max(0, int(reachability_cone.get("horizon_steps", 0))),
+                _pad=0,
             )
-        )
+            written = int(
+                _NATIVE_LIB.psy_smooth_trajectory_constrained(
+                    fx0, fy0, fx1, fy1, n, fcurv, fax, fay, far, ctypes.byref(cone), buf, n
+                )
+            )
+        elif reachability_cone is None:
+            written = int(
+                _NATIVE_LIB.psy_smooth_trajectory(
+                    fx0, fy0, fx1, fy1, n, fcurv, fax, fay, far, buf, n
+                )
+            )
+        else:
+            written = 0
         if written > 0:
             pts = [(float(buf[i * 3]), float(buf[i * 3 + 1]), float(buf[i * 3 + 2])) for i in range(written)]
             backend = "rust_cdylib"
             abi = EXPECTED_ABI_VERSION
         else:
-            pts = _py_smooth_trajectory(fx0, fy0, fx1, fy1, n, fcurv, fax, fay, far)
+            pts = _py_smooth_trajectory(
+                fx0, fy0, fx1, fy1, n, fcurv, fax, fay, far, reachability_cone=reachability_cone
+            )
     else:
-        pts = _py_smooth_trajectory(fx0, fy0, fx1, fy1, n, fcurv, fax, fay, far)
+        pts = _py_smooth_trajectory(
+            fx0, fy0, fx1, fy1, n, fcurv, fax, fay, far, reachability_cone=reachability_cone
+        )
 
     path_len = 0.0
     for i in range(1, len(pts)):
@@ -1481,3 +1529,20 @@ def png_pack_scanlines(
     if rc != 0:
         return None
     return out_buf.raw
+
+
+
+__all__ = [
+    "beltrami_abc_3d",
+    "beltrami_curl_2d",
+    "evaluate_swarm_coherence",
+    "kerr_ergosphere_radius",
+    "kerr_frame_drag_omega",
+    "kerr_horizon_radius",
+    "kerr_laminar_deflect",
+    "nematic_dispersion_step",
+    "nystrom_diag0_embed",
+    "paired_bootstrap_ci",
+    "participation_ratio",
+    "step_coherence_ascent",
+]

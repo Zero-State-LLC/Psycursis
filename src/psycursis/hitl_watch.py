@@ -4,10 +4,14 @@ from __future__ import annotations
 
 import contextlib
 import importlib
+import json
+import math
 from pathlib import Path
 from typing import Any
 
 from .action_cache import ActionCache
+from .native_bridge import evaluate_swarm_coherence
+from .parcel_sightlines import ViewLayerConfig
 from .policy import redact_sensitive_data, redact_sensitive_text
 from .watch_ui import build_watch_html
 
@@ -262,6 +266,64 @@ async def handle_hitl_webmcp(
     return {"ok": False, "reason": f"unsupported_webmcp_action:{act}"}
 
 
+async def handle_hitl_view(coord: Any, data: dict[str, Any]) -> dict[str, Any]:
+    """Validate and apply progressive layering / dual-polarity view settings."""
+    if not isinstance(data, dict):
+        return {"ok": False, "reason": "invalid_view_layer", "error": "Expected JSON object"}
+
+    existing = getattr(coord, "view_layer", None)
+    try:
+        base = (
+            ViewLayerConfig.from_dict(existing).to_dict()
+            if isinstance(existing, dict)
+            else ViewLayerConfig().to_dict()
+        )
+    except Exception:
+        base = ViewLayerConfig().to_dict()
+
+    merged: dict[str, Any] = {
+        "aperture": data["aperture"] if "aperture" in data else base["aperture"],
+        "finish": data["finish"] if "finish" in data else base["finish"],
+        "polarity": data["polarity"] if "polarity" in data else base["polarity"],
+    }
+    raw_pol = merged["polarity"]
+    if isinstance(raw_pol, str):
+        pkey = raw_pol.strip().lower()
+        if pkey == "light":
+            merged["polarity"] = "day"
+        elif pkey == "dark":
+            merged["polarity"] = "night"
+
+    try:
+        cfg = ViewLayerConfig.from_dict(merged)
+    except ValueError as exc:
+        return {"ok": False, "reason": "invalid_view_layer", "error": str(exc)}
+
+    view_dict = cfg.to_dict()
+    coord.view_layer = view_dict
+
+    _slot, cdp = _resolve_cdp(coord)
+    if cdp is not None and cdp.is_available():
+        js_expr = (
+            "window.__psycursis && typeof window.__psycursis.setView === 'function' "
+            f"&& window.__psycursis.setView({json.dumps(view_dict)})"
+        )
+        try:
+            eval_fn = getattr(cdp, "evaluate", None)
+            if callable(eval_fn):
+                await eval_fn(js_expr)
+            elif callable(getattr(cdp, "send", None)):
+                await cdp.send(
+                    "Runtime.evaluate",
+                    {"expression": js_expr, "returnByValue": True},
+                )
+        except Exception:
+            pass
+
+    _publish_event(coord, "view_layer", view_dict)
+    return {"ok": True, "view_layer": view_dict}
+
+
 async def handle_hitl_telemetry(coord: Any) -> dict[str, Any]:
     """Return honest live JSON telemetry for the /watch 2D Map treemap, 3D Strata, and bars."""
     slots = getattr(coord, "slots", None) or {}
@@ -404,6 +466,68 @@ async def handle_hitl_telemetry(coord: Any) -> dict[str, Any]:
         for c in raw_cats
     ]
 
+    raw_view = getattr(coord, "view_layer", None)
+    try:
+        view_layer = (
+            ViewLayerConfig.from_dict(raw_view).to_dict()
+            if isinstance(raw_view, dict)
+            else ViewLayerConfig().to_dict()
+        )
+    except Exception:
+        view_layer = ViewLayerConfig().to_dict()
+
+    raw_active_leases = getattr(coord, "active_leases", None)
+    if isinstance(raw_active_leases, dict):
+        active_lease_list: list[dict[str, Any]] = [
+            dict(v) for v in raw_active_leases.values() if isinstance(v, dict)
+        ]
+    elif isinstance(raw_active_leases, list):
+        active_lease_list = [dict(v) for v in raw_active_leases if isinstance(v, dict)]
+    else:
+        active_lease_list = []
+
+    policy = getattr(coord, "policy", None)
+    allowed_hosts = getattr(policy, "allowed_hosts", None) if policy is not None else None
+    mesh = getattr(coord, "mesh", None)
+    mesh_nodes = getattr(mesh, "nodes", None) if mesh is not None else None
+    if allowed_hosts or (isinstance(mesh_nodes, (list, dict)) and len(mesh_nodes) > 0):
+        clearance = "NET"
+    elif cdp is not None and cdp.is_available():
+        clearance = "PAGE"
+    else:
+        clearance = "PURE"
+
+    velocities: list[tuple[float, float]] = []
+    weights: list[float] = []
+    has_motion = False
+    for slot in slots.values():
+        vx = float(getattr(slot, "vx", 0.0) or 0.0)
+        vy = float(getattr(slot, "vy", 0.0) or 0.0)
+        if math.isfinite(vx) and math.isfinite(vy) and (vx != 0.0 or vy != 0.0):
+            has_motion = True
+        velocities.append((vx, vy))
+        weights.append(1.0)
+    if has_motion and velocities:
+        order_param, coherence_pr, alert = evaluate_swarm_coherence(velocities, weights)
+        coherence: dict[str, Any] = {
+            "coherence_pr": float(coherence_pr),
+            "order_param": float(order_param),
+            "alert": bool(alert),
+        }
+    else:
+        raw_coh = getattr(coord, "coherence_state", None)
+        if isinstance(raw_coh, dict):
+            coherence = {
+                "coherence_pr": float(raw_coh.get("coherence_pr", 0.0) or 0.0),
+                "order_param": float(raw_coh.get("order_param", 0.0) or 0.0),
+                "alert": bool(raw_coh.get("alert", False)),
+            }
+        else:
+            coherence = {"coherence_pr": 0.0, "order_param": 0.0, "alert": False}
+
+    raw_ci = getattr(coord, "bootstrap_ci", None)
+    bootstrap_ci: dict[str, Any] | None = dict(raw_ci) if isinstance(raw_ci, dict) else None
+
     return {
         "ok": True,
         "url": redact_sensitive_text(url),
@@ -428,4 +552,12 @@ async def handle_hitl_telemetry(coord: Any) -> dict[str, Any]:
             "paused": paused,
             "status": "paused" if paused else "active",
         },
+        "view_layer": view_layer,
+        "leases": active_lease_list,
+        "clearance": clearance,
+        "coherence": coherence,
+        "conformal_action": str(getattr(coord, "conformal_action", None) or "UNKNOWN"),
+        "interference_mode": str(getattr(coord, "interference_mode", None) or "NONE"),
+        "transfer_status": str(getattr(coord, "transfer_status", None) or "OK"),
+        "bootstrap_ci": bootstrap_ci,
     }

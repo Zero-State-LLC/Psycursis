@@ -4,6 +4,14 @@ All notable changes to **Psycursis** are documented in this file.
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [9.0.0] — 2026-12-25 ("Dual-Polarity Swarmsight")
+
+### Changed
+- **2035 Dual-Polarity Swarmsight `/watch` Console (`src/psycursis/watch_ui.py`, `tests/test_moat_mission_console.py`):** Upgraded `GET /watch` to full Dual-Polarity Swarmsight parity with `Day` (`#ECEFF3`) / `Night` (`#0B1018`) / `Auto` polarity switcher (`data-polarity`), `Aperture` `0 Quiet`..`3 Full` (`data-aperture`), `Finish` `Line`/`Glass`/`Optic` (`data-finish`), wired to `POST /control/view` with `localStorage` persistence; finalized 2035 nomenclature (`Swarmsight`, `Page Tools`, `Direct`, `Ledger`, `Sightlines`, `Parcel`, `Trueing`, `Yield Field`, `Pawl Catch`, `Clearance`, `Focus Lens`); added `#pr-cell`/`#stat-pr` coherence PR badge and collapse alert, coupled cursor probe reachability ellipse + `3D Strata` plumb line, `1.39×` Yield Field ergosphere ring on `viewport-canvas` and `orb-canvas`, `EXACT`/`MODEL`/`OPEN` evidence tier pills, Parcel Seal viewport frames, and Aperture 3 `Clearance` diagnostics strip.
+- **Composed `LiveFrames` + Tab-Loss Frame Clearing:** `refreshFrame()` sends `?format=jpeg&after=<frameNumber>` when `!document.hidden` and `view === 'viewport'`, reads `X-Frame` for immediate repaint looping, rests at `350 ms` single screenshots when hidden, stops completely off-viewport, and revokes the object URL, clears `<img id="frame">`, resets `frameNumber`, and shows `"No live picture"` when a frame fails or a tab closes.
+- **Version Parity Bump (`9.0.0`):** Updated `VERSION`, `pyproject.toml`, `openclaw.plugin.json`, `.claude-plugin/plugin.json`, and `skills/psycursis/SKILL.md` to `9.0.0`.
+- **Pawl Ratchet (`pawl.toml`, `pawl.baseline.json`, `PAWL_DEBT.md`):** Added fail-closed `swarmsight_forbidden_ui_labels` (`direction = "down"`, `tolerance = 0`, baseline `0.0`) scanning rendered `watch_ui` HTML, `src/psycursis/overlay/*.js`, and example decks for forbidden `"mission control"` or `\bblood\b` labels; existing metric ceilings remain strictly unloosened.
+
 ## [Unreleased]
 
 ### Added
@@ -24,6 +32,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   - `examples/{psycursis_fx.js,swarm_playground.html,obstacle_course.html}`: Eliminated all 6 `.innerHTML` writes (`createElement` / `createElementNS` / `textContent` / `replaceChildren`).
   - `src/psycursis/watch_ui.py`: Redesigned `GET /watch` with **Hallmark v2.0.0 Wayfind** (`platform` colourway, `app` scope; `sloplint`: `0 FAIL, 0 WARN, 1 ANSWERED`) matching [`Psycursis-blood`](https://github.com/Zero-State-LLC/Psycursis-blood), preserving `window.__psyWatch`, `authHdrs()`, `orb-canvas`, `treemap-canvas`, `strata-canvas`, and all Python API contracts; formats float-second and ms timestamps as UTC `HH:MM:SS` and re-enables `Connect` after initial fetch.
   - `tests/test_blood_parity_security.py` & `pawl.baseline.json`: Added 4 regression tests (`python-unit`: `450 → 454`) and updated `test_moat_mission_console.py` to Wayfind theme assertions + `ignore_cleanup_errors=True` for macOS Python 3.10 Chrome profile teardown.
+
+### Fixed
+- **`/watch` no longer keeps a dead picture when the browser tab is closed:** Chromium ends only its own side of the connection when a tab closes, so commands were still sent and then waited for an answer forever. That also held up `/stream/<cursor>` and the server's shutdown.
+  - Waiting and new commands now fail at once with "The browser tab was closed". The console removes the last picture, says "No live picture", and shows the page again once a tab is attached.
+  - `auto_reconnect` still works. Cursors that notice the loss together share one new connection, or its failure, and element refs of the closed page are forgotten.
+  - Clicks, typing, scrolls and drags meant for a closed tab are refused. They can no longer reach another tab of the pool or the desktop.
+  - Added 9 tests in `tests/test_cdp_connection_loss.py`.
 
 ## [8.6.0] — 2026-12-24 ("Moat Widener")
 

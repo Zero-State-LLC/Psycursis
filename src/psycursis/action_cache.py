@@ -8,6 +8,7 @@ import time
 from pathlib import Path
 from typing import Any
 
+from .conformal_observability import check_cache_applicability
 from .storage import atomic_write_json
 
 _NUM_RE = re.compile(r"[-+]?\d[\d,]*(?:\.\d+)?")
@@ -41,6 +42,25 @@ class ActionCache:
         entry = self._data.get(self._key(origin, action_key))
         return dict(entry) if isinstance(entry, dict) else None
 
+    def get_qualified(
+        self,
+        intent: str,
+        origin: str,
+        dom_sig: str = "",
+        policy_version: str = "1",
+    ) -> dict[str, Any] | None:
+        """Return a cached entry only if RAMP applicability accepts its DOM signature and policy version."""
+        entry = self._data.get(self._key(origin, intent))
+        if not isinstance(entry, dict):
+            return None
+        allowed, _reason = check_cache_applicability(
+            entry_dom_sig=str(entry.get("dom_sig") or ""),
+            current_dom_sig=dom_sig,
+            entry_policy_version=str(entry.get("policy_version") or "1"),
+            current_policy_version=policy_version,
+        )
+        return dict(entry) if allowed else None
+
     def record(
         self,
         origin: str,
@@ -50,6 +70,8 @@ class ActionCache:
         testid: str = "",
         label: str = "",
         healed: bool = False,
+        dom_sig: str = "",
+        policy_version: str | None = None,
     ) -> dict[str, Any]:
         k = self._key(origin, action_key)
         prev = self._data.get(k) or {}
@@ -59,6 +81,12 @@ class ActionCache:
             "selector": str(selector or prev.get("selector") or ""),
             "testid": str(testid or prev.get("testid") or ""),
             "label": str(label or prev.get("label") or ""),
+            "dom_sig": str(dom_sig or prev.get("dom_sig") or ""),
+            "policy_version": str(
+                policy_version
+                if policy_version is not None
+                else (prev.get("policy_version") or "1")
+            ),
             "hits": int(prev.get("hits") or 0) + 1,
             "heals": int(prev.get("heals") or 0) + (1 if healed else 0),
             "updated_at": round(time.time(), 2),
@@ -66,6 +94,30 @@ class ActionCache:
         self._data[k] = entry
         self._save()
         return dict(entry)
+
+    def put(
+        self,
+        origin: str,
+        action_key: str,
+        *,
+        selector: str = "",
+        testid: str = "",
+        label: str = "",
+        healed: bool = False,
+        dom_sig: str = "",
+        policy_version: str = "1",
+    ) -> dict[str, Any]:
+        """Insert or update a cached selector entry with optional RAMP applicability metadata."""
+        return self.record(
+            origin,
+            action_key,
+            selector=selector,
+            testid=testid,
+            label=label,
+            healed=healed,
+            dom_sig=dom_sig,
+            policy_version=policy_version,
+        )
 
     def stats(self) -> dict[str, Any]:
         return {

@@ -8,14 +8,23 @@ from typing import TYPE_CHECKING, Any
 
 from .backends.cdp import CdpMultiPointerBackend
 from .conductor import parse_swarm_command
+from .conformal_observability import build_conformal_sightline_set
 from .jev import build_legal_action_table
 from .models import CursorSlot, RegionBounds, TargetWindow
+from .native_bridge import evaluate_swarm_coherence
+from .parcel_sightlines import (
+    TrueingFailure,
+    directive_for_trueing_failure,
+    score_sightlines_seeded,
+)
 from .singularity import dag_to_sketch, plan_dag_waves
 from .swarm_ops import HumanBubble, deflect_point
 
 
 class CoordinatorSwarmMixin:
     """High-level multi-cursor swarm orchestration mixed into MultiCursorCoordinator."""
+
+    conformal_action: str
 
     if TYPE_CHECKING:
         def __getattr__(self, name: str) -> Any: ...
@@ -45,6 +54,7 @@ class CoordinatorSwarmMixin:
             cursor_ids = list(self.slots.keys())
             cid = str(spec.get("cursor_id") or cursor_ids[idx % len(cursor_ids)])
             slot = self._resolve_slot(cid)
+            prev_x, prev_y = float(slot.x), float(slot.y)
             goal = str(spec["goal"])
             lease = self.leases.get(slot.cursor_id)
             pane = spec.get("pane") or (lease.pane if lease else slot.pane)
@@ -103,6 +113,48 @@ class CoordinatorSwarmMixin:
                 step_index=step_index,
             )
             chosen = by_id.get(decision.chosen_id)
+            sightline_cands = [
+                {
+                    "id": aid,
+                    "label": by_id[aid].description if aid in by_id else str(aid),
+                    "base_score": float(prob),
+                    "denied": bool(
+                        aid in by_id
+                        and by_id[aid].destructive
+                        and self.policy.block_destructive
+                        and not allow_destructive
+                    ),
+                    "rule": (
+                        "destructive_guard"
+                        if (
+                            aid in by_id
+                            and by_id[aid].destructive
+                            and self.policy.block_destructive
+                            and not allow_destructive
+                        )
+                        else ""
+                    ),
+                }
+                for aid, prob in decision.probabilities.items()
+            ]
+            if sightline_cands:
+                seed = int(step_index) ^ int(idx) ^ 0x9F2A
+                branches = score_sightlines_seeded(sightline_cands, seed=seed)
+                conformal_set = build_conformal_sightline_set(
+                    branches, (0.05, 0.12, 0.22, 0.35, 0.48), alpha=0.20
+                )
+                self.conformal_action = conformal_set.action
+                self.event_bus.publish(
+                    "sightlines",
+                    {
+                        "cursor_id": slot.cursor_id,
+                        "seed": seed,
+                        "conformal_action": conformal_set.action,
+                        "conformal_set_size": conformal_set.set_size,
+                        "conformal_quantile": conformal_set.quantile,
+                        "branches": [b.to_dict() for b in branches],
+                    },
+                )
 
             if cdp is not None:
                 top_sorted = sorted(
@@ -187,6 +239,31 @@ class CoordinatorSwarmMixin:
                     "created_at": time.time(),
                 }
                 self.heatmap.record(slot.x, slot.y, weight=3.0, kind="esc", cursor_id=slot.cursor_id)
+                reason_str = str(decision.escalation_reason or "").lower()
+                if "policy" in reason_str or "destructive" in reason_str:
+                    failure = TrueingFailure.POLICY_DENIED
+                elif "lease" in reason_str or "expired" in reason_str:
+                    failure = TrueingFailure.LEASE_EXPIRED
+                elif "occlud" in reason_str:
+                    failure = TrueingFailure.OCCLUDED
+                elif "drift" in reason_str:
+                    failure = TrueingFailure.DRIFTED
+                else:
+                    failure = TrueingFailure.RATCHET_TRIPPED
+                directive = directive_for_trueing_failure(
+                    failure,
+                    cursor_id=slot.cursor_id,
+                    tooth=12,
+                    reason=str(decision.escalation_reason or failure.value),
+                )
+                self.event_bus.publish(
+                    "trueing",
+                    {
+                        "cursor_id": slot.cursor_id,
+                        "failure": failure.value,
+                        "directive": directive.to_dict(),
+                    },
+                )
             else:
                 self._escalations.pop(slot.cursor_id, None)
             self.event_bus.publish(
@@ -212,6 +289,7 @@ class CoordinatorSwarmMixin:
                     "confidence": decision.confidence,
                 },
             )
+            step_velocities[idx] = (float(slot.x) - prev_x, float(slot.y) - prev_y)
             return {
                 "cursor_id": slot.cursor_id,
                 "label": slot.label,
@@ -224,7 +302,19 @@ class CoordinatorSwarmMixin:
                 "execution": exec_result,
             }
 
+        step_velocities: dict[int, tuple[float, float]] = {}
         results = list(await asyncio.gather(*(_step_one(i, g) for i, g in enumerate(goals))))
+        ordered_vels = [step_velocities.get(i, (0.0, 0.0)) for i in range(len(results))]
+        if any(vx != 0.0 or vy != 0.0 for vx, vy in ordered_vels):
+            weights = [max(0.0, float(r["decision"].get("confidence", 1.0))) for r in results]
+            order_param, coherence_pr, alert = evaluate_swarm_coherence(ordered_vels, weights)
+            self.coherence_state = {
+                "coherence_pr": float(coherence_pr),
+                "order_param": float(order_param),
+                "alert": bool(alert),
+            }
+        else:
+            self.coherence_state = {"coherence_pr": 0.0, "order_param": 0.0, "alert": False}
         elapsed_ms = round((time.monotonic() - t0) * 1000.0, 2)
         s1_count = sum(1 for r in results if r["status"] in {"acted", "done"})
         esc_count = sum(1 for r in results if r["status"] == "escalated")

@@ -14,8 +14,15 @@ from dataclasses import asdict, dataclass
 from typing import Any
 
 from .action_cache import ActionCache
+from .conformal_observability import (
+    ActionReceipt,
+    TransferFailureKind,
+    build_conformal_sightline_set,
+    receipt_from_expect,
+)
 from .jev import is_destructive_label
 from .native_bridge import frame_diff_hotspots, ssim_diff
+from .parcel_sightlines import classify_evidence_tier
 from .policy import SecurityPolicy
 from .vision import decode_png_to_rgb
 
@@ -523,6 +530,15 @@ async def execute_smart_act(
 
     if policy.block_destructive and not allow_destructive:
         if _is_destructive_normalized(parsed.raw) or _is_destructive_normalized(parsed.target):
+            blocked_receipt = ActionReceipt(
+                request_observed=True,
+                policy_authorized=False,
+                effect_status="failed",
+                evidence_tier="EXACT",
+                not_computable=False,
+                waited_ms=None,
+                note="blocked_by_policy",
+            )
             return {
                 "ok": False,
                 "blocked_by_policy": True,
@@ -530,6 +546,11 @@ async def execute_smart_act(
                 "intent": intent,
                 "parsed": asdict(parsed),
                 "elapsed_ms": round((time.monotonic() - t0) * 1000.0, 2),
+                "receipt": blocked_receipt.to_dict(),
+                "conformal_action": "ESCALATE",
+                "conformal_set_size": 0,
+                "evidence_tier": "EXACT",
+                "transfer_status": TransferFailureKind.POLICY_MISMATCH.value,
             }
 
     cid = cursor_id
@@ -576,6 +597,15 @@ async def execute_smart_act(
         top_k=5,
     )
     if not candidates:
+        empty_receipt = ActionReceipt(
+            request_observed=True,
+            policy_authorized=True,
+            effect_status="not_computable",
+            evidence_tier="OPEN",
+            not_computable=True,
+            waited_ms=None,
+            note="no_candidates",
+        )
         return {
             "ok": False,
             "error": "No matching DOM or WebMCP candidates found",
@@ -588,10 +618,25 @@ async def execute_smart_act(
             "candidates": [],
             "action_result": None,
             "elapsed_ms": round((time.monotonic() - t0) * 1000.0, 2),
+            "receipt": empty_receipt.to_dict(),
+            "conformal_action": "ESCALATE",
+            "conformal_set_size": 0,
+            "evidence_tier": "OPEN",
+            "transfer_status": TransferFailureKind.DOM_DRIFT.value,
         }
 
+    conformal = build_conformal_sightline_set(candidates, cal_residuals=(), alpha=0.1)
     winner = candidates[0]
     if policy.block_destructive and not allow_destructive and bool(winner.get("destructive")):
+        blocked_target_receipt = ActionReceipt(
+            request_observed=True,
+            policy_authorized=False,
+            effect_status="failed",
+            evidence_tier="EXACT",
+            not_computable=False,
+            waited_ms=None,
+            note="blocked_by_policy",
+        )
         return {
             "ok": False,
             "blocked_by_policy": True,
@@ -605,6 +650,11 @@ async def execute_smart_act(
             "candidates": candidates,
             "action_result": None,
             "elapsed_ms": round((time.monotonic() - t0) * 1000.0, 2),
+            "receipt": blocked_target_receipt.to_dict(),
+            "conformal_action": conformal.action,
+            "conformal_set_size": conformal.set_size,
+            "evidence_tier": "EXACT",
+            "transfer_status": TransferFailureKind.POLICY_MISMATCH.value,
         }
 
     # Emit top candidates to WebGL2 Visible Futures overlay (best-effort).
@@ -719,12 +769,43 @@ async def execute_smart_act(
             }
 
     ok = True
+    expect_check: dict[str, Any] | None = None
     if isinstance(action_result, dict):
         if action_result.get("ok") is False:
             ok = False
         chk = action_result.get("check")
-        if isinstance(chk, dict) and chk.get("ok") is False:
-            ok = False
+        if isinstance(chk, dict):
+            expect_check = chk
+            if chk.get("ok") is False:
+                ok = False
+
+    if expect_check is not None:
+        receipt = receipt_from_expect(expect_check, request_observed=True, policy_authorized=True)
+    elif visual_critic is not None and visual_critic.get("ok") is True:
+        changed = bool(visual_critic.get("changed"))
+        receipt = ActionReceipt(
+            request_observed=True,
+            policy_authorized=True,
+            effect_status="verified" if changed else "failed",
+            evidence_tier="MODEL",
+            not_computable=False,
+            waited_ms=None,
+            note="visual_critic",
+        )
+    else:
+        receipt = receipt_from_expect(None, request_observed=True, policy_authorized=True, note="no_post_check")
+
+    evidence_tier = classify_evidence_tier(
+        source=str(winner.get("source") or ""),
+        verified=bool(expect_check is not None and expect_check.get("ok") is True),
+        exact_match=cache_hit,
+    )
+    if healed:
+        transfer_status = TransferFailureKind.DOM_DRIFT.value
+    elif not ok:
+        transfer_status = TransferFailureKind.DISTRIBUTION_SHIFT.value
+    else:
+        transfer_status = TransferFailureKind.OK.value
 
     result: dict[str, Any] = {
         "ok": ok,
@@ -737,6 +818,11 @@ async def execute_smart_act(
         "candidates": candidates,
         "action_result": action_result,
         "elapsed_ms": round((time.monotonic() - t0) * 1000.0, 2),
+        "receipt": receipt.to_dict(),
+        "conformal_action": conformal.action,
+        "conformal_set_size": conformal.set_size,
+        "evidence_tier": evidence_tier,
+        "transfer_status": transfer_status,
     }
     if visual_critic is not None:
         result["visual_critic"] = visual_critic

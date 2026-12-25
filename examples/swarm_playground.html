@@ -1,8 +1,8 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-polarity="dark" data-finish="glass">
 <head>
 <meta charset="utf-8" />
-<title>Psycursis — Apex Lab &amp; Cognitive Whiteboard</title>
+<title>Psycursis — Swarmsight Playground &amp; Art Studio</title>
 <link rel="stylesheet" href="psycursis_chrome.css" />
 <style>
   * { user-select: none; }
@@ -11,18 +11,23 @@
     height: 100vh;
     display: flex;
     flex-direction: column;
-    background: var(--bg);
-    color: var(--text);
+    background: var(--psy-paper);
+    color: var(--psy-ink);
     font: 12px/1.35 system-ui, -apple-system, sans-serif;
     overflow: hidden;
   }
-  header { background: rgba(6,13,26,0.88); }
+  header { background: var(--psy-header-bg); flex-wrap: nowrap; gap: 8px; padding: 7px 12px; }
+  header .psy-hdr-group { flex-shrink: 0; gap: 6px; display: inline-flex; align-items: center; }
+  @media (max-width: 1180px) {
+    header { flex-wrap: wrap; }
+    .psy-hdr-group { flex-wrap: wrap; }
+  }
   .toolbar { display: flex; align-items: center; gap: 6px; flex-wrap: nowrap; }
   button.tool, a.tool {
-    background: rgba(18,30,52,0.85);
-    color: var(--text);
-    border: 1px solid rgba(56,189,248,0.3);
-    border-radius: 6px;
+    background: var(--psy-btn-bg);
+    color: var(--psy-ink);
+    border: var(--psy-rule-w) solid var(--psy-rule);
+    border-radius: var(--psy-radius);
     min-height: 26px;
     min-width: 26px;
     padding: 5px 10px;
@@ -32,28 +37,32 @@
     display: inline-flex;
     align-items: center;
     justify-content: center;
+    white-space: nowrap;
     transition: background .12s, border-color .12s, transform .08s, box-shadow .12s;
   }
   button.tool:hover, a.tool:hover {
-    background: rgba(24,42,72,0.95);
-    border-color: var(--accent);
-    box-shadow: 0 0 12px rgba(34,211,238,0.25);
+    border-color: var(--psy-cobalt);
   }
-  button.tool:active, button.tool.flash { background: #0284c7; border-color: #7dd3fc; transform: translateY(1px); }
+  button.tool:active, button.tool.flash { background: var(--psy-cobalt-fill); border-color: var(--psy-cobalt); color: #ffffff; transform: translateY(1px); }
   button.tool.primary {
-    background-color: #0369a1;
-    background-image: linear-gradient(135deg, #0369a1, #0e7490);
-    border-color: #67e8f9;
-    box-shadow: 0 0 14px rgba(34,211,238,0.3);
+    background: var(--psy-cobalt-fill);
+    border-color: var(--psy-cobalt);
+    color: #ffffff;
   }
-  .stats { display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: 11px; }
+  button.tool.psy-v2-active, button.tool.psy-overdrive-active {
+    background: var(--psy-cobalt-fill);
+    border-color: var(--psy-cobalt);
+    color: #ffffff;
+  }
+  .stats { display: flex; align-items: center; gap: 8px; color: var(--psy-ink-muted); font-size: 11px; }
   .pill {
-    background: rgba(12,22,40,0.84);
-    border: 1px solid rgba(56,189,248,0.28);
-    border-radius: 999px;
+    background: var(--psy-pill-bg);
+    border: var(--psy-rule-w) solid var(--psy-rule);
+    border-radius: var(--psy-radius);
     padding: 3px 9px;
-    color: #cbd5e1;
+    color: var(--psy-ink);
     font: 700 10.5px/1.2 ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-variant-numeric: tabular-nums;
   }
   main {
     flex: 1;
@@ -72,9 +81,9 @@
     display: block;
     width: 100%;
     height: 100%;
-    border-radius: 6px;
-    border: 1px solid rgba(34,211,238,0.28);
-    background: #080e17;
+    border-radius: var(--psy-radius);
+    border: var(--psy-rule-w) solid var(--psy-rule);
+    background: var(--psy-stage-bg);
   }
   body.blackboard-studio main {
     grid-template-columns: 1fr;
@@ -100,7 +109,9 @@
   .pane {
     display: flex;
     flex-direction: column;
-    border-radius: 10px;
+    border-radius: var(--psy-radius);
+    background: var(--panel);
+    border: var(--psy-frame-w) solid var(--psy-rule);
     overflow: hidden;
     min-height: 0;
   }
@@ -112,11 +123,12 @@
     flex-wrap: nowrap;
     min-height: 36px;
     padding: 5px 11px;
-    background: linear-gradient(90deg, rgba(14,28,50,0.9), rgba(10,18,34,0.75));
-    border-bottom: 1px solid rgba(34,211,238,0.2);
-    font: 700 11px/1.2 ui-monospace, SFMono-Regular, Menlo, monospace;
-    color: #e0f2fe;
-    letter-spacing: 0.03em;
+    background: var(--psy-surface-alt);
+    border-bottom: var(--psy-rule-w) solid var(--psy-rule);
+    font: 700 10.5px/1.2 ui-monospace, SFMono-Regular, Menlo, monospace;
+    color: var(--psy-ink);
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
   }
   #pane-blackboard .pane-head > span:first-child {
     min-width: 0;
@@ -128,7 +140,7 @@
     white-space: nowrap;
     flex-shrink: 0;
   }
-  .pane-sub { color: #67e8f9; font-weight: 500; font-size: 10px; opacity: 0.8; }
+  .pane-sub { color: var(--psy-cobalt); font-weight: 600; font-size: 10px; opacity: 0.9; text-transform: none; letter-spacing: 0.01em; }
   .pane-body { flex: 1; position: relative; overflow: hidden; padding: 7px; min-height: 0; }
   table.sheet {
     width: 100%;
@@ -147,26 +159,26 @@
     white-space: nowrap;
   }
   table.sheet th {
-    background: rgba(14,28,50,0.85);
-    color: #67e8f9;
+    background: var(--psy-surface-alt);
+    color: var(--psy-cobalt);
     font-weight: 700;
     text-align: center;
   }
   table.sheet td.row-idx {
     width: 34px;
     text-align: center;
-    background: rgba(8,15,28,0.85);
-    color: var(--muted);
+    background: var(--psy-surface-alt);
+    color: var(--psy-ink-muted);
   }
   table.sheet td.cell {
     position: relative;
     cursor: crosshair;
-    color: #cbd5e1;
+    color: var(--psy-ink);
     transition: background 0.14s, box-shadow 0.14s, color 0.14s;
   }
   table.sheet td.cell.hot {
     animation: psyShimmer 1.4s ease-in-out infinite;
-    color: #ffffff;
+    color: var(--psy-ink);
   }
   .graph-wrap {
     width: 100%;
@@ -179,46 +191,48 @@
     flex: 1;
     width: 100%;
     min-height: 0;
-    background: radial-gradient(circle at 50% 60%, rgba(10,25,48,0.9), rgba(3,7,18,0.96));
-    border: 1px solid rgba(34,211,238,0.26);
-    border-radius: 6px;
+    background: var(--psy-stage-bg);
+    border: var(--psy-rule-w) solid var(--psy-rule);
+    border-radius: var(--psy-radius);
     touch-action: none;
   }
   .slider-row {
     display: flex;
     align-items: center;
     gap: 8px;
-    font: 10px ui-monospace, SFMono-Regular, Menlo, monospace;
-    color: #67e8f9;
+    font: 600 10px ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-variant-numeric: tabular-nums;
+    color: var(--psy-cobalt);
   }
   .filter-pills { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
   .chip {
-    border: 1px solid rgba(56,189,248,0.3);
-    background: rgba(12,22,40,0.85);
-    color: #cbd5e1;
+    border: var(--psy-rule-w) solid var(--psy-rule);
+    background: var(--psy-btn-bg);
+    color: var(--psy-ink);
     padding: 3px 8px;
-    border-radius: 999px;
+    border-radius: var(--psy-radius);
     font: 700 10px ui-monospace, monospace;
+    font-variant-numeric: tabular-nums;
     cursor: pointer;
     transition: all 0.14s;
   }
   .chip.active {
-    background: rgba(2,132,199,0.85);
-    border-color: #67e8f9;
-    color: #fff;
-    box-shadow: 0 0 10px rgba(34,211,238,0.32);
+    background: var(--psy-cobalt-fill);
+    border-color: var(--psy-cobalt);
+    color: #ffffff;
   }
   footer {
-    height: 46px;
+    height: 44px;
     display: flex;
     align-items: center;
     gap: 10px;
     padding: 6px 14px;
-    background: rgba(6,13,26,0.84);
-    backdrop-filter: blur(12px);
-    border-top: 1px solid rgba(34,211,238,0.24);
+    background: var(--psy-header-bg);
+    backdrop-filter: var(--psy-blur);
+    -webkit-backdrop-filter: var(--psy-blur);
+    border-top: var(--psy-rule-w) solid var(--psy-rule);
     font-size: 11px;
-    color: var(--muted);
+    color: var(--psy-ink-muted);
   }
   #log {
     flex: 1;
@@ -226,7 +240,7 @@
     white-space: nowrap;
     text-overflow: ellipsis;
     font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-    color: #67e8f9;
+    color: var(--psy-ink);
   }
   .handle { cursor: ew-resize; }
   .handle-v { cursor: ns-resize; }
@@ -352,20 +366,29 @@
 <body class="psy-hud-left">
 <header>
   <div class="psy-hdr-group">
-    <span class="brand">PSYCURSIS <span>v8.6.0</span></span>
+    <span class="brand">PSYCURSIS <span>v9.0.0</span></span>
     <nav class="psy-nav-tabs" aria-label="Psycursis decks">
       <a href="obstacle_course.html">Obstacle Deck</a>
       <a href="swarm_playground.html" class="active">Playground &amp; Art</a>
-      <a href="trace_cinema.html">Trace Cinema</a>
+      <a href="trace_cinema.html">Trace Loom</a>
     </nav>
   </div>
   <div class="psy-hdr-group">
     <button class="tool primary" id="btn-demo">▶ Start Swarm</button>
-    <button class="tool" id="btn-pawl-demo">🛡 Pawl Ratchet</button>
+    <button class="tool" id="btn-pawl-demo">🛡 Pawl Catch</button>
     <button class="tool" id="btn-promo">🎬 Promo</button>
     <button class="tool" id="btn-studio">⛶ Art Studio</button>
   </div>
   <div class="psy-hdr-group">
+    <div class="psy-seg" role="group" aria-label="Polarity">
+      <button type="button" data-set-polarity="light" aria-pressed="false">Day</button>
+      <button type="button" data-set-polarity="dark" class="active" aria-pressed="true">Night</button>
+    </div>
+    <div class="psy-seg" role="group" aria-label="Finish">
+      <button type="button" data-set-finish="line" aria-pressed="false">Line</button>
+      <button type="button" data-set-finish="glass" class="active" aria-pressed="true">Glass</button>
+      <button type="button" data-set-finish="optic" aria-pressed="false">Optic</button>
+    </div>
     <button class="psy-icon-btn" id="btn-drawer" aria-expanded="false" aria-controls="psy-drawer">⚙ Controls</button>
     <button class="psy-icon-btn" id="btn-sfx" title="Toggle WebAudio SFX" aria-label="Toggle WebAudio SFX">🔊</button>
     <button class="psy-icon-btn" id="btn-help" title="Quick Guide" aria-label="Quick Guide">❓</button>
@@ -381,8 +404,8 @@
     <div class="drawer-sec-title">FX &amp; Modes</div>
     <div class="drawer-grid">
       <button class="tool" id="btn-psy">🌀 Psycursis</button>
-      <button class="tool" id="btn-coop">🤝 Co-Op Shield</button>
-      <button class="tool" id="btn-portal">🕳 Portal Drop</button>
+      <button class="tool" id="btn-coop">🤝 Yield Field</button>
+      <button class="tool" id="btn-portal">🕳 Relay Bridge</button>
       <button class="tool" id="btn-radar">📡 Layout Radar</button>
     </div>
   </div>
@@ -400,7 +423,7 @@
     <div class="drawer-sec-title">Apex (12D+)</div>
     <div class="drawer-grid">
       <button class="tool" id="btn-webgl-warp">🌌 WebGL2 Warp</button>
-      <button class="tool" id="btn-lead-intercept">🎯 Predict Lead</button>
+      <button class="tool" id="btn-lead-intercept">🎯 Sightlines</button>
       <button class="tool" id="btn-dag-mission">🕸 DAG Mission</button>
       <button class="tool" id="btn-memory">🧠 Swarm Memory</button>
     </div>
@@ -455,7 +478,7 @@
     </div>
   </div>
   <div class="drawer-hint">
-    Swarm Brain HUD is docked bottom-left so the AI Blackboard stays 100% unobstructed. Press <strong>Esc</strong> to close.
+    Swarmsight HUD is docked bottom-left so the AI Blackboard stays 100% unobstructed. Press <strong>Esc</strong> to close.
   </div>
 </aside>
 
@@ -515,7 +538,7 @@
           <span class="chip active" data-temp="500">500 °C</span>
           <span class="chip active" data-temp="600">600 °C</span>
           <span class="chip active" data-temp="700">700 °C</span>
-          <span style="margin-left:auto;color:#67e8f9;font:10px ui-monospace,monospace" id="g2-readout">Threshold: 1.20°</span>
+          <span style="margin-left:auto;color:var(--psy-cobalt);font:600 10px ui-monospace,monospace" id="g2-readout">Threshold: 1.20°</span>
         </div>
         <svg class="graph-svg" id="svg-graph2" viewBox="0 0 500 210" preserveAspectRatio="none">
           <g id="g2-bars"></g>
@@ -531,7 +554,7 @@
 
   <section class="pane psy-glass" data-pane="Blackboard" id="pane-blackboard">
     <div class="pane-head">
-      <span>AI BLACKBOARD · <span id="bb-title" style="color:#67e8f9;">Initializing…</span></span>
+      <span>AI BLACKBOARD · <span id="bb-title" style="color:var(--psy-cobalt);">Initializing…</span></span>
       <span style="display:flex;gap:4px;flex-shrink:0;flex-wrap:nowrap;">
         <button class="tool" id="btn-bb-mode" style="padding:3px 8px;min-height:24px;font-size:10px;">🧠 Sketch</button>
         <button class="tool" id="btn-new-art" style="padding:3px 8px;min-height:24px;font-size:10px;">🎨 Next</button>
@@ -552,7 +575,7 @@
 </div>
 
 <footer>
-  <strong style="color:#22d3ee;letter-spacing:0.05em;">TELEMETRY:</strong>
+  <strong style="color:var(--psy-cobalt);letter-spacing:0.06em;">TELEMETRY:</strong>
   <div id="log">Ready. Click ▶ Start Swarm or 🎬 Promo to launch the 8-cursor lab.</div>
   <div class="stats">
     <span class="pill" id="rust-pill">Engine: n/a</span>
@@ -666,7 +689,7 @@
   const activeTemps = new Set(['400', '500', '600', '700']);
   let threshY = 95;
 
-  // Pre-created SVG elements for Graph2 bars (zero innerHTML churn per frame!)
+  // Pre-created SVG elements for Graph2 bars (zero DOM markup churn per frame!)
   const g2BarsEl = document.getElementById('g2-bars');
   const g2ThreshLine = document.getElementById('g2-thresh-line');
   const g2ThreshKnob = document.getElementById('g2-thresh-knob');
@@ -870,7 +893,7 @@
   let peakIndexA = 32, peakIndexB = 67;
   let curAX = 170, curBX = 330;
 
-  // Pre-created SVG polylines for Graph1 curves (zero innerHTML churn per frame!)
+  // Pre-created SVG polylines for Graph1 curves (zero DOM markup churn per frame!)
   const g1Polylines = curveColors.map((col) => {
     const pl = document.createElementNS(SVG_NS, 'polyline');
     pl.setAttribute('fill', 'none');
@@ -1165,7 +1188,7 @@
   btnCoopLab.addEventListener('click', () => {
     coopOn = !coopOn;
     btnCoopLab.classList.toggle('psy-v2-active', coopOn);
-    btnCoopLab.textContent = coopOn ? '🤝 Shield: ON' : '🤝 Co-Op Shield';
+    btnCoopLab.textContent = coopOn ? '🤝 Yield Field: ON' : '🤝 Yield Field';
     if (window.PsyFx) window.PsyFx.setCoopEnabled(coopOn);
   });
   document.getElementById('btn-radar').addEventListener('click', () => {
@@ -1429,7 +1452,7 @@
         }
       }, 220);
     }
-    log(`[Predict Lead] INTERCEPT LOCK on moving orbital target (+120ms, ${res.engine}).`);
+    log(`[Sightlines] INTERCEPT LOCK on moving orbital target (+120ms, ${res.engine}).`);
     return { ...res, tx: Math.round(tx), ty: Math.round(ty) };
   };
   document.getElementById('btn-lead-intercept').addEventListener('click', () => triggerIntercept());
@@ -1566,7 +1589,7 @@
       if (latencies.length > 12) latencies.shift();
       const avgMs = Math.round(latencies.reduce((a, b) => a + b, 0) / latencies.length);
       window.__psycursis.updateHud({
-        title: 'SWARM BRAIN · TELEMETRY',
+        title: 'SWARMSIGHT · TELEMETRY',
         hz: rand(15.5, 24.5),
         avg_latency_ms: avgMs,
         system1_actions: s1Count,
@@ -1796,7 +1819,7 @@
         if (!coopOn) document.getElementById('btn-coop').click();
         const audit = window.PsyFx ? window.PsyFx.runA11yAudit() : { score: 100 };
         setReelBanner(6, 6, 'INFINITE PROCEDURAL ART · 100/100 A11Y', `Score ${audit.score}/100 · Apache-2.0 · Hermes · OpenClaw · Codex · Claude`, ACT_MS);
-        log(`[Promo Act 6/6] Fresh crypto-seeded procedural artwork + Co-Op Shield · A11y ${audit.score}/100!`);
+        log(`[Promo Act 6/6] Fresh crypto-seeded procedural artwork + Yield Field · A11y ${audit.score}/100!`);
       },
     ];
 
@@ -1814,7 +1837,7 @@
     btnPawlDemo.addEventListener('click', () => {
       const psy = window.__psycursis;
       if (!psy || typeof psy.setPawlGate !== 'function') {
-        log('[Pawl Ratchet] Attach Psycursis overlay runtime (psycursis --launch-browser) to render the live WebGL2 cage.');
+        log('[Pawl Catch] Attach Psycursis overlay runtime (psycursis --launch-browser) to render the live WebGL2 cage.');
         return;
       }
       const cx = Math.round(window.innerWidth * 0.42);
@@ -1833,7 +1856,7 @@
         ],
         next_steps: ['Revert unauthorized skip and fix root cause before re-running pawl check.'],
       });
-      log('[Pawl Ratchet] BLOCKED AI-03 (SKIP_ADDED / TEST_MODIFIED) — crimson containment cage locked.');
+      log('[Pawl Catch] BLOCKED AI-03 (SKIP_ADDED / TEST_MODIFIED) — crimson containment cage locked.');
       setTimeout(() => {
         if (!window.__psycursis || typeof window.__psycursis.setPawlGate !== 'function') return;
         window.__psycursis.setPawlGate({
@@ -1845,7 +1868,7 @@
           rules: [{ rule: 'BASELINE_TIGHTENED', severity: 'info', path: 'pawl.baseline.json', message: 'All 180+ tests passing, 0 lint issues' }],
           next_steps: ['Ratchet locked forward — commit updated baseline.'],
         });
-        log('[Pawl Ratchet] PASS — emerald mechanical ratchet notch locked tighter baseline.');
+        log('[Pawl Catch] PASS — emerald mechanical ratchet notch locked tighter baseline.');
       }, 2800);
     });
   }
@@ -1865,6 +1888,50 @@
   document.addEventListener('keydown', (e) => {
     if (e.key === 'Escape' && promoMode) stopPromoReel();
   });
+
+  // Dual-Polarity (Day/Night) & Finish (Line/Glass/Optic) persistence
+  const notifyHostView = () => {
+    if (window.__psycursis && typeof window.__psycursis.setView === 'function') {
+      window.__psycursis.setView({
+        polarity: document.documentElement.getAttribute('data-polarity') || 'dark',
+        finish: document.documentElement.getAttribute('data-finish') || 'glass',
+      });
+    }
+  };
+  const applyPolarity = (mode) => {
+    const val = mode === 'light' ? 'light' : 'dark';
+    document.documentElement.setAttribute('data-polarity', val);
+    document.querySelectorAll('[data-set-polarity]').forEach((b) => {
+      const on = b.getAttribute('data-set-polarity') === val;
+      b.classList.toggle('active', on);
+      b.setAttribute('aria-pressed', String(on));
+    });
+    try { localStorage.setItem('psy_swarm_playground_polarity', val); } catch (_) {}
+    notifyHostView();
+  };
+  const applyFinish = (mode) => {
+    const val = (mode === 'line' || mode === 'optic') ? mode : 'glass';
+    document.documentElement.setAttribute('data-finish', val);
+    document.querySelectorAll('[data-set-finish]').forEach((b) => {
+      const on = b.getAttribute('data-set-finish') === val;
+      b.classList.toggle('active', on);
+      b.setAttribute('aria-pressed', String(on));
+    });
+    try { localStorage.setItem('psy_swarm_playground_finish', val); } catch (_) {}
+    notifyHostView();
+  };
+  document.querySelectorAll('[data-set-polarity]').forEach((b) => {
+    b.addEventListener('click', () => applyPolarity(b.getAttribute('data-set-polarity')));
+  });
+  document.querySelectorAll('[data-set-finish]').forEach((b) => {
+    b.addEventListener('click', () => applyFinish(b.getAttribute('data-set-finish')));
+  });
+  try {
+    const savedPol = localStorage.getItem('psy_swarm_playground_polarity');
+    if (savedPol === 'light' || savedPol === 'dark') applyPolarity(savedPol);
+    const savedFin = localStorage.getItem('psy_swarm_playground_finish');
+    if (savedFin === 'line' || savedFin === 'glass' || savedFin === 'optic') applyFinish(savedFin);
+  } catch (_) {}
 
   // URL-driven clean recording: ?promo=1&clean=1
   const qs = new URLSearchParams(window.location.search);

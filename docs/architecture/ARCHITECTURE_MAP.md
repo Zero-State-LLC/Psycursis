@@ -29,7 +29,7 @@ Updated by the entropy-reduction refactor on branch `refactor/entropy-reduction`
 | **Backends** | `src/psycursis/backends/cdp_ws.py` | 232 | Zero-dep RFC 6455 WebSocket client with bounded frames & connect timeout. |
 | **Backends** | `src/psycursis/backends/cdp_windows.py` | 355 | Leaf browser-level/window CDP helpers (`list_cdp_targets`, `create_cdp_window`, `send_browser_cdp`, zero circular imports). |
 | **Backends** | `src/psycursis/backends/cdp_faults.py` | 248 | Leaf `CdpFaultsStateMixin` (Fetch fault/mock handler, cookies, state checkpoints, hotfix, A11y, viewport). |
-| **Backends** | `src/psycursis/backends/cdp.py` | 1,515 | Chromium/Electron CDP multi-pointer/touch, session export/import, OOPIF, inherits `CdpFaultsStateMixin`, auto-injects `WEBMCP_BOOTSTRAP_JS`. |
+| **Backends** | `src/psycursis/backends/cdp.py` | 1,564 | Chromium/Electron CDP multi-pointer/touch, session export/import, OOPIF, inherits `CdpFaultsStateMixin`, auto-injects `WEBMCP_BOOTSTRAP_JS`. |
 | **Backends** | `src/psycursis/backends/cdp_overlay_js.py` | 9 | Thin loader re-exporting the assembled CSP-safe WebGL2/Canvas2D runtime from `src/psycursis/overlay/` (`9` JS modules, zero `innerHTML`). |
 | **Backends** | `src/psycursis/backends/cdp_extensions.py` | 387 | Isolated contexts, `SessionVault`, upload/download helpers, network capture & mock registries. |
 | **Backends** | `src/psycursis/backends/cua_driver.py` | 580 | `cua-driver` SDK / stdio MCP / CLI adapter (uses `.._version`). |
@@ -38,7 +38,7 @@ Updated by the entropy-reduction refactor on branch `refactor/entropy-reduction`
 | **Backends** | `src/psycursis/backends/mpx_x11.py` | 114 | Linux X11 MPX master pointer backend. |
 | **Backends** | `src/psycursis/backends/multitouch.py` | 413 | Windows `PT_TOUCH` / Linux `/dev/uinput` MT Protocol B backend. |
 | **Capabilities** | `src/psycursis/capabilities.py` | 158 | Honest host/target tier & parallel-drag capability probe. |
-| **Orchestration** | `src/psycursis/coordinator.py` | 1,067 | Slim core `MultiCursorCoordinator` (pool, leases, policy, primitive ops, live pause gate, `intent`/`verify_visual`/`webmcp_call` hooks) inheriting **5 domain mixins**. |
+| **Orchestration** | `src/psycursis/coordinator.py` | 1,086 | Slim core `MultiCursorCoordinator` (pool, leases, policy, primitive ops, live pause gate, `intent`/`verify_visual`/`webmcp_call` hooks) inheriting **5 domain mixins**. |
 | **Domain Primitives** | `src/psycursis/action_checks.py` | 301 | Self-checking actions: `parse_expect` and `run_checked` (look, act once, wait for the visible result, report what changed). |
 | **Browser-Beast (v8.4)** | `src/psycursis/ax_snapshot.py` | 182 | Compact/interactive/scoped AXTree formatter & CDP `Accessibility.getFullAXTree` merger. |
 | **Browser-Beast (v8.4)** | `src/psycursis/annotator.py` | 457 | Jev/LLM/direct/heuristic screenshot annotation planner, 5×7 bitmap PNG renderer, live overlay push. |
@@ -50,11 +50,14 @@ Updated by the entropy-reduction refactor on branch `refactor/entropy-reduction`
 | **Browser-Beast (v8.4)** | `src/psycursis/auth_profiles.py` | 176 | Pure-stdlib `PBKDF2-HMAC-SHA256` + CTR + HMAC encrypted `AuthProfileStore` (redacted summaries). |
 | **Moat Widener (v8.6.0)** | `src/psycursis/webmcp.py` | 999 | W3C WebMCP bridge (`WEBMCP_BOOTSTRAP_JS`, discovery, invocation, in-page & normalized destructive policy gating, secret redaction). |
 | **Moat Widener (v8.6.0)** | `src/psycursis/smart_act.py` | 743 | Deterministic intent parser, DOM/WebMCP/`ActionCache` scorer, drift auto-heal, Visible Futures, and clean Rust SSIM visual critic. |
-| **Moat Widener (v8.6.0)** | `src/psycursis/watch_ui.py` | 2,306 | Zero-`innerHTML`, zero-CDN Swarmsight (`/watch`) HTML/JS (`Viewport`, `2D Map`, `3D Strata`, streaming `fetch()` Bearer SSE & blob frames). |
+| **Moat Widener (v8.6–v9.0)** | `src/psycursis/watch_ui.py` | 3,100 | Zero-`innerHTML`, zero-CDN Dual-Polarity 2035 Swarmsight (`/watch`) HTML/JS (`Day`/`Night`/`Auto`, `Aperture 0–3` × `Finish`, `#pr-cell` coherence alert, coupled cursor probe, `EXACT`/`MODEL`/`OPEN` pills, `LiveFrames` `?after=`/`X-Frame` + `"No live picture"` tab-loss recovery). |
+| **v9.0.0 Parity** | `src/psycursis/parcel_sightlines.py` | 524 | Pure leaf module: `ViewLayerConfig`, single-release `ParcelSeal`, `MitosisShard`, exhaustive `TrueingFailure` → `OverlayDirective`, `classify_evidence_tier`, seeded Sightlines scoring. |
+| **v9.0.0 Parity** | `src/psycursis/conformal_observability.py` | 290+ | Pure leaf module: split-conformal Sightlines, Loghub-3.0 `ActionReceipt` (`not_computable`), RAMP `check_cache_applicability`, AnchorOpt `should_intervene`, 3-way `TransferFailureKind`, 4-mode `InterferenceMode`, neutral-tap ripple. |
+| **v9.0.0 Parity** | `src/psycursis/native_math_ext.py` | 881 | Optional additive C-ABI bindings (`hasattr`-probed, ABI `800`) + pure-Python fallbacks for Kerr, Beltrami, `ReachabilityCone`, Coherence Ascent/PR, nematic dispersion, paired bootstrap CI, and Nyström `diag=0`. |
 | **Orchestration** | `src/psycursis/coord_cdp.py` | 1,132 | `CoordinatorCdpMixin`: CDP tabs, DOM, audits, contexts, vault, uploads, network mock/capture, self-healing locators, AX/annotator/baseline/profile/WebMCP hooks. |
 | **Orchestration** | `src/psycursis/coord_swarm.py` | 915 | `CoordinatorSwarmMixin`: Jev loops (honoring pause gate), fork/relay, closed-loop self-healing reflexes, DAGs (pause gate), memory. |
 | **Orchestration** | `src/psycursis/coord_fleet.py` | 334 | `CoordinatorFleetMixin`: `portal_teleport` (incl. chunked SHA-256 `file`), `mesh_dispatch`, `fleet_manage` (incl. `heal`). |
-| **Orchestration** | `src/psycursis/coord_qa.py` | 1,067 | `CoordinatorQaMixin`: benchmarks, race/chaos QA, SSIM `swarm_matrix`, playbooks, trace compiler, whiteboard, ghost diff, deep CDP diagnostics hooks. |
+| **Orchestration** | `src/psycursis/coord_qa.py` | 1,070 | `CoordinatorQaMixin`: benchmarks, race/chaos QA, SSIM `swarm_matrix`, playbooks, trace compiler, whiteboard, ghost diff, deep CDP diagnostics hooks. |
 | **Orchestration** | `src/psycursis/coord_vision.py` | 532 | `CoordinatorVisionMixin`: Rust System-0 physics, vision diff/flow/SSIM, auto-polling `vision_watch`, overlay, window state. |
 | **Protocol** | `src/psycursis/mcp_server.py` | 821 | JSON-RPC 2.0 `MultiCursorMcpServer` (`_call_tool`, `_read_resource`, screencast hook) delegating framing/stdio to `mcp_stdio`. |
 | **Protocol** | `src/psycursis/mcp_stdio.py` | 154 | Leaf JSON-RPC 2.0 protocol helpers (`rpc_ok`, `rpc_err`, `handle_protocol_message`, `run_stdio_loop`). |
@@ -88,10 +91,10 @@ Updated by the entropy-reduction refactor on branch `refactor/entropy-reduction`
 
 ## Native Crates & Web Decks
 
-- `rust/psycursis-core/` (`lib.rs`, `main.rs`, `json.rs`, `net_engine.rs`) — zero external crates, `abi=800`, PNG scanlines, RFC 8259 JSON parser, bounded HTTP/WS/SSE server.
+- `rust/psycursis-core/` (`lib.rs`, `math_ext.rs`, `main.rs`, `json.rs`, `net_engine.rs`) — zero external crates, `abi=800` (with additive Kerr/Beltrami/coherence/bootstrap/Nyström exports), PNG scanlines, RFC 8259 JSON parser, bounded HTTP/WS/SSE server, `env!("CARGO_PKG_VERSION")` CLI version.
 - `rust/psycursis-overlay/` (`main.rs`) — zero external crates click-through overlay daemon.
-- `server.json` — Official MCP Registry descriptor (`io.github.Zero-State-LLC/psycursis`).
-- `.github/workflows/release.yml` — automated v8.6.0 release workflow (Node 24 actions + guarded PyPI OIDC publish job).
+- `server.json` — Official MCP Registry descriptor (`io.github.Zero-State-LLC/psycursis`, synced at `9.0.0`).
+- `.github/workflows/release.yml` — automated v9.0.0 release workflow (Node 24 actions + guarded PyPI OIDC publish job).
 - `src/psycursis/overlay/` (`01_governor.js`, `02_core.js`, `03_dom_api.js`, `10_effect_lens.js`, `11_effect_light.js`, `12_effect_ink.js`, `13_effect_mitosis.js`, `14_effect_futures.js`, `15_effect_ratchet.js`) — zero-dep modular WebGL2 overlay runtime (`ADR-002`, `ADR-003`).
 - `pawl.toml`, `.github/workflows/pawl.yml`, `pawl.baseline.json`, `PAWL_DEBT.md`, `examples/pawl_ui_qa_check.py` — Pawl ratchet CI gate and live UI-QA metric runner.
 - `examples/benchmark_suite.py` — stdlib-only reproducible Rust `abi=800` + headless Chromium speedup benchmark suite.

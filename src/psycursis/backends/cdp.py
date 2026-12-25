@@ -116,6 +116,10 @@ class CdpMultiPointerBackend(CdpFaultsStateMixin):
         self._reader_task: asyncio.Task[None] | None = None
         self._pending: dict[int, asyncio.Future[dict[str, Any]]] = {}
         self._next_id = 1
+        self._start_lock = asyncio.Lock()
+        self._starting: asyncio.Task[Any] | None = None
+        self._start_error: Exception | None = None  # Why the last failed start failed
+        self._lost = ""  # Why the last connection ended
         self._runtime_injected = False
         # Called after each overlay injection, because a fresh overlay has lost earlier visual state
         self.on_runtime_injected: Callable[[], None] | None = None
@@ -151,17 +155,38 @@ class CdpMultiPointerBackend(CdpFaultsStateMixin):
         self._overlay_hide_depth: int = 0
 
     def is_available(self) -> bool:
-        return self._ws is not None and self._ws.is_connected
+        # Chromium ends only its own side of the connection when a tab closes. The socket then still
+        # takes commands, but nobody reads the answers once the read loop has ended.
+        reading = self._reader_task is None or not self._reader_task.done()
+        return self._ws is not None and self._ws.is_connected and reading
 
     async def start(self) -> None:
-        if self._ws is not None and self._ws.is_connected:
-            return
+        # Cursors that all notice a lost connection at once share one new connection, or its failure:
+        # Windows takes 2 seconds to refuse one, which would add up if each cursor tried again.
+        known_error = self._start_error
+        async with self._start_lock:
+            if self.is_available():
+                return
+            if self._start_error is not None and self._start_error is not known_error:
+                raise self._start_error
+            self._starting = asyncio.current_task()
+            try:
+                await self._connect()
+            except Exception as exc:
+                self._start_error = exc
+                raise
+            finally:
+                self._starting = None
+
+    async def _connect(self) -> None:
+        await self._disconnect()
         ws_url = await resolve_cdp_ws_url(self.cdp_url)
         ws = AsyncWebSocketClient(ws_url)
         await ws.connect()
         page = (id(asyncio.get_running_loop()), ws_url)
         self.mouse_lock = _MOUSE_LOCKS.setdefault(page, self.mouse_lock)
         self._ws = ws
+        self._lost = ""
         self._reader_task = asyncio.create_task(self._read_loop())
         # Best-effort domain enables (tolerate minimal mock servers).
         for method, params in (
@@ -247,6 +272,7 @@ class CdpMultiPointerBackend(CdpFaultsStateMixin):
 
     async def _read_loop(self) -> None:
         assert self._ws is not None
+        lost = "The connection to the browser tab was lost"
         try:
             while True:
                 raw = await self._ws.recv_text()
@@ -344,11 +370,42 @@ class CdpMultiPointerBackend(CdpFaultsStateMixin):
                     )
                 elif method == "Fetch.requestPaused":
                     self._schedule_fault_handler(params)
+                elif method == "Inspector.detached" and params.get("reason") == "target_closed":
+                    lost = "The browser tab was closed"
         except Exception as exc:
+            logger.debug("%s: %r", lost, exc)
+        finally:
+            self._lost = lost
             for fut in self._pending.values():
                 if not fut.done():
-                    fut.set_exception(exc)
+                    fut.set_exception(ConnectionError(lost))
             self._pending.clear()
+            self._forget_page()
+
+    def _forget_page(self) -> None:
+        """Drop what belongs to the page of the connection that ended, and replies still due to it."""
+        for task in list(self._dialog_tasks):
+            task.cancel()
+        self._dialog_tasks.clear()
+        self._runtime_injected = False
+        self._ref_cache.clear()
+        self._oopif_sessions.clear()
+        self._last_snapshot = None
+
+    async def _reconnect(self) -> None:
+        """Connect again after the connection ended, or raise why there is none."""
+        # The commands of `start()` itself must not start again, or a page that keeps closing would
+        # nest one start in another without end.
+        may_start = asyncio.current_task() is not self._starting
+        if may_start and (self.auto_reconnect or self._ws is None):
+            try:
+                await self.start()
+            except Exception as exc:
+                if not self._lost:
+                    raise
+                raise ConnectionError(f"{self._lost}, and connecting again failed: {exc}") from exc
+        if not self.is_available():
+            raise ConnectionError(self._lost or "There is no connection to a browser tab")
 
     async def send(
         self,
@@ -357,26 +414,24 @@ class CdpMultiPointerBackend(CdpFaultsStateMixin):
         session_id: str | None = None,
         timeout: float | None = None,
     ) -> dict[str, Any]:
-        if self._ws is None or (self.auto_reconnect and not self._ws.is_connected):
-            self._ws = None
-            await self.start()
+        if not self.is_available():
+            await self._reconnect()
         assert self._ws is not None
         req_id = self._next_id
         self._next_id += 1
         loop = asyncio.get_running_loop()
         fut: asyncio.Future[dict[str, Any]] = loop.create_future()
+        # A command that already failed while sending never looks at its answer.
+        fut.add_done_callback(lambda done: done.cancelled() or done.exception())
         self._pending[req_id] = fut
         payload: dict[str, Any] = {"id": req_id, "method": method, "params": params or {}}
         if session_id:
             payload["sessionId"] = session_id
-        await self._ws.send_text(json.dumps(payload))
-        if timeout is not None:
-            try:
-                return await asyncio.wait_for(fut, timeout=timeout)
-            except asyncio.TimeoutError:
-                self._pending.pop(req_id, None)
-                raise
-        return await fut
+        try:
+            await self._ws.send_text(json.dumps(payload))
+            return await asyncio.wait_for(fut, timeout=timeout)
+        finally:
+            self._pending.pop(req_id, None)
 
     async def send_session(
         self,
@@ -425,7 +480,7 @@ class CdpMultiPointerBackend(CdpFaultsStateMixin):
         while True:
             expr = await self._visual_queue.get()
             try:
-                if self._ws is None or not self._ws.is_connected:
+                if not self.is_available():
                     continue
                 await self._eval_runtime(expr)
             except asyncio.CancelledError:
@@ -437,7 +492,7 @@ class CdpMultiPointerBackend(CdpFaultsStateMixin):
 
     def _enqueue_visual(self, js_expr: str) -> None:
         """Schedule a non-blocking, strictly ordered overlay visual update."""
-        if self._ws is None or not self._ws.is_connected:
+        if not self.is_available():
             return
         try:
             q = self._ensure_visual_worker()
@@ -1285,9 +1340,10 @@ class CdpMultiPointerBackend(CdpFaultsStateMixin):
                 pass
             self._visual_worker_task = None
         self._visual_queue = None
-        for task in list(self._dialog_tasks):
-            task.cancel()
-        self._dialog_tasks.clear()
+        await self._disconnect()
+        self._forget_page()
+
+    async def _disconnect(self) -> None:
         if self._reader_task is not None:
             self._reader_task.cancel()
             try:
@@ -1295,13 +1351,10 @@ class CdpMultiPointerBackend(CdpFaultsStateMixin):
             except asyncio.CancelledError:
                 pass
             self._reader_task = None
-        if self._ws is not None:
-            await self._ws.close()
-            self._ws = None
-        self._runtime_injected = False
-        self._ref_cache.clear()
-        self._oopif_sessions.clear()
-        self._last_snapshot = None
+        # Nobody may use the socket while it is closing.
+        ws, self._ws = self._ws, None
+        if ws is not None:
+            await ws.close()
 
 
 class CdpMultiTabPool:
@@ -1313,13 +1366,9 @@ class CdpMultiTabPool:
         self._target_meta: dict[str, dict[str, Any]] = {}
 
     def backend_for_cursor(self, cursor_id: str) -> CdpMultiPointerBackend | None:
+        """The cursor's own tab. If that is closed its commands fail, and never reach another tab."""
         target_id = self._cursor_to_target.get(cursor_id)
-        if not target_id:
-            return None
-        backend = self._backends.get(target_id)
-        if backend is not None and backend.is_available():
-            return backend
-        return None
+        return self._backends.get(target_id) if target_id else None
 
     def target_id_for_cursor(self, cursor_id: str) -> str | None:
         return self._cursor_to_target.get(cursor_id)
