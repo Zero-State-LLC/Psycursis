@@ -15,13 +15,14 @@ import sys
 import threading
 from collections.abc import Callable, Sequence
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, cast
 
 from ._version import __version__
 
 if TYPE_CHECKING:
     from .backends.base import CursorBackend
     from .coordinator import MultiCursorCoordinator
+    from .http_transport import StreamableHttpMcpServer
     from .mcp_server import MultiCursorMcpServer
 
 logger = logging.getLogger(__name__)
@@ -634,12 +635,15 @@ async def _serve_http_mode(
             f"[psycursis] WARNING: Binding Streamable HTTP MCP to non-loopback host "
             f"'{args.host}' without --auth-token or PSYCURSIS_AUTH_TOKEN.\n"
         )
-    http_srv = _get_cli_attr("StreamableHttpMcpServer")(
-        server,
-        host=args.host,
-        port=args.port,
-        allowed_origins=allowed_origins,
-        auth_token=auth_token,
+    http_srv = cast(
+        "StreamableHttpMcpServer",
+        _get_cli_attr("StreamableHttpMcpServer")(
+            server,
+            host=args.host,
+            port=args.port,
+            allowed_origins=allowed_origins,
+            auth_token=auth_token,
+        ),
     )
     host, port = await http_srv.start()
     sys.stderr.write(f"[psycursis] Streamable HTTP MCP listening on http://{host}:{port}/mcp\n")

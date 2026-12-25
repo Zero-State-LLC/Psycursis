@@ -453,7 +453,8 @@ class CoordinatorCdpMixin:
 
         _slot, cdp = await self._ensure_cdp(cursor_id)
         snap = await cdp.snapshot_dom(max_elements=max_elements)
-        elems = list(snap.get("elements") or [])
+        raw_elems = snap.get("elements")
+        elems = list(raw_elems) if isinstance(raw_elems, list) else []
         if save_baseline or diff_baseline:
             store = BaselineStore()
             if save_baseline:

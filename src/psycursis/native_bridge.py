@@ -45,7 +45,7 @@ _TLS_FFI_BUFFERS = threading.local()
 
 
 def _fast_float(val: object, default: float = 0.0) -> float:
-    return val if type(val) is float else (float(val) if type(val) is int else (default if val is None else as_float(val, default)))
+    return val if type(val) is float else (float(val) if type(val) is int else (default if val is None else as_float(val)))
 
 
 def _get_swarm_step_buffers(n: int) -> tuple[ctypes.Array[_PsyCursorInput], ctypes.Array[ctypes.c_double], ctypes.Array[ctypes.c_double]]:
