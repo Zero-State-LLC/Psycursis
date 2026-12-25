@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import logging
 import time
 import xml.etree.ElementTree as ET
 from pathlib import Path
@@ -25,6 +26,8 @@ from typing import Any
 
 from .policy import redact_sensitive_data, redact_sensitive_text
 from .storage import atomic_write_json, atomic_write_text, read_json_safe
+
+logger = logging.getLogger(__name__)
 
 PAWL_SCHEMA_VERSION = 1
 PAWL_REPO_URL = "https://github.com/Zero-State-LLC/pawl"
@@ -185,15 +188,15 @@ async def publish_pawl_verdict(
         if callable(enqueue):
             try:
                 enqueue(expr)
-            except Exception:
-                pass
+            except (OSError, RuntimeError, ValueError, TypeError, AttributeError) as exc:
+                logger.debug("Pawl verdict _enqueue_visual failed: %s", exc)
         else:
             eval_fn = getattr(cdp, "_eval_runtime", None)
             if callable(eval_fn):
                 try:
                     await eval_fn(expr)
-                except Exception:
-                    pass
+                except (OSError, TimeoutError, RuntimeError, ValueError, TypeError, AttributeError) as exc:
+                    logger.debug("Pawl verdict _eval_runtime failed: %s", exc)
     return verdict
 
 
@@ -221,7 +224,8 @@ class PawlReportWatcher:
                 continue
             try:
                 st = candidate.stat()
-            except OSError:
+            except OSError as exc:
+                logger.debug("Stat failed for Pawl report %s: %s", candidate, exc)
                 continue
             sig = (st.st_mtime_ns, st.st_size)
             if self._seen.get(candidate) == sig:
@@ -238,8 +242,8 @@ class PawlReportWatcher:
         while stop_event is None or not stop_event.is_set():
             try:
                 await self.scan_once()
-            except Exception:
-                pass
+            except (OSError, TimeoutError, RuntimeError, ValueError, TypeError, KeyError, AttributeError) as exc:
+                logger.debug("Pawl watcher scan_once failed: %s", exc)
             await asyncio.sleep(self.poll_interval_s)
 
 

@@ -80,3 +80,8 @@ file. A human reviews every entry marked LOOSENED.
 - tightened `python-unit`: collected `463 -> 487` (`+24` new test IDs across `test_conformal_parcel_domain.py`, `test_kerr_coherence_math.py`, `test_watch_live_frames.py`, and `test_watch_view_and_telemetry.py`; `0` existing IDs removed).
 - added `swarmsight_forbidden_ui_labels`: `0` (`direction = "down"`, `tolerance = 0`).
 - zero existing metric ceilings loosened (`overlay_bundle_bytes = 207725 <= 211403`, `overlay_gl_draw_sites = 14`, `overlay_js_innerhtml_hits = 0`, `mcp_tool_count = 75`).
+
+## 2026-12-24: tightened python-unit baseline (v9 polish #44/#45/#46)
+
+- tightened `python-unit`: collected `487 -> 516` (`+16` in `tests/test_browser_launcher_gpu.py`, `+13` in `tests/test_hardware_backends_coverage.py`; `0` existing IDs removed, `0` existing test files modified).
+- verified `swarmsight_forbidden_ui_labels = 0`, `overlay_js_innerhtml_hits = 0`, `overlay_bundle_bytes = 207725`, `overlay_gl_draw_sites = 14`, `mcp_tool_count = 75`.
