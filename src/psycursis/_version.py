@@ -5,7 +5,7 @@ from __future__ import annotations
 import logging
 from pathlib import Path
 
-_FALLBACK_VERSION = "9.2.0"
+_FALLBACK_VERSION = "9.2.1"
 logger = logging.getLogger(__name__)
 
 
