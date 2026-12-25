@@ -24,7 +24,7 @@
     "python-unit": {
       "failures": 0,
       "failing_ids": [],
-      "collected": 450,
+      "collected": 454,
       "identity": "ids",
       "confirmed_orders": 2,
       "collected_ids": [
@@ -63,6 +63,10 @@
         "tests/test_architecture_governance.py::test_web_decks_use_shared_chrome_css",
         "tests/test_architecture_governance.py::test_zero_circular_imports_in_src",
         "tests/test_architecture_governance.py::test_zero_optional_third_party_imports_in_tests",
+        "tests/test_blood_parity_security.py::test_example_decks_have_zero_unsafe_dom_sinks",
+        "tests/test_blood_parity_security.py::test_http_origin_strict_and_profile_enforced_and_forged_session_404",
+        "tests/test_blood_parity_security.py::test_is_url_allowed_blocks_schemes_userinfo_and_backslash",
+        "tests/test_blood_parity_security.py::test_validate_node_url_blocks_backslash_and_userinfo",
         "tests/test_browser_beast_v9.py::test_action_cache_fast_path_and_schema_typed_extract",
         "tests/test_browser_beast_v9.py::test_annotator_jev_heuristic_direct_and_llm_mock_steering",
         "tests/test_browser_beast_v9.py::test_annotator_renders_valid_png_with_boxes_and_legend",

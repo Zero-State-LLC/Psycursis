@@ -87,6 +87,16 @@ def _validate_node_url(
     allow_insecure_remote_token: bool,
 ) -> str:
     clean = str(url).strip().rstrip("/")
+    if "://" in clean:
+        after = clean.split("://", 1)[1]
+        end = len(after)
+        for i, ch in enumerate(after):
+            if ch in "/?#":
+                end = i
+                break
+        raw_auth = after[:end]
+        if "\\" in raw_auth or "@" in raw_auth:
+            raise ValueError("Fleet node URL authority must not contain embedded credentials or backslash")
     parsed = urllib.parse.urlparse(clean)
     if parsed.scheme not in ("http", "https"):
         raise ValueError(f"Unsupported fleet node URL scheme: {parsed.scheme!r} (expected http or https)")

@@ -85,6 +85,8 @@ class StreamableHttpMcpServer:
         normalized = origin.strip().rstrip("/")
         if not normalized or normalized.lower() == "null":
             return True
+        if "\\" in normalized:
+            return False
         if normalized in self.allowed_origins:
             return True
         try:
@@ -93,8 +95,15 @@ class StreamableHttpMcpServer:
             return False
         if parsed.scheme.lower() not in {"http", "https"}:
             return False
+        if parsed.username is not None or parsed.password is not None:
+            return False
+        if parsed.path not in ("", "/") or parsed.query or parsed.fragment:
+            return False
         hostname = (parsed.hostname or "").lower()
         return hostname in {"127.0.0.1", "localhost", "::1"}
+
+    def _tool_allowed(self, tool_name: str) -> bool:
+        return any(str(t.get("name") or "") == tool_name for t in self.mcp_server._tools)
 
     def _is_authorized(self, headers: dict[str, str]) -> bool:
         if self.auth_token is None:
@@ -607,6 +616,18 @@ class StreamableHttpMcpServer:
                 cors_origin=cors_origin,
             )
             return
+        required_tool = {
+            "approve-esc": "swarm_resume",
+            "bubble": "coop_set_human_bubble",
+            "command": "swarm_command",
+            "playbook": "playbook_manage",
+            "webmcp": "cdp_snapshot",
+            "act": "cursor_click",
+        }.get(sub)
+        if required_tool and not self._tool_allowed(required_tool):
+            msg = json.dumps({"error": f"Forbidden: tool '{required_tool}' is not enabled in profile '{self.mcp_server.tool_profile}'"}).encode("utf-8")
+            await self._write_response(writer, 403, "Forbidden", "application/json", msg, cors_origin=cors_origin)
+            return
         if sub == "pause":
             res: Any = coord.set_paused(True)
         elif sub == "resume":
@@ -738,6 +759,10 @@ class StreamableHttpMcpServer:
         elif req_sid and req_sid in self._sessions:
             self._sessions.move_to_end(req_sid)
             extra_headers["Mcp-Session-Id"] = req_sid
+        elif req_sid:
+            err = json.dumps({"error": "Unknown or closed Mcp-Session-Id"}).encode("utf-8")
+            await self._write_response(writer, 404, "Not Found", "application/json", err, cors_origin=cors_origin)
+            return
 
         resp = await self.mcp_server.handle_message(msg_raw)
         if is_initialize:
@@ -850,6 +875,10 @@ class StreamableHttpMcpServer:
             ("DELETE", "/mcp"): lambda: self._handle_mcp_delete(writer, headers, cors_origin),
             ("POST", "/mcp"): lambda: self._handle_mcp_post(writer, headers, body, cors_origin),
         }
+        if method == "GET" and path_only == "/control/webmcp" and not self._tool_allowed("cdp_snapshot"):
+            msg = json.dumps({"error": f"Forbidden: tool 'cdp_snapshot' is not enabled in profile '{self.mcp_server.tool_profile}'"}).encode("utf-8")
+            await self._write_response(writer, 403, "Forbidden", "application/json", msg, cors_origin=cors_origin)
+            return
         handler = exact.get((method, path_only))
         if handler is not None:
             await handler()

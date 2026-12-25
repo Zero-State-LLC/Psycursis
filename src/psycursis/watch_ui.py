@@ -1,4 +1,4 @@
-"""Zero-dependency Psycursis Living-Ink / Spacetime HTML builder for Swarmsight, the /watch console."""
+"""Zero-dependency Hallmark Wayfind HTML builder for Swarmsight, the /watch console."""
 
 from __future__ import annotations
 
@@ -7,2300 +7,1666 @@ import json
 _WATCH_HTML_TEMPLATE = r"""<!doctype html>
 <html lang="en">
 <head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<meta name="description" content="Psycursis Swarmsight, the HITL WATCH console for live cursor swarms, with Viewport, 2D Map, 3D Strata, WebMCP tools, and AG-UI 1.0 stream." />
 <title>PSYCURSIS SWARMSIGHT · HITL WATCH</title>
 <style>
+  /* Hallmark · v2.0.0 · wayfind: platform · scope: app · seed psycursis-mission-control-live-2e9f·175c6536·2026-12-24·r0 · hero: workbench · nav: top-bar · footer: none */
+  /* Hallmark · pre-emit critique: P5 H5 E5 S5 R5 V4 · weakest: V, single-page console stays horizontal; offset with cool grey paper chrome, an ink departure-board strip, and a square 2px bordered stage */
+  /* Hallmark · waive 64 · Wayfind material is monospace signage across all tables, controls, and figures · every glyph sits on the fixed departure-board cell grid */
+  /* Hallmark · answered F4 · the top-bar view switcher is a Wayfind edge-joined cell strip where only the active cell fills ink; Connect is the single cobalt primary action */
   :root {
-    --bg: #050811;
-    --bg-surface: #0a101f;
-    --bg-card: #10192e;
-    --bg-elev: rgba(10, 16, 31, 0.88);
-    --bg-panel: rgba(16, 25, 46, 0.78);
-    --bg-tile: rgba(16, 25, 46, 0.82);
-    --line: rgba(56, 189, 248, 0.14);
-    --line-strong: rgba(56, 189, 248, 0.28);
-    --text: #eef6ff;
-    --muted: #8ea4c8;
-    --dim: #55688a;
-    --cyan: #22d3ee;
-    --cyan-deep: #06b6d4;
-    --teal: #14b8a6;
-    --indigo: #818cf8;
-    --violet: #a855f7;
-    --emerald: #10b981;
-    --amber: #f59e0b;
-    --rose: #f43f5e;
-    --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-    --sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    color-scheme: light;
+    --space-3xs: 2px;
+    --space-2xs: 4px;
+    --space-xs: 8px;
+    --space-sm: 12px;
+    --space-md: 16px;
+    --space-lg: 24px;
+    --space-xl: 40px;
+    --space-2xl: 64px;
+    --text-xs: 0.75rem;
+    --text-sm: 0.8125rem;
+    --text-md: 0.875rem;
+    --text-lg: 1.0625rem;
+    --text-xl: 1.25rem;
+    --text-2xl: 1.625rem;
+    --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+    --dur-micro: 120ms;
+    --container: 1440px;
+    --gutter: var(--space-lg);
+    --control-h: 38px;
+    --z-raised: 10;
+    --z-sticky-nav: 300;
+    --color-paper: oklch(95.5% 0.006 250);
+    --color-paper-2: oklch(91% 0.009 250);
+    --color-paper-3: oklch(99.5% 0.005 250);
+    --color-ink: oklch(16% 0.014 262);
+    --color-ink-2: oklch(29% 0.014 262);
+    --color-muted: oklch(44% 0.016 260);
+    --color-rule: oklch(78% 0.011 250);
+    --color-ink-rule: oklch(34% 0.014 262);
+    --color-accent: oklch(51% 0.22 264);
+    --color-accent-2: oklch(81% 0.16 82);
+    --color-accent-ink: oklch(99.5% 0.003 250);
+    --color-focus: oklch(51% 0.22 264);
+    --color-error: oklch(50% 0.19 27);
+    --color-success: oklch(46% 0.12 150);
+    --font-display: "Chivo Mono", ui-monospace, "Cascadia Mono", "SFMono-Regular", Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+    --font-body: var(--font-display);
+    --font-outlier: var(--font-body);
+    --radius-card: 0;
+    --rule-hair: 1px;
+    --rule-bar: 2px;
+    --tracking-display: -0.025em;
+    --display-weight: 800;
   }
 
-  * { box-sizing: border-box; }
-  html, body {
+  *, *::before, *::after { box-sizing: border-box; }
+  html, body { overflow-x: clip; }
+  html { scrollbar-color: var(--color-muted) var(--color-paper); scroll-padding-top: var(--space-2xl); }
+  body {
     margin: 0;
-    padding: 0;
-    height: 100%;
-    background:
-      radial-gradient(960px 520px at 14% -4%, rgba(34, 211, 238, 0.14), transparent 62%),
-      radial-gradient(820px 460px at 88% 104%, rgba(168, 85, 247, 0.14), transparent 60%),
-      radial-gradient(640px 400px at 52% 45%, rgba(6, 182, 212, 0.06), transparent 68%),
-      var(--bg);
-    color: var(--text);
-    font-family: var(--sans);
-    overflow: hidden;
+    min-height: 100dvh;
+    background: var(--color-paper);
+    color: var(--color-ink);
+    font-family: var(--font-body);
+    font-size: var(--text-md);
+    line-height: 1.5;
+    font-variant-numeric: tabular-nums;
     -webkit-font-smoothing: antialiased;
+    caret-color: var(--color-accent);
+  }
+  ::selection { background: var(--color-accent-2); color: var(--color-ink); }
+  :focus-visible { outline: 2px solid var(--color-focus); outline-offset: 2px; }
+  h1, h2, h3 {
+    margin: 0;
+    font-family: var(--font-display);
+    font-weight: var(--display-weight);
+    font-synthesis: none;
+    letter-spacing: var(--tracking-display);
+    line-height: 1.1;
+    overflow-wrap: break-word;
+    min-width: 0;
+    text-wrap: balance;
+  }
+  p { margin: 0; text-wrap: pretty; }
+  [hidden] { display: none !important; }
+  button, input { font: inherit; }
+
+  .visually-hidden {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  .container {
+    width: 100%;
+    max-width: var(--container);
+    margin-inline: auto;
+    padding-inline: var(--gutter);
   }
 
-  .app {
-    display: grid;
-    grid-template-rows: 54px minmax(0, 1fr);
-    height: 100vh;
-    width: 100vw;
-  }
-
-  /* ---- Top Header ---- */
+  /* Top bar */
   .topbar {
+    position: sticky;
+    top: 0;
+    z-index: var(--z-sticky-nav);
+    background: var(--color-paper);
+    border-bottom: var(--rule-bar) solid var(--color-ink);
+  }
+  .topbar-inner {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     justify-content: space-between;
-    gap: 14px;
-    padding: 0 16px;
-    background: rgba(7, 12, 24, 0.9);
-    border-bottom: 1px solid var(--line);
-    backdrop-filter: blur(14px);
-    z-index: 10;
-  }
-  .brand-group {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    min-width: 0;
-  }
-  .emblem {
-    width: 30px;
-    height: 30px;
-    flex: 0 0 auto;
-    filter: drop-shadow(0 0 10px rgba(34, 211, 238, 0.52));
+    gap: var(--space-sm) var(--space-md);
+    padding-block: var(--space-sm);
   }
   .wordmark {
-    font-family: var(--sans);
-    font-size: 16px;
-    font-weight: 700;
-    letter-spacing: 0.22em;
-    text-transform: uppercase;
-    color: #f0f9ff;
-    text-shadow: 0 0 18px rgba(34, 211, 238, 0.45), 0 0 6px rgba(129, 140, 248, 0.35);
+    font-size: var(--text-xl);
+    font-weight: 800;
     line-height: 1;
     white-space: nowrap;
   }
-  .pill-hitl {
-    font-family: var(--mono);
-    font-size: 10px;
-    font-weight: 700;
-    letter-spacing: 0.14em;
-    text-transform: uppercase;
-    color: #cffafe;
-    background: linear-gradient(135deg, rgba(6, 182, 212, 0.26), rgba(129, 140, 248, 0.22));
-    border: 1px solid rgba(34, 211, 238, 0.46);
-    border-radius: 999px;
-    padding: 3px 9px;
-    box-shadow: 0 0 14px rgba(34, 211, 238, 0.18);
-    white-space: nowrap;
+  .view-cells {
+    display: inline-flex;
+    align-items: stretch;
   }
-  .breadcrumb {
-    font-family: var(--mono);
-    font-size: 11px;
-    color: var(--muted);
-    overflow: hidden;
-    text-overflow: ellipsis;
+  .view-cell {
+    height: var(--control-h);
+    padding-inline: var(--space-md);
+    border: var(--rule-bar) solid var(--color-ink);
+    border-radius: var(--radius-card);
+    background: transparent;
+    color: var(--color-ink);
+    font-size: var(--text-sm);
+    font-weight: 800;
+    line-height: 1;
     white-space: nowrap;
-    max-width: 38vw;
-    padding-left: 8px;
-    border-left: 1px solid var(--line);
+    cursor: pointer;
+    transition: background-color var(--dur-micro) steps(1), color var(--dur-micro) steps(1);
   }
+  .view-cell + .view-cell { margin-left: calc(var(--rule-bar) * -1); }
+  .view-cell:hover { background: var(--color-paper-2); }
+  .view-cell:active { background: var(--color-ink-2); color: var(--color-paper); }
+  .view-cell[aria-pressed="true"] {
+    position: relative;
+    z-index: var(--z-raised);
+    background: var(--color-ink);
+    color: var(--color-paper);
+  }
+  .view-cell:disabled { opacity: 0.48; cursor: not-allowed; }
 
-  .view-switch {
+  .auth-controls {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-xs);
+  }
+  .field {
+    height: var(--control-h);
+    padding-inline: var(--space-sm);
+    border: var(--rule-bar) solid var(--color-ink);
+    border-radius: var(--radius-card);
+    background: var(--color-paper-3);
+    color: var(--color-ink);
+    font-size: var(--text-sm);
+    line-height: 1;
+    min-width: 0;
+  }
+  .field::placeholder { color: var(--color-muted); }
+  .field:hover:not(:disabled) { border-color: var(--color-ink-2); }
+  .field:disabled { opacity: 0.48; cursor: not-allowed; background: var(--color-paper-2); }
+  .field--token { width: 176px; }
+
+  .btn {
     display: inline-flex;
     align-items: center;
-    gap: 2px;
-    padding: 3px;
-    border-radius: 999px;
-    background: rgba(16, 25, 46, 0.65);
-    border: 1px solid var(--line);
-  }
-  .view-btn {
-    border: 1px solid transparent;
+    justify-content: center;
+    gap: var(--space-2xs);
+    height: var(--control-h);
+    padding-inline: var(--space-md);
+    border: var(--rule-bar) solid var(--color-ink);
+    border-radius: var(--radius-card);
     background: transparent;
-    color: var(--muted);
-    font-family: var(--sans);
-    font-size: 12px;
-    font-weight: 600;
-    letter-spacing: 0.02em;
-    padding: 5px 12px;
-    border-radius: 999px;
-    cursor: pointer;
-    transition: all 0.16s ease;
+    color: var(--color-ink);
+    font-size: var(--text-sm);
+    font-weight: 800;
+    line-height: 1;
     white-space: nowrap;
-  }
-  .view-btn:hover { color: var(--text); }
-  .view-btn.active {
-    color: #031018;
-    background: linear-gradient(135deg, var(--cyan), var(--indigo));
-    border-color: rgba(165, 243, 252, 0.65);
-    box-shadow: 0 0 18px rgba(34, 211, 238, 0.34);
-  }
-
-  /* ---- Main Workspace Grid ---- */
-  .workspace {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) 350px;
-    min-height: 0;
-    min-width: 0;
-  }
-
-  /* ---- Left Stage ---- */
-  .stage-shell {
-    position: relative;
-    display: flex;
-    flex-direction: column;
-    min-width: 0;
-    min-height: 0;
-    padding: 12px;
-    gap: 10px;
-    overflow: hidden;
-  }
-  .view-pane {
-    position: relative;
-    flex: 1 1 auto;
-    min-height: 0;
-    min-width: 0;
-    border: 1px solid var(--line);
-    border-radius: 14px;
-    background: rgba(7, 11, 22, 0.92);
-    overflow: hidden;
-    display: none;
-  }
-  .view-pane.active {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-  }
-  .view-pane.human-active {
-    border-color: rgba(245, 158, 11, 0.72);
-    box-shadow: inset 0 0 38px rgba(245, 158, 11, 0.12), 0 0 24px rgba(245, 158, 11, 0.22);
-  }
-
-  #frame {
-    max-width: 100%;
-    max-height: 100%;
-    width: auto;
-    height: auto;
-    border: 1px solid rgba(34, 211, 238, 0.34);
-    border-radius: 10px;
-    box-shadow: 0 0 28px rgba(34, 211, 238, 0.12);
-    cursor: crosshair;
-    user-select: none;
-    display: block;
-    background: #04070f;
-  }
-  .view-pane.human-active #frame {
-    border-color: rgba(245, 158, 11, 0.85);
-    box-shadow: 0 0 32px rgba(245, 158, 11, 0.26);
-  }
-  .frame-fallback {
-    position: absolute;
-    inset: 0;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    gap: 8px;
-    pointer-events: none;
-    color: var(--dim);
-    font-family: var(--mono);
-    font-size: 12px;
-    letter-spacing: 0.06em;
-  }
-  .frame-fallback.hidden { display: none; }
-  .hud-chip {
-    position: absolute;
-    top: 10px;
-    left: 12px;
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    padding: 5px 10px;
-    border-radius: 999px;
-    background: rgba(8, 14, 27, 0.82);
-    border: 1px solid var(--line-strong);
-    font-family: var(--mono);
-    font-size: 10.5px;
-    letter-spacing: 0.04em;
-    color: var(--text);
-    font-variant-numeric: tabular-nums;
-    backdrop-filter: blur(8px);
-    pointer-events: none;
-    z-index: 4;
-  }
-  .hud-dot {
-    width: 7px;
-    height: 7px;
-    border-radius: 50%;
-    background: var(--cyan);
-    box-shadow: 0 0 8px var(--cyan);
-  }
-  .hud-dot.paused {
-    background: var(--amber);
-    box-shadow: 0 0 10px var(--amber);
-  }
-  .bubble-ring {
-    position: absolute;
-    width: 76px;
-    height: 76px;
-    border-radius: 50%;
-    border: 1.5px solid rgba(245, 158, 11, 0.88);
-    background: radial-gradient(circle, rgba(245, 158, 11, 0.2), transparent 72%);
-    box-shadow: 0 0 22px rgba(245, 158, 11, 0.42);
-    pointer-events: none;
-    transform: translate(-50%, -50%);
-    display: none;
-    z-index: 5;
-  }
-  .bubble-ring.visible { display: block; }
-
-  .stage-canvas {
-    width: 100%;
-    height: 100%;
-    display: block;
     cursor: pointer;
+    transition: background-color var(--dur-micro) steps(1), color var(--dur-micro) steps(1), border-color var(--dur-micro) steps(1);
   }
-  #strata-canvas { cursor: grab; }
-  #strata-canvas:active { cursor: grabbing; }
+  .btn:hover:not(:disabled) { background: var(--color-paper-2); }
+  .btn:active:not(:disabled) { background: var(--color-ink); color: var(--color-paper); }
+  .btn:disabled { opacity: 0.48; cursor: not-allowed; }
+  .btn[aria-busy="true"] { cursor: progress; }
+  .btn--primary {
+    background: var(--color-accent);
+    border-color: var(--color-accent);
+    color: var(--color-accent-ink);
+  }
+  .btn--primary:hover:not(:disabled) {
+    background: var(--color-ink);
+    border-color: var(--color-ink);
+    color: var(--color-paper);
+  }
+  .btn--primary:active:not(:disabled) {
+    background: var(--color-ink-2);
+    border-color: var(--color-ink-2);
+    color: var(--color-paper);
+  }
+  .btn--sm {
+    height: 30px;
+    padding-inline: var(--space-sm);
+    font-size: var(--text-xs);
+  }
+  .btn[data-state="paused"] {
+    text-decoration: underline;
+    text-underline-offset: 0.2em;
+  }
 
-  /* Bottom Inspector Detail Strip */
-  .detail-strip {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 12px;
-    padding: 8px 14px;
-    border: 1px solid var(--line);
-    border-radius: 10px;
-    background: rgba(10, 16, 31, 0.86);
-    font-size: 11.5px;
-    min-height: 36px;
+  /* Departure-board telemetry band */
+  .band--ink {
+    background: var(--color-ink);
+    color: var(--color-paper);
+    border-bottom: var(--rule-bar) solid var(--color-ink);
   }
-  .detail-main {
+  .board-grid {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr)) minmax(220px, 1.35fr);
+    align-items: stretch;
+  }
+  .board-cell {
     display: flex;
-    align-items: center;
-    gap: 10px;
+    flex-direction: column;
+    justify-content: center;
+    gap: var(--space-3xs);
+    padding-block: var(--space-sm);
+    padding-inline: var(--space-md);
+    border-right: var(--rule-hair) solid var(--color-ink-rule);
     min-width: 0;
   }
-  .detail-dot {
-    width: 8px;
-    height: 8px;
-    border-radius: 50%;
-    background: var(--cyan);
-    box-shadow: 0 0 10px var(--cyan);
+  .board-cell:first-child { padding-left: 0; }
+  .board-cell:last-child {
+    border-right: 0;
+    padding-right: 0;
+    flex-direction: row;
+    align-items: center;
+    justify-content: flex-end;
+    gap: var(--space-sm);
+  }
+  .orb-canvas {
+    display: block;
+    width: 44px;
+    height: 44px;
+    border: var(--rule-hair) solid var(--color-ink-rule);
     flex: 0 0 auto;
   }
-  .detail-title {
-    font-weight: 600;
-    color: var(--text);
-    white-space: nowrap;
-  }
-  .detail-sub {
-    font-family: var(--mono);
-    font-size: 11px;
-    color: var(--muted);
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-  .detail-metric {
-    font-family: var(--mono);
-    font-size: 11px;
-    color: #a5f3fc;
-    font-variant-numeric: tabular-nums;
-    white-space: nowrap;
-  }
-
-  /* ---- Right Inspector Sidebar (350px) ---- */
-  .sidebar {
-    width: 350px;
-    background: var(--bg-elev);
-    border-left: 1px solid var(--line);
-    backdrop-filter: blur(18px);
+  .conn-stack {
     display: flex;
     flex-direction: column;
-    min-height: 0;
-    overflow: hidden;
+    align-items: flex-end;
+    gap: var(--space-3xs);
   }
-  .side-scroll {
-    padding: 12px 14px;
-    display: flex;
-    flex-direction: column;
-    gap: 11px;
-    overflow-y: auto;
-    flex: 1 1 auto;
-    min-height: 0;
+  .board-label {
+    font-size: var(--text-xs);
+    font-weight: 500;
+    color: var(--color-paper-2);
   }
-
-  /* Hero Gauge Header */
-  .hero-card {
-    display: grid;
-    grid-template-columns: 1fr 78px;
-    align-items: center;
-    gap: 10px;
-    padding: 12px;
-    border-radius: 12px;
-    border: 1px solid rgba(34, 211, 238, 0.24);
-    background:
-      linear-gradient(135deg, rgba(6, 182, 212, 0.14), rgba(10, 16, 31, 0.92) 55%, rgba(168, 85, 247, 0.12));
-  }
-  .hero-eyebrow {
-    font-family: var(--mono);
-    font-size: 9.5px;
-    letter-spacing: 0.14em;
-    text-transform: uppercase;
-    color: var(--muted);
-  }
-  .hero-kpi {
-    display: flex;
-    align-items: baseline;
-    gap: 8px;
-    margin-top: 3px;
-  }
-  .hero-value {
-    font-family: var(--sans);
-    font-size: 30px;
-    font-weight: 700;
-    letter-spacing: -0.02em;
+  .board-value {
+    font-size: var(--text-2xl);
+    font-weight: 800;
     line-height: 1;
-    color: #f0f9ff;
-    font-variant-numeric: tabular-nums;
-    text-shadow: 0 0 18px rgba(34, 211, 238, 0.42);
-  }
-  .hero-rate {
-    font-family: var(--mono);
-    font-size: 11px;
-    color: var(--indigo);
+    color: var(--color-accent-2);
     font-variant-numeric: tabular-nums;
   }
-  .hero-bar-track {
-    margin-top: 10px;
-    height: 5px;
-    border-radius: 999px;
-    background: rgba(56, 189, 248, 0.1);
-    overflow: hidden;
+  .board-value--state {
+    font-size: var(--text-lg);
+    color: var(--color-paper);
   }
-  .hero-bar-fill {
-    height: 100%;
-    width: 14%;
-    border-radius: 999px;
-    background: linear-gradient(90deg, var(--teal), var(--cyan), var(--indigo), var(--violet));
-    box-shadow: 0 0 12px rgba(34, 211, 238, 0.65);
-    transition: width 0.35s ease;
+  .board-cell--alert {
+    background: var(--color-accent-2);
+    color: var(--color-ink);
   }
-  .orb-wrap {
-    width: 74px;
-    height: 74px;
-    justify-self: end;
-    position: relative;
-  }
-  #orb-canvas {
-    width: 74px;
-    height: 74px;
-    display: block;
-  }
-
-  /* Segmented Mode Switcher */
-  .mode-switch {
-    display: grid;
-    grid-template-columns: 1fr 1fr 0.85fr;
-    gap: 3px;
-    padding: 3px;
-    border-radius: 10px;
-    background: rgba(16, 25, 46, 0.62);
-    border: 1px solid var(--line);
-  }
-  .mode-btn {
+  .board-cell--alert .board-label,
+  .board-cell--alert .board-value { color: var(--color-ink); }
+  .conn-badge {
     display: inline-flex;
     align-items: center;
-    justify-content: center;
-    gap: 5px;
-    border: 1px solid transparent;
-    background: transparent;
-    color: var(--muted);
-    font-size: 11px;
-    font-weight: 600;
-    padding: 6px 6px;
-    border-radius: 7px;
-    cursor: pointer;
-    transition: all 0.14s ease;
+    padding-block: var(--space-2xs);
+    padding-inline: var(--space-xs);
+    border: var(--rule-bar) solid var(--color-ink-rule);
+    font-size: var(--text-xs);
+    font-weight: 800;
+    color: var(--color-paper);
     white-space: nowrap;
   }
-  .mode-btn:hover { color: var(--text); }
-  .mode-btn.active {
-    color: #f0f9ff;
-    background: linear-gradient(135deg, rgba(6, 182, 212, 0.24), rgba(129, 140, 248, 0.22));
-    border-color: rgba(34, 211, 238, 0.48);
-    box-shadow: 0 0 14px rgba(34, 211, 238, 0.2);
+  .conn-badge[data-status="live"] {
+    background: var(--color-accent);
+    border-color: var(--color-accent);
+    color: var(--color-accent-ink);
   }
-  .badge {
-    font-family: var(--mono);
-    font-size: 9.5px;
-    padding: 1px 5px;
-    border-radius: 999px;
-    background: rgba(129, 140, 248, 0.22);
-    color: #e0e7ff;
-    font-variant-numeric: tabular-nums;
+  .conn-badge[data-status="error"] {
+    background: var(--color-accent-2);
+    border-color: var(--color-accent-2);
+    color: var(--color-ink);
   }
+  .conn-meta { font-size: var(--text-xs); color: var(--color-paper-2); }
 
-  /* Section Block */
-  .section {
-    border: 1px solid var(--line);
-    border-radius: 11px;
-    background: var(--bg-panel);
-    padding: 10px;
+  /* Main layout */
+  .workspace {
     display: flex;
     flex-direction: column;
-    gap: 8px;
+    gap: var(--space-lg);
+    padding-block: var(--space-md) var(--space-2xl);
   }
-  .section-head {
+
+  /* Smart-Act command row */
+  .command-section {
     display: flex;
+    flex-direction: column;
+    gap: var(--space-2xs);
+  }
+  .command-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-xs);
+  }
+  .command-label {
+    font-size: var(--text-sm);
+    font-weight: 800;
+    color: var(--color-ink);
+    padding-right: var(--space-xs);
+    white-space: nowrap;
+  }
+  .command-row .field { flex: 1 1 260px; }
+  .status-line {
+    min-height: 1.5em;
+    font-size: var(--text-xs);
+    font-weight: 500;
+    color: var(--color-muted);
+    overflow-wrap: break-word;
+  }
+  .status-line[data-tone="ok"] { color: var(--color-success); }
+  .status-line[data-tone="error"] { color: var(--color-error); }
+
+  /* Stage */
+  .stage-frame {
+    border: var(--rule-bar) solid var(--color-ink);
+    background: var(--color-paper-3);
+  }
+  .stage-bar {
+    display: flex;
+    flex-wrap: wrap;
     align-items: center;
     justify-content: space-between;
-    font-family: var(--mono);
-    font-size: 9.5px;
-    letter-spacing: 0.13em;
-    text-transform: uppercase;
-    color: var(--muted);
+    gap: var(--space-xs) var(--space-md);
+    padding-block: var(--space-xs);
+    padding-inline: var(--space-md);
+    background: var(--color-paper-2);
+    border-bottom: var(--rule-bar) solid var(--color-ink);
   }
-  .row {
+  .stage-title-group {
     display: flex;
-    gap: 6px;
-    align-items: center;
     flex-wrap: wrap;
+    align-items: baseline;
+    gap: var(--space-sm);
   }
-  .row.nowrap { flex-wrap: nowrap; }
+  .stage-title { font-size: var(--text-md); font-weight: 800; }
+  .stage-readout { font-size: var(--text-xs); font-weight: 500; color: var(--color-muted); }
+  .stage-tools {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-xs);
+  }
+  .stage-note { font-size: var(--text-xs); color: var(--color-muted); }
+  .canvas-wrap {
+    position: relative;
+    width: 100%;
+    height: 390px;
+    background: var(--color-paper-3);
+  }
+  .stage-canvas {
+    display: block;
+    width: 100%;
+    height: 100%;
+    cursor: crosshair;
+  }
+  .stage-canvas--orbit { cursor: grab; }
+  .stage-canvas--orbit:active { cursor: grabbing; }
 
-  button.ctrl, select.ctrl, input.ctrl {
-    background: rgba(10, 16, 31, 0.85);
-    color: var(--text);
-    border: 1px solid var(--line-strong);
-    border-radius: 7px;
-    padding: 5px 9px;
-    font-size: 11.5px;
-    font-family: var(--sans);
-    outline: none;
+  /* Mode strip */
+  .mode-strip {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-xs);
   }
-  input.ctrl {
-    font-family: var(--mono);
-    font-size: 11px;
+  .mode-cells {
+    display: inline-flex;
+    align-items: stretch;
+  }
+  .mode-cell {
+    height: 32px;
+    padding-inline: var(--space-sm);
+    border: var(--rule-bar) solid var(--color-ink);
+    border-radius: var(--radius-card);
+    background: transparent;
+    color: var(--color-ink);
+    font-size: var(--text-xs);
+    font-weight: 800;
+    white-space: nowrap;
+    cursor: pointer;
+  }
+  .mode-cell + .mode-cell { margin-left: calc(var(--rule-bar) * -1); }
+  .mode-cell[aria-pressed="true"] {
+    position: relative;
+    z-index: var(--z-raised);
+    background: var(--color-ink);
+    color: var(--color-paper);
+  }
+
+  /* Operational hairline tables */
+  .ops-section {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-xl);
+  }
+  .table-block {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-xs);
     min-width: 0;
   }
-  input.ctrl:focus, select.ctrl:focus {
-    border-color: rgba(34, 211, 238, 0.72);
-    box-shadow: 0 0 0 2px rgba(34, 211, 238, 0.16);
-  }
-  button.ctrl {
-    cursor: pointer;
-    font-weight: 600;
-    transition: all 0.14s ease;
-    white-space: nowrap;
-  }
-  button.ctrl:hover {
-    background: rgba(34, 211, 238, 0.12);
-    border-color: rgba(34, 211, 238, 0.5);
-  }
-  button.ctrl.primary {
-    background: linear-gradient(135deg, var(--cyan-deep), var(--indigo));
-    border-color: rgba(165, 243, 252, 0.55);
-    color: #fff;
-    box-shadow: 0 0 14px rgba(34, 211, 238, 0.25);
-  }
-  button.ctrl.primary:hover { filter: brightness(1.08); }
-  #btn-takeover {
-    background: rgba(16, 185, 129, 0.16);
-    border-color: rgba(16, 185, 129, 0.52);
-    color: #a7f3d0;
-  }
-  #btn-takeover.active {
-    background: linear-gradient(135deg, rgba(245, 158, 11, 0.85), rgba(217, 119, 6, 0.75));
-    border-color: rgba(252, 211, 77, 0.75);
-    color: #1c1103;
-    box-shadow: 0 0 16px rgba(245, 158, 11, 0.4);
-  }
-  .tier-group {
-    display: inline-flex;
-    align-items: center;
-    gap: 3px;
-    margin-left: auto;
-  }
-  .tier-pill {
-    font-family: var(--mono);
-    font-size: 9.5px;
-    padding: 3px 7px;
-    border-radius: 999px;
-    border: 1px solid var(--line);
-    background: transparent;
-    color: var(--muted);
-    cursor: pointer;
-  }
-  .tier-pill.active {
-    color: #ecfeff;
-    border-color: rgba(34, 211, 238, 0.62);
-    background: rgba(34, 211, 238, 0.16);
-  }
-
-  /* Ranked Category Bars */
-  .cat-list {
+  .table-head-row {
     display: flex;
-    flex-direction: column;
-    gap: 7px;
-  }
-  .cat-item {
-    display: flex;
-    flex-direction: column;
-    gap: 4px;
-    padding: 4px 5px;
-    border-radius: 7px;
-    border: 1px solid transparent;
-    cursor: pointer;
-    background: transparent;
-    color: inherit;
-    text-align: left;
-    width: 100%;
-    transition: all 0.14s ease;
-  }
-  .cat-item:hover {
-    background: rgba(34, 211, 238, 0.06);
-    border-color: var(--line);
-  }
-  .cat-item.selected {
-    background: rgba(34, 211, 238, 0.12);
-    border-color: rgba(34, 211, 238, 0.45);
-  }
-  .cat-meta {
-    display: flex;
+    flex-wrap: wrap;
     align-items: center;
     justify-content: space-between;
-    font-size: 11px;
+    gap: var(--space-xs);
   }
-  .cat-name {
-    color: var(--text);
-    font-weight: 500;
-  }
-  .cat-count {
-    font-family: var(--mono);
-    font-size: 10.5px;
-    color: var(--muted);
-    font-variant-numeric: tabular-nums;
-  }
-  .cat-track {
-    height: 4px;
-    border-radius: 999px;
-    background: rgba(56, 189, 248, 0.08);
-    overflow: hidden;
-  }
-  .cat-fill {
-    height: 100%;
-    border-radius: 999px;
-    background: linear-gradient(90deg, var(--cyan), var(--indigo));
-    transition: width 0.3s ease;
-  }
-
-  /* Mode Panels */
-  .mode-panel { display: none; flex-direction: column; gap: 8px; }
-  .mode-panel.active { display: flex; }
-
-  .toggle-label {
-    display: inline-flex;
-    align-items: center;
-    gap: 5px;
-    font-size: 11px;
-    color: var(--muted);
-    cursor: pointer;
-    user-select: none;
-  }
-  .toggle-label input { accent-color: var(--cyan); }
-
-  .result-card {
-    border: 1px solid var(--line);
-    border-radius: 8px;
-    background: rgba(5, 8, 17, 0.78);
-    padding: 7px 9px;
-    font-family: var(--mono);
-    font-size: 10.5px;
-    color: var(--muted);
+  .table-head-group {
     display: flex;
-    flex-direction: column;
-    gap: 4px;
-    word-break: break-word;
+    align-items: baseline;
+    gap: var(--space-xs);
   }
-  .pill-row { display: flex; flex-wrap: wrap; gap: 4px; }
-  .mini-pill {
-    font-family: var(--mono);
-    font-size: 9.5px;
-    padding: 1px 6px;
-    border-radius: 999px;
-    border: 1px solid var(--line-strong);
-    background: rgba(16, 25, 46, 0.6);
-    color: var(--text);
-  }
-  .mini-pill.cyan { border-color: rgba(34, 211, 238, 0.55); color: #cffafe; background: rgba(6, 182, 212, 0.16); }
-  .mini-pill.violet { border-color: rgba(168, 85, 247, 0.55); color: #f3e8ff; background: rgba(168, 85, 247, 0.16); }
-  .mini-pill.emerald { border-color: rgba(16, 185, 129, 0.55); color: #a7f3d0; background: rgba(16, 185, 129, 0.15); }
-  .mini-pill.amber { border-color: rgba(245, 158, 11, 0.55); color: #fde68a; background: rgba(245, 158, 11, 0.15); }
-  .mini-pill.rose { border-color: rgba(244, 63, 94, 0.58); color: #fecdd3; background: rgba(244, 63, 94, 0.16); }
-
-  /* WebMCP Drawer */
-  .tool-list {
-    display: flex;
-    flex-direction: column;
-    gap: 6px;
-    max-height: 170px;
-    overflow-y: auto;
-  }
-  .tool-card {
-    border: 1px solid var(--line);
-    border-radius: 8px;
-    padding: 7px 8px;
-    background: rgba(10, 16, 31, 0.58);
-    display: flex;
-    flex-direction: column;
-    gap: 4px;
-  }
-  .tool-head {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 6px;
-  }
-  .tool-name {
-    font-family: var(--mono);
-    font-size: 11px;
-    color: #ecfeff;
-    font-weight: 600;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-  .tool-desc {
-    font-size: 10.5px;
-    color: var(--muted);
-    line-height: 1.3;
-  }
-
-  /* AG-UI Ticker */
-  .ticker-section {
-    border-top: 1px solid var(--line);
-    background: rgba(5, 8, 17, 0.94);
-    padding: 8px 12px 10px;
-    display: flex;
-    flex-direction: column;
-    gap: 6px;
-    height: 172px;
-    flex: 0 0 172px;
-  }
-  .sse-chip {
-    font-family: var(--mono);
-    font-size: 9.5px;
-    color: var(--muted);
-    display: inline-flex;
-    align-items: center;
-    gap: 5px;
-  }
-  .sse-dot {
-    width: 6px;
-    height: 6px;
-    border-radius: 50%;
-    background: var(--amber);
-  }
-  .sse-dot.live { background: var(--emerald); box-shadow: 0 0 8px var(--emerald); }
-  .sse-dot.err { background: var(--rose); }
-  #log {
-    flex: 1 1 auto;
-    overflow-y: auto;
-    background: rgba(4, 7, 15, 0.9);
-    border: 1px solid var(--line);
-    border-radius: 8px;
-    padding: 6px 8px;
-    font: 10.5px/1.45 var(--mono);
-    font-variant-numeric: tabular-nums;
-    white-space: pre-wrap;
-    word-break: break-word;
-    color: #cbd5e1;
-  }
-  .log-line { padding: 1px 0; border-bottom: 1px solid rgba(56, 189, 248, 0.05); }
-  .log-line.agui { color: #a5f3fc; }
-  .log-line.act { color: #ddd6fe; }
-  .log-line.webmcp { color: #99f6e4; }
-  .log-line.alert { color: #fecdd3; }
-
-  .kv-grid {
+  .section-heading { font-size: var(--text-lg); font-weight: 800; }
+  .section-count { font-size: var(--text-xs); font-weight: 500; color: var(--color-muted); }
+  .ops-split {
     display: grid;
-    grid-template-columns: 1fr auto;
-    gap: 5px 10px;
-    font-family: var(--mono);
-    font-size: 10.5px;
-    font-variant-numeric: tabular-nums;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: var(--space-xl);
+    align-items: start;
   }
-  .kv-k { color: var(--muted); }
-  .kv-v { color: var(--text); text-align: right; }
+  .table-scroll {
+    width: 100%;
+    overflow-x: auto;
+    border-bottom: var(--rule-bar) solid var(--color-ink);
+  }
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: var(--text-sm);
+    text-align: left;
+  }
+  th {
+    padding-block: var(--space-xs);
+    padding-inline: var(--space-xs);
+    border-bottom: var(--rule-bar) solid var(--color-ink);
+    font-size: var(--text-xs);
+    font-weight: 800;
+    color: var(--color-ink);
+    white-space: nowrap;
+  }
+  th:first-child, td:first-child { padding-left: 0; }
+  th:last-child, td:last-child { padding-right: 0; }
+  td {
+    padding-block: var(--space-xs);
+    padding-inline: var(--space-xs);
+    border-bottom: var(--rule-hair) solid var(--color-rule);
+    vertical-align: middle;
+    color: var(--color-ink-2);
+  }
+  tbody tr:last-child td { border-bottom: 0; }
+  td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  td.empty-cell {
+    padding-block: var(--space-md);
+    color: var(--color-muted);
+    font-size: var(--text-xs);
+  }
+  .swatch {
+    display: inline-block;
+    width: 10px;
+    height: 10px;
+    border: var(--rule-hair) solid var(--color-ink);
+    margin-right: var(--space-xs);
+    vertical-align: middle;
+    background: var(--color-accent);
+  }
+  .state-tag {
+    display: inline-block;
+    padding-block: var(--space-3xs);
+    padding-inline: var(--space-xs);
+    border: var(--rule-hair) solid var(--color-ink);
+    font-size: var(--text-xs);
+    font-weight: 500;
+    color: var(--color-ink);
+    white-space: nowrap;
+  }
+  .state-tag--alert {
+    background: var(--color-accent-2);
+    border-color: var(--color-ink);
+    color: var(--color-ink);
+    font-weight: 800;
+  }
+  .state-tag--live {
+    background: var(--color-accent);
+    border-color: var(--color-accent);
+    color: var(--color-accent-ink);
+    font-weight: 800;
+  }
+  .detail-cell { max-width: 34ch; overflow-wrap: break-word; font-size: var(--text-xs); }
+  .noscript-box {
+    margin: var(--space-lg) auto;
+    max-width: var(--container);
+    padding: var(--space-md) var(--gutter);
+    border: var(--rule-bar) solid var(--color-ink);
+    background: var(--color-paper-2);
+    color: var(--color-ink);
+  }
 
-  @media (max-width: 980px) {
-    .workspace { grid-template-columns: minmax(0, 1fr) 310px; }
-    .sidebar { width: 310px; }
-    .breadcrumb { max-width: 24vw; }
+  @media (max-width: 60rem) {
+    :root { --gutter: var(--space-md); }
+    .board-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .board-cell { border-bottom: var(--rule-hair) solid var(--color-ink-rule); }
+    .board-cell:nth-child(2n) { border-right: 0; }
+    .board-cell:last-child { grid-column: 1 / -1; border-bottom: 0; justify-content: flex-start; padding-left: 0; }
+    .conn-stack { align-items: flex-start; }
+    .ops-split { grid-template-columns: minmax(0, 1fr); }
+    .canvas-wrap { height: 340px; }
+  }
+  @media (max-width: 40rem) {
+    .field--token { width: 140px; }
+    .board-cell { padding-inline: var(--space-xs); }
+    .board-cell:first-child { padding-left: 0; }
+    .canvas-wrap { height: 280px; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+      scroll-behavior: auto !important;
+    }
   }
 </style>
 </head>
 <body>
-<div class="app">
-  <header class="topbar">
-    <div class="brand-group">
-      <svg class="emblem" viewBox="0 0 36 36" aria-hidden="true">
-        <defs>
-          <linearGradient id="ringGrad" x1="0" y1="0" x2="1" y2="1">
-            <stop offset="0%" stop-color="#22d3ee"/>
-            <stop offset="50%" stop-color="#818cf8"/>
-            <stop offset="100%" stop-color="#a855f7"/>
-          </linearGradient>
-          <radialGradient id="coreGlow" cx="50%" cy="50%" r="55%">
-            <stop offset="0%" stop-color="#67e8f9" stop-opacity="0.95"/>
-            <stop offset="55%" stop-color="#06b6d4" stop-opacity="0.35"/>
-            <stop offset="100%" stop-color="#050811" stop-opacity="0"/>
-          </radialGradient>
-        </defs>
-        <circle cx="18" cy="18" r="14.5" fill="url(#coreGlow)"/>
-        <circle cx="18" cy="18" r="12.2" fill="none" stroke="url(#ringGrad)" stroke-width="1.5" stroke-opacity="0.88"/>
-        <ellipse cx="18" cy="18" rx="14" ry="5.6" transform="rotate(-28 18 18)" fill="none" stroke="#22d3ee" stroke-width="1" stroke-opacity="0.58"/>
-        <polygon points="18,12 22.8,18 18,24 13.2,18" fill="url(#ringGrad)" fill-opacity="0.9" stroke="#ecfeff" stroke-width="0.9"/>
-        <polygon points="6.5,11 11.4,13.1 8.5,16.1" fill="#22d3ee"/>
-        <polygon points="29.5,12 25.1,15.8 27.9,17.2" fill="#a855f7"/>
-        <polygon points="18.2,31.2 15.6,26.6 20.6,26.6" fill="#14b8a6"/>
-      </svg>
-      <span class="wordmark">PSYCURSIS</span>
-      <span class="pill-hitl">SWARMSIGHT</span>
-      <span class="breadcrumb" id="breadcrumb">session · connecting...</span>
+<header class="topbar">
+  <div class="container topbar-inner">
+    <h1 class="wordmark">Psycursis Swarmsight</h1>
+    <div class="view-cells" role="tablist" aria-label="Workspace view">
+      <button type="button" role="tab" class="view-cell" data-view="viewport" aria-pressed="true" aria-selected="true">Viewport</button>
+      <button type="button" role="tab" class="view-cell" data-view="map" aria-pressed="false" aria-selected="false">2D Map</button>
+      <button type="button" role="tab" class="view-cell" data-view="strata" aria-pressed="false" aria-selected="false">3D Strata</button>
     </div>
-    <nav class="view-switch" aria-label="View Switcher">
-      <button class="view-btn active" type="button" data-view="viewport" aria-pressed="true">Viewport</button>
-      <button class="view-btn" type="button" data-view="map" aria-pressed="false">2D Map</button>
-      <button class="view-btn" type="button" data-view="strata" aria-pressed="false">3D Strata</button>
-    </nav>
-  </header>
+    <div class="auth-controls">
+      <label class="visually-hidden" for="token-input">Bearer token</label>
+      <input id="token-input" class="field field--token" type="password" autocomplete="off" placeholder="Bearer token" aria-label="Bearer token" />
+      <button id="connect-btn" type="button" class="btn btn--primary">Connect</button>
+      <button id="pause-btn" type="button" class="btn" data-state="open" disabled>Pause</button>
+    </div>
+  </div>
+</header>
 
-  <main class="workspace">
-    <section class="stage-shell" aria-label="Mission Canvas">
-      <div class="view-pane active" id="pane-viewport">
-        <div class="hud-chip">
-          <span class="hud-dot" id="hud-dot"></span>
-          <span id="status">connecting...</span>
-        </div>
-        <img id="frame" alt="Live agent browser view" />
-        <div class="frame-fallback" id="frame-fallback">
-          <span>AWAITING LIVE STREAM FRAME</span>
-          <span id="frame-fallback-sub">POST /control/input ready · Co-op bubble armed</span>
-        </div>
-        <div class="bubble-ring" id="bubble-ring" aria-hidden="true"></div>
+<section class="band--ink" aria-label="Live telemetry summary">
+  <div class="container board-grid">
+    <div class="board-cell">
+      <span class="board-label">Cursors</span>
+      <span id="stat-cursors" class="board-value">--</span>
+    </div>
+    <div class="board-cell">
+      <span class="board-label">WebMCP tools</span>
+      <span id="stat-tools" class="board-value">--</span>
+    </div>
+    <div class="board-cell">
+      <span class="board-label">Events</span>
+      <span id="stat-events" class="board-value">--</span>
+    </div>
+    <div id="gate-cell" class="board-cell">
+      <span class="board-label">Gate</span>
+      <span id="stat-gate" class="board-value board-value--state">Idle</span>
+    </div>
+    <div class="board-cell">
+      <canvas id="orb-canvas" class="orb-canvas" width="44" height="44" aria-label="Swarm pulse dial"></canvas>
+      <div class="conn-stack">
+        <span id="conn-state" class="conn-badge" data-status="idle" role="status" aria-live="polite">Disconnected</span>
+        <span id="conn-meta" class="conn-meta">Header auth only</span>
       </div>
+    </div>
+  </div>
+</section>
 
-      <div class="view-pane" id="pane-map">
-        <div class="hud-chip">
-          <span class="hud-dot"></span>
-          <span>SQUARIFIED TELEMETRY TREEMAP · PLASMA AURORA FIELD</span>
-        </div>
-        <canvas id="treemap-canvas" class="stage-canvas" aria-label="2D Telemetry Treemap"></canvas>
+<noscript>
+  <div class="noscript-box">
+    JavaScript is disabled. Psycursis Swarmsight requires JavaScript for live canvas frames and AG-UI 1.0 streaming. Use /health and /mcp directly for scripted access.
+  </div>
+</noscript>
+
+<main class="container workspace">
+  <section class="command-section" aria-label="Smart-Act command">
+    <div class="command-row">
+      <label class="command-label" for="smart-input">Command</label>
+      <input id="smart-input" class="field" type="text" placeholder="click Sign In" aria-describedby="smart-status" />
+      <button id="smart-btn" type="button" class="btn">Run</button>
+    </div>
+    <div id="smart-status" class="status-line" role="status" aria-live="polite"></div>
+  </section>
+
+  <section class="stage-frame" aria-label="Live stage">
+    <div class="stage-bar">
+      <div class="stage-title-group">
+        <h2 id="stage-title" class="stage-title">Viewport</h2>
+        <span id="stage-readout" class="stage-readout">640 x 360</span>
       </div>
-
-      <div class="view-pane" id="pane-strata">
-        <div class="hud-chip">
-          <span class="hud-dot"></span>
-          <span>3D EXPLODED STRATA · DRAG TO TILT · CLICK PLANE</span>
-        </div>
-        <canvas id="strata-canvas" class="stage-canvas" aria-label="3D Exploded Strata View"></canvas>
+      <div class="stage-tools">
+        <span id="stage-note" class="stage-note">Click to send input, Shift+click for bubble</span>
+        <button id="refresh-frame-btn" type="button" class="btn btn--sm">Refresh frame</button>
+        <button id="motion-toggle" type="button" class="btn btn--sm" aria-pressed="false" hidden>Pause motion</button>
+        <button id="strata-reset" type="button" class="btn btn--sm" hidden>Reset view</button>
       </div>
+    </div>
+    <div id="pane-viewport" class="canvas-wrap">
+      <canvas id="viewport-canvas" class="stage-canvas" aria-label="Live overlay viewport canvas"></canvas>
+    </div>
+    <div id="pane-map" class="canvas-wrap" hidden>
+      <canvas id="treemap-canvas" class="stage-canvas" aria-label="2D proportional sector map canvas"></canvas>
+    </div>
+    <div id="pane-strata" class="canvas-wrap" hidden>
+      <canvas id="strata-canvas" class="stage-canvas stage-canvas--orbit" aria-label="3D isometric strata stack canvas"></canvas>
+    </div>
+  </section>
 
-      <div class="detail-strip" id="detail-strip">
-        <div class="detail-main">
-          <span class="detail-dot" id="detail-dot"></span>
-          <span class="detail-title" id="detail-title">Swarm Cursors</span>
-          <span class="detail-sub" id="detail-sub">Live multi-cursor pool telemetry</span>
+  <div class="mode-strip" aria-label="Inspector mode">
+    <div class="mode-cells" role="group" aria-label="Panel filter">
+      <button type="button" class="mode-cell" data-mode="swarm" aria-pressed="true">Swarm &amp; Act</button>
+      <button type="button" class="mode-cell" data-mode="webmcp" aria-pressed="false">WebMCP</button>
+      <button type="button" class="mode-cell" data-mode="devtools" aria-pressed="false">DevTools</button>
+    </div>
+    <span id="mode-summary" class="stage-note">Active panel: Swarm &amp; Act</span>
+  </div>
+
+  <section class="ops-section" aria-label="Operational tables">
+    <div id="panel-swarm" class="table-block">
+      <div class="table-head-row">
+        <div class="table-head-group">
+          <h2 class="section-heading">Cursors</h2>
+          <span id="cursor-count" class="section-count">0</span>
         </div>
-        <span class="detail-metric" id="detail-metric">0 items · 0.0% share</span>
+        <button id="telemetry-refresh-btn" type="button" class="btn btn--sm">Refresh</button>
       </div>
-    </section>
+      <div class="table-scroll">
+        <table aria-label="Active cursors">
+          <thead>
+            <tr>
+              <th>Cursor</th>
+              <th>Label</th>
+              <th class="num">Position</th>
+              <th>State</th>
+            </tr>
+          </thead>
+          <tbody id="cursors-body">
+            <tr><td class="empty-cell" colspan="4">Disconnected. Select Connect to load live cursors.</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
 
-    <aside class="sidebar" aria-label="Inspector and Controls">
-      <div class="side-scroll">
-        <div class="hero-card">
-          <div>
-            <div class="hero-eyebrow">Active Entities</div>
-            <div class="hero-kpi">
-              <span class="hero-value" id="hero-value">0</span>
-              <span class="hero-rate" id="hero-rate">0.0 ev/s</span>
-            </div>
-            <div class="hero-bar-track">
-              <div class="hero-bar-fill" id="hero-bar-fill"></div>
-            </div>
+    <div class="ops-split">
+      <div id="panel-webmcp" class="table-block">
+        <div class="table-head-row">
+          <div class="table-head-group">
+            <h2 class="section-heading">WebMCP tools</h2>
+            <span id="webmcp-count" class="section-count">0</span>
           </div>
-          <div class="orb-wrap">
-            <canvas id="orb-canvas" aria-label="Activity plasma orb gauge"></canvas>
-          </div>
+          <button id="webmcp-refresh-btn" type="button" class="btn btn--sm">Scan</button>
         </div>
-
-        <div class="mode-switch" role="tablist" aria-label="Inspector Modes">
-          <button class="mode-btn active" type="button" role="tab" aria-selected="true" data-mode="swarm">Swarm &amp; Act</button>
-          <button class="mode-btn" type="button" role="tab" aria-selected="false" data-mode="webmcp">WebMCP <span class="badge" id="webmcp-badge">0</span></button>
-          <button class="mode-btn" type="button" role="tab" aria-selected="false" data-mode="devtools">DevTools</button>
-        </div>
-
-        <div class="section">
-          <div class="section-head">
-            <span>Control &amp; Visual Tier</span>
-            <span id="pause-pill">AGENT ACTIVE</span>
-          </div>
-          <div class="row">
-            <select class="ctrl" id="cursor-sel" aria-label="Cursor"></select>
-            <button class="ctrl" id="btn-takeover" type="button">Take Over</button>
-            <button class="ctrl" id="btn-pause" type="button">Pause</button>
-            <button class="ctrl" id="btn-resume" type="button">Resume</button>
-          </div>
-          <div class="row">
-            <span class="kv-k" style="font-family:var(--mono);font-size:10px;">Tier</span>
-            <div class="tier-group" role="group" aria-label="Visual Tier">
-              <button class="tier-pill" type="button" data-tier="minimal">Off</button>
-              <button class="tier-pill" type="button" data-tier="light">Light</button>
-              <button class="tier-pill active" type="button" data-tier="full">Full</button>
-            </div>
-          </div>
-        </div>
-
-        <div class="section">
-          <div class="section-head">
-            <span>Categories</span>
-            <span id="cat-total">0 total</span>
-          </div>
-          <div class="cat-list" id="cat-list"></div>
-        </div>
-
-        <div class="section mode-panel active" id="panel-swarm">
-          <div class="section-head">
-            <span>Smart-Act Command</span>
-            <label class="toggle-label"><input id="chk-critic" type="checkbox" checked> SSIM Critic</label>
-          </div>
-          <div class="row nowrap">
-            <input class="ctrl" id="act-intent" type="text" placeholder="click Approve Release" style="flex:1" aria-label="Smart-Act intent" />
-            <button class="ctrl primary" id="btn-act" type="button">Act</button>
-          </div>
-          <div class="row nowrap">
-            <input class="ctrl" id="type-box" type="text" placeholder="Type text for input / act..." style="flex:1" aria-label="Text input" />
-            <button class="ctrl" id="btn-send-text" type="button">Send</button>
-          </div>
-          <div class="result-card" id="act-result">
-            <span>Ready · executes POST /control/act</span>
-          </div>
-        </div>
-
-        <div class="section mode-panel" id="panel-webmcp">
-          <div class="section-head">
-            <span>WebMCP Tools</span>
-            <button class="ctrl" id="btn-refresh-webmcp" type="button" style="padding:2px 7px;font-size:10px;">Refresh</button>
-          </div>
-          <input class="ctrl" id="webmcp-args" type="text" placeholder='{"query":"status"} (optional JSON args)' aria-label="WebMCP JSON arguments" />
-          <div class="tool-list" id="webmcp-list"></div>
-          <div class="result-card" id="webmcp-result">
-            <span>No tool executed yet.</span>
-          </div>
-        </div>
-
-        <div class="section mode-panel" id="panel-devtools">
-          <div class="section-head">
-            <span>Live Diagnostics</span>
-            <span id="diag-updated">--:--:--</span>
-          </div>
-          <div class="kv-grid" id="devtools-grid"></div>
+        <div class="table-scroll">
+          <table aria-label="Discovered WebMCP tools">
+            <thead>
+              <tr>
+                <th>Tool</th>
+                <th>Description</th>
+                <th class="num">Action</th>
+              </tr>
+            </thead>
+            <tbody id="webmcp-body">
+              <tr><td class="empty-cell" colspan="3">No WebMCP scan loaded yet.</td></tr>
+            </tbody>
+          </table>
         </div>
       </div>
 
-      <div class="ticker-section">
-        <div class="section-head">
-          <span>AG-UI 1.0 Event Stream</span>
-          <span class="sse-chip"><span class="sse-dot" id="sse-dot"></span><span id="sse-state">init</span></span>
+      <div id="panel-devtools" class="table-block">
+        <div class="table-head-row">
+          <div class="table-head-group">
+            <h2 class="section-heading">DevTools</h2>
+            <span id="event-count" class="section-count">0</span>
+          </div>
+          <button id="log-clear-btn" type="button" class="btn btn--sm">Clear</button>
         </div>
-        <div id="log" aria-live="polite"></div>
+        <div class="table-scroll">
+          <table aria-label="AG-UI 1.0 event ledger">
+            <thead>
+              <tr>
+                <th class="num">Time</th>
+                <th>Event</th>
+                <th>Detail</th>
+              </tr>
+            </thead>
+            <tbody id="log">
+              <tr><td class="empty-cell" colspan="3">No events received yet.</td></tr>
+            </tbody>
+          </table>
+        </div>
       </div>
-    </aside>
-  </main>
-</div>
+    </div>
+  </section>
+</main>
 
+<script id="psy-boot-data" type="application/json">__PSY_BOOT_JSON__</script>
 <script>
 (() => {
-  const cids = __CURSORS_JSON__;
-  const authReq = __AUTH_REQUIRED__;
-  const reducedMotion = Boolean(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+  const bootEl = document.getElementById('psy-boot-data');
+  let bootCfg = { cursors: ['c1'], authRequired: false };
+  try {
+    if (bootEl && bootEl.textContent) bootCfg = JSON.parse(bootEl.textContent);
+  } catch (_) {}
 
-  const sel = document.getElementById('cursor-sel');
-  const img = document.getElementById('frame');
-  const frameFallback = document.getElementById('frame-fallback');
-  const paneViewport = document.getElementById('pane-viewport');
-  const bubbleRing = document.getElementById('bubble-ring');
-  const hudDot = document.getElementById('hud-dot');
-  const logEl = document.getElementById('log');
-  const statusEl = document.getElementById('status');
-  const breadcrumbEl = document.getElementById('breadcrumb');
-  const pausePill = document.getElementById('pause-pill');
-  const takeBtn = document.getElementById('btn-takeover');
-  const heroValue = document.getElementById('hero-value');
-  const heroRate = document.getElementById('hero-rate');
-  const heroBarFill = document.getElementById('hero-bar-fill');
-  const catList = document.getElementById('cat-list');
-  const catTotal = document.getElementById('cat-total');
-  const detailDot = document.getElementById('detail-dot');
-  const detailTitle = document.getElementById('detail-title');
-  const detailSub = document.getElementById('detail-sub');
-  const detailMetric = document.getElementById('detail-metric');
-  const webmcpBadge = document.getElementById('webmcp-badge');
-  const webmcpList = document.getElementById('webmcp-list');
-  const webmcpResult = document.getElementById('webmcp-result');
-  const webmcpArgs = document.getElementById('webmcp-args');
-  const actResult = document.getElementById('act-result');
-  const devtoolsGrid = document.getElementById('devtools-grid');
-  const diagUpdated = document.getElementById('diag-updated');
-  const sseDot = document.getElementById('sse-dot');
-  const sseStateEl = document.getElementById('sse-state');
-  const treemapCanvas = document.getElementById('treemap-canvas');
-  const strataCanvas = document.getElementById('strata-canvas');
-  const orbCanvas = document.getElementById('orb-canvas');
-
-  const token = authReq ? (new URLSearchParams(location.search).get('token') || '') : '';
-  const authHdrs = () => token ? {'Authorization': 'Bearer ' + token} : {};
-  const hdrs = () => token
-    ? {'Content-Type': 'application/json', 'Authorization': 'Bearer ' + token}
-    : {'Content-Type': 'application/json'};
+  const prefersReduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const tokCss = (name, fallback) => {
+    const v = getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+    return v || fallback;
+  };
+  const palette = () => ({
+    paper: tokCss('--color-paper', 'oklch(95.5% 0.006 250)'),
+    paper2: tokCss('--color-paper-2', 'oklch(91% 0.009 250)'),
+    paper3: tokCss('--color-paper-3', 'oklch(99.5% 0.005 250)'),
+    ink: tokCss('--color-ink', 'oklch(16% 0.014 262)'),
+    ink2: tokCss('--color-ink-2', 'oklch(29% 0.014 262)'),
+    muted: tokCss('--color-muted', 'oklch(44% 0.016 260)'),
+    rule: tokCss('--color-rule', 'oklch(78% 0.011 250)'),
+    accent: tokCss('--color-accent', 'oklch(51% 0.22 264)'),
+    accent2: tokCss('--color-accent-2', 'oklch(81% 0.16 82)'),
+    accentInk: tokCss('--color-accent-ink', 'oklch(99.5% 0.003 250)'),
+    font: tokCss('--font-body', 'monospace'),
+  });
 
   const state = {
     view: 'viewport',
     mode: 'swarm',
-    takeover: false,
-    paused: false,
-    visualTier: 'full',
-    selectedCategory: 'cursors',
-    focusedPlane: 0,
+    connected: false,
     telemetry: null,
-    webmcpTools: [],
-    eventCount: 0,
-    eventTimestamps: [],
-    sseState: 'connecting',
-    lastMoveSentAt: 0,
-    hoveredTile: null,
-    treemapRects: [],
-    strataPlanes: [],
-    yaw: 0.54,
-    tilt: 0.52,
-    dragging: false,
-    dragX: 0,
-    dragY: 0,
-    beamFlash: 0,
-    beamColor: '#22d3ee',
-    lastActTarget: null,
+    tools: [],
+    webmcpNote: 'No WebMCP scan loaded yet.',
+    events: [],
+    frameImg: null,
+    frameUrl: null,
+    abort: null,
+    pollTimer: null,
+    lastEventKey: '',
+    strata: { yaw: 0.58, pitch: 0.42, dragging: false, lastX: 0, lastY: 0, paused: prefersReduced, raf: null },
   };
 
-  const DEFAULT_CATEGORIES = [
-    {id: 'cursors', label: 'Swarm Cursors', count: cids.length, color: '#22d3ee', plane: 0, detail: 'Active cursor slots'},
-    {id: 'webmcp', label: 'WebMCP Tools', count: 0, color: '#818cf8', plane: 1, detail: 'Discovered imperative/declarative tools'},
-    {id: 'cache', label: 'ActionCache', count: 0, color: '#06b6d4', plane: 1, detail: 'Selector cache hits & heals'},
-    {id: 'dom', label: 'DOM/AX Regions', count: 0, color: '#14b8a6', plane: 2, detail: 'Tracked page/friction regions'},
-    {id: 'devtools', label: 'DevTools Findings', count: 0, color: '#f59e0b', plane: 2, detail: 'Escalations & diagnostics'},
-    {id: 'events', label: 'AG-UI Events', count: 0, color: '#a855f7', plane: 0, detail: 'Live redacted event bus stream'},
-  ];
+  const tokenEl = document.getElementById('token-input');
+  const connectBtn = document.getElementById('connect-btn');
+  const pauseBtn = document.getElementById('pause-btn');
+  const smartEl = document.getElementById('smart-input');
+  const smartBtn = document.getElementById('smart-btn');
+  const smartStatus = document.getElementById('smart-status');
+  const statCursors = document.getElementById('stat-cursors');
+  const statTools = document.getElementById('stat-tools');
+  const statEvents = document.getElementById('stat-events');
+  const statGate = document.getElementById('stat-gate');
+  const gateCell = document.getElementById('gate-cell');
+  const connBadge = document.getElementById('conn-state');
+  const connMeta = document.getElementById('conn-meta');
+  const stageTitle = document.getElementById('stage-title');
+  const stageReadout = document.getElementById('stage-readout');
+  const stageNote = document.getElementById('stage-note');
+  const refreshFrameBtn = document.getElementById('refresh-frame-btn');
+  const motionToggle = document.getElementById('motion-toggle');
+  const strataReset = document.getElementById('strata-reset');
+  const cursorCountEl = document.getElementById('cursor-count');
+  const cursorsBody = document.getElementById('cursors-body');
+  const webmcpCountEl = document.getElementById('webmcp-count');
+  const webmcpBody = document.getElementById('webmcp-body');
+  const eventCountEl = document.getElementById('event-count');
+  const logBody = document.getElementById('log');
+  const modeSummary = document.getElementById('mode-summary');
 
-  // Populate cursor selector safely
-  for (const id of cids) {
-    const opt = document.createElement('option');
-    opt.value = String(id);
-    opt.textContent = String(id);
-    sel.appendChild(opt);
-  }
+  const clearNode = (el) => { el.replaceChildren(); };
 
-  const addLog = (msg, kind) => {
-    const line = document.createElement('div');
-    line.className = 'log-line' + (kind ? ' ' + kind : '');
-    line.textContent = new Date().toLocaleTimeString() + '  ' + String(msg);
-    logEl.appendChild(line);
-    while (logEl.childNodes.length > 80) {
-      logEl.removeChild(logEl.firstChild);
+  const setStatus = (msg, tone) => {
+    smartStatus.textContent = msg || '';
+    smartStatus.dataset.tone = tone || 'info';
+  };
+
+  const setConn = (status, label, meta) => {
+    connBadge.dataset.status = status;
+    connBadge.textContent = label;
+    if (meta !== undefined) connMeta.textContent = meta;
+  };
+
+  const authHdrs = () => {
+    const h = {};
+    const tok = tokenEl.value.trim();
+    if (tok) h['Authorization'] = 'Bearer ' + tok;
+    return h;
+  };
+
+  const jsonHdrs = () => {
+    const h = authHdrs();
+    h['Content-Type'] = 'application/json';
+    return h;
+  };
+
+  const formatTs = (ts) => {
+    if (ts === undefined || ts === null || ts === '') return '--';
+    const n = Number(ts);
+    if (Number.isFinite(n) && n > 1e9) {
+      const ms = n > 1e11 ? n : n * 1000;
+      return new Date(ms).toISOString().slice(11, 19);
     }
-    logEl.scrollTop = logEl.scrollHeight;
+    return String(ts);
   };
 
-  const clearEl = (el) => {
-    while (el.firstChild) el.removeChild(el.firstChild);
+  const formatDetail = (val) => {
+    const s = typeof val === 'string' ? val : JSON.stringify(val || '');
+    return s.replace(/,/g, ', ').slice(0, 140);
   };
 
-  const makePill = (label, cls) => {
-    const s = document.createElement('span');
-    s.className = 'mini-pill' + (cls ? ' ' + cls : '');
-    s.textContent = String(label);
-    return s;
+  const emptyRow = (tbody, cols, msg) => {
+    clearNode(tbody);
+    const tr = document.createElement('tr');
+    const td = document.createElement('td');
+    td.className = 'empty-cell';
+    td.colSpan = cols;
+    td.textContent = msg;
+    tr.appendChild(td);
+    tbody.appendChild(tr);
   };
 
-  const pulseBeams = (color, strength) => {
-    state.beamColor = color || '#22d3ee';
-    state.beamFlash = Math.min(1.4, Math.max(state.beamFlash, strength || 1.0));
-  };
-
-  const getCategories = () => {
-    const raw = state.telemetry && Array.isArray(state.telemetry.categories) ? state.telemetry.categories : null;
-    if (raw && raw.length) {
-      return raw.map((c) => {
-        const fallback = DEFAULT_CATEGORIES.find((d) => d.id === c.id) || DEFAULT_CATEGORIES[0];
-        return {
-          id: String(c.id || fallback.id),
-          label: String(c.label || fallback.label),
-          count: Math.max(0, Number(c.count || 0)),
-          color: String(c.color || fallback.color),
-          plane: Number.isFinite(c.plane) ? Number(c.plane) : fallback.plane,
-          detail: String(c.detail || fallback.detail),
-        };
-      });
-    }
-    return DEFAULT_CATEGORIES.map((c) => {
-      if (c.id === 'cursors') return Object.assign({}, c, {count: cids.length});
-      if (c.id === 'webmcp') return Object.assign({}, c, {count: state.webmcpTools.length});
-      if (c.id === 'events') return Object.assign({}, c, {count: state.eventCount});
-      return Object.assign({}, c);
-    });
-  };
-
-  const updateDetailStrip = () => {
-    const cats = getCategories();
-    const total = cats.reduce((acc, c) => acc + c.count, 0);
-    const active = cats.find((c) => c.id === state.selectedCategory) || cats[0];
-    if (!active) return;
-    const share = total > 0 ? ((active.count / total) * 100).toFixed(1) : '0.0';
-    detailDot.style.background = active.color;
-    detailDot.style.boxShadow = '0 0 10px ' + active.color;
-    detailTitle.textContent = active.label;
-    detailSub.textContent = active.detail;
-    detailMetric.textContent = active.count + ' items · ' + share + '% share';
-  };
-
-  const renderCategories = () => {
-    const cats = getCategories();
-    const total = cats.reduce((acc, c) => acc + c.count, 0);
-    const maxVal = Math.max(1, ...cats.map((c) => c.count));
-    catTotal.textContent = total + ' total';
-    clearEl(catList);
-    for (const cat of cats) {
-      const btn = document.createElement('button');
-      btn.type = 'button';
-      btn.className = 'cat-item' + (cat.id === state.selectedCategory ? ' selected' : '');
-      const meta = document.createElement('div');
-      meta.className = 'cat-meta';
-      const name = document.createElement('span');
-      name.className = 'cat-name';
-      name.textContent = cat.label;
-      const cnt = document.createElement('span');
-      cnt.className = 'cat-count';
-      cnt.textContent = String(cat.count);
-      meta.appendChild(name);
-      meta.appendChild(cnt);
-      const track = document.createElement('div');
-      track.className = 'cat-track';
-      const fill = document.createElement('div');
-      fill.className = 'cat-fill';
-      const pct = cat.count > 0 ? Math.max(6, Math.round((cat.count / maxVal) * 100)) : 2;
-      fill.style.width = pct + '%';
-      fill.style.background = 'linear-gradient(90deg, ' + cat.color + ', #818cf8)';
-      fill.style.boxShadow = '0 0 10px ' + cat.color;
-      track.appendChild(fill);
-      btn.appendChild(meta);
-      btn.appendChild(track);
-      btn.addEventListener('click', () => {
-        state.selectedCategory = cat.id;
-        state.focusedPlane = cat.plane;
-        pulseBeams(cat.color, 0.85);
-        renderCategories();
-        updateDetailStrip();
-      });
-      catList.appendChild(btn);
-    }
-    updateDetailStrip();
-  };
-
-  const computeEventRate = () => {
-    const now = Date.now();
-    state.eventTimestamps = state.eventTimestamps.filter((t) => now - t <= 10000);
-    return state.eventTimestamps.length / 10.0;
-  };
-
-  const renderHero = () => {
-    const t = state.telemetry || {};
-    const cursorCount = Number.isFinite(t.cursor_count) ? Number(t.cursor_count) : cids.length;
-    const toolCount = Number.isFinite(t.webmcp_count) ? Number(t.webmcp_count) : state.webmcpTools.length;
-    const activeEntities = cursorCount + toolCount;
-    const rate = computeEventRate();
-    heroValue.textContent = String(activeEntities);
-    heroRate.textContent = rate.toFixed(1) + ' ev/s';
-    const pct = Math.min(100, Math.max(6, Math.round((activeEntities * 12) + (rate * 10))));
-    heroBarFill.style.width = pct + '%';
-  };
-
-  const renderDevtools = () => {
-    clearEl(devtoolsGrid);
-    const t = state.telemetry || {};
-    const cache = t.cache_stats || {};
-    const paused = Boolean(t.pause_state && t.pause_state.paused);
-    const rows = [
-      ['Session URL', t.url || '(no active page URL)'],
-      ['Pause State', paused ? 'PAUSED' : 'ACTIVE'],
-      ['Cursors', String(t.cursor_count != null ? t.cursor_count : cids.length)],
-      ['WebMCP Tools', String(t.webmcp_count != null ? t.webmcp_count : state.webmcpTools.length)],
-      ['Cache Entries', String(cache.entries != null ? cache.entries : 0)],
-      ['Cache Hits', String(cache.total_hits != null ? cache.total_hits : 0)],
-      ['Cache Heals', String(cache.total_heals != null ? cache.total_heals : 0)],
-      ['Recent Events', String(t.recent_event_count != null ? t.recent_event_count : state.eventCount)],
-      ['DevTools Findings', String(t.devtools_finding_count != null ? t.devtools_finding_count : 0)],
-      ['Visual Tier', state.visualTier],
-    ];
-    for (const [k, v] of rows) {
-      const kEl = document.createElement('div');
-      kEl.className = 'kv-k';
-      kEl.textContent = k;
-      const vEl = document.createElement('div');
-      vEl.className = 'kv-v';
-      vEl.textContent = v;
-      devtoolsGrid.appendChild(kEl);
-      devtoolsGrid.appendChild(vEl);
-    }
-    diagUpdated.textContent = new Date().toLocaleTimeString();
-  };
-
-  const setView = (next) => {
-    const raw = String(next || '').trim().toLowerCase();
-    let v = 'viewport';
-    if (raw === 'map' || raw === '2d' || raw === '2d map') v = 'map';
-    else if (raw === 'strata' || raw === '3d' || raw === '3d strata') v = 'strata';
-    state.view = v;
-    document.querySelectorAll('.view-btn').forEach((b) => {
-      const isActive = b.dataset.view === v;
-      b.classList.toggle('active', isActive);
-      b.setAttribute('aria-pressed', isActive ? 'true' : 'false');
-    });
-    document.getElementById('pane-viewport').classList.toggle('active', v === 'viewport');
-    document.getElementById('pane-map').classList.toggle('active', v === 'map');
-    document.getElementById('pane-strata').classList.toggle('active', v === 'strata');
-    if (v === 'map') drawTreemap(performance.now());
-    if (v === 'strata') drawStrata(performance.now());
-  };
-
-  const setMode = (next) => {
-    const raw = String(next || '').trim().toLowerCase();
-    let m = 'swarm';
-    if (raw === 'webmcp') m = 'webmcp';
-    else if (raw === 'devtools') m = 'devtools';
-    state.mode = m;
-    document.querySelectorAll('.mode-btn').forEach((b) => {
-      const isActive = b.dataset.mode === m;
-      b.classList.toggle('active', isActive);
-      b.setAttribute('aria-selected', isActive ? 'true' : 'false');
-    });
-    document.getElementById('panel-swarm').classList.toggle('active', m === 'swarm');
-    document.getElementById('panel-webmcp').classList.toggle('active', m === 'webmcp');
-    document.getElementById('panel-devtools').classList.toggle('active', m === 'devtools');
-    if (m === 'webmcp') refreshWebMcp();
-    if (m === 'devtools') renderDevtools();
-  };
-
-  document.querySelectorAll('.view-btn').forEach((b) => {
-    b.addEventListener('click', () => setView(b.dataset.view));
-  });
-  document.querySelectorAll('.mode-btn').forEach((b) => {
-    b.addEventListener('click', () => setMode(b.dataset.mode));
-  });
-  document.querySelectorAll('.tier-pill').forEach((b) => {
-    b.addEventListener('click', () => {
-      state.visualTier = b.dataset.tier || 'full';
-      document.querySelectorAll('.tier-pill').forEach((x) => x.classList.toggle('active', x === b));
-      renderDevtools();
-      addLog('visual tier -> ' + state.visualTier, '');
-    });
-  });
-
-  const postCtrl = async (path, body) => {
-    try {
-      const r = await fetch(path, {method: 'POST', headers: hdrs(), body: JSON.stringify(body || {})});
-      const text = await r.text();
-      let data = null;
-      try { data = JSON.parse(text); } catch (_) { data = {raw: text}; }
-      const inner = (data && data.result && typeof data.result === 'object') ? data.result : data;
-      const isAlert = r.status >= 400 || Boolean(inner && (inner.reason === 'policy_blocked' || inner.blocked_by_policy));
-      addLog(path + ' -> ' + r.status, isAlert ? 'alert' : (path.includes('act') ? 'act' : (path.includes('webmcp') ? 'webmcp' : '')));
-      return {status: r.status, data};
-    } catch (e) {
-      addLog('err ' + path + ': ' + e, 'alert');
-      return {status: 0, data: {ok: false, error: String(e)}};
+  const drawOrb = () => {
+    const canvas = document.getElementById('orb-canvas');
+    if (!canvas) return;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+    const p = palette();
+    const w = canvas.width;
+    const h = canvas.height;
+    ctx.fillStyle = p.ink;
+    ctx.fillRect(0, 0, w, h);
+    ctx.strokeStyle = p.paper2;
+    ctx.lineWidth = 1;
+    ctx.strokeRect(4, 4, w - 8, h - 8);
+    const cx = w * 0.5;
+    const cy = h * 0.5;
+    ctx.beginPath();
+    ctx.arc(cx, cy, 13, 0, Math.PI * 2);
+    ctx.strokeStyle = state.connected ? p.accent : p.muted;
+    ctx.lineWidth = 2;
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(cx, cy, 7, 0, Math.PI * 2);
+    ctx.fillStyle = (state.telemetry && state.telemetry.pause_state && state.telemetry.pause_state.paused) ? p.accent2 : p.accent;
+    ctx.fill();
+    const cursors = state.telemetry && Array.isArray(state.telemetry.cursors) ? state.telemetry.cursors : [];
+    const n = Math.max(1, Math.min(8, cursors.length || 3));
+    for (let i = 0; i < n; i++) {
+      const a = (i / n) * Math.PI * 2 - Math.PI / 2;
+      ctx.fillStyle = i % 2 === 0 ? p.accent2 : p.paper;
+      ctx.fillRect(cx + Math.cos(a) * 13 - 1.5, cy + Math.sin(a) * 13 - 1.5, 3, 3);
     }
   };
 
-  const applyPauseState = (paused) => {
-    state.paused = Boolean(paused);
-    pausePill.textContent = state.paused ? 'PAUSED' : 'AGENT ACTIVE';
-    hudDot.classList.toggle('paused', state.paused);
-  };
-
-  takeBtn.addEventListener('click', () => {
-    state.takeover = !state.takeover;
-    takeBtn.classList.toggle('active', state.takeover);
-    takeBtn.textContent = state.takeover ? 'Hand Back' : 'Take Over';
-    paneViewport.classList.toggle('human-active', state.takeover);
-    if (!state.takeover) bubbleRing.classList.remove('visible');
-    postCtrl(state.takeover ? '/control/pause' : '/control/resume', {});
-    applyPauseState(state.takeover);
-    statusEl.textContent = state.takeover ? 'HUMAN CONTROL ACTIVE' : ('streaming ' + sel.value);
-    pulseBeams(state.takeover ? '#f59e0b' : '#22d3ee', 1.0);
-  });
-
-  document.getElementById('btn-pause').addEventListener('click', () => {
-    applyPauseState(true);
-    postCtrl('/control/pause', {});
-  });
-  document.getElementById('btn-resume').addEventListener('click', () => {
-    applyPauseState(false);
-    postCtrl('/control/resume', {});
-  });
-
-  document.getElementById('btn-send-text').addEventListener('click', () => {
-    const box = document.getElementById('type-box');
-    const txt = box.value;
-    if (!txt) return;
-    postCtrl('/control/input', {cursor_id: sel.value, type: 'type', text: txt});
-    box.value = '';
-  });
-
-  // Smart-Act command bar
-  const runSmartAct = async () => {
-    const intentInput = document.getElementById('act-intent');
-    const intent = intentInput.value.trim();
-    if (!intent) return;
-    const textVal = document.getElementById('type-box').value;
-    const verifyVisual = Boolean(document.getElementById('chk-critic').checked);
-    clearEl(actResult);
-    const wait = document.createElement('span');
-    wait.textContent = 'Running Smart-Act...';
-    actResult.appendChild(wait);
-    pulseBeams('#818cf8', 1.2);
-    const res = await postCtrl('/control/act', {
-      cursor_id: sel.value,
-      intent,
-      text: textVal || undefined,
-      verify_visual: verifyVisual,
-      use_cache: true,
-      visual_tier: state.visualTier,
-    });
-    const raw = res.data || {};
-    const d = (raw && typeof raw.result === 'object' && raw.result !== null) ? raw.result : raw;
-    const targetLabel = (d.target && typeof d.target === 'object')
-      ? String(d.target.label || d.target.ref || d.target.css_path || intent)
-      : String(d.target || d.label || '');
-    const isBlocked = Boolean(d.blocked_by_policy) || d.reason === 'policy_blocked';
-    const vc = (d.visual_critic && typeof d.visual_critic === 'object') ? d.visual_critic : null;
-    const ssimVal = (vc && vc.ssim != null) ? vc.ssim : d.ssim;
-    state.lastActTarget = targetLabel || intent;
-    clearEl(actResult);
-    const headline = document.createElement('div');
-    headline.textContent = (d.ok ? 'OK · ' : 'FAIL · ') + (targetLabel || d.reason || d.error || intent);
-    actResult.appendChild(headline);
-    const pills = document.createElement('div');
-    pills.className = 'pill-row';
-    if (d.confidence != null) {
-      pills.appendChild(makePill(Math.round(Number(d.confidence) * 100) + '% conf', 'cyan'));
-    }
-    if (d.cache_hit) pills.appendChild(makePill('CACHE HIT', 'emerald'));
-    if (d.healed) pills.appendChild(makePill('HEALED', 'violet'));
-    if (isBlocked) pills.appendChild(makePill('POLICY BLOCKED', 'rose'));
-    if (d.visual_diff != null) pills.appendChild(makePill('diff ' + Number(d.visual_diff).toFixed(3), 'cyan'));
-    else if (ssimVal != null) pills.appendChild(makePill('SSIM ' + Number(ssimVal).toFixed(3), 'emerald'));
-    if (pills.childNodes.length) actResult.appendChild(pills);
-    pulseBeams(d.ok ? '#10b981' : (isBlocked ? '#f43f5e' : '#f59e0b'), 1.1);
-    refreshTelemetry();
-  };
-  document.getElementById('btn-act').addEventListener('click', runSmartAct);
-  document.getElementById('act-intent').addEventListener('keydown', (ev) => {
-    if (ev.key === 'Enter') runSmartAct();
-  });
-
-  // WebMCP drawer
-  const renderWebMcpList = () => {
-    webmcpBadge.textContent = String(state.webmcpTools.length);
-    clearEl(webmcpList);
-    if (!state.webmcpTools.length) {
-      const empty = document.createElement('div');
-      empty.className = 'result-card';
-      empty.textContent = 'No WebMCP tools discovered on current page.';
-      webmcpList.appendChild(empty);
+  const renderEvents = () => {
+    eventCountEl.textContent = String(state.events.length);
+    if (!state.events.length) {
+      emptyRow(logBody, 3, 'No events received yet.');
       return;
     }
-    for (const tool of state.webmcpTools) {
-      const card = document.createElement('div');
-      card.className = 'tool-card';
-      const head = document.createElement('div');
-      head.className = 'tool-head';
-      const name = document.createElement('span');
-      name.className = 'tool-name';
-      name.textContent = String(tool.name || 'unnamed');
-      const runBtn = document.createElement('button');
-      runBtn.type = 'button';
-      runBtn.className = 'ctrl primary';
-      runBtn.style.padding = '2px 8px';
-      runBtn.style.fontSize = '10px';
-      runBtn.textContent = 'Run';
-      runBtn.addEventListener('click', async () => {
-        let parsedArgs = {};
-        const rawArgs = webmcpArgs.value.trim();
-        if (rawArgs) {
-          try {
-            parsedArgs = JSON.parse(rawArgs);
-          } catch (e) {
-            webmcpResult.textContent = 'Invalid JSON args: ' + e;
-            return;
-          }
+    clearNode(logBody);
+    for (const ev of state.events) {
+      const tr = document.createElement('tr');
+      const tdSeq = document.createElement('td');
+      tdSeq.className = 'num';
+      tdSeq.textContent = String(ev.seq || '--');
+      const tdName = document.createElement('td');
+      tdName.textContent = String(ev.name || 'event');
+      const tdDetail = document.createElement('td');
+      tdDetail.className = 'detail-cell';
+      tdDetail.textContent = String(ev.detail || '');
+      tr.appendChild(tdSeq);
+      tr.appendChild(tdName);
+      tr.appendChild(tdDetail);
+      logBody.appendChild(tr);
+    }
+  };
+
+  const pushEvent = (seq, name, detail) => {
+    state.events.unshift({ seq, name, detail });
+    if (state.events.length > 40) state.events.length = 40;
+    renderEvents();
+  };
+
+  const renderTelemetry = () => {
+    const t = state.telemetry;
+    if (!t) {
+      statCursors.textContent = '--';
+      statTools.textContent = '--';
+      statEvents.textContent = '--';
+      statGate.textContent = 'Idle';
+      gateCell.classList.remove('board-cell--alert');
+      pauseBtn.disabled = true;
+      pauseBtn.textContent = 'Pause';
+      pauseBtn.dataset.state = 'open';
+      cursorCountEl.textContent = '0';
+      emptyRow(cursorsBody, 4, 'Disconnected. Select Connect to load live cursors.');
+      drawOrb();
+      return;
+    }
+    const cursors = Array.isArray(t.cursors) ? t.cursors : [];
+    const paused = Boolean((t.pause_state && t.pause_state.paused) || t.paused);
+    const findings = Number(t.devtools_finding_count || t.escalation_count || 0);
+    statCursors.textContent = String(t.cursor_count !== undefined ? t.cursor_count : cursors.length);
+    statTools.textContent = String(t.webmcp_count !== undefined ? t.webmcp_count : state.tools.length);
+    statEvents.textContent = String(t.recent_event_count !== undefined ? t.recent_event_count : state.events.length);
+    if (findings > 0) {
+      statGate.textContent = 'Alert (' + findings + ')';
+      gateCell.classList.add('board-cell--alert');
+    } else if (paused) {
+      statGate.textContent = 'Paused';
+      gateCell.classList.add('board-cell--alert');
+    } else {
+      statGate.textContent = 'Open';
+      gateCell.classList.remove('board-cell--alert');
+    }
+    pauseBtn.disabled = false;
+    pauseBtn.textContent = paused ? 'Resume' : 'Pause';
+    pauseBtn.dataset.state = paused ? 'paused' : 'open';
+
+    cursorCountEl.textContent = String(cursors.length);
+    if (!cursors.length) {
+      emptyRow(cursorsBody, 4, 'Pool has 0 active cursors.');
+    } else {
+      clearNode(cursorsBody);
+      for (const c of cursors) {
+        const tr = document.createElement('tr');
+        const tdId = document.createElement('td');
+        const sw = document.createElement('span');
+        sw.className = 'swatch';
+        if (c.color && /^#[0-9a-fA-F]{3,8}$/.test(String(c.color))) {
+          sw.style.backgroundColor = String(c.color);
         }
-        pulseBeams('#14b8a6', 1.2);
-        const res = await postCtrl('/control/webmcp', {
-          cursor_id: sel.value,
-          name: tool.name,
-          arguments: parsedArgs,
-        });
-        const rawWm = res.data || {};
-        const wmRes = (rawWm && typeof rawWm.result === 'object' && rawWm.result !== null) ? rawWm.result : rawWm;
-        const wmBlocked = Boolean(wmRes.blocked_by_policy) || wmRes.reason === 'policy_blocked';
-        webmcpResult.textContent = JSON.stringify(wmRes).slice(0, 320);
-        pulseBeams(wmBlocked ? '#f43f5e' : '#22d3ee', 0.9);
-      });
-      head.appendChild(name);
-      head.appendChild(runBtn);
-      card.appendChild(head);
-      const meta = document.createElement('div');
-      meta.className = 'pill-row';
-      if (tool.kind || tool.source) meta.appendChild(makePill(tool.kind || tool.source, 'cyan'));
-      const props = tool.inputSchema && tool.inputSchema.properties ? Object.keys(tool.inputSchema.properties) : [];
-      if (props.length) meta.appendChild(makePill('args: ' + props.slice(0, 4).join(', '), 'violet'));
-      if (meta.childNodes.length) card.appendChild(meta);
-      if (tool.description) {
-        const desc = document.createElement('div');
-        desc.className = 'tool-desc';
-        desc.textContent = String(tool.description);
-        card.appendChild(desc);
+        tdId.appendChild(sw);
+        tdId.appendChild(document.createTextNode(String(c.cursor_id || 'c?')));
+
+        const tdLbl = document.createElement('td');
+        tdLbl.textContent = String(c.label || 'Cursor');
+
+        const tdPos = document.createElement('td');
+        tdPos.className = 'num';
+        tdPos.textContent = Math.round(Number(c.x || 0)) + ', ' + Math.round(Number(c.y || 0));
+
+        const tdState = document.createElement('td');
+        const tag = document.createElement('span');
+        if (c.paused) {
+          tag.className = 'state-tag state-tag--alert';
+          tag.textContent = 'Paused';
+        } else if (c.active_drag) {
+          tag.className = 'state-tag state-tag--live';
+          tag.textContent = 'Dragging';
+        } else {
+          tag.className = 'state-tag';
+          tag.textContent = c.leased ? 'Leased' : 'Ready';
+        }
+        tdState.appendChild(tag);
+
+        tr.appendChild(tdId);
+        tr.appendChild(tdLbl);
+        tr.appendChild(tdPos);
+        tr.appendChild(tdState);
+        cursorsBody.appendChild(tr);
       }
-      webmcpList.appendChild(card);
+    }
+    drawOrb();
+  };
+
+  const renderTools = () => {
+    webmcpCountEl.textContent = String(state.tools.length);
+    if (!state.tools.length) {
+      emptyRow(webmcpBody, 3, state.webmcpNote);
+      return;
+    }
+    clearNode(webmcpBody);
+    for (const tool of state.tools) {
+      const tr = document.createElement('tr');
+      const tdName = document.createElement('td');
+      tdName.textContent = String(tool.name || 'tool');
+      const tdDesc = document.createElement('td');
+      tdDesc.className = 'detail-cell';
+      tdDesc.textContent = String(tool.description || '');
+      const tdAct = document.createElement('td');
+      tdAct.className = 'num';
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'btn btn--sm';
+      btn.textContent = 'Run';
+      btn.addEventListener('click', () => runWebMcpTool(String(tool.name || ''), btn));
+      tdAct.appendChild(btn);
+      tr.appendChild(tdName);
+      tr.appendChild(tdDesc);
+      tr.appendChild(tdAct);
+      webmcpBody.appendChild(tr);
     }
   };
 
-  const refreshWebMcp = async () => {
-    try {
-      const r = await fetch('/control/webmcp', {headers: hdrs()});
-      if (!r.ok) return null;
-      const d = await r.json();
-      state.webmcpTools = Array.isArray(d.tools) ? d.tools : [];
-      renderWebMcpList();
-      renderHero();
-      renderCategories();
-      return d;
-    } catch (_) {
-      return null;
-    }
-  };
-  document.getElementById('btn-refresh-webmcp').addEventListener('click', refreshWebMcp);
-
-  const refreshTelemetry = async () => {
-    try {
-      const r = await fetch('/control/telemetry', {headers: hdrs()});
-      if (!r.ok) return null;
-      const d = await r.json();
-      state.telemetry = d;
-      if (Array.isArray(d.webmcp_tools)) {
-        state.webmcpTools = d.webmcp_tools;
-        renderWebMcpList();
-      }
-      if (d.pause_state && typeof d.pause_state.paused === 'boolean' && !state.takeover) {
-        applyPauseState(d.pause_state.paused);
-      }
-      breadcrumbEl.textContent = d.url ? String(d.url) : ('session · ' + (d.cursor_count || cids.length) + ' cursors');
-      renderHero();
-      renderCategories();
-      renderDevtools();
-      if (state.view === 'map' && reducedMotion) drawTreemap(performance.now());
-      if (state.view === 'strata' && reducedMotion) drawStrata(performance.now());
-      return d;
-    } catch (_) {
-      return null;
-    }
-  };
-
-  // Viewport live image interactions & Co-op Human Safety Bubble
-  const scaledCoords = (ev) => {
-    const r = img.getBoundingClientRect();
-    const nx = Math.min(1, Math.max(0, (ev.clientX - r.left) / Math.max(1, r.width)));
-    const ny = Math.min(1, Math.max(0, (ev.clientY - r.top) / Math.max(1, r.height)));
-    return {x: Math.round(nx * 1280), y: Math.round(ny * 720), nx, ny, rect: r};
-  };
-
-  img.addEventListener('load', () => {
-    frameFallback.classList.add('hidden');
-  });
-  img.addEventListener('error', () => {
-    frameFallback.classList.remove('hidden');
-  });
-  img.addEventListener('click', (ev) => {
-    if (!state.takeover) return;
-    const c = scaledCoords(ev);
-    postCtrl('/control/input', {cursor_id: sel.value, type: 'click', x: c.x, y: c.y, bubble_radius: 96});
-  });
-  img.addEventListener('mousemove', (ev) => {
-    if (!state.takeover) return;
-    const pr = paneViewport.getBoundingClientRect();
-    bubbleRing.style.left = (ev.clientX - pr.left) + 'px';
-    bubbleRing.style.top = (ev.clientY - pr.top) + 'px';
-    bubbleRing.classList.add('visible');
-    const now = performance.now();
-    if (now - state.lastMoveSentAt < 90) return;
-    state.lastMoveSentAt = now;
-    const c = scaledCoords(ev);
-    postCtrl('/control/input', {cursor_id: sel.value, type: 'move', x: c.x, y: c.y, bubble_radius: 96});
-  });
-  img.addEventListener('mouseleave', () => {
-    bubbleRing.classList.remove('visible');
-  });
-  img.addEventListener('wheel', (ev) => {
-    if (!state.takeover) return;
-    ev.preventDefault();
-    const c = scaledCoords(ev);
-    postCtrl('/control/input', {cursor_id: sel.value, type: 'scroll', x: c.x, y: c.y, dx: ev.deltaX, dy: ev.deltaY});
-  }, {passive: false});
-
-  let frameInFlight = false;
-  let frameObjectUrl = '';
-  const refreshFrame = async () => {
-    if (state.view !== 'viewport' || frameInFlight) return;
-    frameInFlight = true;
-    try {
-      const url = '/stream/' + encodeURIComponent(sel.value) + '?format=jpeg&t=' + Date.now();
-      const r = await fetch(url, {headers: authHdrs(), cache: 'no-store'});
-      const ct = (r.headers.get('content-type') || '').toLowerCase();
-      if (!r.ok || !ct.startsWith('image/')) {
-        frameFallback.classList.remove('hidden');
-        return;
-      }
-      const blob = await r.blob();
-      const nextUrl = URL.createObjectURL(blob);
-      const prevUrl = frameObjectUrl;
-      frameObjectUrl = nextUrl;
-      img.src = nextUrl;
-      if (prevUrl) URL.revokeObjectURL(prevUrl);
-    } catch (_) {
-      frameFallback.classList.remove('hidden');
-    } finally {
-      frameInFlight = false;
-    }
-  };
-
-  // ---- High-DPI Canvas helper ----
-  const syncCanvas = (canvas) => {
-    const rect = canvas.getBoundingClientRect();
-    const w = Math.max(1, Math.floor(rect.width));
-    const h = Math.max(1, Math.floor(rect.height));
-    const dpr = Math.min(2, window.devicePixelRatio || 1);
-    if (canvas.width !== Math.floor(w * dpr) || canvas.height !== Math.floor(h * dpr)) {
-      canvas.width = Math.floor(w * dpr);
-      canvas.height = Math.floor(h * dpr);
+  const sizeCanvas = (canvas) => {
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const w = Math.max(300, canvas.clientWidth || 640);
+    const h = Math.max(200, canvas.clientHeight || 390);
+    if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(h * dpr)) {
+      canvas.width = Math.round(w * dpr);
+      canvas.height = Math.round(h * dpr);
     }
     const ctx = canvas.getContext('2d');
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    return {ctx, w, h};
+    if (ctx) ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    return { ctx, w, h };
   };
 
-  // ---- Cyan-to-Violet Plasma Ring / Liquid-Fill Orb Gauge ----
-  const drawOrb = (nowMs) => {
-    const {ctx, w, h} = syncCanvas(orbCanvas);
-    const t = nowMs * 0.0024;
-    const cx = w / 2;
-    const cy = h / 2;
-    const rad = Math.min(w, h) * 0.43;
-    const cats = getCategories();
-    const total = cats.reduce((a, c) => a + c.count, 0);
-    const fillFrac = Math.min(0.88, Math.max(0.24, 0.24 + Math.min(0.64, total * 0.045 + computeEventRate() * 0.08)));
-
-    ctx.clearRect(0, 0, w, h);
-    const glow = ctx.createRadialGradient(cx, cy, rad * 0.4, cx, cy, rad * 1.18);
-    glow.addColorStop(0, 'rgba(34, 211, 238, 0.28)');
-    glow.addColorStop(0.65, 'rgba(168, 85, 247, 0.16)');
-    glow.addColorStop(1, 'rgba(5, 8, 17, 0)');
-    ctx.fillStyle = glow;
-    ctx.beginPath();
-    ctx.arc(cx, cy, rad * 1.18, 0, Math.PI * 2);
-    ctx.fill();
-
-    ctx.save();
-    ctx.beginPath();
-    ctx.arc(cx, cy, rad, 0, Math.PI * 2);
-    ctx.clip();
-
-    ctx.fillStyle = '#060a14';
+  const drawViewport = () => {
+    const canvas = document.getElementById('viewport-canvas');
+    const { ctx, w, h } = sizeCanvas(canvas);
+    if (!ctx) return;
+    const p = palette();
+    ctx.fillStyle = p.paper3;
     ctx.fillRect(0, 0, w, h);
 
-    const surfaceY = cy + rad - (fillFrac * rad * 2);
-    // Back violet aurora wave
-    ctx.beginPath();
-    ctx.moveTo(cx - rad, cy + rad);
-    for (let x = -rad; x <= rad; x += 2) {
-      const y = surfaceY + Math.sin(x * 0.095 - t * 1.25) * 3.2;
-      ctx.lineTo(cx + x, y);
-    }
-    ctx.lineTo(cx + rad, cy + rad);
-    ctx.closePath();
-    ctx.fillStyle = 'rgba(168, 85, 247, 0.44)';
-    ctx.fill();
-
-    // Front bioluminescent cyan plasma fill
-    ctx.beginPath();
-    ctx.moveTo(cx - rad, cy + rad);
-    for (let x = -rad; x <= rad; x += 2) {
-      const y = surfaceY + Math.sin(x * 0.11 + t) * 3.6 + Math.cos(x * 0.05 - t * 0.7) * 1.4;
-      ctx.lineTo(cx + x, y);
-    }
-    ctx.lineTo(cx + rad, cy + rad);
-    ctx.closePath();
-    const lg = ctx.createLinearGradient(cx - rad, surfaceY - 4, cx + rad, cy + rad);
-    lg.addColorStop(0, '#67e8f9');
-    lg.addColorStop(0.38, '#06b6d4');
-    lg.addColorStop(0.75, '#4f46e5');
-    lg.addColorStop(1, '#1e1b4b');
-    ctx.fillStyle = lg;
-    ctx.fill();
-
-    // Specular glass crescent
-    ctx.strokeStyle = 'rgba(224, 247, 255, 0.5)';
-    ctx.lineWidth = 1.6;
-    ctx.beginPath();
-    ctx.arc(cx - 2, cy - 2, rad * 0.76, Math.PI * 1.08, Math.PI * 1.62);
-    ctx.stroke();
-    ctx.restore();
-
-    // Spinning plasma arc rim
-    ctx.strokeStyle = 'rgba(56, 189, 248, 0.34)';
-    ctx.lineWidth = 1.2;
-    ctx.beginPath();
-    ctx.arc(cx, cy, rad, 0, Math.PI * 2);
-    ctx.stroke();
-
-    const arcGrad = ctx.createLinearGradient(cx - rad, cy - rad, cx + rad, cy + rad);
-    arcGrad.addColorStop(0, '#22d3ee');
-    arcGrad.addColorStop(1, '#a855f7');
-    ctx.strokeStyle = arcGrad;
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.arc(cx, cy, rad + 1.5, t * 0.7, t * 0.7 + Math.PI * 0.9);
-    ctx.stroke();
-
-    ctx.fillStyle = '#f0f9ff';
-    ctx.font = '700 12px ' + getComputedStyle(document.documentElement).getPropertyValue('--mono');
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText(Math.round(fillFrac * 100) + '%', cx, cy + 1);
-  };
-
-  // ---- Squarified Treemap + Bioluminescent Cyan-Violet Aurora Field + Quantum Sparks ----
-  const sparks = Array.from({length: 30}, (_, i) => ({
-    u: (i * 0.37) % 1,
-    v: (i * 0.61) % 1,
-    speed: 0.065 + ((i * 19) % 10) * 0.014,
-    size: 1.2 + ((i * 7) % 4) * 0.6,
-    phase: i * 1.7,
-    hue: i % 3 === 0 ? 'violet' : 'cyan',
-  }));
-
-  const layoutTreemap = (items, x, y, w, h) => {
-    const rects = [];
-    const total = items.reduce((s, it) => s + it.weight, 0);
-    if (total <= 0 || w <= 4 || h <= 4) return rects;
-
-    const worstRatio = (row, sideLen) => {
-      if (!row.length || sideLen <= 0) return Infinity;
-      const sum = row.reduce((a, r) => a + r.area, 0);
-      const maxA = Math.max(...row.map((r) => r.area));
-      const minA = Math.min(...row.map((r) => r.area));
-      const s2 = sideLen * sideLen;
-      return Math.max((s2 * maxA) / (sum * sum), (sum * sum) / (s2 * minA));
-    };
-
-    const scaled = items.slice().sort((a, b) => b.weight - a.weight).map((it) => ({
-      item: it,
-      area: (it.weight / total) * w * h,
-    }));
-
-    let rx = x; let ry = y; let rw = w; let rh = h;
-    let idx = 0;
-    while (idx < scaled.length) {
-      const horiz = rw >= rh;
-      const shortSide = Math.min(rw, rh);
-      const row = [scaled[idx++]];
-      while (idx < scaled.length) {
-        const nextRow = row.concat([scaled[idx]]);
-        if (worstRatio(nextRow, shortSide) <= worstRatio(row, shortSide)) {
-          row.push(scaled[idx++]);
-        } else {
-          break;
-        }
-      }
-      const rowArea = row.reduce((a, r) => a + r.area, 0);
-      if (horiz) {
-        const colW = shortSide > 0 ? rowArea / rh : rw;
-        let cy = ry;
-        for (const r of row) {
-          const ch = colW > 0 ? r.area / colW : rh / row.length;
-          rects.push({item: r.item, x: rx, y: cy, w: colW, h: ch});
-          cy += ch;
-        }
-        rx += colW;
-        rw -= colW;
-      } else {
-        const rowH = shortSide > 0 ? rowArea / rw : rh;
-        let cx = rx;
-        for (const r of row) {
-          const cw = rowH > 0 ? r.area / rowH : rw / row.length;
-          rects.push({item: r.item, x: cx, y: ry, w: cw, h: rowH});
-          cx += cw;
-        }
-        ry += rowH;
-        rh -= rowH;
-      }
-    }
-    return rects;
-  };
-
-  const drawAuroraTile = (ctx, r, nowSec, item) => {
-    const pad = 4;
-    const x = r.x + pad;
-    const y = r.y + pad;
-    const w = Math.max(8, r.w - pad * 2);
-    const h = Math.max(8, r.h - pad * 2);
-
-    ctx.save();
-    ctx.beginPath();
-    ctx.roundRect(x, y, w, h, 11);
-    ctx.clip();
-
-    // Deep midnight indigo base
-    const bg = ctx.createLinearGradient(x, y, x + w, y + h);
-    bg.addColorStop(0, '#071324');
-    bg.addColorStop(0.55, '#0b142c');
-    bg.addColorStop(1, '#12102c');
-    ctx.fillStyle = bg;
-    ctx.fillRect(x, y, w, h);
-
-    // Drifting bioluminescent aurora lobes
-    const orb1x = x + w * (0.32 + Math.sin(nowSec * 0.7) * 0.14);
-    const orb1y = y + h * (0.48 + Math.cos(nowSec * 0.55) * 0.12);
-    const g1 = ctx.createRadialGradient(orb1x, orb1y, 8, orb1x, orb1y, Math.max(w, h) * 0.62);
-    g1.addColorStop(0, 'rgba(34, 211, 238, 0.42)');
-    g1.addColorStop(0.5, 'rgba(6, 182, 212, 0.14)');
-    g1.addColorStop(1, 'rgba(5, 8, 17, 0)');
-    ctx.fillStyle = g1;
-    ctx.fillRect(x, y, w, h);
-
-    const orb2x = x + w * (0.7 + Math.cos(nowSec * 0.6) * 0.15);
-    const orb2y = y + h * (0.64 + Math.sin(nowSec * 0.8) * 0.12);
-    const g2 = ctx.createRadialGradient(orb2x, orb2y, 8, orb2x, orb2y, Math.max(w, h) * 0.56);
-    g2.addColorStop(0, 'rgba(168, 85, 247, 0.36)');
-    g2.addColorStop(0.55, 'rgba(129, 140, 248, 0.14)');
-    g2.addColorStop(1, 'rgba(5, 8, 17, 0)');
-    ctx.fillStyle = g2;
-    ctx.fillRect(x, y, w, h);
-
-    // Layered plasma ripple ribbons
-    const baseY = y + h * 0.52;
-    const drawRibbon = (amp, freq, speed, phase, offset, stroke, fill) => {
-      ctx.beginPath();
-      ctx.moveTo(x, y + h);
-      for (let px = 0; px <= w; px += 4) {
-        const wy = baseY + offset
-          + Math.sin(px * freq + nowSec * speed + phase) * amp
-          + Math.cos(px * freq * 0.55 - nowSec * speed * 0.72 + phase) * (amp * 0.52);
-        ctx.lineTo(x + px, wy);
-      }
-      ctx.lineTo(x + w, y + h);
-      ctx.closePath();
-      if (fill) {
-        ctx.fillStyle = fill;
-        ctx.fill();
-      }
-      if (stroke) {
-        ctx.beginPath();
-        for (let px = 0; px <= w; px += 4) {
-          const wy = baseY + offset
-            + Math.sin(px * freq + nowSec * speed + phase) * amp
-            + Math.cos(px * freq * 0.55 - nowSec * speed * 0.72 + phase) * (amp * 0.52);
-          if (px === 0) ctx.moveTo(x + px, wy);
-          else ctx.lineTo(x + px, wy);
-        }
-        ctx.strokeStyle = stroke;
-        ctx.lineWidth = 1.6;
-        ctx.stroke();
-      }
-    };
-
-    drawRibbon(11, 0.02, 1.25, 1.9, -12, 'rgba(168, 85, 247, 0.65)', 'rgba(129, 140, 248, 0.22)');
-    drawRibbon(9, 0.026, 1.75, 0.4, 8, 'rgba(165, 243, 252, 0.85)', 'rgba(6, 182, 212, 0.34)');
-    drawRibbon(7, 0.032, 2.1, 3.1, 26, 'rgba(45, 212, 191, 0.55)', 'rgba(20, 184, 166, 0.2)');
-
-    // Drifting quantum sparks
-    for (const sp of sparks) {
-      const life = (sp.v + nowSec * sp.speed) % 1;
-      const ex = x + sp.u * w + Math.sin(nowSec * 1.45 + sp.phase) * 11;
-      const ey = y + h - life * (h * 0.9);
-      const alpha = Math.sin(life * Math.PI) * 0.9;
-      const er = sp.size * (0.7 + (1 - life) * 0.45);
-      const eg = ctx.createRadialGradient(ex, ey, 0, ex, ey, er * 3.6);
-      eg.addColorStop(0, 'rgba(240, 249, 255, ' + alpha + ')');
-      if (sp.hue === 'violet') {
-        eg.addColorStop(0.45, 'rgba(168, 85, 247, ' + (alpha * 0.72) + ')');
-        eg.addColorStop(1, 'rgba(168, 85, 247, 0)');
-      } else {
-        eg.addColorStop(0.45, 'rgba(34, 211, 238, ' + (alpha * 0.78) + ')');
-        eg.addColorStop(1, 'rgba(34, 211, 238, 0)');
-      }
-      ctx.fillStyle = eg;
-      ctx.beginPath();
-      ctx.arc(ex, ey, er * 3.6, 0, Math.PI * 2);
-      ctx.fill();
-    }
-
-    // Crisp HUD labels
-    ctx.fillStyle = 'rgba(207, 250, 254, 0.94)';
-    ctx.font = '600 12.5px ' + getComputedStyle(document.documentElement).getPropertyValue('--sans');
-    ctx.fillText(item.label.toUpperCase(), x + 14, y + 26);
-
-    ctx.fillStyle = '#f8fafc';
-    ctx.font = '700 34px ' + getComputedStyle(document.documentElement).getPropertyValue('--sans');
-    ctx.fillText(String(item.count), x + 14, y + 66);
-
-    ctx.fillStyle = 'rgba(186, 230, 253, 0.88)';
-    ctx.font = '11px ' + getComputedStyle(document.documentElement).getPropertyValue('--mono');
-    ctx.fillText(item.detail.slice(0, Math.max(12, Math.floor((w - 28) / 7))), x + 14, y + h - 16);
-
-    ctx.restore();
-
-    const borderGrad = ctx.createLinearGradient(x, y, x + w, y + h);
-    borderGrad.addColorStop(0, 'rgba(34, 211, 238, 0.92)');
-    borderGrad.addColorStop(1, 'rgba(168, 85, 247, 0.85)');
-    ctx.strokeStyle = borderGrad;
-    ctx.lineWidth = 1.6;
-    ctx.beginPath();
-    ctx.roundRect(x, y, w, h, 11);
-    ctx.stroke();
-  };
-
-  const drawTreemap = (nowMs) => {
-    const {ctx, w, h} = syncCanvas(treemapCanvas);
-    const nowSec = nowMs * 0.001;
-    ctx.clearRect(0, 0, w, h);
-
-    // Deep midnight grid
-    ctx.fillStyle = '#050811';
-    ctx.fillRect(0, 0, w, h);
-    ctx.strokeStyle = 'rgba(56, 189, 248, 0.05)';
+    ctx.strokeStyle = p.paper2;
     ctx.lineWidth = 1;
-    for (let gx = 0; gx < w; gx += 32) {
-      ctx.beginPath(); ctx.moveTo(gx, 0); ctx.lineTo(gx, h); ctx.stroke();
+    const step = 40;
+    for (let x = step; x < w; x += step) {
+      ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, h); ctx.stroke();
     }
-    for (let gy = 0; gy < h; gy += 32) {
-      ctx.beginPath(); ctx.moveTo(0, gy); ctx.lineTo(w, gy); ctx.stroke();
+    for (let y = step; y < h; y += step) {
+      ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(w, y); ctx.stroke();
     }
 
-    const cats = getCategories().map((c) => Object.assign({}, c, {
-      weight: Math.log2(Math.max(0, c.count) + 2) + (c.id === state.selectedCategory ? 3.2 : 0.8),
-    }));
-    const rects = layoutTreemap(cats, 14, 42, w - 28, h - 56);
-    state.treemapRects = rects;
+    const scale = Math.min(w / 640, h / 360);
+    const dw = 640 * scale;
+    const dh = 360 * scale;
+    const ox = (w - dw) * 0.5;
+    const oy = (h - dh) * 0.5;
 
-    for (const r of rects) {
-      const it = r.item;
-      const isSelected = it.id === state.selectedCategory;
-      if (isSelected) {
-        drawAuroraTile(ctx, r, nowSec, it);
-        continue;
-      }
-      const pad = 4;
-      const x = r.x + pad;
-      const y = r.y + pad;
-      const tw = Math.max(8, r.w - pad * 2);
-      const th = Math.max(8, r.h - pad * 2);
-      const isHover = state.hoveredTile === it.id;
+    if (state.frameImg) {
+      ctx.strokeStyle = p.rule;
+      ctx.lineWidth = 1;
+      ctx.strokeRect(ox, oy, dw, dh);
+      ctx.drawImage(state.frameImg, ox, oy, dw, dh);
+    }
 
-      ctx.save();
+    const t = state.telemetry;
+    const cursors = t && Array.isArray(t.cursors) ? t.cursors : [];
+    ctx.font = '800 11px ' + p.font;
+    for (const c of cursors) {
+      const cx = Math.max(8, Math.min(w - 8, ox + Number(c.x || 0) * scale));
+      const cy = Math.max(8, Math.min(h - 8, oy + Number(c.y || 0) * scale));
+      ctx.fillStyle = c.color && /^#[0-9a-fA-F]{3,8}$/.test(String(c.color)) ? String(c.color) : p.accent;
+      ctx.strokeStyle = p.ink;
+      ctx.lineWidth = 2;
       ctx.beginPath();
-      ctx.roundRect(x, y, tw, th, 9);
-      ctx.fillStyle = isHover ? 'rgba(20, 32, 58, 0.94)' : 'rgba(11, 18, 35, 0.9)';
+      ctx.rect(cx - 5, cy - 5, 10, 10);
       ctx.fill();
-      ctx.strokeStyle = isHover ? it.color : 'rgba(56, 189, 248, 0.16)';
-      ctx.lineWidth = isHover ? 1.4 : 1;
       ctx.stroke();
-      ctx.clip();
 
-      // Left accent bar
-      ctx.fillStyle = it.color;
-      ctx.fillRect(x, y + 10, 3, Math.max(12, th - 20));
+      const lbl = String(c.cursor_id || 'c');
+      const tw = ctx.measureText(lbl).width + 10;
+      ctx.fillStyle = p.ink;
+      ctx.fillRect(cx + 9, cy - 9, tw, 18);
+      ctx.fillStyle = p.paper;
+      ctx.fillText(lbl, cx + 14, cy + 4);
+    }
 
-      ctx.fillStyle = '#dbeafe';
-      ctx.font = '600 12px ' + getComputedStyle(document.documentElement).getPropertyValue('--sans');
-      ctx.fillText(it.label, x + 12, y + 24, Math.max(20, tw - 20));
-
-      ctx.fillStyle = '#f8fafc';
-      ctx.font = '700 26px ' + getComputedStyle(document.documentElement).getPropertyValue('--sans');
-      ctx.fillText(String(it.count), x + 12, y + 54, Math.max(20, tw - 20));
-
-      if (th > 78 && tw > 120) {
-        ctx.fillStyle = 'rgba(142, 164, 200, 0.92)';
-        ctx.font = '10.5px ' + getComputedStyle(document.documentElement).getPropertyValue('--mono');
-        ctx.fillText(it.detail, x + 12, y + th - 14, Math.max(20, tw - 24));
-      }
-      ctx.restore();
+    if (!state.frameImg && cursors.length === 0) {
+      ctx.strokeStyle = p.rule;
+      ctx.lineWidth = 2;
+      ctx.strokeRect(24, 24, w - 48, h - 48);
+      ctx.fillStyle = p.ink;
+      ctx.font = '800 13px ' + p.font;
+      ctx.fillText('Live viewport idle', 40, h / 2 - 6);
+      ctx.fillStyle = p.muted;
+      ctx.font = '400 12px ' + p.font;
+      ctx.fillText('Select Connect to load live CDP frames and cursor telemetry.', 40, h / 2 + 16);
     }
   };
 
-  treemapCanvas.addEventListener('mousemove', (ev) => {
-    const rect = treemapCanvas.getBoundingClientRect();
-    const mx = ev.clientX - rect.left;
-    const my = ev.clientY - rect.top;
-    const hit = state.treemapRects.find((r) => mx >= r.x && mx <= r.x + r.w && my >= r.y && my <= r.y + r.h);
-    state.hoveredTile = hit ? hit.item.id : null;
-    treemapCanvas.style.cursor = hit ? 'pointer' : 'default';
-  });
-  treemapCanvas.addEventListener('click', (ev) => {
-    const rect = treemapCanvas.getBoundingClientRect();
-    const mx = ev.clientX - rect.left;
-    const my = ev.clientY - rect.top;
-    const hit = state.treemapRects.find((r) => mx >= r.x && mx <= r.x + r.w && my >= r.y && my <= r.y + r.h);
-    if (!hit) return;
-    state.selectedCategory = hit.item.id;
-    state.focusedPlane = hit.item.plane;
-    pulseBeams(hit.item.color, 0.9);
-    renderCategories();
-    if (reducedMotion) drawTreemap(performance.now());
-  });
-
-  // ---- 3D Exploded Isometric Midnight-Glass Strata + Cyan/Ultraviolet Neural Light Beams ----
-  const projectIso = (x, y, z, cx, cy, scale) => {
-    const cyaw = Math.cos(state.yaw);
-    const syaw = Math.sin(state.yaw);
-    const rx = x * cyaw - y * syaw;
-    const ry = x * syaw + y * cyaw;
-    return {
-      sx: cx + rx * scale,
-      sy: cy + ry * scale * state.tilt - z * scale,
-    };
-  };
-
-  const drawStrata = (nowMs) => {
-    const {ctx, w, h} = syncCanvas(strataCanvas);
-    const nowSec = nowMs * 0.001;
-    state.beamFlash = Math.max(0, state.beamFlash - 0.018);
-
-    ctx.clearRect(0, 0, w, h);
-    const bg = ctx.createRadialGradient(w * 0.5, h * 0.45, 24, w * 0.5, h * 0.5, Math.max(w, h) * 0.72);
-    bg.addColorStop(0, 'rgba(34, 211, 238, 0.14)');
-    bg.addColorStop(0.45, 'rgba(10, 16, 31, 0.95)');
-    bg.addColorStop(1, '#050811');
-    ctx.fillStyle = bg;
+  const drawTreemap = () => {
+    const canvas = document.getElementById('treemap-canvas');
+    const { ctx, w, h } = sizeCanvas(canvas);
+    if (!ctx) return;
+    const p = palette();
+    ctx.fillStyle = p.paper3;
     ctx.fillRect(0, 0, w, h);
-
-    const cx = w * 0.5;
-    const cy = h * 0.52;
-    const scale = Math.min(w, h) * 0.34;
-    const hw = 0.92;
-    const hd = 0.68;
 
     const t = state.telemetry || {};
-    const cursors = Array.isArray(t.cursors) ? t.cursors : cids.map((id, i) => ({
-      cursor_id: id, label: id, color: i % 2 === 0 ? '#22d3ee' : '#818cf8', x: 300 + i * 180, y: 260, leased: false,
-    }));
-    const tools = state.webmcpTools || [];
-    const cache = t.cache_stats || {};
-    const findings = Number(t.devtools_finding_count || 0);
+    const cats = Array.isArray(t.categories) && t.categories.length >= 5 ? t.categories : null;
+    const sectors = cats ? [
+      { label: String(cats[0].label || 'Cursors'), value: Number(cats[0].count || 0), fill: p.ink, text: p.paper, fig: p.accent2 },
+      { label: String(cats[1].label || 'WebMCP'), value: Number(cats[1].count || 0), fill: p.accent, text: p.accentInk, fig: p.accentInk },
+      { label: String(cats[5] ? cats[5].label : 'Events'), value: Number(cats[5] ? cats[5].count : 0), fill: p.paper2, text: p.ink, fig: p.ink },
+      { label: String(cats[2].label || 'Cache'), value: Number(cats[2].count || 0), fill: p.paper, text: p.ink, fig: p.ink },
+      { label: String(cats[4].label || 'DevTools'), value: Number(cats[4].count || 0), fill: p.accent2, text: p.ink, fig: p.ink },
+    ] : [
+      { label: 'Cursors', value: Number(t.cursor_count || 0), fill: p.ink, text: p.paper, fig: p.accent2 },
+      { label: 'WebMCP Tools', value: Number(t.webmcp_count || state.tools.length), fill: p.accent, text: p.accentInk, fig: p.accentInk },
+      { label: 'AG-UI Events', value: Number(t.recent_event_count || state.events.length), fill: p.paper2, text: p.ink, fig: p.ink },
+      { label: 'DOM Regions', value: Number(t.dom_region_count || 0), fill: p.paper, text: p.ink, fig: p.ink },
+      { label: 'DevTools', value: Number(t.devtools_finding_count || 0), fill: p.accent2, text: p.ink, fig: p.ink },
+    ];
+    const weights = sectors.map((s) => Math.max(1, s.value));
+    const total = weights.reduce((a, b) => a + b, 0);
+    const pad = 16;
+    const innerW = w - pad * 2;
+    const innerH = h - pad * 2;
+    const topSum = weights[0] + weights[1];
+    const splitY = Math.max(110, Math.min(innerH - 110, Math.round(innerH * (topSum / total))));
+    const topW1 = Math.max(120, Math.min(innerW - 120, Math.round(innerW * (weights[0] / topSum))));
+    const botSum = weights[2] + weights[3] + weights[4];
+    const botW1 = Math.max(90, Math.round(innerW * (weights[2] / botSum)));
+    const botW2 = Math.max(90, Math.round(innerW * (weights[3] / botSum)));
+    const botW3 = innerW - botW1 - botW2;
 
-    const planeDefs = [
-      {idx: 2, z: -0.62, title: 'DOM / DevTools / Network', color: '#14b8a6', badge: findings + ' findings · cache ' + (cache.entries || 0), catId: 'devtools'},
-      {idx: 1, z: 0.0, title: 'WebMCP & Smart-Act', color: '#a855f7', badge: tools.length + ' tools · ' + (cache.total_hits || 0) + ' hits', catId: 'webmcp'},
-      {idx: 0, z: 0.62, title: 'Swarm & Cursors', color: '#22d3ee', badge: cursors.length + ' cursors' + (state.takeover ? ' · HUMAN' : ''), catId: 'cursors'},
+    const rects = [
+      { x: pad, y: pad, w: topW1, h: splitY, s: sectors[0] },
+      { x: pad + topW1, y: pad, w: innerW - topW1, h: splitY, s: sectors[1] },
+      { x: pad, y: pad + splitY, w: botW1, h: innerH - splitY, s: sectors[2] },
+      { x: pad + botW1, y: pad + splitY, w: botW2, h: innerH - splitY, s: sectors[3] },
+      { x: pad + botW1 + botW2, y: pad + splitY, w: Math.max(60, botW3), h: innerH - splitY, s: sectors[4] },
     ];
 
-    const beamAnchors = [
-      {x: -0.58, y: -0.36, c: '#22d3ee'},
-      {x: 0.58, y: -0.34, c: '#818cf8'},
-      {x: -0.52, y: 0.42, c: '#a855f7'},
-      {x: 0.54, y: 0.40, c: '#14b8a6'},
-      {x: 0.02, y: -0.04, c: state.beamColor},
+    for (const r of rects) {
+      ctx.fillStyle = r.s.fill;
+      ctx.fillRect(r.x, r.y, r.w, r.h);
+      ctx.strokeStyle = p.ink;
+      ctx.lineWidth = 2;
+      ctx.strokeRect(r.x, r.y, r.w, r.h);
+
+      ctx.fillStyle = r.s.text;
+      ctx.font = '500 12px ' + p.font;
+      ctx.fillText(r.s.label, r.x + 14, r.y + 26);
+
+      ctx.fillStyle = r.s.fig;
+      ctx.font = '800 32px ' + p.font;
+      ctx.fillText(state.telemetry ? String(r.s.value) : '--', r.x + 14, r.y + 68);
+    }
+  };
+
+  const drawStrata = () => {
+    const canvas = document.getElementById('strata-canvas');
+    const { ctx, w, h } = sizeCanvas(canvas);
+    if (!ctx) return;
+    const p = palette();
+    ctx.fillStyle = p.paper3;
+    ctx.fillRect(0, 0, w, h);
+
+    const t = state.telemetry || {};
+    const paused = Boolean(t.pause_state && t.pause_state.paused);
+    const layers = [
+      { name: 'DOM & AX', detail: (t.cursor_count || 0) + ' cursors', fill: p.paper, text: p.ink, stroke: p.ink },
+      { name: 'WebMCP', detail: state.tools.length + ' tools', fill: p.accent, text: p.accentInk, stroke: p.ink },
+      { name: 'Swarm Bus', detail: (t.recent_event_count || state.events.length) + ' events', fill: p.paper2, text: p.ink, stroke: p.ink },
+      { name: 'Pawl Gate', detail: paused ? 'Paused' : 'Open', fill: paused ? p.accent2 : p.ink, text: paused ? p.ink : p.paper, stroke: p.ink },
     ];
+    const yaw = state.strata.yaw;
+    const pitch = state.strata.pitch;
+    const cosY = Math.cos(yaw);
+    const sinY = Math.sin(yaw);
+    const proj = (x, y, z) => ({
+      x: w * 0.5 + (x * cosY - y * sinY) * 1.0,
+      y: h * 0.51 + (x * sinY + y * cosY) * (pitch * 0.72) - z,
+    });
+    const hw = Math.min(130, w * 0.22);
+    const hd = Math.min(68, h * 0.16);
 
-    const drawBeamsBetween = (zBot, zTop) => {
-      const flash = state.beamFlash;
-      for (let i = 0; i < beamAnchors.length; i++) {
-        const a = beamAnchors[i];
-        const p0 = projectIso(a.x, a.y, zBot, cx, cy, scale);
-        const p1 = projectIso(a.x, a.y, zTop, cx, cy, scale);
-        const wob = Math.sin(nowSec * 2.0 + i * 1.35) * 16;
-        const c0x = p0.sx + wob;
-        const c0y = p0.sy - (p0.sy - p1.sy) * 0.34;
-        const c1x = p1.sx - wob;
-        const c1y = p1.sy + (p0.sy - p1.sy) * 0.34;
-
-        // Soft neural beam halo
-        ctx.beginPath();
-        ctx.moveTo(p0.sx, p0.sy);
-        ctx.bezierCurveTo(c0x, c0y, c1x, c1y, p1.sx, p1.sy);
-        ctx.strokeStyle = flash > 0.12 ? state.beamColor : a.c;
-        ctx.globalAlpha = 0.16 + flash * 0.36;
-        ctx.lineWidth = 6 + flash * 5;
-        ctx.stroke();
-
-        // Crisp electric core
-        ctx.beginPath();
-        ctx.moveTo(p0.sx, p0.sy);
-        ctx.bezierCurveTo(c0x, c0y, c1x, c1y, p1.sx, p1.sy);
-        ctx.globalAlpha = 0.72 + flash * 0.28;
-        ctx.lineWidth = 1.6 + flash * 1.3;
-        ctx.stroke();
-
-        // Traveling photon pulse
-        const u = (nowSec * 0.65 + i * 0.21) % 1;
-        const iu = 1 - u;
-        const bx = iu * iu * iu * p0.sx + 3 * iu * iu * u * c0x + 3 * iu * u * u * c1x + u * u * u * p1.sx;
-        const by = iu * iu * iu * p0.sy + 3 * iu * iu * u * c0y + 3 * iu * u * u * c1y + u * u * u * p1.sy;
-        ctx.globalAlpha = 1;
-        const bgd = ctx.createRadialGradient(bx, by, 0, bx, by, 7 + flash * 6);
-        bgd.addColorStop(0, '#f0f9ff');
-        bgd.addColorStop(0.42, flash > 0.12 ? state.beamColor : a.c);
-        bgd.addColorStop(1, 'rgba(0,0,0,0)');
-        ctx.fillStyle = bgd;
-        ctx.beginPath();
-        ctx.arc(bx, by, 7 + flash * 6, 0, Math.PI * 2);
-        ctx.fill();
-      }
-      ctx.globalAlpha = 1;
-    };
-
-    const drawPlane = (p) => {
-      const focused = state.focusedPlane === p.idx;
-      const zOff = focused ? p.z + 0.04 : p.z;
-      const corners = [
-        projectIso(-hw, -hd, zOff, cx, cy, scale),
-        projectIso(hw, -hd, zOff, cx, cy, scale),
-        projectIso(hw, hd, zOff, cx, cy, scale),
-        projectIso(-hw, hd, zOff, cx, cy, scale),
-      ];
-      state.strataPlanes.push({idx: p.idx, catId: p.catId, corners});
-
-      // Midnight glass slab
+    layers.forEach((layer, idx) => {
+      const z = (idx - 1.5) * 82;
+      const pts = [proj(-hw, -hd, z), proj(hw, -hd, z), proj(hw, hd, z), proj(-hw, hd, z)];
       ctx.beginPath();
-      ctx.moveTo(corners[0].sx, corners[0].sy);
-      for (let i = 1; i < 4; i++) ctx.lineTo(corners[i].sx, corners[i].sy);
+      ctx.moveTo(pts[0].x, pts[0].y);
+      ctx.lineTo(pts[1].x, pts[1].y);
+      ctx.lineTo(pts[2].x, pts[2].y);
+      ctx.lineTo(pts[3].x, pts[3].y);
       ctx.closePath();
-
-      const pg = ctx.createLinearGradient(corners[0].sx, corners[0].sy, corners[2].sx, corners[2].sy);
-      pg.addColorStop(0, focused ? 'rgba(18, 34, 62, 0.86)' : 'rgba(10, 16, 31, 0.76)');
-      pg.addColorStop(1, 'rgba(7, 11, 22, 0.84)');
-      ctx.fillStyle = pg;
+      ctx.fillStyle = layer.fill;
       ctx.fill();
-
-      // Inner icy-cyan lattice
-      ctx.save();
-      ctx.clip();
-      ctx.strokeStyle = focused ? 'rgba(34, 211, 238, 0.24)' : 'rgba(56, 189, 248, 0.08)';
-      ctx.lineWidth = 1;
-      for (let g = -0.6; g <= 0.65; g += 0.3) {
-        const a = projectIso(g, -hd, zOff, cx, cy, scale);
-        const b = projectIso(g, hd, zOff, cx, cy, scale);
-        ctx.beginPath(); ctx.moveTo(a.sx, a.sy); ctx.lineTo(b.sx, b.sy); ctx.stroke();
-      }
-      for (let g = -0.45; g <= 0.45; g += 0.3) {
-        const a = projectIso(-hw, g, zOff, cx, cy, scale);
-        const b = projectIso(hw, g, zOff, cx, cy, scale);
-        ctx.beginPath(); ctx.moveTo(a.sx, a.sy); ctx.lineTo(b.sx, b.sy); ctx.stroke();
-      }
-      ctx.restore();
-
-      // Rim glow
-      ctx.strokeStyle = focused ? p.color : 'rgba(56, 189, 248, 0.24)';
-      ctx.lineWidth = focused ? 2 : 1.1;
-      ctx.beginPath();
-      ctx.moveTo(corners[0].sx, corners[0].sy);
-      for (let i = 1; i < 4; i++) ctx.lineTo(corners[i].sx, corners[i].sy);
-      ctx.closePath();
+      ctx.strokeStyle = layer.stroke;
+      ctx.lineWidth = 2;
       ctx.stroke();
 
-      // Plane content nodes
-      if (p.idx === 0) {
-        cursors.slice(0, 12).forEach((cur, i) => {
-          const lx = -0.62 + ((i % 4) * 0.42);
-          const ly = -0.3 + Math.floor(i / 4) * 0.34;
-          const pt = projectIso(lx, ly, zOff, cx, cy, scale);
-          const cc = String(cur.color || (i % 2 ? '#818cf8' : '#22d3ee'));
-          if (cur.leased) {
-            ctx.strokeStyle = 'rgba(165, 243, 252, 0.65)';
-            ctx.lineWidth = 1;
-            ctx.beginPath(); ctx.arc(pt.sx, pt.sy, 11 + Math.sin(nowSec * 3 + i) * 2, 0, Math.PI * 2); ctx.stroke();
-          }
-          ctx.fillStyle = cc;
-          ctx.beginPath(); ctx.arc(pt.sx, pt.sy, 5.5, 0, Math.PI * 2); ctx.fill();
-          ctx.fillStyle = '#f0f9ff';
-          ctx.font = '10px ' + getComputedStyle(document.documentElement).getPropertyValue('--mono');
-          ctx.fillText(String(cur.label || cur.cursor_id), pt.sx + 8, pt.sy + 3);
-        });
-        if (state.takeover) {
-          const bp = projectIso(0, 0, zOff, cx, cy, scale);
-          ctx.strokeStyle = 'rgba(245, 158, 11, 0.88)';
-          ctx.lineWidth = 1.6;
-          ctx.beginPath(); ctx.arc(bp.sx, bp.sy, 22 + Math.sin(nowSec * 4) * 3, 0, Math.PI * 2); ctx.stroke();
-        }
-      } else if (p.idx === 1) {
-        const nodeCount = Math.max(1, Math.min(10, tools.length || 0));
-        for (let i = 0; i < nodeCount; i++) {
-          const tool = tools[i];
-          const lx = -0.56 + ((i % 4) * 0.38);
-          const ly = -0.22 + Math.floor(i / 4) * 0.32;
-          const pt = projectIso(lx, ly, zOff, cx, cy, scale);
-          ctx.fillStyle = tool ? '#a855f7' : 'rgba(129, 140, 248, 0.5)';
-          ctx.beginPath(); ctx.arc(pt.sx, pt.sy, 5, 0, Math.PI * 2); ctx.fill();
-          ctx.fillStyle = '#e0e7ff';
-          ctx.font = '10px ' + getComputedStyle(document.documentElement).getPropertyValue('--mono');
-          ctx.fillText(tool ? String(tool.name).slice(0, 12) : 'awaiting tools', pt.sx + 8, pt.sy + 3);
-        }
-        if (state.lastActTarget) {
-          const ap = projectIso(0.18, 0.36, zOff, cx, cy, scale);
-          ctx.fillStyle = '#22d3ee';
-          ctx.font = '10px ' + getComputedStyle(document.documentElement).getPropertyValue('--mono');
-          ctx.fillText('act: ' + state.lastActTarget.slice(0, 16), ap.sx - 24, ap.sy);
-        }
-      } else {
-        const domNodes = [
-          {x: -0.45, y: -0.15, lbl: 'DOM/AX: ' + (t.dom_region_count || 0), c: '#14b8a6'},
-          {x: 0.25, y: -0.15, lbl: 'Findings: ' + findings, c: '#f59e0b'},
-          {x: -0.12, y: 0.24, lbl: 'Events: ' + (t.recent_event_count || state.eventCount), c: '#818cf8'},
-        ];
-        for (const dn of domNodes) {
-          const pt = projectIso(dn.x, dn.y, zOff, cx, cy, scale);
-          ctx.fillStyle = dn.c;
-          ctx.beginPath(); ctx.arc(pt.sx, pt.sy, 4.5, 0, Math.PI * 2); ctx.fill();
-          ctx.fillStyle = '#ccfbf1';
-          ctx.font = '10px ' + getComputedStyle(document.documentElement).getPropertyValue('--mono');
-          ctx.fillText(dn.lbl, pt.sx + 8, pt.sy + 3);
-        }
-      }
+      const mid = proj(0, 0, z);
+      ctx.fillStyle = layer.text;
+      ctx.font = '800 13px ' + p.font;
+      ctx.textAlign = 'center';
+      ctx.fillText(layer.name, mid.x, mid.y - 2);
+      ctx.font = '500 11px ' + p.font;
+      ctx.fillText(state.telemetry ? layer.detail : '--', mid.x, mid.y + 15);
+      ctx.textAlign = 'left';
+    });
 
-      // Plane floating label
-      const lblPt = corners[3];
-      ctx.fillStyle = focused ? '#f0f9ff' : '#cbd5e1';
-      ctx.font = '600 12px ' + getComputedStyle(document.documentElement).getPropertyValue('--sans');
-      ctx.fillText(p.title, lblPt.sx + 8, lblPt.sy - 6);
-      ctx.fillStyle = p.color;
-      ctx.font = '10px ' + getComputedStyle(document.documentElement).getPropertyValue('--mono');
-      ctx.fillText(p.badge, corners[1].sx - 125, corners[1].sy + 18);
-    };
-
-    state.strataPlanes = [];
-    drawPlane(planeDefs[0]);
-    drawBeamsBetween(-0.62, 0.0);
-    drawPlane(planeDefs[1]);
-    drawBeamsBetween(0.0, 0.62);
-    drawPlane(planeDefs[2]);
+    stageReadout.textContent = 'yaw ' + state.strata.yaw.toFixed(2) + ' rad';
   };
 
-  const pointInPoly = (px, py, pts) => {
-    let inside = false;
-    for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
-      const xi = pts[i].sx; const yi = pts[i].sy;
-      const xj = pts[j].sx; const yj = pts[j].sy;
-      const intersect = ((yi > py) !== (yj > py)) && (px < ((xj - xi) * (py - yi)) / ((yj - yi) || 1e-6) + xi);
-      if (intersect) inside = !inside;
+  const renderActiveView = () => {
+    if (state.view === 'viewport') {
+      stageTitle.textContent = 'Viewport';
+      stageNote.textContent = 'Click to send input, Shift+click for bubble';
+      stageReadout.textContent = '640 x 360';
+      drawViewport();
+    } else if (state.view === 'map') {
+      stageTitle.textContent = '2D Map';
+      stageNote.textContent = 'Proportional counts from live telemetry';
+      stageReadout.textContent = state.telemetry ? 'Live totals' : 'Waiting for data';
+      drawTreemap();
+    } else {
+      stageTitle.textContent = '3D Strata';
+      stageNote.textContent = 'Drag canvas to orbit layers';
+      drawStrata();
     }
-    return inside;
   };
 
-  strataCanvas.addEventListener('pointerdown', (ev) => {
-    state.dragging = true;
-    state.dragX = ev.clientX;
-    state.dragY = ev.clientY;
-    strataCanvas.setPointerCapture(ev.pointerId);
-  });
-  strataCanvas.addEventListener('pointermove', (ev) => {
-    if (!state.dragging) return;
-    const dx = ev.clientX - state.dragX;
-    const dy = ev.clientY - state.dragY;
-    state.dragX = ev.clientX;
-    state.dragY = ev.clientY;
-    state.yaw = Math.min(1.15, Math.max(-0.25, state.yaw + dx * 0.005));
-    state.tilt = Math.min(0.85, Math.max(0.28, state.tilt + dy * 0.003));
-    if (reducedMotion) drawStrata(performance.now());
-  });
-  strataCanvas.addEventListener('pointerup', (ev) => {
-    state.dragging = false;
-    const rect = strataCanvas.getBoundingClientRect();
-    const px = ev.clientX - rect.left;
-    const py = ev.clientY - rect.top;
-    for (let i = state.strataPlanes.length - 1; i >= 0; i--) {
-      const pl = state.strataPlanes[i];
-      if (pointInPoly(px, py, pl.corners)) {
-        state.focusedPlane = pl.idx;
-        state.selectedCategory = pl.catId;
-        pulseBeams('#818cf8', 0.85);
-        renderCategories();
-        if (reducedMotion) drawStrata(performance.now());
-        break;
-      }
+  const stopStrataLoop = () => {
+    if (state.strata.raf !== null) {
+      cancelAnimationFrame(state.strata.raf);
+      state.strata.raf = null;
     }
+  };
+
+  const tickStrata = () => {
+    if (state.view !== 'strata' || state.strata.paused || prefersReduced) {
+      stopStrataLoop();
+      return;
+    }
+    if (!state.strata.dragging) {
+      state.strata.yaw += 0.004;
+      drawStrata();
+    }
+    state.strata.raf = requestAnimationFrame(tickStrata);
+  };
+
+  const setView = (view, pushUrl) => {
+    if (view !== 'viewport' && view !== 'map' && view !== 'strata') view = 'viewport';
+    state.view = view;
+    document.querySelectorAll('button[data-view]').forEach((b) => {
+      const active = b.dataset.view === view ? 'true' : 'false';
+      b.setAttribute('aria-pressed', active);
+      b.setAttribute('aria-selected', active);
+    });
+    document.getElementById('pane-viewport').hidden = view !== 'viewport';
+    document.getElementById('pane-map').hidden = view !== 'map';
+    document.getElementById('pane-strata').hidden = view !== 'strata';
+    refreshFrameBtn.hidden = view !== 'viewport';
+    motionToggle.hidden = view !== 'strata';
+    strataReset.hidden = view !== 'strata';
+    if (pushUrl && window.history && window.history.replaceState) {
+      const u = new URL(window.location.href);
+      u.searchParams.set('view', view);
+      window.history.replaceState({}, '', u.toString());
+    }
+    stopStrataLoop();
+    renderActiveView();
+    if (view === 'strata' && !state.strata.paused && !prefersReduced) {
+      state.strata.raf = requestAnimationFrame(tickStrata);
+    }
+  };
+
+  const setMode = (mode) => {
+    if (mode !== 'swarm' && mode !== 'webmcp' && mode !== 'devtools') mode = 'swarm';
+    state.mode = mode;
+    document.querySelectorAll('button[data-mode]').forEach((b) => {
+      b.setAttribute('aria-pressed', b.dataset.mode === mode ? 'true' : 'false');
+    });
+    const labels = { swarm: 'Swarm & Act', webmcp: 'WebMCP', devtools: 'DevTools' };
+    modeSummary.textContent = 'Active panel: ' + labels[mode];
+  };
+
+  document.querySelectorAll('button[data-view]').forEach((b) => {
+    b.addEventListener('click', () => setView(b.dataset.view, true));
+  });
+  document.querySelectorAll('button[data-mode]').forEach((b) => {
+    b.addEventListener('click', () => setMode(b.dataset.mode));
   });
 
-  // ---- AG-UI 1.0 Streaming Fetch SSE (uses Authorization: Bearer header, never URL tokens) ----
-  const handleSsePayload = (rawData) => {
-    state.eventCount += 1;
-    state.eventTimestamps.push(Date.now());
-    let summary = rawData;
-    let color = '#22d3ee';
-    let kind = 'agui';
+  motionToggle.addEventListener('click', () => {
+    state.strata.paused = !state.strata.paused;
+    motionToggle.setAttribute('aria-pressed', state.strata.paused ? 'true' : 'false');
+    motionToggle.textContent = state.strata.paused ? 'Resume motion' : 'Pause motion';
+    if (state.strata.paused) stopStrataLoop();
+    else if (state.view === 'strata' && !prefersReduced) tickStrata();
+  });
+
+  strataReset.addEventListener('click', () => {
+    state.strata.yaw = 0.58;
+    state.strata.pitch = 0.42;
+    drawStrata();
+  });
+
+  const strataCanvas = document.getElementById('strata-canvas');
+  strataCanvas.addEventListener('pointerdown', (e) => {
+    state.strata.dragging = true;
+    state.strata.lastX = e.clientX;
+    state.strata.lastY = e.clientY;
+    strataCanvas.setPointerCapture(e.pointerId);
+  });
+  strataCanvas.addEventListener('pointermove', (e) => {
+    if (!state.strata.dragging) return;
+    const dx = e.clientX - state.strata.lastX;
+    const dy = e.clientY - state.strata.lastY;
+    state.strata.lastX = e.clientX;
+    state.strata.lastY = e.clientY;
+    state.strata.yaw += dx * 0.01;
+    state.strata.pitch = Math.max(0.18, Math.min(0.85, state.strata.pitch + dy * 0.006));
+    drawStrata();
+  });
+  const endDrag = () => { state.strata.dragging = false; };
+  strataCanvas.addEventListener('pointerup', endDrag);
+  strataCanvas.addEventListener('pointercancel', endDrag);
+
+  const postCtrl = async (path, body) => {
+    const r = await fetch(path, {
+      method: 'POST',
+      headers: jsonHdrs(),
+      body: JSON.stringify(body || {}),
+    });
+    let raw = null;
+    try { raw = await r.json(); } catch (_) {}
+    const inner = raw && raw.result && typeof raw.result === 'object' ? raw.result : raw;
+    return { status: r.status, ok: r.ok, raw, inner };
+  };
+
+  const viewportCanvas = document.getElementById('viewport-canvas');
+  viewportCanvas.addEventListener('click', async (e) => {
+    const rect = viewportCanvas.getBoundingClientRect();
+    const scale = Math.min(Math.max(1, rect.width) / 640, Math.max(1, rect.height) / 360);
+    const ox = (rect.width - 640 * scale) * 0.5;
+    const oy = (rect.height - 360 * scale) * 0.5;
+    const x = Math.max(0, Math.min(640, Math.round((e.clientX - rect.left - ox) / scale)));
+    const y = Math.max(0, Math.min(360, Math.round((e.clientY - rect.top - oy) / scale)));
     try {
-      const parsed = JSON.parse(rawData);
-      const type = parsed.type || parsed.event || 'EVENT';
-      const name = parsed.name || parsed.toolCallName || parsed.message || '';
-      summary = type + (name ? ' · ' + name : '');
-      if (String(type).includes('ERROR')) { color = '#f43f5e'; kind = 'alert'; }
-      else if (String(type).includes('TOOL')) { color = '#14b8a6'; }
-      else if (String(type).includes('CUSTOM')) { color = '#a855f7'; }
+      const res = await postCtrl('/control/input', { type: e.shiftKey ? 'move' : 'click', x, y, bubble_radius: 96 });
+      const d = res.inner || {};
+      const ok = res.ok && d.ok !== false;
+      setStatus((e.shiftKey ? 'Bubble moved to ' : 'Input click at ') + x + ', ' + y + '.', ok ? 'ok' : 'error');
+      if (ok) await fetchTelemetry();
+    } catch (_) {
+      setStatus('Viewport input request failed.', 'error');
+    }
+  });
+
+  const fetchTelemetry = async () => {
+    try {
+      const r = await fetch('/control/telemetry', {method: 'GET', headers: authHdrs()});
+      if (r.status === 401) {
+        setConn('error', 'Auth required', 'HTTP 401 on /control/telemetry');
+        return false;
+      }
+      if (!r.ok) {
+        setConn('error', 'Error', 'HTTP ' + r.status + ' on /control/telemetry');
+        return false;
+      }
+      const data = await r.json();
+      state.telemetry = data;
+      if (Array.isArray(data.webmcp_tools)) {
+        state.tools = data.webmcp_tools;
+        state.webmcpNote = 'No WebMCP tools discovered on the active page.';
+        renderTools();
+      }
+      state.connected = true;
+      setConn('live', 'Live', 'Bearer header active');
+      renderTelemetry();
+      renderActiveView();
+      return true;
+    } catch (_) {
+      setConn('error', 'Offline', 'Could not reach /control/telemetry');
+      return false;
+    }
+  };
+
+  const fetchFrame = async () => {
+    try {
+      const cid = (state.telemetry && Array.isArray(state.telemetry.cursors) && state.telemetry.cursors[0] && state.telemetry.cursors[0].cursor_id)
+        ? String(state.telemetry.cursors[0].cursor_id)
+        : String((bootCfg.cursors && bootCfg.cursors[0]) || 'c1');
+      const r = await fetch('/stream/' + encodeURIComponent(cid), {method: 'GET', headers: authHdrs()});
+      if (!r.ok) return;
+      const ct = r.headers.get('content-type') || '';
+      if (!ct.startsWith('image/')) return;
+      const blob = await r.blob();
+      const nextUrl = URL.createObjectURL(blob);
+      const img = new Image();
+      img.onload = () => {
+        if (state.frameUrl) URL.revokeObjectURL(state.frameUrl);
+        state.frameUrl = nextUrl;
+        state.frameImg = img;
+        if (state.view === 'viewport') drawViewport();
+      };
+      img.onerror = () => { URL.revokeObjectURL(nextUrl); };
+      img.src = nextUrl;
     } catch (_) {}
-    addLog(summary, kind);
-    pulseBeams(color, 1.0);
-    renderHero();
-    renderCategories();
   };
 
-  let sseReconnectTimer = null;
-  const connectSse = async () => {
-    if (sseReconnectTimer) { clearTimeout(sseReconnectTimer); sseReconnectTimer = null; }
+  const fetchWebMcp = async () => {
     try {
-      const r = await fetch('/events?format=ag-ui', {
-        headers: Object.assign({'Accept': 'text/event-stream'}, authHdrs()),
-        cache: 'no-store',
-      });
-      if (!r.ok || !r.body || typeof r.body.getReader !== 'function') {
-        state.sseState = 'reconnecting';
-        sseStateEl.textContent = r.status === 401 ? 'unauthorized' : 'reconnecting';
-        sseDot.className = 'sse-dot err';
-        sseReconnectTimer = setTimeout(connectSse, r.status === 401 ? 5000 : 2000);
+      const r = await fetch('/control/webmcp', {method: 'GET', headers: authHdrs()});
+      if (!r.ok) {
+        state.tools = [];
+        state.webmcpNote = 'WebMCP unavailable (HTTP ' + r.status + ').';
+        renderTools();
         return;
       }
-      state.sseState = 'live';
-      sseStateEl.textContent = 'live';
-      sseDot.className = 'sse-dot live';
-      const reader = r.body.getReader();
-      const decoder = new TextDecoder();
-      let buf = '';
-      let dataLines = [];
-      const flushEvent = () => {
-        if (dataLines.length > 0) {
-          handleSsePayload(dataLines.join('\n'));
-          dataLines = [];
-        }
-      };
-      while (true) {
-        const chunk = await reader.read();
-        if (chunk.done) break;
-        buf += decoder.decode(chunk.value, {stream: true});
-        let nl;
-        while ((nl = buf.indexOf('\n')) >= 0) {
-          const line = buf.slice(0, nl).replace(/\r$/, '');
-          buf = buf.slice(nl + 1);
-          if (line === '') {
-            flushEvent();
-          } else if (line.startsWith('data:')) {
-            dataLines.push(line.slice(5).trimStart());
+      const data = await r.json();
+      if (Array.isArray(data.tools)) {
+        state.tools = data.tools;
+        state.webmcpNote = 'No WebMCP tools discovered on the active page.';
+      } else {
+        state.tools = [];
+        state.webmcpNote = 'No WebMCP tools array in response.';
+      }
+      renderTools();
+    } catch (_) {
+      state.tools = [];
+      state.webmcpNote = 'WebMCP scan failed.';
+      renderTools();
+    }
+  };
+
+  const fetchRecentEvents = async () => {
+    try {
+      const r = await fetch('/events/recent', {method: 'GET', headers: authHdrs()});
+      if (!r.ok) return;
+      const data = await r.json();
+      const list = Array.isArray(data) ? data : (data && Array.isArray(data.events) ? data.events : []);
+      if (!list.length) return;
+      state.events = list.slice(-40).reverse().map((ev, idx) => ({
+        seq: formatTs(ev.ts || ev.timestamp_ms || ev.timestamp || ev.seq || (idx + 1)),
+        name: String(ev.type || ev.kind || ev.name || 'event'),
+        detail: formatDetail(ev.payload || ev.payload_json || ev.data || ''),
+      }));
+      renderEvents();
+    } catch (_) {}
+  };
+
+  const runWebMcpTool = async (name, btn) => {
+    if (!name) return;
+    btn.disabled = true;
+    btn.setAttribute('aria-busy', 'true');
+    try {
+      const res = await postCtrl('/control/webmcp', { action: 'call', name, tool_name: name, arguments: {} });
+      const inner = res.inner || {};
+      const blocked = Boolean(inner.blocked_by_policy || inner.reason === 'policy_blocked');
+      const ok = res.ok && inner.ok !== false && !blocked;
+      const label = blocked ? 'Blocked by policy: ' + name : ('WebMCP ' + name + ' HTTP ' + res.status);
+      setStatus(label, ok ? 'ok' : 'error');
+      await fetchTelemetry();
+      await fetchRecentEvents();
+    } catch (_) {
+      setStatus('WebMCP request failed for ' + name + '.', 'error');
+    } finally {
+      btn.disabled = false;
+      btn.removeAttribute('aria-busy');
+    }
+  };
+
+  const runSmartAct = async () => {
+    const cmd = smartEl.value.trim();
+    if (!cmd) {
+      setStatus('Enter a command before running.', 'error');
+      return;
+    }
+    smartBtn.disabled = true;
+    smartBtn.setAttribute('aria-busy', 'true');
+    try {
+      const cid = (state.telemetry && Array.isArray(state.telemetry.cursors) && state.telemetry.cursors[0] && state.telemetry.cursors[0].cursor_id)
+        ? String(state.telemetry.cursors[0].cursor_id)
+        : String((bootCfg.cursors && bootCfg.cursors[0]) || 'c1');
+      const res = await postCtrl('/control/act', {
+        cursor_id: cid,
+        intent: cmd,
+        verify_visual: true,
+        use_cache: true,
+      });
+      const d = res.inner || {};
+      const blocked = Boolean(d.blocked_by_policy || d.reason === 'policy_blocked');
+      const target = d.target && d.target.label ? String(d.target.label) : cmd;
+      const ssim = d.visual_critic && d.visual_critic.ssim !== undefined ? (' ssim=' + Number(d.visual_critic.ssim).toFixed(2)) : '';
+      const ok = res.ok && d.ok !== false && !blocked;
+      setStatus((blocked ? 'Blocked: ' : 'Action: ') + target + ssim + ' (HTTP ' + res.status + ')', ok ? 'ok' : 'error');
+      await fetchTelemetry();
+      await fetchRecentEvents();
+    } catch (_) {
+      setStatus('Command request failed.', 'error');
+    } finally {
+      smartBtn.disabled = false;
+      smartBtn.removeAttribute('aria-busy');
+    }
+  };
+
+  const connectAgUi = async () => {
+    if (state.abort) state.abort.abort();
+    const ctrl = new AbortController();
+    state.abort = ctrl;
+    connectBtn.disabled = true;
+    connectBtn.setAttribute('aria-busy', 'true');
+    setConn('idle', 'Connecting', 'Checking /control/telemetry');
+
+    const okTel = await fetchTelemetry();
+    if (!okTel) {
+      connectBtn.disabled = false;
+      connectBtn.removeAttribute('aria-busy');
+      return;
+    }
+    await fetchFrame();
+    await fetchWebMcp();
+    await fetchRecentEvents();
+    connectBtn.disabled = false;
+    connectBtn.removeAttribute('aria-busy');
+
+    if (state.pollTimer) clearInterval(state.pollTimer);
+    state.pollTimer = setInterval(() => {
+      if (state.connected) {
+        fetchTelemetry();
+        fetchRecentEvents();
+        if (state.view === 'viewport') fetchFrame();
+      }
+    }, 3000);
+
+    try {
+      const resp = await fetch('/events?format=ag-ui', {
+        method: 'GET',
+        headers: authHdrs(),
+        signal: ctrl.signal,
+      });
+      if (!resp.ok || !resp.body) {
+        pushEvent('--', 'ag-ui.error', 'HTTP ' + resp.status);
+      } else {
+        const reader = resp.body.getReader();
+        const dec = new TextDecoder();
+        let buf = '';
+        while (true) {
+          const chunk = await reader.read();
+          if (chunk.done) break;
+          buf += dec.decode(chunk.value, { stream: true });
+          const frames = buf.split('\n\n');
+          buf = frames.pop() || '';
+          for (const frame of frames) {
+            const line = frame.split('\n').find((l) => l.startsWith('data:'));
+            if (!line) continue;
+            const raw = line.slice(5).trim();
+            if (!raw || raw === '[DONE]') continue;
+            try {
+              const ev = JSON.parse(raw);
+              const detail = ev.value ? formatDetail(ev.value) : (ev.snapshot ? formatDetail(ev.snapshot) : '');
+              pushEvent(formatTs(ev.timestamp || ev.seq || state.events.length + 1), ev.name || ev.type || 'EVENT', detail);
+              if (ev.name === 'psycursis.webmcp' && ev.value && Array.isArray(ev.value.tools)) {
+                state.tools = ev.value.tools;
+                renderTools();
+              }
+            } catch (_) {}
           }
         }
       }
-      flushEvent();
-    } catch (_) {
-      // fall through to reconnect
+    } catch (err) {
+      if (err && err.name !== 'AbortError') {
+        pushEvent('--', 'ag-ui.error', 'Stream interrupted');
+      }
+    } finally {
+      connectBtn.disabled = false;
+      connectBtn.removeAttribute('aria-busy');
     }
-    state.sseState = 'reconnecting';
-    sseStateEl.textContent = 'reconnecting';
-    sseDot.className = 'sse-dot err';
-    sseReconnectTimer = setTimeout(connectSse, 2000);
   };
 
-  // ---- Animation Loop ----
-  const tick = (nowMs) => {
-    drawOrb(nowMs);
-    if (state.view === 'map') drawTreemap(nowMs);
-    else if (state.view === 'strata') drawStrata(nowMs);
-    if (!reducedMotion) requestAnimationFrame(tick);
-  };
+  pauseBtn.addEventListener('click', async () => {
+    const isPaused = Boolean(state.telemetry && state.telemetry.pause_state && state.telemetry.pause_state.paused);
+    const ep = isPaused ? '/control/resume' : '/control/pause';
+    pauseBtn.disabled = true;
+    try {
+      const res = await postCtrl(ep, {});
+      if (res.ok) {
+        setStatus(isPaused ? 'Swarm resumed.' : 'Swarm paused.', 'ok');
+        await fetchTelemetry();
+      } else {
+        setStatus('Gate toggle failed: HTTP ' + res.status, 'error');
+      }
+    } catch (_) {
+      setStatus('Gate toggle request failed.', 'error');
+    } finally {
+      pauseBtn.disabled = false;
+    }
+  });
 
-  // ---- Public Showcase / Test Helper ----
+  connectBtn.addEventListener('click', connectAgUi);
+  refreshFrameBtn.addEventListener('click', fetchFrame);
+  document.getElementById('telemetry-refresh-btn').addEventListener('click', fetchTelemetry);
+  document.getElementById('webmcp-refresh-btn').addEventListener('click', fetchWebMcp);
+  document.getElementById('log-clear-btn').addEventListener('click', () => {
+    state.events = [];
+    renderEvents();
+  });
+  smartBtn.addEventListener('click', runSmartAct);
+  smartEl.addEventListener('keydown', (e) => { if (e.key === 'Enter') runSmartAct(); });
+  window.addEventListener('resize', renderActiveView);
+
   window.__psyWatch = {
-    setView,
-    setMode,
-    refreshTelemetry,
-    refreshWebMcp,
+    setView: (v) => setView(v, false),
+    setMode: (m) => setMode(m),
     getState: () => ({
       view: state.view,
       mode: state.mode,
-      takeover: state.takeover,
-      paused: state.paused,
-      selectedCursor: sel.value,
-      selectedCategory: state.selectedCategory,
-      focusedPlane: state.focusedPlane,
-      visualTier: state.visualTier,
-      telemetry: state.telemetry,
-      webmcpCount: state.webmcpTools.length,
-      eventCount: state.eventCount,
-      sseState: state.sseState,
+      connected: state.connected,
+      eventCount: state.events.length,
+      webmcpCount: state.tools.length,
+      cursorCount: state.telemetry ? Number(state.telemetry.cursor_count || 0) : 0,
     }),
   };
 
-  // Boot
-  renderHero();
-  renderCategories();
-  renderWebMcpList();
-  renderDevtools();
-  statusEl.textContent = 'streaming ' + sel.value;
-  addLog('Swarmsight ready', '');
-  refreshTelemetry();
-  refreshWebMcp();
-  refreshFrame();
-  connectSse();
-  setInterval(refreshFrame, 350);
-  setInterval(refreshTelemetry, 2500);
-  requestAnimationFrame(tick);
+  if (prefersReduced) {
+    motionToggle.setAttribute('aria-pressed', 'true');
+    motionToggle.textContent = 'Resume motion';
+  }
+  const initView = new URLSearchParams(window.location.search).get('view') || 'viewport';
+  renderTelemetry();
+  renderTools();
+  renderEvents();
+  setView(initView, false);
+  if (!bootCfg.authRequired) {
+    connectAgUi();
+  }
 })();
 </script>
 </body>
-</html>
-"""
+</html>"""
 
 
 def build_watch_html(cursor_ids: list[str], *, auth_required: bool = False) -> str:
-    """Return a zero-dependency, XSS-safe Psycursis HITL Swarmsight console for /watch."""
-    safe_ids = [str(cid) for cid in (cursor_ids or ["c1"])]
-    cids_json = (
-        json.dumps(safe_ids)
-        .replace("</", "<\\/")
-        .replace("\u2028", "\\u2028")
-        .replace("\u2029", "\\u2029")
-    )
-    auth_flag = "true" if auth_required else "false"
-    return _WATCH_HTML_TEMPLATE.replace("__CURSORS_JSON__", cids_json).replace(
-        "__AUTH_REQUIRED__", auth_flag
-    )
+    """Render the self-contained, zero-innerHTML Hallmark Wayfind Swarmsight console for /watch."""
+    safe_ids = [str(cid) for cid in cursor_ids]
+    boot = json.dumps({"cursors": safe_ids, "authRequired": bool(auth_required)}).replace("</", "<\\/")
+    return _WATCH_HTML_TEMPLATE.replace("__PSY_BOOT_JSON__", boot)
