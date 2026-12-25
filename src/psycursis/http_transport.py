@@ -32,6 +32,7 @@ from .mcp_schemas import _PROMPT_DEFINITIONS, _RESOURCE_DEFINITIONS, _SUPPORTED_
 from .mcp_server import MultiCursorMcpServer
 from .native_bridge import native_status
 from .pawl_bridge import publish_pawl_verdict
+from .screencast import LiveFrames
 
 # Limits for discarding the unread body of a rejected request. They bound what an unauthenticated
 # client can cost us, so they are fixed totals per connection, not per read.
@@ -75,6 +76,7 @@ class StreamableHttpMcpServer:
         self.bound_port: int | None = None
         self._sse_stop = asyncio.Event()
         self._sse_writers: set[asyncio.StreamWriter] = set()
+        self._live: dict[Any, LiveFrames] = {}  # By CDP backend, so by page.
         self._sessions: OrderedDict[str, None] = OrderedDict()
         self._session_protocols: dict[str, str] = {}
         self._http_requests_total: int = 0
@@ -142,6 +144,9 @@ class StreamableHttpMcpServer:
             await self._server.wait_closed()
             self._server = None
             self.bound_port = None
+        for live in list(self._live.values()):
+            await live.close()
+        self._live.clear()
 
     async def serve_forever(self) -> None:
         if self._server is None:
@@ -574,12 +579,27 @@ class StreamableHttpMcpServer:
         cdp = coord.cdp_pool.backend_for_cursor(cid) or coord.cdp_backend
         if cdp is not None and cdp.is_available():
             try:
-                shot = await cdp.screenshot(fmt=fmt, quality=72, hide_overlay=False)
-                b64 = shot.get("data_base64") or shot.get("data")
-                if b64:
+                hdrs, raw = {"Cache-Control": "no-store"}, b""
+                if fmt == "jpeg" and "after" in qs:
+                    # Answer once the page looks different from the frame the viewer already shows.
+                    if cdp not in self._live or self._live[cdp].ended:
+                        self._live = {c: live for c, live in self._live.items() if not live.ended}
+                        self._live[cdp] = LiveFrames(cdp)
+                    live = self._live[cdp]
+                    number, raw = await live.newer_than(int(qs["after"][0]))
+                    hdrs["X-Frame"] = str(number)
+                    if not raw and live.complete:
+                        await self._write_response(
+                            writer, 204, "No Content", mime, b"", extra_headers=hdrs, cors_origin=cors_origin,
+                        )
+                        return
+                # The tab can close during that wait. A screenshot would then connect to another tab.
+                if not raw and cdp.is_available():
+                    shot = await cdp.screenshot(fmt=fmt, quality=72, hide_overlay=False)
+                    raw = base64.b64decode(shot.get("data_base64") or shot.get("data") or "")
+                if raw:
                     await self._write_response(
-                        writer, 200, "OK", mime, base64.b64decode(b64),
-                        extra_headers={"Cache-Control": "no-store"}, cors_origin=cors_origin,
+                        writer, 200, "OK", mime, raw, extra_headers=hdrs, cors_origin=cors_origin,
                     )
                     return
             except Exception:

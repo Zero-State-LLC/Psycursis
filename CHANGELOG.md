@@ -31,6 +31,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   - `auto_reconnect` still works. Cursors that notice the loss together share one new connection, or its failure, and element refs of the closed page are forgotten.
   - Clicks, typing, scrolls and drags meant for a closed tab are refused. They can no longer reach another tab of the pool or the desktop.
   - Added 9 tests in `tests/test_cdp_connection_loss.py`.
+- **Smooth live picture on `/watch`:** The picture of the page changed once every 3 seconds, because the console asked for a screenshot on a timer. The browser now pushes a picture when the page repaints, and the console shows about 28 a second with 12 cursors moving.
+  - The pictures use their own connection and are shared by all open consoles, so agents do not wait for them. A page that stands still needs no screenshots any more.
+  - A console in a hidden tab, or on another view, asks as rarely as before, and shows the live page again as soon as you return to it.
+  - `GET /stream/<cursor_id>` accepts `after=<n>` for this. Requests without it work as before.
+  - Added 3 tests in `tests/test_watch_live_frames.py`.
 
 ## [8.6.0] — 2026-12-24 ("Moat Widener")
 

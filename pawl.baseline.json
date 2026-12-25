@@ -24,7 +24,7 @@
     "python-unit": {
       "failures": 0,
       "failing_ids": [],
-      "collected": 463,
+      "collected": 466,
       "identity": "ids",
       "confirmed_orders": 2,
       "collected_ids": [
@@ -426,6 +426,9 @@
         "tests/test_v8_launch_hardening.py::test_decks_server_closes_silent_connections",
         "tests/test_v8_launch_hardening.py::test_mcp_protocol_version_negotiation_and_rejection",
         "tests/test_v8_launch_hardening.py::test_origin_validation_and_cors_preflight",
+        "tests/test_watch_live_frames.py::test_live_frames_end_after_the_last_request",
+        "tests/test_watch_live_frames.py::test_stream_after_pushes_frames_shares_them_and_falls_back_to_screenshots",
+        "tests/test_watch_live_frames.py::test_watch_page_picture_follows_the_page_and_rests_when_not_shown",
         "tests/test_web_decks_package.py::test_decks_show_the_current_version_once",
         "tests/test_web_decks_package.py::test_every_file_the_decks_load_is_packaged",
         "tests/test_web_decks_package.py::test_installed_package_serves_its_own_decks",

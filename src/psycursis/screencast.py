@@ -1,9 +1,12 @@
-"""First-class async CDP Page.startScreencast session recorder with CFR resampling."""
+"""Async CDP Page.startScreencast: live frames for /watch, and a session recorder with CFR resampling."""
 
 from __future__ import annotations
 
 import asyncio
 import base64
+import itertools
+import json
+import logging
 import shutil
 import subprocess
 import tempfile
@@ -13,6 +16,8 @@ from typing import Any
 
 from .backends.cdp_ws import AsyncWebSocketClient
 from .storage import atomic_write_json
+
+logger = logging.getLogger(__name__)
 
 
 def resample_frames_cfr(
@@ -246,3 +251,87 @@ class CdpScreencastSession:
             height=self.max_height,
             events=events,
         )
+
+
+class LiveFrames:
+    """The newest picture of a page, pushed by the browser while somebody keeps asking for it.
+
+    The browser sends a JPEG when the page repaints, at most `fps` a second, over a connection of its
+    own. Agent commands never queue behind a picture, and all viewers of a page share one push. It ends
+    `linger_s` after the last request.
+    """
+
+    _numbers = itertools.count(1)
+
+    def __init__(self, cdp: Any, *, fps: float = 30.0, quality: int = 72, linger_s: float = 2.0) -> None:
+        self._number = 0
+        self._jpeg = b""
+        self._changed = asyncio.Event()
+        self._on_screen = False
+        self._asked_at = time.monotonic()
+        self._task = asyncio.create_task(self._run(cdp, 1.0 / fps, quality, linger_s))
+
+    @property
+    def ended(self) -> bool:
+        return self._task.done()
+
+    @property
+    def complete(self) -> bool:
+        """Whether every change of the page arrives as a frame, so that no new frame means no change."""
+        return self._on_screen and self._number > 0 and not self.ended
+
+    async def newer_than(self, seen: int, timeout_s: float = 0.35) -> tuple[int, bytes]:
+        """Return the newest frame and its number, waiting for one if the caller has `seen` the newest.
+
+        Returns `(seen, b"")` when none came in time. If the frames are `complete`, the page stands still.
+        Otherwise its tab is in the background, or the browser cannot push, and only a screenshot shows
+        the current state.
+        """
+        self._asked_at = time.monotonic()
+        if self._number in (0, seen):
+            try:
+                await asyncio.wait_for(self._changed.wait(), timeout=timeout_s)
+            except asyncio.TimeoutError:
+                return seen, b""
+        return self._number, self._jpeg
+
+    async def close(self) -> None:
+        self._task.cancel()
+        await asyncio.wait({self._task})
+
+    async def _run(self, cdp: Any, interval: float, quality: int, linger_s: float) -> None:
+        ws: AsyncWebSocketClient | None = None
+        # One read spans several waits, because a read cancelled halfway loses its place in the data.
+        recv: asyncio.Task[str] | None = None
+        try:
+            ws = AsyncWebSocketClient(cdp._ws.url)
+            await ws.connect()
+            start = {"format": "jpeg", "quality": quality, "everyNthFrame": 1}
+            await ws.send_text(json.dumps({"id": 1, "method": "Page.enable"}))
+            await ws.send_text(json.dumps({"id": 2, "method": "Page.startScreencast", "params": start}))
+            recv = asyncio.create_task(ws.recv_text())
+            while (left := self._asked_at + linger_s - time.monotonic()) > 0:
+                await asyncio.wait({recv}, timeout=left)
+                if not recv.done():
+                    continue
+                msg = json.loads(recv.result())
+                recv = asyncio.create_task(ws.recv_text())
+                if msg.get("method") == "Page.screencastVisibilityChanged":
+                    self._on_screen = bool(msg["params"]["visible"])
+                if msg.get("method") != "Page.screencastFrame":
+                    continue
+                self._number, self._jpeg = next(self._numbers), base64.b64decode(msg["params"]["data"])
+                changed, self._changed = self._changed, asyncio.Event()
+                changed.set()
+                # The browser holds back while frames are unacknowledged, so this sets the pace.
+                await asyncio.sleep(interval)
+                ack = {"sessionId": msg["params"]["sessionId"]}
+                await ws.send_text(json.dumps({"id": 3, "method": "Page.screencastFrameAck", "params": ack}))
+        except (AttributeError, EOFError, KeyError, OSError, RuntimeError, ValueError, asyncio.TimeoutError) as exc:
+            logger.debug("No pushed frames for this page, screenshots are used instead: %s", exc)
+        finally:
+            if recv is not None:
+                recv.cancel()
+                await asyncio.gather(recv, return_exceptions=True)
+            if ws is not None:
+                await ws.close()  # The browser ends the push with its connection.

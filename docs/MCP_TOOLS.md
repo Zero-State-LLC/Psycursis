@@ -265,7 +265,7 @@ Works on `cursor_click`, `cursor_type`, `cdp_navigate`, `cdp_press_key`, `cdp_se
   - `GET /` — JSON service discovery index (`version`, `abi_version`, tool/resource/prompt counts, endpoints).
   - `GET /metrics` — Prometheus exposition (`text/plain; version=0.0.4; charset=utf-8`, `Cache-Control: no-store`).
   - `GET /stream` — JSON cursor stream index (including `context_id` and `stream_url`).
-  - `GET /stream/<cursor_id>?format=jpeg|png` — single-frame snapshot (`Cache-Control: no-store`).
+  - `GET /stream/<cursor_id>?format=jpeg|png` — single-frame snapshot (`Cache-Control: no-store`). With `&after=<n>` (JPEG only) it answers as soon as the page repaints after frame `n`. If that takes longer than 0.35 s, it answers `204` (the page has not changed) or, for a tab in the background, with a screenshot. The `X-Frame` response header holds the number to send next; start with `0`.
   - `GET /stream/<cursor_id>/mjpeg?fps=5` — continuous `multipart/x-mixed-replace; boundary=psyframe` live MJPEG stream.
   - `GET /control/playbooks` & `POST /control/playbook` — list, load, and execute saved playbooks remotely.
 - **1-Command Deck Server (`cli.py`):** pass `--serve-decks [--decks-port 8789]` alongside `--transport http` or `stdio` to serve the web decks from `examples/` automatically. An installed package brings its own copy.

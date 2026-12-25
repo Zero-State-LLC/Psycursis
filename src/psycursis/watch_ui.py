@@ -780,7 +780,6 @@ _WATCH_HTML_TEMPLATE = r"""<!doctype html>
     events: [],
     frameImg: null,
     frameGone: false,
-    frameUrl: null,
     abort: null,
     pollTimer: null,
     lastEventKey: '',
@@ -1296,10 +1295,17 @@ _WATCH_HTML_TEMPLATE = r"""<!doctype html>
     }
     stopStrataLoop();
     renderActiveView();
+    resumeFrames();
     if (view === 'strata' && !state.strata.paused && !prefersReduced) {
       state.strata.raf = requestAnimationFrame(tickStrata);
     }
   };
+
+  // Pictures stop while the viewport is not shown. Coming back should not wait for the poll timer.
+  const resumeFrames = () => {
+    if (state.connected && state.view === 'viewport' && !document.hidden) fetchFrame();
+  };
+  document.addEventListener('visibilitychange', resumeFrames);
 
   const setMode = (mode) => {
     if (mode !== 'swarm' && mode !== 'webmcp' && mode !== 'devtools') mode = 'swarm';
@@ -1413,40 +1419,51 @@ _WATCH_HTML_TEMPLATE = r"""<!doctype html>
     }
   };
 
+  let frameNumber = '0';
   // The last picture has to go as well, because it would still look live.
   const dropFrame = () => {
-    if (state.frameUrl) URL.revokeObjectURL(state.frameUrl);
-    state.frameUrl = null;
+    frameNumber = '0';
+    if (state.frameImg) state.frameImg.close();
     state.frameImg = null;
     state.frameGone = true;
     if (state.view === 'viewport') renderActiveView();
   };
 
+  let frameBusy = false;
+  // Asks again as soon as a picture is drawn. With `after`, the server answers once the page looks different, or says
+  // that it does not (204), so the page sets the pace. A hidden console leaves it out and only asks on the poll timer,
+  // which also restarts this after an error.
   const fetchFrame = async () => {
+    if (frameBusy) return;
+    frameBusy = true;
+    let next = null;
     try {
       const cid = (state.telemetry && Array.isArray(state.telemetry.cursors) && state.telemetry.cursors[0] && state.telemetry.cursors[0].cursor_id)
         ? String(state.telemetry.cursors[0].cursor_id)
         : String((bootCfg.cursors && bootCfg.cursors[0]) || 'c1');
-      const r = await fetch('/stream/' + encodeURIComponent(cid), {method: 'GET', headers: authHdrs()});
+      const after = document.hidden ? '' : '?after=' + frameNumber;
+      const r = await fetch('/stream/' + encodeURIComponent(cid) + after, {method: 'GET', headers: authHdrs()});
       const ct = r.headers.get('content-type') || '';
       if (!r.ok || !ct.startsWith('image/')) {
         dropFrame();
         return;
       }
-      const blob = await r.blob();
-      const nextUrl = URL.createObjectURL(blob);
-      const img = new Image();
-      img.onload = () => {
-        if (state.frameUrl) URL.revokeObjectURL(state.frameUrl);
-        state.frameUrl = nextUrl;
+      if (r.status !== 204) {
+        const img = await createImageBitmap(await r.blob());
+        if (state.frameImg) state.frameImg.close();
         state.frameImg = img;
         state.frameGone = false;
         if (state.view === 'viewport') renderActiveView();
-      };
-      img.onerror = () => { URL.revokeObjectURL(nextUrl); };
-      img.src = nextUrl;
+      }
+      next = r.headers.get('x-frame');
     } catch (_) {
       dropFrame();
+    } finally {
+      frameBusy = false;
+    }
+    if (next) {
+      frameNumber = next;
+      if (state.view === 'viewport') fetchFrame();
     }
   };
 
