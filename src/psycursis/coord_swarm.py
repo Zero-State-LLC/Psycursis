@@ -66,6 +66,8 @@ class CoordinatorSwarmMixin:
             else float(confidence_threshold)
         )
         t0 = time.monotonic()
+        shared_win_cache: dict[str, dict[str, object]] = {}
+        shared_win_lock = asyncio.Lock()
 
         async def _step_one(idx: int, spec: dict[str, object]) -> dict[str, object]:
             cursor_ids = list(self.slots.keys())
@@ -103,12 +105,18 @@ class CoordinatorSwarmMixin:
                 except Exception:
                     page_excerpt = None
             else:
-                snap = await self.window_state(
-                    cursor_id=slot.cursor_id, target=resolved, include_screenshot=False
-                )
+                win_key = resolved.window_key()
+                async with shared_win_lock:
+                    cached_snap = shared_win_cache.get(win_key)
+                    if cached_snap is None:
+                        cached_snap = await self.window_state(
+                            cursor_id=slot.cursor_id, target=resolved, include_screenshot=False
+                        )
+                        shared_win_cache[win_key] = cached_snap
+                snap = cached_snap
                 raw_elems = snap.get("elements")
                 elements = as_dict_list(raw_elems) if isinstance(raw_elems, list) else []
-                state_summary = f"window={resolved.window_key()} pane={pane or 'all'}"
+                state_summary = f"window={win_key} pane={pane or 'all'}"
 
             actions = build_legal_action_table(
                 elements=elements,

@@ -13,28 +13,56 @@ import shutil
 import socketserver
 import sys
 import threading
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from pathlib import Path
+from typing import TYPE_CHECKING
 
-from . import __version__
-from .backends.base import CursorBackend
-from .backends.cdp import CdpMultiPointerBackend
-from .backends.cua_driver import CuaDriverBackend
-from .backends.mock import MockMultiCursorBackend
-from .backends.multitouch import create_os_multitouch_backend
-from .backends.noca_lite import NocaLiteBackend
-from .backends.windows_desktop import WindowsDesktopBackend
-from .browser_launcher import discover_running_cdp, launch_browser_cdp, launch_engine_cdp
-from .cli_daemon import handle_do_command
-from .coordinator import MultiCursorCoordinator
-from .harness import SUPPORTED_CLIENTS, build_stdio_server_entry, render_client_config, run_doctor
-from .http_transport import StreamableHttpMcpServer
-from .jev import JevClient
-from .mcp_server import MultiCursorMcpServer
-from .models import ConflictPolicy, TargetWindow
-from .wsl_bridge import get_host_bridge_status
+from ._version import __version__
+
+if TYPE_CHECKING:
+    from .backends.base import CursorBackend
+    from .coordinator import MultiCursorCoordinator
+    from .mcp_server import MultiCursorMcpServer
 
 logger = logging.getLogger(__name__)
+
+_LAZY_CLI_ATTRS: dict[str, tuple[str, str]] = {
+    "StreamableHttpMcpServer": (".http_transport", "StreamableHttpMcpServer"),
+    "discover_running_cdp": (".browser_launcher", "discover_running_cdp"),
+    "launch_browser_cdp": (".browser_launcher", "launch_browser_cdp"),
+    "launch_engine_cdp": (".browser_launcher", "launch_engine_cdp"),
+}
+
+
+def __getattr__(name: str) -> object:
+    spec = _LAZY_CLI_ATTRS.get(name)
+    if spec is None:
+        raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+    import importlib
+
+    mod_name, attr_name = spec
+    value: object = getattr(importlib.import_module(mod_name, __package__), attr_name)
+    globals()[name] = value
+    return value
+
+
+def _get_cli_attr(name: str) -> Callable[..., object]:
+    val = globals().get(name)
+    if val is None:
+        val = __getattr__(name)
+    return val  # type: ignore[return-value]
+
+_SUPPORTED_CLIENTS: tuple[str, ...] = (
+    "hermes",
+    "hermes-noca",
+    "openclaw",
+    "codex",
+    "claude",
+    "cursor",
+    "antigravity",
+    "windsurf",
+    "http",
+)
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -131,7 +159,7 @@ def build_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument(
         "--print-config",
-        choices=list(SUPPORTED_CLIENTS),
+        choices=list(_SUPPORTED_CLIENTS),
         default=None,
         help="Print ready-to-paste MCP config for a specific agent harness and exit 0.",
     )
@@ -349,6 +377,8 @@ def start_decks_http_server(
 
 def build_mcp_config(args: argparse.Namespace) -> dict[str, object]:
     """Generate a ready-to-paste mcpServers configuration dictionary."""
+    from .harness import build_stdio_server_entry
+
     entry = build_stdio_server_entry(
         backend=args.backend,
         cua_transport=args.cua_transport,
@@ -373,6 +403,16 @@ def build_mcp_config(args: argparse.Namespace) -> dict[str, object]:
 
 
 def _create_coordinator(args: argparse.Namespace) -> MultiCursorCoordinator:
+    from .backends.cdp import CdpMultiPointerBackend
+    from .backends.cua_driver import CuaDriverBackend
+    from .backends.mock import MockMultiCursorBackend
+    from .backends.multitouch import create_os_multitouch_backend
+    from .backends.noca_lite import NocaLiteBackend
+    from .backends.windows_desktop import WindowsDesktopBackend
+    from .coordinator import MultiCursorCoordinator
+    from .jev import JevClient
+    from .models import ConflictPolicy, TargetWindow
+
     primary: CursorBackend
     if args.backend == "mock":
         primary = MockMultiCursorBackend()
@@ -425,6 +465,8 @@ def _create_coordinator(args: argparse.Namespace) -> MultiCursorCoordinator:
 
 async def _run_early_mode(args: argparse.Namespace) -> int | None:
     if args.print_config:
+        from .harness import render_client_config
+
         sys.stdout.write(
             render_client_config(
                 args.print_config,
@@ -445,6 +487,8 @@ async def _run_early_mode(args: argparse.Namespace) -> int | None:
         sys.stdout.write(json.dumps(build_mcp_config(args), indent=2) + "\n")
         return 0
     if args.wsl_bridge:
+        from .wsl_bridge import get_host_bridge_status
+
         status = await get_host_bridge_status()
         sys.stdout.write(json.dumps(status, indent=2) + "\n")
         return 0
@@ -487,6 +531,8 @@ async def _configure_fleet(args: argparse.Namespace, coordinator: MultiCursorCoo
             )
             raw_urls = st.get("cdp_urls")
             if not args.cdp_url and isinstance(raw_urls, list) and raw_urls:
+                from .models import TargetWindow
+
                 args.cdp_url = str(raw_urls[0])
                 coordinator.default_target = TargetWindow(cdp_url=args.cdp_url)
             sys.stderr.write(
@@ -588,7 +634,7 @@ async def _serve_http_mode(
             f"[psycursis] WARNING: Binding Streamable HTTP MCP to non-loopback host "
             f"'{args.host}' without --auth-token or PSYCURSIS_AUTH_TOKEN.\n"
         )
-    http_srv = StreamableHttpMcpServer(
+    http_srv = _get_cli_attr("StreamableHttpMcpServer")(
         server,
         host=args.host,
         port=args.port,
@@ -651,8 +697,8 @@ async def _run_async(args: argparse.Namespace) -> int:
         return early_rc
 
     if args.auto_connect and not args.cdp_url:
-        found = discover_running_cdp()
-        if found is not None:
+        found = _get_cli_attr("discover_running_cdp")()
+        if isinstance(found, dict):
             args.cdp_url = str(found["cdp_url"])
             sys.stderr.write(
                 f"[psycursis] Auto-connected to {found.get('browser') or 'Chromium'} at {args.cdp_url}\n"
@@ -665,9 +711,10 @@ async def _run_async(args: argparse.Namespace) -> int:
     if args.launch_browser and not args.cdp_url:
         eng = str(getattr(args, "engine", "chromium"))
         if eng == "chromium":
-            info = launch_browser_cdp(port=9222, headless=bool(args.headless))
+            info = _get_cli_attr("launch_browser_cdp")(port=9222, headless=bool(args.headless))
         else:
-            info = launch_engine_cdp(engine=eng, port=9222, headless=bool(args.headless))
+            info = _get_cli_attr("launch_engine_cdp")(engine=eng, port=9222, headless=bool(args.headless))
+        assert isinstance(info, dict)
         launched_proc = info.get("process")
         launched_profile_dir = str(info.get("user_data_dir") or "") or None
         args.cdp_url = str(info["cdp_url"])
@@ -679,12 +726,16 @@ async def _run_async(args: argparse.Namespace) -> int:
     try:
         await _configure_fleet(args, coordinator)
         if args.doctor:
+            from .harness import run_doctor
+
             report = await run_doctor(coordinator, tool_profile=args.tool_profile)
             sys.stdout.write(json.dumps(report, indent=2) + "\n")
             return 0 if report.get("ok") else 1
         if args.check_capabilities:
             sys.stdout.write(json.dumps(coordinator.capabilities().to_dict(), indent=2) + "\n")
             return 0
+
+        from .mcp_server import MultiCursorMcpServer
 
         server = MultiCursorMcpServer(coordinator, tool_profile=args.tool_profile)
         if getattr(args, "serve_decks", False):
@@ -714,6 +765,8 @@ async def _run_async(args: argparse.Namespace) -> int:
 def main(argv: Sequence[str] | None = None) -> int:
     raw = list(argv) if argv is not None else sys.argv[1:]
     if raw and raw[0] == "do":
+        from .cli_daemon import handle_do_command
+
         return handle_do_command(raw[1:])
     parser = build_parser()
     args = parser.parse_args(raw)

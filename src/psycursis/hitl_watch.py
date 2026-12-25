@@ -16,7 +16,7 @@ from .native_bridge import evaluate_swarm_coherence
 from .parcel_sightlines import ViewLayerConfig
 from .policy import redact_sensitive_data, redact_sensitive_text
 from .screencast import extract_viewport_from_metadata, resolve_viewport
-from .watch_ui import build_watch_html
+from .watch_ui import build_watch_html, build_watch_html_bytes
 
 logger = logging.getLogger(__name__)
 
@@ -39,6 +39,11 @@ CONTROL_REQUIRED_TOOLS: dict[str, str] = {
 def render_watch_html(cursor_ids: list[str], *, auth_required: bool = False) -> str:
     """Return a zero-dependency, XSS-safe interactive HITL /watch console."""
     return build_watch_html(cursor_ids, auth_required=auth_required)
+
+
+def render_watch_html_bytes(cursor_ids: tuple[str, ...], *, auth_required: bool = False) -> bytes:
+    """Return cached UTF-8 bytes for the interactive HITL /watch console."""
+    return build_watch_html_bytes(cursor_ids, auth_required=auth_required)
 
 
 def _resolve_cdp(coord: Any, cursor_id: str | None = None) -> tuple[Any | None, Any | None]:

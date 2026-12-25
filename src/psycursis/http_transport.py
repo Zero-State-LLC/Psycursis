@@ -29,7 +29,7 @@ from .hitl_watch import (
     handle_hitl_telemetry,
     handle_hitl_view,
     handle_hitl_webmcp,
-    render_watch_html,
+    render_watch_html_bytes,
 )
 from .mcp_schemas import _PROMPT_DEFINITIONS, _RESOURCE_DEFINITIONS, _SUPPORTED_PROTOCOLS
 from .mcp_server import MultiCursorMcpServer
@@ -873,7 +873,7 @@ class StreamableHttpMcpServer:
 
     async def _handle_watch_page(self, writer: asyncio.StreamWriter, cors_origin: str) -> None:
         cids = list(self.mcp_server.coordinator.slots.keys()) or ["c1"]
-        html = render_watch_html(cids, auth_required=self.auth_token is not None).encode("utf-8")
+        html = render_watch_html_bytes(tuple(cids), auth_required=self.auth_token is not None)
         await self._write_response(
             writer, 200, "OK", "text/html; charset=utf-8", html,
             extra_headers={"Cache-Control": "no-store"}, cors_origin=cors_origin,
