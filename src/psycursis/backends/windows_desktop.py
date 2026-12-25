@@ -10,6 +10,7 @@ from __future__ import annotations
 import asyncio
 import base64
 import itertools
+import threading
 from collections import OrderedDict
 from collections.abc import Callable
 from contextlib import suppress
@@ -35,6 +36,7 @@ from ..win_desktop import (
     real_click,
     real_drag,
     real_text,
+    takes_input,
     window_pid,
     window_rect,
 )
@@ -50,6 +52,10 @@ _TOOK_FOCUS = "+focus"
 _GLIDE_MS = 160
 # Controls where pressing the named control does the same as clicking it.
 _PRESSABLE = {"button", "checkbox", "radio", "menuitem", "tabitem", "link", "splitbutton"}
+
+
+def _one_newline(text: str) -> str:
+    return text.replace("\r\n", "\n").replace("\r", "\n")
 
 
 def make_token(snapshot_id: str, index: int, name: str) -> str:
@@ -120,6 +126,7 @@ class WindowsDesktopBackend(CursorBackend):
         self.allow_foreground = allow_foreground
         self._ids = itertools.count(1)
         self._snapshots: OrderedDict[str, dict[str, Any]] = OrderedDict()
+        self._keeping = threading.Lock()  # windows are read on several threads
         self._shown: set[str] = set()
         self._staged: set[str] = set()
         self._lanes: dict[int, int] = {}
@@ -202,6 +209,14 @@ class WindowsDesktopBackend(CursorBackend):
         if not snapshot["tree"].is_alive(index):
             raise LookupError(f"{snapshot['elements'][index]['name']!r} is no longer on screen, so nothing was done.")
         return snapshot, index
+
+    @staticmethod
+    def _check_usable(hwnd: int, element: dict[str, Any] | None = None) -> None:
+        """Refuse what a person could not do either: use something disabled, or a window behind its own dialog."""
+        if element is not None and not (element["enabled"] and takes_input(int(element.get("hwnd") or hwnd))):
+            raise RuntimeError(f"{element['name']!r} is disabled right now, so nothing was done.")
+        if not takes_input(hwnd):
+            raise RuntimeError("That window accepts no input right now, probably because a dialog of it is open. Nothing was done.")
 
     @staticmethod
     def _use(tree: UiTree, index: int) -> str | None:
@@ -287,8 +302,7 @@ class WindowsDesktopBackend(CursorBackend):
                 left, top, width, height = snapshot["elements"][index]["screen"]
                 sx, sy = left + width // 2, top + height // 2
                 hwnd: int | None = snapshot["tree"].hwnd
-                if not snapshot["elements"][index]["enabled"]:
-                    raise RuntimeError(f"{snapshot['elements'][index]['name']!r} is disabled, so nothing was done.")
+                self._check_usable(snapshot["tree"].hwnd, snapshot["elements"][index])
                 if button == "left" and clicks == 1:
                     how = self._use(snapshot["tree"], index)
                     if how is not None:
@@ -297,6 +311,8 @@ class WindowsDesktopBackend(CursorBackend):
                 if x is None or y is None:
                     raise ValueError("click needs an element_token, or both x and y")
                 hwnd, sx, sy = self._to_screen(target, x, y)
+                if hwnd is not None:
+                    self._check_usable(hwnd)
                 if hwnd is not None and button == "left" and clicks == 1:
                     how = self._press_at(hwnd, sx, sy)
                     if how is not None:
@@ -402,18 +418,22 @@ class WindowsDesktopBackend(CursorBackend):
             if token is not None:
                 snapshot, index = self._element(token)
                 element, hwnd = snapshot["elements"][index], snapshot["tree"].hwnd
+                self._check_usable(snapshot["tree"].hwnd, element)
                 holds = snapshot["tree"].set_text(index, text, append)
                 if holds is not None:
                     result: dict[str, Any] = {"ok": True, "method": "uia_value"}
                     if not element.get("password"):
                         result["value"] = redact_sensitive_text(holds[:500])
-                        result["ok"] = holds.replace("\r\n", "\n").replace("\r", "\n").endswith(
-                            text.replace("\r\n", "\n").replace("\r", "\n")
-                        )
+                        now, wanted = _one_newline(holds), _one_newline(text)
+                        result["ok"] = now.endswith(wanted) if append else now.rstrip("\n") == wanted.rstrip("\n")
+                    elif append:
+                        result["note"] = "A password cannot be read, so this text replaced whatever the field held."
                     return result
                 control = int(element.get("hwnd") or 0)
             else:
                 hwnd = self._find_window(target)
+                if hwnd is not None:
+                    self._check_usable(hwnd)
                 control = focused_control(hwnd) if hwnd is not None else 0
             if control and append:
                 post_text(control, text)
@@ -437,7 +457,10 @@ class WindowsDesktopBackend(CursorBackend):
         include_screenshot: bool = False,
         tree_format: str = "elements",
         since: str | None = None,
+        limit: int = 300,
     ) -> dict[str, Any]:
+        """Read a window's controls, up to `limit`, or list the windows or the desktop's icons."""
+
         def work() -> dict[str, Any]:
             if tree_format == "icons":
                 return {"backend": self.name, **read_icons(None)}
@@ -447,7 +470,7 @@ class WindowsDesktopBackend(CursorBackend):
                 state["windows"] = list_windows()
                 state["hint"] = "Pass target.window_id to read one window, or tree_format 'icons' for the desktop."
             else:
-                state.update(self._snapshot(hwnd, since))
+                state.update(self._snapshot(hwnd, since, limit))
             if include_screenshot:
                 shot = capture(hwnd)
                 png = encode_rgb_png(shot["rgb"], shot["width"], shot["height"])
@@ -493,10 +516,10 @@ class WindowsDesktopBackend(CursorBackend):
 
         return await self._run(work, window=hwnd)
 
-    def _snapshot(self, hwnd: int, since: str | None) -> dict[str, Any]:
+    def _snapshot(self, hwnd: int, since: str | None, limit: int) -> dict[str, Any]:
         left, top, width, height = window_rect(hwnd)
         try:
-            tree = UiTree(hwnd)
+            tree = UiTree(hwnd, limit)
         except ComError as exc:
             raise RuntimeError(f"That window did not answer: {exc}. It may be busy, or run as administrator.") from exc
         snapshot_id = f"s{next(self._ids)}"
@@ -512,12 +535,16 @@ class WindowsDesktopBackend(CursorBackend):
                 "frame": [x - left, y - top, w, h],
                 **{k: v for k, v in element.items() if k not in {"screen", "hwnd", "element_token"}},
             })
-        self._snapshots[snapshot_id] = {"tree": tree, "elements": tree.elements}
-        same = [i for i, s in list(self._snapshots.items()) if s["tree"].hwnd == hwnd]
-        for old_id in same[:-_KEPT_PER_WINDOW]:
-            self._snapshots.pop(old_id)["tree"].close()  # this is the thread that made them
-        while len(self._snapshots) > _KEPT_SNAPSHOTS:
-            _old_id, old = self._snapshots.popitem(last=False)
+        with self._keeping:
+            self._snapshots[snapshot_id] = {"tree": tree, "elements": tree.elements}
+            same = [i for i, s in self._snapshots.items() if s["tree"].hwnd == hwnd]
+            mine = [self._snapshots.pop(old_id) for old_id in same[:-_KEPT_PER_WINDOW]]
+            others = []
+            while len(self._snapshots) > _KEPT_SNAPSHOTS:
+                others.append(self._snapshots.popitem(last=False)[1])
+        for old in mine:
+            old["tree"].close()  # this is the thread that made them
+        for old in others:
             submit_com(old["tree"].close, lane=self._lane_for(old["tree"].hwnd))
         state: dict[str, Any] = {
             "snapshot_id": snapshot_id,

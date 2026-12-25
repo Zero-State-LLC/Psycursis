@@ -174,6 +174,8 @@ def test_find_control_prefers_exact_names_and_refuses_to_guess() -> None:
     assert find_control(elements, "total", "read")["role"] == "edit"
     assert find_control(elements, "Save", "press")["name"] == "&Save"
     assert find_control(elements, "file", "press")["name"] == "Open file"
+    both = [{"role": "button", "name": "Save && Close"}, {"role": "button", "name": "&"}]
+    assert [find_control(both, name, "press")["name"] for name in ("Save & Close", "&")] == ["Save && Close", "&"]
     with pytest.raises(LookupError, match="2 controls match"):
         find_control(elements, "open", "press")
     with pytest.raises(LookupError, match="Nothing called 'Save' can be used for 'write'"):

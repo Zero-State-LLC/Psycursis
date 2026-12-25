@@ -137,9 +137,14 @@ def check_flow(lanes: list[Lane]) -> None:
             raise ValueError(f"The steps for {lane.window!r} would wait for {waits} forever: {why}")
 
 
+def _plain(name: str) -> str:
+    """A name without case, extra spaces and `&`, which some apps report for the underlined letter."""
+    return " ".join(name.lower().replace("&", "").split()) or name.strip().lower()
+
+
 def find_control(elements: list[dict[str, Any]], name: str, kind: str) -> dict[str, Any]:
     """Pick the control a step means: an exact name first, then a single partial match."""
-    wanted = name.strip().lower()
+    wanted = _plain(name)
 
     def usable(element: dict[str, Any]) -> bool:
         if kind == "write":
@@ -147,7 +152,7 @@ def find_control(elements: list[dict[str, Any]], name: str, kind: str) -> dict[s
         return kind != "press" or element["role"] not in _NOT_PRESSABLE
 
     def names(element: dict[str, Any]) -> tuple[str, str]:
-        return element["name"].lower().replace("&", ""), str(element.get("automation_id", "")).lower()
+        return _plain(element["name"]), str(element.get("automation_id", "")).lower()
 
     pool = [e for e in elements if usable(e)]
     exact = [e for e in pool if wanted in names(e)]

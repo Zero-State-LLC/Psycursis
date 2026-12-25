@@ -426,8 +426,16 @@ class DesktopSorter:
             if not (root / folder["name"]).exists():
                 journal["created_folders"].append(folder["name"])
         atomic_write_json(path, journal)  # written first, so a crash can always be undone
-        for name in journal["created_folders"]:
-            (root / name).mkdir()
+        made: list[Path] = []
+        try:
+            for name in journal["created_folders"]:
+                (root / name).mkdir()
+                made.append(root / name)
+        except OSError:  # for example a folder that Windows protects against changes
+            for folder_path in made:
+                folder_path.rmdir()
+            atomic_write_json(path, {**journal, "status": "stopped", "created_folders": []})
+            raise
 
         stopped: list[str] = []
 

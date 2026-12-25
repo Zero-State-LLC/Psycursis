@@ -46,6 +46,7 @@ class StoreRecords:
         self._epic_folder, self._steam_folder = epic, steam
         self._epic: tuple[set[str], list[str]] | None = None
         self._steam: set[int] | None = None
+        self._steam_places: tuple[str, ...] | None = None
 
     @classmethod
     def of_this_pc(cls) -> StoreRecords:
@@ -53,19 +54,24 @@ class StoreRecords:
 
     def is_tool(self, target: str) -> bool:
         """True only if a store says that this shortcut starts software and not a game."""
-        if match := _STEAM_URL.match(target):
+        match, place = _STEAM_URL.match(target), _plain(target)
+        if match or "\\steamapps\\common\\" in place:
             if self._steam is None:
                 self._steam = _steam_tools(self._steam_folder)
-            return int(match[1]) in self._steam
+            if match:
+                return int(match[1]) in self._steam
+            if self._steam_places is None:
+                self._steam_places = tuple(_steam_places(self._steam_folder, self._steam))
+            return place.startswith(self._steam_places)
         link = _EPIC_URL.match(target)
-        if not link and "epic games" not in target.lower():
+        if not link and "epic games" not in place:
             return False
         if self._epic is None:
             self._epic = _epic_tools(self._epic_folder)
         names, folders = self._epic
         if link:  # apps/<namespace>:<item>:<app name>, or just the app name in older shortcuts
             return unquote(link[1]).rsplit(":", 1)[-1].lower() in names
-        return _plain(target).startswith(tuple(folders))
+        return place.startswith(tuple(folders))
 
 
 def _plain(path: str) -> str:
@@ -127,3 +133,30 @@ def _steam_tools(folder: Path | None) -> set[int]:
     except (OSError, ValueError, struct.error):
         return set()
     return tools
+
+
+def _steam_places(folder: Path | None, tools: set[int]) -> list[str]:
+    """Folders of the software among everything Steam installed, in all of its libraries."""
+    if folder is None or not tools:
+        return []
+    libraries = {str(folder)} | {_unquoted(p) for p in _values(folder / "steamapps" / "libraryfolders.vdf", "path")}
+    places = []
+    for library in sorted(libraries):
+        for app_id in tools:
+            for name in _values(Path(library, "steamapps", f"appmanifest_{app_id}.acf"), "installdir"):
+                places.append(_plain(f"{library}/steamapps/common/{_unquoted(name)}/"))
+    return places
+
+
+def _values(path: Path, key: str) -> list[str]:
+    """All values of one key in a Steam text file. Empty if there is no such file."""
+    try:
+        with path.open("rb") as handle:
+            text = handle.read(_LIMIT).decode("utf-8", "replace")
+    except OSError:
+        return []
+    return re.findall(rf'^\s*"{key}"\s+"((?:[^"\\]|\\.)*)"', text, re.M | re.I)
+
+
+def _unquoted(value: str) -> str:
+    return re.sub(r"\\(.)", r"\1", value)

@@ -484,6 +484,7 @@ def _put_icons(view: _IconView, goal: dict[str, tuple[int, int]]) -> int:
 _CLSID_UI_AUTOMATION = "E22AD333-B25F-460C-83D0-0581107395C9"
 _IID_UI_AUTOMATION = "34723AFF-0C9D-49D0-9896-7AB52DF8CD8A"  # version 2, the first with timeouts
 _CONNECT_MS, _ANSWER_MS = 3000, 8000  # how long a hung app may hold its own lane
+_UIA_TIMEOUT = 0x80131505
 _CLSCTX_INPROC = 1
 _SCOPE_DESCENDANTS = 4
 
@@ -637,16 +638,17 @@ class UiTree:
             return None
 
     def is_alive(self, index: int) -> bool:
-        """True while the control is still on screen. Also refreshes where it is."""
-        rect = RECT()
+        """True while the control is still on screen. Also refreshes where it is and whether it is enabled."""
+        rect, enabled = RECT(), _INT()
         try:
             com_call(self._pointers[index], 43, (_VP,), ctypes.byref(rect), what="CurrentBoundingRectangle")
+            com_call(self._pointers[index], 28, (_VP,), ctypes.byref(enabled), what="CurrentIsEnabled")
         except ComError:
             return False
         width, height = rect.right - rect.left, rect.bottom - rect.top
         if width <= 0 or height <= 0:
             return False
-        self.elements[index]["screen"] = [rect.left, rect.top, width, height]
+        self.elements[index].update(screen=[rect.left, rect.top, width, height], enabled=bool(enabled.value))
         return True
 
     def activate(self, index: int) -> str | None:
@@ -659,8 +661,9 @@ class UiTree:
                 try:
                     com_call(pattern, method, argtypes, *args, what=name)
                     return name
-                except ComError:
-                    continue
+                except ComError as exc:
+                    if exc.hresult == _UIA_TIMEOUT:
+                        return name  # it arrived, but the app is still busy with it: never press twice
         return None
 
     def set_text(self, index: int, text: str, append: bool) -> str | None:

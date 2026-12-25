@@ -6,13 +6,14 @@ import asyncio
 import json
 import subprocess
 import sys
-from concurrent.futures import Future
+from concurrent.futures import Future, ThreadPoolExecutor
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
 
-from psycursis import coord_windows
+from psycursis import coord_windows, win_arrange, win_com
 from psycursis.backends import windows_desktop as wd
 from psycursis.capabilities import detect_capabilities
 from psycursis.cli import _create_coordinator, build_mcp_config, build_parser
@@ -37,8 +38,8 @@ class FakeTree:
     gone: set[str] = set()
 
     def __init__(self, hwnd: int, limit: int = 300) -> None:
-        self.hwnd, self.truncated = hwnd, False
-        self.elements = [dict(e) for e in type(self).elements_now]
+        self.hwnd, self.truncated = hwnd, len(type(self).elements_now) > limit
+        self.elements = [dict(e) for e in type(self).elements_now[:limit]]
 
     def is_alive(self, index: int) -> bool:
         return self.elements[index]["name"] not in type(self).gone
@@ -98,6 +99,7 @@ def backend(monkeypatch: pytest.MonkeyPatch) -> wd.WindowsDesktopBackend:
     monkeypatch.setattr(wd, "post_click", no_clicks)
     monkeypatch.setattr(wd, "bring_to_front", lambda _hwnd: None)
     monkeypatch.setattr(wd, "press_quietly", lambda _control: False)
+    monkeypatch.setattr(wd, "takes_input", lambda _hwnd: True)
     monkeypatch.setattr(wd, "foreground_window", lambda: 1)
     monkeypatch.setattr(wd, "give_focus_back", lambda _before, _hwnd: True)
     for name in ("real_click", "real_drag", "real_text"):
@@ -282,7 +284,7 @@ def test_typing_appends_and_never_returns_a_password(backend: wd.WindowsDesktopB
         named = await co.type_text("c1", " Lovelace", element_token=token_of(state, "Name"), target=target)
         assert named["value"] == "Ada Lovelace"
         secret = await co.type_text("c1", "hunter2", element_token=token_of(state, "Password"), target=target)
-        assert secret["ok"] and "hunter2" not in json.dumps(secret)
+        assert secret["ok"] and "hunter2" not in json.dumps(secret) and "replaced" in secret["note"]
 
     drive(backend, steps)
 
@@ -314,6 +316,112 @@ def test_old_or_vanished_controls_are_not_guessed_at(backend: wd.WindowsDesktopB
 
     drive(backend, steps)
     assert FakeTree.used == []
+
+
+@pytest.mark.parametrize("blocked", ["the control", "its window"])
+def test_nothing_is_done_that_a_person_could_not_do_either(
+    backend: wd.WindowsDesktopBackend, monkeypatch: pytest.MonkeyPatch, blocked: str
+) -> None:
+    """Messages reach a disabled button, and a window behind its own dialog, so they must not be sent."""
+    monkeypatch.setattr(wd, "press_quietly", lambda control: FakeTree.used.append(str(control)) or True)
+    FakeTree.elements_now = [{**e, "hwnd": 500 + n} for n, e in enumerate(FakeTree.elements_now)]
+
+    async def steps(co: MultiCursorCoordinator, target: TargetWindow) -> None:
+        state = await co.window_state(target=target)
+        monkeypatch.setattr(wd, "takes_input", lambda hwnd: hwnd == HWND if blocked == "the control" else hwnd != HWND)
+        with pytest.raises(RuntimeError, match="othing was done"):
+            await co.click("c1", element_token=token_of(state, "Save"), target=target)
+        with pytest.raises(RuntimeError, match="othing was done"):
+            await co.type_text("c1", "x", element_token=token_of(state, "Name"), target=target)
+        if blocked == "its window":
+            with pytest.raises(RuntimeError, match="accepts no input"):
+                await co.click("c1", x=35, y=28, target=target)
+
+    drive(backend, steps)
+    assert FakeTree.used == []
+
+
+def test_a_field_that_keeps_its_old_text_is_not_reported_as_written(
+    backend: wd.WindowsDesktopBackend, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(FakeTree, "set_text", lambda *_args: "Ada\r")
+
+    async def steps(co: MultiCursorCoordinator, target: TargetWindow) -> list[bool]:
+        token = token_of(await co.window_state(target=target), "Name")
+        slot = co.slots["c1"]
+        return [(await backend.set_value(slot, target, token, text))["ok"] for text in ("", "da", "Ada")]
+
+    assert drive(backend, steps) == [False, False, True]
+
+
+def test_a_press_that_the_app_is_slow_to_answer_is_not_repeated(monkeypatch: pytest.MonkeyPatch) -> None:
+    pressed: list[str] = []
+
+    def slow(_pointer: Any, _method: int, _types: Any, *_args: Any, what: str = "") -> int:
+        pressed.append(what)
+        raise win_com.ComError(what, 0x80131505 if len(pressed) == 2 else 0x80040200)
+
+    monkeypatch.setattr(win_com, "com_call", slow)
+    monkeypatch.setattr(win_com.UiTree, "_pattern", lambda *_args: object())
+    tree = win_com.UiTree.__new__(win_com.UiTree)
+    tree._pointers = [object()]
+    assert tree.activate(0) == "toggle"  # the first way is not offered, the second one arrives but takes long
+    assert pressed == ["invoke", "toggle"]
+
+
+def test_many_windows_can_be_read_on_many_threads(
+    backend: wd.WindowsDesktopBackend, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(wd, "submit_com", lambda fn, *args, lane=0: fn(*args))
+    with ThreadPoolExecutor(16) as pool:
+        jobs = [pool.submit(backend._snapshot, HWND + n % 16, None, 300) for n in range(640)]
+        assert len({job.result()["snapshot_id"] for job in jobs}) == 640
+    assert len(backend._snapshots) == 48
+
+
+def test_one_window_that_cannot_be_moved_does_not_stop_the_others(monkeypatch: pytest.MonkeyPatch) -> None:
+    """For example Task Manager, which runs as administrator: 1 was moved before, 2 never could be."""
+    placed: list[int] = []
+    now = {1: (5, 5, 9, 9), 2: (0, 0, 9, 9), 3: (5, 5, 9, 9)}
+
+    def set_pos(hwnd: int, *_args: int) -> None:
+        if hwnd != 3:
+            raise OSError("that app runs as administrator")
+        placed.append(hwnd)
+
+    def place(_hwnd: int) -> Any:
+        return win_arrange._PLACEMENT(showCmd=1)
+
+    monkeypatch.setattr(win_arrange, "lib", lambda _name: SimpleNamespace(SetWindowPlacement=lambda *_args: 1))
+    monkeypatch.setattr(win_arrange, "make_dpi_aware", lambda: None)
+    monkeypatch.setattr(win_arrange, "foreground_window", lambda: 0)
+    monkeypatch.setattr(win_arrange, "window_pid", lambda _hwnd: 4)
+    monkeypatch.setattr(win_arrange, "class_name", lambda _hwnd: "App")
+    monkeypatch.setattr(win_arrange, "window_rect", now.__getitem__)
+    monkeypatch.setattr(win_arrange, "_is_topmost", lambda _hwnd: False)
+    monkeypatch.setattr(win_arrange, "_placement", place)
+    monkeypatch.setattr(win_arrange, "_set_pos", set_pos)
+    saved = [
+        {"window_id": n, "pid": 4, "class": "App", "show": 1, "normal": [0, 0, 9, 9], "rect": [0, 0, 9, 9], "above": []}
+        for n in now
+    ]
+    result = win_arrange.put_back(saved)
+    assert result["restored"] == 2 and result["gone"] == [] and set(placed) == {3}
+    assert result["failed"] == [{"window_id": 1, "error": "that app runs as administrator"}]
+
+
+def test_a_lane_finds_a_control_far_down_in_a_big_window(
+    backend: wd.WindowsDesktopBackend, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    fill_lanes(monkeypatch, ["Big"])
+    FakeTree.elements_now = [element("text", f"row {n}", 110, 110) for n in range(900)] + [element("button", "Far", 120, 120)]
+
+    async def steps(co: MultiCursorCoordinator, _target: TargetWindow) -> Any:
+        found = await co.desktop_windows("read", windows="Big", find="far")
+        assert [e["name"] for e in found["windows"][0]["elements"]] == ["Far"]
+        return await co.desktop_windows("run", lanes=[{"window": "Big", "steps": [{"press": "Far"}]}], pace_ms=0)
+
+    assert drive(backend, steps)["ok"] and FakeTree.used == ["Far"]
 
 
 def test_drag_is_refused_unless_the_real_mouse_is_allowed(

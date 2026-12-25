@@ -52,7 +52,7 @@ What you can rely on:
 
 On the desktop, the new folders come first after a sort, and the icons that stay close up behind them in their old order. `--no-tidy`, or `"tidy": false`, leaves them where they are. If Windows arranges your icons itself, or they do not snap to a grid, they are left alone anyway.
 
-Files are sorted by type, and shortcuts by what they start. Epic and Steam also deliver software, such as Twinmotion or Blender; the sorter reads the stores' own records on your PC to file it under Apps, not Games. If a store says nothing about an item, its shortcut counts as a game.
+Files are sorted by type, and shortcuts by what they start. Epic and Steam also deliver software, such as Twinmotion or Blender; the sorter reads the stores' own records on your PC to file it under Apps, not Games. That also works for shortcuts you made yourself. If a store says nothing about an item, its shortcut counts as a game.
 
 Two folders can be sorted at the same time: send two `desktop_sort` actions in one `cursor_batch`.
 
@@ -103,6 +103,7 @@ What you can rely on:
 
 - **The plan is checked first.** A missing value, or windows that would wait for each other forever, are reported before anything is pressed.
 - **No guessing.** If a name fits two windows or two controls, that lane stops and says so.
+- **Nothing a person could not do.** A control that is disabled, or a window that waits behind its own dialog, is refused and left alone.
 - **One problem stays one problem.** A window that fails or freezes stops its own lane and those that need its values. The others finish.
 - **What an app shows is only ever text.** A value can be written into a field, but never choose which button is pressed. Password fields are never read.
 - **You keep the focus**, and Esc twice stops all lanes.
@@ -138,7 +139,8 @@ Your mouse and keyboard stay yours. Controls are pressed through UI Automation o
 
 - Windows only. On Linux and macOS, use `cua-driver`.
 - Electron and Chromium apps show few or no controls this way. Connect to them with `--cdp-url` instead.
-- Apps running as administrator refuse input from a normal Psycursis.
+- Apps running as administrator refuse input from a normal Psycursis, and cannot be moved by `arrange`.
+- Typing into a password field replaces what it held, because it cannot be read first.
 - Different windows are worked in parallel, but steps in the same window run one after another. Dragging needs `--allow-foreground`.
 - Some apps refuse to become as small as a layout wants. `arrange` reports the size they really took.
 - No voice input and no vision model of its own: your agent looks at the screenshot.

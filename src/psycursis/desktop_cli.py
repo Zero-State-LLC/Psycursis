@@ -96,6 +96,7 @@ def _describe_windows(result: dict[str, Any]) -> str:
         lines.append(f"Put {result['restored']} windows back.")
         if result["gone"]:
             lines.append(f"{len(result['gone'])} have been closed since.")
+        lines.extend(f"Problem with window {w['window_id']}: {w['error']}" for w in result["failed"])
     elif mode == "wall":
         lines.append(f"Saved a picture of {len(result['windows'])} windows to {result['saved_to']}")
     elif mode == "watch":

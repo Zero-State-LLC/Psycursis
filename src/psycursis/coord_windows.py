@@ -36,6 +36,7 @@ _ARGUMENTS: dict[str, tuple[type, ...]] = {
     "timeout_s": (int, float), "lanes": (list,), "pace_ms": (int, float), "width": (int,),
 }
 _WALL_WIDTH = 1568
+_SEARCHED = 2000  # controls to look through when one is wanted by name
 _GAP = 8
 
 
@@ -105,8 +106,12 @@ class _WindowDriver:
 
     async def _go_to(self, lane: int, name: str, kind: str) -> dict[str, Any]:
         """Find a control and let the lane's cursor travel to it."""
-        state = await self._backend.get_window_state(self._slots[lane], self._target(lane))
-        control = find_control(state["elements"], name, kind)
+        state = await self._backend.get_window_state(self._slots[lane], self._target(lane), limit=_SEARCHED)
+        try:
+            control = find_control(state["elements"], name, kind)
+        except LookupError as exc:
+            more = f" Only the first {_SEARCHED} controls were looked at." if state["truncated"] else ""
+            raise LookupError(f"{exc}{more}") from exc
         left, top, width, height = control["frame"]
         origin_x, origin_y = state["window"]["frame"][:2]
         x, y = origin_x + left + width / 2, origin_y + top + height / 2
@@ -292,7 +297,7 @@ class CoordinatorWindowsMixin:
                 if isinstance(saved, dict) and (layout_id or not saved.get("restored")):
                     result = put_back(saved["windows"])
                     atomic_write_json(path, {**saved, "restored": True})
-                    return {"ok": not result["gone"], "layout_id": path.stem, **result}
+                    return {"ok": not result["gone"] and not result["failed"], "layout_id": path.stem, **result}
             raise LookupError("There is no window layout to restore")
 
         return dict(await asyncio.wrap_future(submit_com(work)))
@@ -339,7 +344,9 @@ class CoordinatorWindowsMixin:
         async def read(window: dict[str, Any]) -> dict[str, Any]:
             entry = {"window_id": window["window_id"], "app": window["app"], "title": window["title"]}
             try:
-                state = await backend.get_window_state(slot, TargetWindow(window_id=window["window_id"]))
+                state = await backend.get_window_state(
+                    slot, TargetWindow(window_id=window["window_id"]), limit=_SEARCHED if find else 300
+                )
             except (OSError, RuntimeError, LookupError) as exc:
                 return {**entry, "error": str(exc)}
             elements = state["elements"]

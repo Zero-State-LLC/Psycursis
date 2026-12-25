@@ -175,12 +175,13 @@ def put_back(saved: list[dict[str, Any]]) -> dict[str, Any]:
     make_dpi_aware()
     user32 = lib("user32")
     user32.SetWindowPlacement.argtypes = [_VP, _VP]
-    restored, missing, before = 0, [], foreground_window()
+    restored, missing, failed, before = 0, [], [], foreground_window()
     for entry in sorted(saved, key=lambda e: len(e["above"])):  # topmost first, so that layers can build on it
         hwnd = int(entry["window_id"])
         try:
             same = window_pid(hwnd) == entry["pid"] and class_name(hwnd) == entry["class"]
             place = _placement(hwnd)
+            place_before = (place.showCmd, list(window_rect(hwnd)))
         except LookupError:
             same = False
         if not same:
@@ -191,13 +192,19 @@ def put_back(saved: list[dict[str, Any]]) -> dict[str, Any]:
         place.showCmd = {2: 7, 3: 3}.get(entry["show"], 4)
         place.flags |= 4  # asynchronous
         user32.SetWindowPlacement(hwnd, ctypes.byref(place))
-        if entry["show"] == 1:
-            x, y, width, height = entry["rect"]
-            _set_pos(hwnd, 0, x, y, width, height, _NOZORDER)  # a snapped window is not where its placement says
-        below = [h for h in entry["above"] if h != hwnd and not is_minimized(h) and not _is_topmost(h) and window_pid(h)]
-        if not _is_topmost(hwnd):
-            _set_pos(hwnd, below[-1] if below else 0, 0, 0, 0, 0, _NOMOVE | _NOSIZE)
+        try:
+            if entry["show"] == 1:
+                x, y, width, height = entry["rect"]
+                _set_pos(hwnd, 0, x, y, width, height, _NOZORDER)  # a snapped window is not where its placement says
+            below = [h for h in entry["above"] if h != hwnd and not is_minimized(h) and not _is_topmost(h) and window_pid(h)]
+            if not _is_topmost(hwnd):
+                _set_pos(hwnd, below[-1] if below else 0, 0, 0, 0, 0, _NOMOVE | _NOSIZE)
+        except OSError as exc:
+            # A window that Windows protects could not be moved in the first place, so it is where it was.
+            if place_before != (entry["show"], entry["rect"]):
+                failed.append({"window_id": hwnd, "error": str(exc)})
+                continue
         if entry["show"] == 3:
             give_focus_back(before, hwnd)  # Windows always focuses a window that it maximizes
         restored += 1
-    return {"restored": restored, "gone": missing}
+    return {"restored": restored, "gone": missing, "failed": failed}

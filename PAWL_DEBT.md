@@ -56,3 +56,7 @@ file. A human reviews every entry marked LOOSENED.
 ## 2026-12-24 19:29 PST: update (tightened)
 
 - tightened python-unit: collected 392 -> 441
+
+## 2026-12-24 19:43 PST: update (tightened)
+
+- tightened python-unit: collected 441 -> 450

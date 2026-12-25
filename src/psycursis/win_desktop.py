@@ -295,6 +295,22 @@ def _post(hwnd: int, message: int, wparam: int, lparam: int) -> None:
         raise OSError(f"Windows refused the message: error {code}{hint}")
 
 
+def takes_input(hwnd: int) -> bool:
+    """False while a control or a window it is in is disabled, as an app does behind its own dialog.
+
+    Messages reach such a window all the same, so without this check they would do what a person cannot.
+    """
+    user32 = lib("user32")
+    user32.IsWindowEnabled.argtypes = [_VP]
+    user32.GetAncestor.argtypes, user32.GetAncestor.restype = [_VP, _UINT], _VP
+    current = hwnd
+    while current:
+        if not user32.IsWindowEnabled(current):
+            return False
+        current = int(user32.GetAncestor(current, 1) or 0)  # the parent; at the end the desktop, then none
+    return True
+
+
 def press_quietly(control: int) -> bool:
     """Press a classic push button by telling its window, which never moves the focus.
 

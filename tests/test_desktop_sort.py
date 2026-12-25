@@ -108,6 +108,13 @@ def stores(tmp_path: Path) -> StoreRecords:
     (epic / "odd.item").write_text('{"AppName": "Odd", "AppCategories": null}', encoding="utf-8")
     apps = {10: "Game", 20: "Application", 30: "tool", 40: "DLC"}
     (steam / "appcache" / "appinfo.vdf").write_bytes(steam_list(0x29, apps))
+    library = tmp_path / "Second library"
+    for place, app_id, name in ((steam, 10, "Hades"), (steam, 30, "SDK"), (library, 20, "Blender")):
+        (place / "steamapps").mkdir(parents=True, exist_ok=True)
+        manifest = f'"AppState"\n{{\n\t"appid"\t\t"{app_id}"\n\t"installdir"\t\t"{name}"\n}}\n'
+        (place / "steamapps" / f"appmanifest_{app_id}.acf").write_text(manifest, encoding="utf-8")
+    quoted = str(library).replace("\\", "\\\\")
+    (steam / "steamapps" / "libraryfolders.vdf").write_text(f'"libraryfolders"\n{{\n\t"path"\t\t"{quoted}"\n}}\n', encoding="utf-8")
     return StoreRecords(epic, steam)
 
 
@@ -138,6 +145,17 @@ def test_software_from_a_game_store_is_not_filed_as_a_game(
     (root / name).write_bytes(content)
     (item,) = scan_folder(root, stores)
     assert suggest_folder(item)[0] == folder
+
+
+def test_a_shortcut_made_by_hand_to_steam_software_is_not_a_game(tmp_path: Path, stores: StoreRecords) -> None:
+    first, second = (f"{tmp_path / place}/steamapps/common" for place in ("steam", "Second library"))
+    for target, folder in {
+        f"{second}/Blender/blender.exe": "Apps", f"{first}/SDK/bin/tool.exe": "Apps", f"{first}/Hades/hades.exe": "Games",
+        f"{first}/Blender/blender.exe": "Games", f"{second}/Blender 2/x.exe": "Games",
+        r"\\elsewhere\steamapps\common\Blender\blender.exe": "Games",
+    }.items():
+        item = {"name": "x.lnk", "target": target, "store_tool": stores.is_tool(target)}
+        assert suggest_folder(item)[0] == folder, target
 
 
 def test_store_records_that_are_missing_or_damaged_change_nothing(tmp_path: Path) -> None:
@@ -261,6 +279,23 @@ def test_an_error_in_one_lane_stops_the_others_and_is_reported(desk: Path, tmp_p
     result = asyncio.run(DesktopSorter(tmp_path / "store").apply(make_plan(desk), lanes=3, before_move=fail))
     assert not result["ok"] and "no screen" in result["stopped_because"]
     assert snapshot(desk) == before
+
+
+def test_a_folder_that_windows_protects_is_left_as_it_was(
+    desk: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    before, sorter, plan = snapshot(desk), DesktopSorter(tmp_path / "store"), make_plan(desk)
+    refused, make = desk / plan["folders"][-1]["name"], Path.mkdir
+
+    def mkdir(path: Path, *args: Any, **options: Any) -> None:
+        if path == refused:
+            raise PermissionError("not allowed")
+        make(path, *args, **options)
+
+    monkeypatch.setattr(Path, "mkdir", mkdir)
+    with pytest.raises(PermissionError):
+        asyncio.run(sorter.apply(plan))
+    assert snapshot(desk) == before and sorter.last_sort_id() is None
 
 
 def test_a_crash_between_a_move_and_its_note_is_still_undone(desk: Path, tmp_path: Path) -> None:
