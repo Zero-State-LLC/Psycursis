@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import functools
 import json
 
 _WATCH_HTML_TEMPLATE = r"""<!doctype html>
@@ -3306,3 +3307,9 @@ def build_watch_html(cursor_ids: list[str], *, auth_required: bool = False) -> s
     safe_ids = [str(cid) for cid in cursor_ids]
     boot = json.dumps({"cursors": safe_ids, "authRequired": bool(auth_required)}).replace("</", "<\\/")
     return _WATCH_HTML_TEMPLATE.replace("__PSY_BOOT_JSON__", boot)
+
+
+@functools.lru_cache(maxsize=8)
+def build_watch_html_bytes(cursor_ids: tuple[str, ...], *, auth_required: bool = False) -> bytes:
+    """Cached UTF-8 encoded Swarmsight /watch HTML payload."""
+    return build_watch_html(list(cursor_ids), auth_required=auth_required).encode("utf-8")

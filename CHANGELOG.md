@@ -13,6 +13,19 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   - Changing the view or browser tab no longer leaves an extra picture loop running.
   - Added 2 tests in `tests/test_watch_live_frames_unchanged.py`.
 
+## [9.2.1] — 2026-12-25 ("Performance & Cross-Stack Parity Pass")
+
+### Performance
+- **Lazy Package & CLI Imports (`src/psycursis/__init__.py`, `src/psycursis/cli.py`):** Deferred heavy backend/server/coordinator imports via PEP 562 `__getattr__` while keeping monkeypatch compatibility. Cold `--version` dropped `357.6 ms → 119.3 ms` (**3.0× faster**, `-33%` RSS) and `--doctor` dropped `399.6 ms → 190.9 ms` (**2.09× faster**).
+- **`ctypes` FFI Fast Paths & Buffer Reuse (`src/psycursis/native_bridge.py`, `src/psycursis/native_math_ext.py`):** Added `threading.local()` reusable ctypes buffers for `plan_swarm_step`, `smooth_trajectory`, and `paired_bootstrap_ci`; moved bubble-hit check to a zero-alloc helper; evaluated scalar `beltrami_abc_3d` directly in Python (`2.21 µs → 0.24 µs`, exact parity). `boids_64c` FFI improved `123.2 µs → 44.9 µs` (`2.75×` faster) and `min_jerk_32` improved `47.6 µs → 20.7 µs` (`2.30×` faster).
+- **`swarm_step` / `swarm_fork` Fast Path (`src/psycursis/coord_swarm.py`, `src/psycursis/policy.py`, `src/psycursis/coordinator.py`):** Coalesced shared `window_state` snapshots across non-CDP branches, added ASCII and quick-prefix regex fast paths to secret redaction, and reduced live calibration bootstrap resamples to `250`. CPU-only `swarm_fork_mitosis` (`latency_ms=0.0`) dropped `~1.00 ms → 0.281 ms` (**3.56× faster**).
+- **Cached `/watch` HTML Bytes (`src/psycursis/watch_ui.py`, `src/psycursis/hitl_watch.py`, `src/psycursis/http_transport.py`):** Pre-encoded Swarmsight `/watch` UTF-8 HTML payload via `@lru_cache(maxsize=8)` (`2,254 → 2,878 req/s`, `+27.7%`).
+
+### Fixed (Cross-Stack Parity)
+- **Pure-Mock `/stream/<cursor>?after=N&unchanged=204`:** Returns `204 No Content` (`0 B`) with `X-Psycursis-Viewport: 640x360`, `X-Psycursis-Frame-Seq`, `X-Frame`, and `Cache-Control: no-store` when no CDP tab is configured and `after >= mock_seq`, matching `Psycursis-blood`.
+- **Lazy `--cdp-url` Auto-Connect:** `_ensure_cdp` auto-starts a configured, never-started `cdp_backend` on first `cdp_snapshot` / `cdp_screenshot` without restarting closed or lost tabs.
+- Added `tests/test_v921_perf_and_parity.py`.
+
 ## [9.2.0] — 2026-12-25 ("Total Backlog — Live Picture, Math Kernels, Typing Ratchet & 4-OS Parity")
 
 - **Live Picture & Real Viewport Scaling (#43, #52):** Off-thread `createImageBitmap` decoding, `GET /stream/<cursor>?after=<n>&unchanged=204`, single picture loop, `X-Psycursis-Viewport: <W>x<H>` header, telemetry `viewport`, and letterboxed click/cursor scaling replacing the `640×360` assumption.

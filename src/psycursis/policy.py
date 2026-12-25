@@ -20,6 +20,8 @@ _SECRET_PATTERNS = (
     re.compile(r"\beyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\b"),
 )
 
+_SECRET_QUICK_RE = re.compile(r"Bearer\s|sk-|ghp_|AIza|AKIA|xox[baprs]-|eyJ", re.IGNORECASE)
+
 _SENSITIVE_KEY_RE = re.compile(
     r"(password|passwd|secret|token|api[_-]?key|authorization|set-cookie|cookie)",
     re.IGNORECASE,
@@ -42,12 +44,16 @@ class SecurityPolicy:
 
 def strip_invisible_chars(text: str) -> str:
     """Remove zero-width and BiDi control characters used in prompt-injection tricks."""
+    if text.isascii():
+        return text
     return _INVISIBLE_CHARS_RE.sub("", text)
 
 
 def redact_sensitive_text(text: str) -> str:
     """Mask common bearer tokens and API keys inside arbitrary text."""
     out = strip_invisible_chars(text)
+    if len(out) < 6 or _SECRET_QUICK_RE.search(out) is None:
+        return out
     out = _SECRET_PATTERNS[0].sub(r"\1[REDACTED]", out)
     for pat in _SECRET_PATTERNS[1:]:
         out = pat.sub("[REDACTED]", out)
@@ -56,13 +62,18 @@ def redact_sensitive_text(text: str) -> str:
 
 def redact_sensitive_data(obj: Any) -> Any:
     """Recursively mask sensitive dictionary keys and token-like strings."""
+    t = type(obj)
+    if t is str:
+        return redact_sensitive_text(obj)
+    if obj is None or t is int or t is float or t is bool:
+        return obj
     if isinstance(obj, str):
         return redact_sensitive_text(obj)
     if isinstance(obj, dict):
         result: dict[str, object] = {}
         for k, v in obj.items():
             key_str = str(k)
-            if _SENSITIVE_KEY_RE.search(key_str) and isinstance(v, (str, bytes)) and len(v) > 0:
+            if isinstance(v, (str, bytes)) and len(v) > 0 and _SENSITIVE_KEY_RE.search(key_str):
                 result[key_str] = "[REDACTED]"
             else:
                 result[key_str] = redact_sensitive_data(v)

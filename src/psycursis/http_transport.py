@@ -29,7 +29,7 @@ from .hitl_watch import (
     handle_hitl_telemetry,
     handle_hitl_view,
     handle_hitl_webmcp,
-    render_watch_html,
+    render_watch_html_bytes,
 )
 from .mcp_schemas import _PROMPT_DEFINITIONS, _RESOURCE_DEFINITIONS, _SUPPORTED_PROTOCOLS
 from .mcp_server import MultiCursorMcpServer
@@ -617,6 +617,12 @@ class StreamableHttpMcpServer:
         elif cdp is not None:
             await self._evict_live(cdp)
             err_msg = "The browser tab was closed"
+        elif after_seq is not None and "unchanged" in qs:
+            mock_seq = coord.event_bus._seq + 1
+            if after_seq >= mock_seq:
+                hdr204 = {"Cache-Control": "no-store", "X-Frame": str(mock_seq), "X-Psycursis-Frame-Seq": str(mock_seq), "X-Psycursis-Viewport": "640x360"}
+                await self._write_response(writer, 204, "No Content", mime, b"", extra_headers=hdr204, cors_origin=cors_origin)
+                return
         body_obj: dict[str, object] = {"ok": False, "cursor_id": cid, "reason": "no_live_cdp_tab"}
         if err_msg:
             body_obj["error"] = err_msg
@@ -873,7 +879,7 @@ class StreamableHttpMcpServer:
 
     async def _handle_watch_page(self, writer: asyncio.StreamWriter, cors_origin: str) -> None:
         cids = list(self.mcp_server.coordinator.slots.keys()) or ["c1"]
-        html = render_watch_html(cids, auth_required=self.auth_token is not None).encode("utf-8")
+        html = render_watch_html_bytes(tuple(cids), auth_required=self.auth_token is not None)
         await self._write_response(
             writer, 200, "OK", "text/html; charset=utf-8", html,
             extra_headers={"Cache-Control": "no-store"}, cors_origin=cors_origin,

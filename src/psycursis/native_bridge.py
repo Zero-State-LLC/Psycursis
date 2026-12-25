@@ -7,6 +7,7 @@ import logging
 import math
 import os
 import sys
+import threading
 import time
 from collections import deque
 from pathlib import Path
@@ -17,6 +18,7 @@ from .native_math_ext import (
     _PsyReachabilityCone,
     _py_clamp_reachability_cone,
     _py_kerr_laminar_deflect,
+    _py_trajectory_hits_bubble,
     beltrami_abc_3d,
     beltrami_curl_2d,
     bind_native_math_lib,
@@ -39,6 +41,31 @@ EXPECTED_ABI_VERSION = 800
 MAX_OVERLAY_DIM = 16384
 MAX_OVERLAY_PIXELS = 67_108_864
 _CHECKED_FFI_SYMBOLS: set[str] = set()
+_TLS_FFI_BUFFERS = threading.local()
+
+
+def _fast_float(val: object, default: float = 0.0) -> float:
+    return val if type(val) is float else (float(val) if type(val) is int else (default if val is None else as_float(val)))
+
+
+def _get_swarm_step_buffers(n: int) -> tuple[ctypes.Array[_PsyCursorInput], ctypes.Array[ctypes.c_double], ctypes.Array[ctypes.c_double]]:
+    cached = getattr(_TLS_FFI_BUFFERS, "swarm_step", None)
+    if cached is not None and cached[0] >= n:
+        return cached[1], cached[2], cached[3]
+    cap = 64
+    while cap < n:
+        cap *= 2
+    pair = (cap, (_PsyCursorInput * cap)(), (ctypes.c_double * cap)(), (ctypes.c_double * cap)())
+    _TLS_FFI_BUFFERS.swarm_step = pair
+    return pair[1], pair[2], pair[3]
+
+
+def _get_traj_buffer() -> ctypes.Array[ctypes.c_double]:
+    buf = getattr(_TLS_FFI_BUFFERS, "traj_buf", None)
+    if buf is None:
+        buf = (ctypes.c_double * (512 * 3))()
+        _TLS_FFI_BUFFERS.traj_buf = buf
+    return buf
 
 
 class _PsySsimResult(ctypes.Structure):
@@ -482,26 +509,33 @@ def plan_swarm_step(
     b_active = bool(b.get("active", False))
 
     if _NATIVE_LIB is not None and not force_python:
-        arr = (_PsyCursorInput * n)()
+        arr, out_x, out_y = _get_swarm_step_buffers(n)
+        n_tgt = len(tgt_list)
+        ff = _fast_float
         for i, c in enumerate(cursors):
-            t = tgt_list[i] if i < len(tgt_list) else {}
-            lease = c.get("lease_bounds")
-            arr[i].x = as_float(c.get("x", 0.0))
-            arr[i].y = as_float(c.get("y", 0.0))
-            arr[i].tx = as_float(t.get("x", arr[i].x))
-            arr[i].ty = as_float(t.get("y", arr[i].y))
-            if isinstance(lease, dict):
-                lx = as_float(lease["x"])
-                ly = as_float(lease["y"])
-                arr[i].min_x = lx
-                arr[i].min_y = ly
-                arr[i].max_x = lx + as_float(lease["width"])
-                arr[i].max_y = ly + as_float(lease["height"])
-                arr[i].has_lease = 1
+            item = arr[i]
+            cx = ff(c.get("x"), 0.0)
+            cy = ff(c.get("y"), 0.0)
+            item.x = cx
+            item.y = cy
+            if i < n_tgt:
+                t = tgt_list[i]
+                item.tx = ff(t.get("x"), cx)
+                item.ty = ff(t.get("y"), cy)
             else:
-                arr[i].has_lease = 0
-        out_x = (ctypes.c_double * n)()
-        out_y = (ctypes.c_double * n)()
+                item.tx = cx
+                item.ty = cy
+            lease = c.get("lease_bounds")
+            if isinstance(lease, dict):
+                lx = ff(lease["x"])
+                ly = ff(lease["y"])
+                item.min_x = lx
+                item.min_y = ly
+                item.max_x = lx + ff(lease["width"])
+                item.max_y = ly + ff(lease["height"])
+                item.has_lease = 1
+            else:
+                item.has_lease = 0
         _NATIVE_LIB.psy_plan_swarm_step(
             arr,
             n,
@@ -1403,22 +1437,15 @@ def smooth_trajectory(
     fcurv = float(curvature)
     fax, fay, far = float(avoid_x), float(avoid_y), max(0.0, float(avoid_radius))
 
-    # Track whether the undeflected curve would enter the human bubble
-    avoided_bubble = False
-    if far > 0.0:
-        raw_pts = _py_smooth_trajectory(fx0, fy0, fx1, fy1, n, fcurv, 0.0, 0.0, 0.0)
-        for i in range(1, n - 1):
-            rx, ry, _ = raw_pts[i]
-            if math.hypot(rx - fax, ry - fay) < far:
-                avoided_bubble = True
-                break
+    # Track whether the undeflected curve would enter the human bubble (zero-alloc check)
+    avoided_bubble = _py_trajectory_hits_bubble(fx0, fy0, fx1, fy1, n, fcurv, fax, fay, far)
 
     t0 = time.perf_counter()
     pts: list[tuple[float, float, float]]
     backend = "python_fallback"
     abi: int | None = None
     if _NATIVE_LIB is not None and not force_python:
-        buf = (ctypes.c_double * (n * 3))()
+        buf = _get_traj_buffer()
         if reachability_cone is not None and "psy_smooth_trajectory_constrained" in _CHECKED_FFI_SYMBOLS:
             cone = _PsyReachabilityCone(
                 max_vel=as_float(reachability_cone.get("max_vel", 0.0)),
