@@ -68,3 +68,15 @@ file. A human reviews every entry marked LOOSENED.
 ## 2026-12-24 20:57 PST: update (tightened)
 
 - tightened python-unit: collected 454 -> 463
+
+## 2026-12-25: update (tightened — 9.0.0 Dual-Polarity Swarmsight parity)
+
+- tightened swarmsight_forbidden_ui_labels: recorded 0 (tolerance 0, direction down; scans rendered `watch_ui`, `src/psycursis/overlay/*.js`, and example decks for forbidden legacy/internal labels)
+- intentional UI token update: migrated `src/psycursis/watch_ui.py` and `tests/test_moat_mission_console.py` from Wayfind `oklch(...)` tokens to 2035 Dual-Polarity Swarmsight (`#ECEFF3` Day / `#0B1018` Night / Auto, Aperture `0..3`, Finish `Line`/`Glass`/`Optic`, `/control/view`)
+- parity version bump: `8.6.0` -> `9.0.0` across `VERSION`, `pyproject.toml`, `openclaw.plugin.json`, `.claude-plugin/plugin.json`, and `skills/psycursis/SKILL.md` (note: `server.json` requires matching bump outside Worker 2B ownership)
+
+## 2026-12-24: tightened python-unit baseline (v9.0.0 bidirectional parity)
+
+- tightened `python-unit`: collected `463 -> 487` (`+24` new test IDs across `test_conformal_parcel_domain.py`, `test_kerr_coherence_math.py`, `test_watch_live_frames.py`, and `test_watch_view_and_telemetry.py`; `0` existing IDs removed).
+- added `swarmsight_forbidden_ui_labels`: `0` (`direction = "down"`, `tolerance = 0`).
+- zero existing metric ceilings loosened (`overlay_bundle_bytes = 207725 <= 211403`, `overlay_gl_draw_sites = 14`, `overlay_js_innerhtml_hits = 0`, `mcp_tool_count = 75`).

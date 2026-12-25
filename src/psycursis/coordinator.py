@@ -47,6 +47,7 @@ from .orbital import (
     PlaybookStore,
     StateCheckpointStore,
 )
+from .parcel_sightlines import ParcelSeal, ViewLayerConfig
 from .policy import (
     SecurityPolicy,
     enforce_destructive_policy,
@@ -125,6 +126,19 @@ class MultiCursorCoordinator(
         self._window_locks: dict[str, asyncio.Lock] = {}
         self._last_snapshot_ids: dict[str, str] = {}
         self._initialized = False
+        # Wave 2 blood-parity view, parcel lease, coherence, and observability state
+        self.view_layer: dict[str, Any] = ViewLayerConfig().to_dict()
+        self.active_leases: dict[str, dict[str, Any]] = {}
+        self._parcel_seals: dict[str, ParcelSeal] = {}
+        self.coherence_state: dict[str, Any] = {
+            "coherence_pr": 0.0,
+            "order_param": 0.0,
+            "alert": False,
+        }
+        self.conformal_action = "UNKNOWN"
+        self.interference_mode: str = "NONE"
+        self.transfer_status: str = "OK"
+        self.bootstrap_ci: dict[str, Any] | None = None
 
     def _get_lock(self, target: TargetWindow) -> asyncio.Lock:
         key = target.window_key()
@@ -198,6 +212,10 @@ class MultiCursorCoordinator(
         """Remove leases, free their cursors, and clear what the overlay shows for them."""
         for lease in leases:
             self.leases.pop(lease.cursor_id, None)
+            self.active_leases.pop(lease.cursor_id, None)
+            seal = self._parcel_seals.pop(lease.cursor_id, None)
+            if seal is not None and not seal.released:
+                self.event_bus.publish("parcel.release", seal.release())
             if lease.cursor_id in self.slots:
                 self.slots[lease.cursor_id].owner = None
         for lease in leases:
@@ -325,6 +343,8 @@ class MultiCursorCoordinator(
         closed_count = len(self.slots)
         self.slots.clear()
         self.leases.clear()
+        self.active_leases.clear()
+        self._parcel_seals.clear()
         self._last_snapshot_ids.clear()
         self._initialized = False
         await self.cdp_pool.close_all()
@@ -484,6 +504,26 @@ class MultiCursorCoordinator(
         slot.owner = owner
         if pane is not None:
             slot.pane = pane
+        prev_seal = self._parcel_seals.pop(slot.cursor_id, None)
+        next_epoch = (prev_seal.epoch + 1) if prev_seal is not None else 0
+        seal_rect = (
+            bounds.to_dict()
+            if bounds is not None
+            else {"x": 0.0, "y": 0.0, "width": 0.0, "height": 0.0}
+        )
+        seal = ParcelSeal(
+            lease_id=f"{slot.cursor_id}:{next_epoch}",
+            cursor_id=slot.cursor_id,
+            rect=seal_rect,
+            clearance="PAGE" if self._cdp_for_cursor(slot, resolved) is not None else "PURE",
+            epoch=next_epoch,
+        )
+        self._parcel_seals[slot.cursor_id] = seal
+        self.active_leases[slot.cursor_id] = seal.to_dict()
+        self.event_bus.publish(
+            "parcel.acquire",
+            {"event": "parcel.acquire", **seal.to_dict(), "owner": owner, "pane": lease.pane},
+        )
         self._sync_lease_visual(lease)
         return lease.to_dict()
 

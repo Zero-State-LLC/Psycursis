@@ -4,6 +4,14 @@ All notable changes to **Psycursis** are documented in this file.
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [9.0.0] — 2026-12-25 ("Dual-Polarity Swarmsight")
+
+### Changed
+- **2035 Dual-Polarity Swarmsight `/watch` Console (`src/psycursis/watch_ui.py`, `tests/test_moat_mission_console.py`):** Upgraded `GET /watch` to full Dual-Polarity Swarmsight parity with `Day` (`#ECEFF3`) / `Night` (`#0B1018`) / `Auto` polarity switcher (`data-polarity`), `Aperture` `0 Quiet`..`3 Full` (`data-aperture`), `Finish` `Line`/`Glass`/`Optic` (`data-finish`), wired to `POST /control/view` with `localStorage` persistence; finalized 2035 nomenclature (`Swarmsight`, `Page Tools`, `Direct`, `Ledger`, `Sightlines`, `Parcel`, `Trueing`, `Yield Field`, `Pawl Catch`, `Clearance`, `Focus Lens`); added `#pr-cell`/`#stat-pr` coherence PR badge and collapse alert, coupled cursor probe reachability ellipse + `3D Strata` plumb line, `1.39×` Yield Field ergosphere ring on `viewport-canvas` and `orb-canvas`, `EXACT`/`MODEL`/`OPEN` evidence tier pills, Parcel Seal viewport frames, and Aperture 3 `Clearance` diagnostics strip.
+- **Composed `LiveFrames` + Tab-Loss Frame Clearing:** `refreshFrame()` sends `?format=jpeg&after=<frameNumber>` when `!document.hidden` and `view === 'viewport'`, reads `X-Frame` for immediate repaint looping, rests at `350 ms` single screenshots when hidden, stops completely off-viewport, and revokes the object URL, clears `<img id="frame">`, resets `frameNumber`, and shows `"No live picture"` when a frame fails or a tab closes.
+- **Version Parity Bump (`9.0.0`):** Updated `VERSION`, `pyproject.toml`, `openclaw.plugin.json`, `.claude-plugin/plugin.json`, and `skills/psycursis/SKILL.md` to `9.0.0`.
+- **Pawl Ratchet (`pawl.toml`, `pawl.baseline.json`, `PAWL_DEBT.md`):** Added fail-closed `swarmsight_forbidden_ui_labels` (`direction = "down"`, `tolerance = 0`, baseline `0.0`) scanning rendered `watch_ui` HTML, `src/psycursis/overlay/*.js`, and example decks for forbidden `"mission control"` or `\bblood\b` labels; existing metric ceilings remain strictly unloosened.
+
 ## [Unreleased]
 
 ### Added

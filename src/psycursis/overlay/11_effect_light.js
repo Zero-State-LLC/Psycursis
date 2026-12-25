@@ -1,4 +1,3 @@
-  /* Psycursis Visual Engine — Stage 2 Effect: Swarm Light & 2D SDF Soft Shadows (11) */
   (() => {
     const MAX_LIGHTS = 8;
     const MAX_RECTS = 32;
@@ -6,10 +5,10 @@
     const MAX_FBO_H = 270;
     const LIGHT_IDLE_MS = 650;
 
-    // Preallocated uniform packing buffers (zero per-frame heap allocation)
-    const lightPosRad = new Float32Array(MAX_LIGHTS * 4); // (x, y, radius, intensity)
-    const lightCol = new Float32Array(MAX_LIGHTS * 4);    // (r, g, b, energy)
-    const rectData = new Float32Array(MAX_RECTS * 4);     // (cx, cy, hw, hh)
+
+    const lightPosRad = new Float32Array(MAX_LIGHTS * 4);
+    const lightCol = new Float32Array(MAX_LIGHTS * 4);
+    const rectData = new Float32Array(MAX_RECTS * 4);
     const rectDist = new Float32Array(MAX_RECTS);
 
     const pickCursors = new Array(MAX_LIGHTS);
@@ -50,127 +49,112 @@
     let locCompTex = null;
 
     const FULLSCREEN_VS = `#version 300 es
-    layout(location = 0) in vec2 a_corner;
-    out vec2 v_uv;
-    void main() {
-      v_uv = a_corner * 0.5 + 0.5;
-      gl_Position = vec4(a_corner, 0.0, 1.0);
-    }`;
+layout(location=0)in vec2 a_corner;
+out vec2 v_uv;
+void main(){
+v_uv=a_corner*0.5+0.5;
+gl_Position=vec4(a_corner,0.0,1.0);
+}`;
 
     const LIGHT_FS = `#version 300 es
-    precision mediump float;
-    in vec2 v_uv;
-    uniform vec2 u_res;
-    uniform float u_light;
-    uniform int u_lightCount;
-    uniform vec4 u_lightPos[${MAX_LIGHTS}];
-    uniform vec4 u_lightCol[${MAX_LIGHTS}];
-    uniform int u_rectCount;
-    uniform vec4 u_rects[${MAX_RECTS}];
-    out vec4 outColor;
-
-    float sdBox(vec2 p, vec2 center, vec2 halfSize) {
-      vec2 d = abs(p - center) - halfSize;
-      return length(max(d, 0.0)) + min(max(d.x, d.y), 0.0);
-    }
-
-    float sceneSdf(vec2 p) {
-      float m = 1e5;
-      for (int j = 0; j < ${MAX_RECTS}; j++) {
-        if (j >= u_rectCount) break;
-        vec4 r = u_rects[j];
-        float d = sdBox(p, r.xy, r.zw);
-        if (d < m) m = d;
-      }
-      return m;
-    }
-
-    float softShadow(vec2 origin, vec2 target, float maxDist) {
-      if (u_rectCount <= 0 || maxDist < 2.0) return 1.0;
-      vec2 dir = (target - origin) / maxDist;
-      float t = 4.0;
-      float res = 1.0;
-      float k = 6.5;
-      for (int s = 0; s < 10; s++) {
-        if (t >= maxDist - 3.0) break;
-        float h = sceneSdf(origin + dir * t);
-        if (h < 0.5) return 0.0;
-        float pen = k * h / max(t, 6.0);
-        if (pen < res) res = pen;
-        t += clamp(h, 6.0, 48.0);
-      }
-      return clamp(res, 0.0, 1.0);
-    }
-
-    void main() {
-      vec2 p = vec2(v_uv.x * u_res.x, (1.0 - v_uv.y) * u_res.y);
-
-      float nearest = u_rectCount > 0 ? sceneSdf(p) : 100.0;
-      bool insideRect = nearest < 0.0;
-      float contactBoost = 1.0 / (1.0 + max(nearest, 0.0) * 0.025);
-
-      vec3 emSum = vec3(0.0);
-      vec3 washSum = vec3(0.0);
-      float washWeight = 0.0;
-      float shadowAcc = 0.0;
-
-      for (int i = 0; i < ${MAX_LIGHTS}; i++) {
-        if (i >= u_lightCount) break;
-        vec4 lp = u_lightPos[i];
-        vec4 lc = u_lightCol[i];
-        vec2 delta = lp.xy - p;
-        float d = length(delta);
-        float rad = lp.z;
-        if (d >= rad) continue;
-
-        float q = 1.0 - d / rad;
-        float att = q * q * (1.0 + 0.35 * q) * lp.w;
-        if (att < 0.005) continue;
-
-        // Keep button/card interiors legible without self-shadow artifacts
-        float vis = insideRect ? 0.55 : softShadow(p, lp.xy, d);
-        emSum += lc.rgb * att * vis * 0.28;
-        washSum += lc.rgb * att * vis;
-        washWeight += att * vis;
-
-        if (!insideRect) {
-          shadowAcc += att * (1.0 - vis);
-        }
-      }
-
-      if (u_light < 0.5) {
-        // Dark mode: colored emissive light pools + real soft umbra shadows
-        float sh = clamp(shadowAcc * 0.42, 0.0, 0.52);
-        vec3 lit = emSum * (1.0 - sh * 0.55);
-        float emMax = max(lit.r, max(lit.g, lit.b));
-        float a = clamp(emMax * 0.72 + sh * 0.58, 0.0, 0.60);
-        if (a < 0.004) discard;
-        // Ensure valid premultiplied alpha (rgb <= a)
-        vec3 rgb = min(lit, vec3(a));
-        outColor = vec4(rgb, a);
-      } else {
-        // Light ("ink") mode: subtle ink wash + crisp directional contact shadows (never additive washout)
-        float sh = clamp(shadowAcc * (0.20 + 0.16 * contactBoost), 0.0, 0.28);
-        float w = clamp(washWeight * 0.11, 0.0, 0.14);
-        vec3 inkTint = washWeight > 0.0001 ? (washSum / washWeight) * 0.58 : vec3(0.0);
-        vec3 shadowInk = vec3(0.05, 0.08, 0.15);
-        float a = clamp(w * (1.0 - sh) + sh, 0.0, 0.34);
-        if (a < 0.004) discard;
-        vec3 rgb = inkTint * (w * (1.0 - sh)) + shadowInk * sh;
-        outColor = vec4(rgb, a);
-      }
-    }`;
+precision mediump float;
+in vec2 v_uv;
+uniform vec2 u_res;
+uniform float u_light;
+uniform int u_lightCount;
+uniform vec4 u_lightPos[${MAX_LIGHTS}];
+uniform vec4 u_lightCol[${MAX_LIGHTS}];
+uniform int u_rectCount;
+uniform vec4 u_rects[${MAX_RECTS}];
+out vec4 outColor;
+float sdBox(vec2 p,vec2 center,vec2 halfSize){
+vec2 d=abs(p-center)-halfSize;
+return length(max(d,0.0))+min(max(d.x,d.y),0.0);
+}
+float sceneSdf(vec2 p){
+float m=1e5;
+for(int j=0;j<${MAX_RECTS};j++){
+if(j>=u_rectCount)break;
+vec4 r=u_rects[j];
+float d=sdBox(p,r.xy,r.zw);
+if(d<m)m=d;
+}
+return m;
+}
+float softShadow(vec2 origin,vec2 target,float maxDist){
+if(u_rectCount<=0||maxDist<2.0)return 1.0;
+vec2 dir=(target-origin)/maxDist;
+float t=4.0;
+float res=1.0;
+float k=6.5;
+for(int s=0;s<10;s++){
+if(t>=maxDist-3.0)break;
+float h=sceneSdf(origin+dir*t);
+if(h<0.5)return 0.0;
+float pen=k*h/max(t,6.0);
+if(pen<res)res=pen;
+t+=clamp(h,6.0,48.0);
+}
+return clamp(res,0.0,1.0);
+}
+void main(){
+vec2 p=vec2(v_uv.x*u_res.x,(1.0-v_uv.y)*u_res.y);
+float nearest=u_rectCount>0?sceneSdf(p):100.0;
+bool insideRect=nearest<0.0;
+float contactBoost=1.0/(1.0+max(nearest,0.0)*0.025);
+vec3 emSum=vec3(0.0);
+vec3 washSum=vec3(0.0);
+float washWeight=0.0;
+float shadowAcc=0.0;
+for(int i=0;i<${MAX_LIGHTS};i++){
+if(i>=u_lightCount)break;
+vec4 lp=u_lightPos[i];
+vec4 lc=u_lightCol[i];
+vec2 delta=lp.xy-p;
+float d=length(delta);
+float rad=lp.z;
+if(d>=rad)continue;
+float q=1.0-d/rad;
+float att=q*q*(1.0+0.35*q)*lp.w;
+if(att<0.005)continue;
+float vis=insideRect?0.55:softShadow(p,lp.xy,d);
+emSum+=lc.rgb*att*vis*0.28;
+washSum+=lc.rgb*att*vis;
+washWeight+=att*vis;
+if(!insideRect){
+shadowAcc+=att*(1.0-vis);
+}
+}
+if(u_light<0.5){
+float sh=clamp(shadowAcc*0.42,0.0,0.52);
+vec3 lit=emSum*(1.0-sh*0.55);
+float emMax=max(lit.r,max(lit.g,lit.b));
+float a=clamp(emMax*0.72+sh*0.58,0.0,0.60);
+if(a<0.004)discard;
+vec3 rgb=min(lit,vec3(a));
+outColor=vec4(rgb,a);
+}else{
+float sh=clamp(shadowAcc*(0.20+0.16*contactBoost),0.0,0.28);
+float w=clamp(washWeight*0.10,0.0,0.13);
+vec3 inkTint=washWeight>0.0001?mix(vec3(0.051,0.082,0.125),(washSum/washWeight)*0.55,0.45):vec3(0.051,0.082,0.125);
+vec3 shadowInk=vec3(0.051,0.082,0.125);
+float a=clamp(w*(1.0-sh)+sh,0.0,0.32);
+if(a<0.004)discard;
+vec3 rgb=inkTint*(w*(1.0-sh))+shadowInk*sh;
+outColor=vec4(rgb,a);
+}
+}`;
 
     const COMPOSITE_FS = `#version 300 es
-    precision mediump float;
-    in vec2 v_uv;
-    uniform sampler2D u_tex;
-    out vec4 outColor;
-    void main() {
-      vec4 c = texture(u_tex, v_uv);
-      if (c.a < 0.004) discard;
-      outColor = c;
-    }`;
+precision mediump float;
+in vec2 v_uv;
+uniform sampler2D u_tex;
+out vec4 outColor;
+void main(){
+vec4 c=texture(u_tex,v_uv);
+if(c.a<0.004)discard;
+outColor=c;
+}`;
 
     function computeFboDims(w, h) {
       fboW = Math.max(1, Math.min(MAX_FBO_W, Math.round(w * 0.25)));
@@ -282,7 +266,7 @@
         const fadeInRate = Math.min(1, dt * 0.015);
         const fadeOutRate = Math.pow(0.86, dt / 16.7);
 
-        // 1. Pick up to 8 active/moving cursors (zero allocations)
+
         let picked = 0;
         for (let i = 0; i < MAX_LIGHTS; i++) {
           pickCursors[i] = null;
@@ -295,7 +279,7 @@
           const leaseRem = (c.sigLeaseUntil > nowMs && c.sigLeaseDur > 0) ? Math.min(1, (c.sigLeaseUntil - nowMs) / c.sigLeaseDur) : 0;
           if (!isVis || c.opacity <= 0.04) continue;
           const speed = Math.hypot(c.vx || 0, c.vy || 0);
-          // Taking a lease lights up briefly; holding it must not render.
+
           const leasedAt = leaseRem > 0 ? c.sigLeaseUntil - c.sigLeaseDur : 0;
           const recentlyActive = (nowMs - Math.max(c.lastActiveAt || 0, leasedAt)) < LIGHT_IDLE_MS;
           if (!c.anim && speed < 0.5 && !recentlyActive) continue;
@@ -323,7 +307,7 @@
           }
         }
 
-        // 2. Match picked cursors to persistent light slots for smooth fade in/out
+
         let matchedMask = 0;
         for (let p = 0; p < picked; p++) {
           const c = pickCursors[p];
@@ -366,7 +350,7 @@
           slotRgb[co + 2] = rgbTmp[2];
         }
 
-        // 3. Decay unmatched lights & pack uniform arrays
+
         let lCount = 0;
         let sumX = 0;
         let sumY = 0;
@@ -405,7 +389,7 @@
           return false;
         }
 
-        // 4. Prioritize semantic occluders (Human Bubble + leased/guarded rects), then closest cached DOM rects
+
         const avgX = sumX / lCount;
         const avgY = sumY / lCount;
         const rects = engineCtx.getCachedRects(1200);
@@ -482,7 +466,7 @@
         g.bindVertexArray(vaoQuadLocal);
 
         if (useFbo && fbo && fboTex && progComposite) {
-          // Pass 1: quarter-viewport lightfield into offscreen FBO
+
           g.bindFramebuffer(g.FRAMEBUFFER, fbo);
           g.viewport(0, 0, fboW, fboH);
           g.disable(g.BLEND);
@@ -499,7 +483,7 @@
           g.uniform4fv(locRects, rectData);
           g.drawArrays(g.TRIANGLE_STRIP, 0, 4);
 
-          // Pass 2: composite smoothed lightfield texture over main canvas
+
           g.bindFramebuffer(g.FRAMEBUFFER, null);
           g.viewport(0, 0, fullW, fullH);
           g.enable(g.BLEND);
@@ -512,7 +496,7 @@
           g.drawArrays(g.TRIANGLE_STRIP, 0, 4);
           g.bindTexture(g.TEXTURE_2D, null);
         } else {
-          // Direct fullscreen fallback if FBO is unavailable
+
           g.enable(g.BLEND);
           g.blendFunc(g.ONE, g.ONE_MINUS_SRC_ALPHA);
           g.useProgram(progLight);

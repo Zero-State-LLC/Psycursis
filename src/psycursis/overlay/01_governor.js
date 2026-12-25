@@ -1,4 +1,3 @@
-  /* Psycursis Visual Engine — Adaptive Governor, Theme & Accessibility */
   const __psyGovernor = (() => {
     const WINDOW_LEN = 32;
     const frameTimes = new Float32Array(WINDOW_LEN);
@@ -7,8 +6,13 @@
     let tier = 3;
     let maxTier = 3;
     let minTier = 0;
-    let profile = 'auto'; // 'auto' | 'off' | 'minimal' | 'standard' | 'spectacle'
-    let themeOverride = null; // null | 'dark' | 'light'
+    let profile = 'auto';
+    let aperture = 2;
+    let finish = 'glass';
+    let polarity = 'auto';
+    let apertureExplicit = false;
+    let finishExplicit = false;
+    let themeOverride = null;
     let theme = 'dark';
     let reducedMotion = false;
     const GPU_WIN_LEN = 16;
@@ -23,7 +27,7 @@
     let gpuIsSoftware = false;
     let lastTierChangeAt = 0;
     let flashTimestamps = [];
-    const MAX_FLASHES_PER_SEC = 3; // WCAG 2.3.1 limit
+    const MAX_FLASHES_PER_SEC = 3;
     const effectOverrides = Object.create(null);
 
     try {
@@ -71,7 +75,7 @@
           const st = window.getComputedStyle(el);
           const rgb = parseRgbStr(st && st.backgroundColor);
           if (rgb && rgb.a >= 0.4) {
-            theme = relLuminance(rgb.r, rgb.g, rgb.b) > 0.42 ? 'light' : 'dark';
+            theme = relLuminance(rgb.r, rgb.g, rgb.b) >= 0.52 ? 'light' : 'dark';
             return theme;
           }
         }
@@ -80,7 +84,7 @@
           theme = 'dark';
           return theme;
         }
-        // Default unstyled web pages render on white canvas in Chromium.
+
         theme = 'light';
       } catch (_) {
         theme = 'dark';
@@ -95,14 +99,68 @@
         maxTier = 0; minTier = 0; tier = 0;
       } else if (p === 'minimal') {
         maxTier = 1; minTier = 0; tier = Math.min(tier, 1);
+        if (!finishExplicit) finish = 'line';
       } else if (p === 'standard') {
         maxTier = 2; minTier = 0; tier = reducedMotion ? 0 : 2;
+        if (!finishExplicit) finish = 'glass';
       } else if (p === 'spectacle') {
         maxTier = 3; minTier = 1; tier = reducedMotion ? 0 : 3;
+        if (!finishExplicit) finish = 'optic';
+        if (!apertureExplicit) aperture = 3;
       } else {
         profile = 'auto';
         maxTier = 3; minTier = 0; tier = reducedMotion ? 0 : (gpuIsSoftware ? 1 : 3);
+        if (!finishExplicit) finish = 'glass';
+        if (!apertureExplicit) aperture = 2;
       }
+    }
+
+    function finishMaxTier() {
+      if (finish === 'line') return 0;
+      if (finish === 'glass') return 2;
+      return 3;
+    }
+
+    function isAllowedByAperture(effect) {
+      const id = effect.id;
+      if (id === 'ratchet') return true;
+      if (id === 'mitosis') return aperture >= 1;
+      if (id === 'futures' || id === 'lens' || id === 'light') return aperture >= 2;
+      if (id === 'ink') return aperture >= 3;
+      return aperture >= 3 || Number(effect.costTier || 1) <= aperture;
+    }
+
+    function getView() {
+      return {
+        aperture,
+        finish,
+        polarity,
+        theme,
+        tier: reducedMotion ? 0 : tier,
+        profile,
+      };
+    }
+
+    function setView(opts) {
+      if (!opts || typeof opts !== 'object') return getView();
+      if (typeof opts.aperture === 'number' && Number.isFinite(opts.aperture)) {
+        aperture = Math.max(0, Math.min(3, Math.floor(opts.aperture)));
+        apertureExplicit = true;
+      }
+      if (typeof opts.finish === 'string') {
+        const f = opts.finish.toLowerCase();
+        if (f === 'line' || f === 'glass' || f === 'optic') {
+          finish = f;
+          finishExplicit = true;
+        }
+      }
+      const pNorm = opts.polarity === 'day' ? 'light' : (opts.polarity === 'night' ? 'dark' : opts.polarity);
+      if (pNorm === 'auto' || pNorm === 'light' || pNorm === 'dark') {
+        polarity = pNorm;
+        themeOverride = polarity === 'auto' ? null : polarity;
+        detectTheme();
+      }
+      return getView();
     }
 
     function recordGpuSample(ms) {
@@ -132,7 +190,7 @@
         const rend = String(dbg ? gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER) || '').toLowerCase();
         gpuIsSoftware = rend.indexOf('llvmpipe') !== -1 || rend.indexOf('swiftshader') !== -1 || rend.indexOf('software') !== -1 || rend.indexOf('lavapipe') !== -1;
         if (profile === 'auto' && gpuIsSoftware && tier > 1) {
-          tier = 1; // Keep software rasterizers fast & responsive by default.
+          tier = 1;
         }
         const ext = gl.getExtension('EXT_disjoint_timer_query_webgl2');
         if (ext && !gpuIsSoftware) {
@@ -245,7 +303,13 @@
       if (Object.prototype.hasOwnProperty.call(effectOverrides, effect.id)) {
         return Boolean(effectOverrides[effect.id]);
       }
-      return Number(effect.costTier || 1) <= tier;
+      if (!isAllowedByAperture(effect)) return false;
+      if (finish === 'line') {
+
+        return effect.id === 'ratchet';
+      }
+      const effectiveTier = Math.min(tier, finishMaxTier());
+      return Number(effect.costTier || 1) <= effectiveTier;
     }
 
     function configure(opts) {
@@ -257,8 +321,12 @@
         maxTier = Math.max(maxTier, t);
       }
       if (opts.theme === 'dark' || opts.theme === 'light' || opts.theme === 'auto') {
+        polarity = opts.theme;
         themeOverride = opts.theme === 'auto' ? null : opts.theme;
         detectTheme();
+      }
+      if (opts.aperture !== undefined || opts.finish !== undefined || opts.polarity !== undefined) {
+        setView(opts);
       }
       if (opts.effects && typeof opts.effects === 'object') {
         for (const k of Object.keys(opts.effects)) {
@@ -272,6 +340,11 @@
       getTheme: () => theme,
       getTier: () => (reducedMotion ? 0 : tier),
       getProfile: () => profile,
+      getAperture: () => aperture,
+      getFinish: () => finish,
+      getPolarity: () => polarity,
+      getView,
+      setView,
       isReducedMotion: () => reducedMotion,
       isSoftwareGpu: () => gpuIsSoftware,
       isHidden: () => Boolean(document.hidden),

@@ -1,11 +1,10 @@
-  /* Psycursis Visual Engine — Stage 2 Effect: Visible Futures (Probability Arcs & Lock Reticles) */
   (() => {
     const MAX_GROUPS = 16;
     const MAX_CANDS = 8;
     const MAX_SLOTS = MAX_GROUPS * MAX_CANDS;
     const DEFAULT_DUR_MS = 920;
 
-    // Preallocated future group storage (zero per-frame heap allocations)
+
     const gActive = new Uint8Array(MAX_GROUPS);
     const gPid = new Int32Array(MAX_GROUPS);
     const gBorn = new Float64Array(MAX_GROUPS);
@@ -22,20 +21,20 @@
     const sProb = new Float32Array(MAX_SLOTS);
     const sChosen = new Uint8Array(MAX_SLOTS);
 
-    // Instanced GPU buffers
-    // Arc instance: 12 floats -> a_p0p1(x0,y0,cx,cy), a_p2w(x2,y2,width,progress), a_colMeta(r,g,b,alpha)
-    //   Wait: also encode chosen & prob cleanly -> 14 floats:
-    //   loc 1: vec4 a_p0p1   (p0.x, p0.y, p1.x, p1.y)
-    //   loc 2: vec4 a_p2meta (p2.x, p2.y, prob, chosen)
-    //   loc 3: vec4 a_col    (r, g, b, alpha)
-    //   loc 4: float a_age   (normalized 0..1)
+
+
+
+
+
+
+
     const ARC_STRIDE = 13;
     const arcData = new Float32Array(MAX_SLOTS * ARC_STRIDE);
 
-    // Reticle instance: 11 floats:
-    //   loc 1: vec4 a_rect   (cx, cy, w, h)
-    //   loc 2: vec4 a_col    (r, g, b, alpha)
-    //   loc 3: vec3 a_meta   (prob, chosen, ageNorm)
+
+
+
+
     const RET_STRIDE = 11;
     const retData = new Float32Array(MAX_SLOTS * RET_STRIDE);
 
@@ -59,202 +58,174 @@
     let curNowMs = 0;
 
     const ARC_VS = `#version 300 es
-    layout(location = 0) in vec2 a_corner;
-    layout(location = 1) in vec4 a_p0p1;
-    layout(location = 2) in vec4 a_p2meta;
-    layout(location = 3) in vec4 a_col;
-    layout(location = 4) in float a_age;
-    uniform vec2 u_res;
-    out vec2 v_pos;
-    out vec4 v_p0p1;
-    out vec4 v_p2meta;
-    out vec4 v_col;
-    out float v_age;
-    void main() {
-      vec2 p0 = a_p0p1.xy;
-      vec2 p1 = a_p0p1.zw;
-      vec2 p2 = a_p2meta.xy;
-      float pad = mix(14.0, 22.0, a_p2meta.w);
-      vec2 mn = min(min(p0, p1), p2) - vec2(pad);
-      vec2 mx = max(max(p0, p1), p2) + vec2(pad);
-      vec2 t = a_corner * 0.5 + 0.5;
-      vec2 pos = mix(mn, mx, t);
-      vec2 ndc = (pos / u_res) * 2.0 - 1.0;
-      gl_Position = vec4(ndc.x, -ndc.y, 0.0, 1.0);
-      v_pos = pos;
-      v_p0p1 = a_p0p1;
-      v_p2meta = a_p2meta;
-      v_col = a_col;
-      v_age = a_age;
-    }`;
+layout(location=0)in vec2 a_corner;
+layout(location=1)in vec4 a_p0p1;
+layout(location=2)in vec4 a_p2meta;
+layout(location=3)in vec4 a_col;
+layout(location=4)in float a_age;
+uniform vec2 u_res;
+out vec2 v_pos;
+out vec4 v_p0p1;
+out vec4 v_p2meta;
+out vec4 v_col;
+out float v_age;
+void main(){
+vec2 p0=a_p0p1.xy;
+vec2 p1=a_p0p1.zw;
+vec2 p2=a_p2meta.xy;
+float pad=mix(14.0,22.0,a_p2meta.w);
+vec2 mn=min(min(p0,p1),p2)-vec2(pad);
+vec2 mx=max(max(p0,p1),p2)+vec2(pad);
+vec2 t=a_corner*0.5+0.5;
+vec2 pos=mix(mn,mx,t);
+vec2 ndc=(pos/u_res)*2.0-1.0;
+gl_Position=vec4(ndc.x,-ndc.y,0.0,1.0);
+v_pos=pos;
+v_p0p1=a_p0p1;
+v_p2meta=a_p2meta;
+v_col=a_col;
+v_age=a_age;
+}`;
 
     const ARC_FS = `#version 300 es
-    precision highp float;
-    in vec2 v_pos;
-    in vec4 v_p0p1;
-    in vec4 v_p2meta;
-    in vec4 v_col;
-    in float v_age;
-    uniform float u_light;
-    uniform float u_time;
-    out vec4 outColor;
-
-    float sdSeg(vec2 p, vec2 a, vec2 b, out float segT) {
-      vec2 pa = p - a;
-      vec2 ba = b - a;
-      segT = clamp(dot(pa, ba) / max(dot(ba, ba), 0.0001), 0.0, 1.0);
-      return length(pa - ba * segT);
-    }
-
-    void main() {
-      vec2 p0 = v_p0p1.xy;
-      vec2 p1 = v_p0p1.zw;
-      vec2 p2 = v_p2meta.xy;
-      float prob = v_p2meta.z;
-      float chosen = v_p2meta.w;
-
-      // Subdivided quadratic Bezier SDF (12 segments — crisp, exact, zero NaNs)
-      float minD = 1e6;
-      float bestS = 0.0;
-      vec2 prev = p0;
-      const int SEGS = 12;
-      for (int i = 1; i <= SEGS; i++) {
-        float s1 = float(i) / float(SEGS);
-        float u = 1.0 - s1;
-        vec2 cur = u * u * p0 + 2.0 * u * s1 * p1 + s1 * s1 * p2;
-        float lt;
-        float d = sdSeg(v_pos, prev, cur, lt);
-        if (d < minD) {
-          minD = d;
-          bestS = (float(i - 1) + lt) / float(SEGS);
-        }
-        prev = cur;
-      }
-
-      // Reveal sweep from origin cursor out to target reticle
-      float drawEnd = chosen > 0.5 ? smoothstep(0.0, 0.24, v_age) : smoothstep(0.0, 0.30, v_age);
-      if (bestS > drawEnd + 0.06) discard;
-      float tipMask = smoothstep(drawEnd + 0.04, drawEnd - 0.04, bestS);
-
-      // Probability-weighted line width & dash pattern for non-chosen ghosts
-      float halfW = mix(1.0, 2.2, prob) + chosen * 1.15;
-      float lineCore = smoothstep(halfW + 1.0, max(0.0, halfW - 0.7), minD);
-      float glow = exp(-max(minD - halfW * 0.5, 0.0) * (chosen > 0.5 ? 0.22 : 0.34)) * mix(0.45, 0.20, u_light);
-
-      // Animated probability pulse running along curve
-      float pulsePos = fract(v_age * (chosen > 0.5 ? 1.8 : 1.15));
-      float pulse = exp(-pow((bestS - pulsePos) * 5.2, 2.0)) * (chosen > 0.5 ? 0.95 : 0.42);
-      float dash = chosen > 0.5
-        ? 1.0
-        : (0.28 + 0.72 * smoothstep(0.32, 0.62, fract(bestS * 9.0 - u_time * 1.6)));
-
-      vec3 col = mix(v_col.rgb, vec3(1.0), (1.0 - u_light) * (0.22 * lineCore + 0.55 * pulse));
-      if (u_light > 0.5) {
-        col = mix(v_col.rgb * 0.78, v_col.rgb * 0.42, chosen * 0.35 + pulse * 0.25);
-      }
-
-      float a = (lineCore * 0.88 + glow + pulse * lineCore * 0.45) * dash * tipMask * v_col.a;
-      if (a < 0.004) discard;
-      outColor = vec4(col * a, a);
-    }`;
+precision highp float;
+in vec2 v_pos;
+in vec4 v_p0p1;
+in vec4 v_p2meta;
+in vec4 v_col;
+in float v_age;
+uniform float u_light;
+uniform float u_time;
+out vec4 outColor;
+float sdSeg(vec2 p,vec2 a,vec2 b,out float segT){
+vec2 pa=p-a;
+vec2 ba=b-a;
+segT=clamp(dot(pa,ba)/max(dot(ba,ba),0.0001),0.0,1.0);
+return length(pa-ba*segT);
+}
+void main(){
+vec2 p0=v_p0p1.xy;
+vec2 p1=v_p0p1.zw;
+vec2 p2=v_p2meta.xy;
+float prob=v_p2meta.z;
+float chosen=v_p2meta.w;
+float minD=1e6;
+float bestS=0.0;
+vec2 prev=p0;
+const int SEGS=12;
+for(int i=1;i<=SEGS;i++){
+float s1=float(i)/float(SEGS);
+float u=1.0-s1;
+vec2 cur=u*u*p0+2.0*u*s1*p1+s1*s1*p2;
+float lt;
+float d=sdSeg(v_pos,prev,cur,lt);
+if(d<minD){
+minD=d;
+bestS=(float(i-1)+lt)/float(SEGS);
+}
+prev=cur;
+}
+float drawEnd=chosen>0.5?smoothstep(0.0,0.24,v_age):smoothstep(0.0,0.30,v_age);
+if(bestS>drawEnd+0.06)discard;
+float tipMask=smoothstep(drawEnd+0.04,drawEnd-0.04,bestS);
+float halfW=mix(1.0,2.2,prob)+chosen*1.15;
+float lineCore=smoothstep(halfW+1.0,max(0.0,halfW-0.7),minD);
+float glow=exp(-max(minD-halfW*0.5,0.0)*(chosen>0.5?0.22:0.34))*mix(0.45,0.20,u_light);
+float pulsePos=fract(v_age*(chosen>0.5?1.8:1.15));
+float pulse=exp(-pow((bestS-pulsePos)*5.2,2.0))*(chosen>0.5?0.95:0.42);
+float dash=chosen>0.5
+?1.0
+:(0.28+0.72*smoothstep(0.32,0.62,fract(bestS*9.0-u_time*1.6)));
+vec3 col=mix(v_col.rgb,vec3(0.910,0.933,0.969),(1.0-u_light)*(0.20*lineCore+0.52*pulse));
+if(u_light>0.5){
+col=mix(vec3(0.051,0.082,0.125),vec3(0.106,0.361,1.000),chosen*0.65+pulse*0.35);
+}
+float a=(lineCore*0.88+glow+pulse*lineCore*0.45)*dash*tipMask*v_col.a;
+if(a<0.004)discard;
+outColor=vec4(col*a,a);
+}`;
 
     const RET_VS = `#version 300 es
-    layout(location = 0) in vec2 a_corner;
-    layout(location = 1) in vec4 a_rect; // cx, cy, w, h
-    layout(location = 2) in vec4 a_col;
-    layout(location = 3) in vec3 a_meta; // prob, chosen, ageNorm
-    uniform vec2 u_res;
-    out vec2 v_local;
-    out vec2 v_halfSize;
-    out vec4 v_col;
-    out vec3 v_meta;
-    void main() {
-      float chosen = a_meta.y;
-      float age = a_meta.z;
-      // Chosen candidate starts expanded and sharply contracts/collapses into a crisp lock ring
-      float contract = 0.0;
-      if (chosen > 0.5) {
-        float t = clamp(age / 0.34, 0.0, 1.0);
-        float ease = 1.0 - pow(1.0 - t, 3.0);
-        contract = mix(18.0, 0.0, ease);
-      } else {
-        contract = mix(4.0, 9.0, clamp(age, 0.0, 1.0));
-      }
-      vec2 halfSz = max(vec2(8.0), a_rect.zw * 0.5 + vec2(3.0 + contract));
-      float pad = chosen > 0.5 ? 24.0 : 14.0;
-      vec2 ext = halfSz + vec2(pad);
-      vec2 pos = a_rect.xy + a_corner * ext;
-      vec2 ndc = (pos / u_res) * 2.0 - 1.0;
-      gl_Position = vec4(ndc.x, -ndc.y, 0.0, 1.0);
-      v_local = a_corner * ext;
-      v_halfSize = halfSz;
-      v_col = a_col;
-      v_meta = a_meta;
-    }`;
+layout(location=0)in vec2 a_corner;
+layout(location=1)in vec4 a_rect;
+layout(location=2)in vec4 a_col;
+layout(location=3)in vec3 a_meta;
+uniform vec2 u_res;
+out vec2 v_local;
+out vec2 v_halfSize;
+out vec4 v_col;
+out vec3 v_meta;
+void main(){
+float chosen=a_meta.y;
+float age=a_meta.z;
+float contract=0.0;
+if(chosen>0.5){
+float t=clamp(age/0.34,0.0,1.0);
+float ease=1.0-pow(1.0-t,3.0);
+contract=mix(18.0,0.0,ease);
+}else{
+contract=mix(4.0,9.0,clamp(age,0.0,1.0));
+}
+vec2 halfSz=max(vec2(8.0),a_rect.zw*0.5+vec2(3.0+contract));
+float pad=chosen>0.5?24.0:14.0;
+vec2 ext=halfSz+vec2(pad);
+vec2 pos=a_rect.xy+a_corner*ext;
+vec2 ndc=(pos/u_res)*2.0-1.0;
+gl_Position=vec4(ndc.x,-ndc.y,0.0,1.0);
+v_local=a_corner*ext;
+v_halfSize=halfSz;
+v_col=a_col;
+v_meta=a_meta;
+}`;
 
     const RET_FS = `#version 300 es
-    precision highp float;
-    in vec2 v_local;
-    in vec2 v_halfSize;
-    in vec4 v_col;
-    in vec3 v_meta;
-    uniform float u_light;
-    uniform float u_time;
-    out vec4 outColor;
-
-    float sdRoundBox(vec2 p, vec2 b, float r) {
-      vec2 q = abs(p) - b + vec2(r);
-      return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - r;
-    }
-
-    void main() {
-      float prob = v_meta.x;
-      float chosen = v_meta.y;
-      float age = v_meta.z;
-
-      float cornerR = min(8.0, min(v_halfSize.x, v_halfSize.y) * 0.45);
-      float d = sdRoundBox(v_local, v_halfSize, cornerR);
-
-      // Fill interior tint weighted by probability
-      float inside = smoothstep(0.8, -0.8, d);
-      float fillAlpha = inside * mix(0.05, 0.16, prob) * mix(1.0, 0.65, u_light);
-
-      // Crisp border / lock ring
-      float bw = chosen > 0.5 ? 2.1 : mix(1.0, 1.45, prob);
-      float border = smoothstep(bw * 0.5 + 1.0, max(0.0, bw * 0.5 - 0.6), abs(d));
-
-      // Corner bracket emphasis for target reticle
-      vec2 ap = abs(v_local) / max(v_halfSize, vec2(1.0));
-      float isCorner = step(0.62, ap.x) * step(0.62, ap.y);
-      float dash = 1.0;
-      if (chosen < 0.5) {
-        float perim = v_local.x + v_local.y;
-        dash = 0.25 + 0.75 * smoothstep(0.32, 0.62, fract(perim * 0.07 - u_time * 0.9));
-      } else {
-        border = max(border, smoothstep(bw * 0.9 + 1.2, 0.0, abs(d)) * isCorner * 1.1);
-      }
-
-      // Outer halo
-      float halo = exp(-max(d, 0.0) * (chosen > 0.5 ? 0.18 : 0.28)) * (chosen > 0.5 ? 0.55 : 0.24) * mix(1.0, 0.45, u_light);
-
-      // Crisp collapsing circular lock ping on chosen candidate around lock moment (age ~ 0.26..0.62)
-      float lockRing = 0.0;
-      if (chosen > 0.5) {
-        float lrT = clamp((age - 0.18) / 0.46, 0.0, 1.0);
-        float targetR = length(v_halfSize) * mix(1.18, 0.78, 1.0 - pow(1.0 - lrT, 3.0));
-        float lrEnv = sin(lrT * 3.14159265);
-        lockRing = smoothstep(2.0, 0.2, abs(length(v_local) - targetR)) * lrEnv * 0.85;
-      }
-
-      vec3 col = mix(v_col.rgb, vec3(1.0), (1.0 - u_light) * (border * 0.28 + lockRing * 0.65) * chosen);
-      if (u_light > 0.5) {
-        col = mix(v_col.rgb * 0.82, v_col.rgb * 0.42, chosen * 0.4 + border * 0.25);
-      }
-
-      float a = clamp((fillAlpha + border * dash * 0.92 + halo + lockRing) * v_col.a, 0.0, 0.95);
-      if (a < 0.004) discard;
-      outColor = vec4(col * a, a);
-    }`;
+precision highp float;
+in vec2 v_local;
+in vec2 v_halfSize;
+in vec4 v_col;
+in vec3 v_meta;
+uniform float u_light;
+uniform float u_time;
+out vec4 outColor;
+float sdRoundBox(vec2 p,vec2 b,float r){
+vec2 q=abs(p)-b+vec2(r);
+return length(max(q,0.0))+min(max(q.x,q.y),0.0)-r;
+}
+void main(){
+float prob=v_meta.x;
+float chosen=v_meta.y;
+float age=v_meta.z;
+float cornerR=min(2.0,min(v_halfSize.x,v_halfSize.y)*0.25);
+float d=sdRoundBox(v_local,v_halfSize,cornerR);
+float inside=smoothstep(0.8,-0.8,d);
+float fillAlpha=inside*mix(0.05,0.16,prob)*mix(1.0,0.65,u_light);
+float bw=chosen>0.5?2.1:mix(1.0,1.45,prob);
+float border=smoothstep(bw*0.5+1.0,max(0.0,bw*0.5-0.6),abs(d));
+vec2 ap=abs(v_local)/max(v_halfSize,vec2(1.0));
+float isCorner=step(0.62,ap.x)*step(0.62,ap.y);
+float dash=1.0;
+if(chosen<0.5){
+float perim=v_local.x+v_local.y;
+dash=0.25+0.75*smoothstep(0.32,0.62,fract(perim*0.07-u_time*0.9));
+}else{
+border=max(border,smoothstep(bw*0.9+1.2,0.0,abs(d))*isCorner*1.1);
+}
+float halo=exp(-max(d,0.0)*(chosen>0.5?0.18:0.28))*(chosen>0.5?0.55:0.24)*mix(1.0,0.45,u_light);
+float lockRing=0.0;
+if(chosen>0.5){
+float lrT=clamp((age-0.18)/0.46,0.0,1.0);
+float targetR=length(v_halfSize)*mix(1.18,0.78,1.0-pow(1.0-lrT,3.0));
+float lrEnv=sin(lrT*3.14159265);
+lockRing=smoothstep(2.0,0.2,abs(length(v_local)-targetR))*lrEnv*0.85;
+}
+vec3 col=mix(v_col.rgb,vec3(0.910,0.933,0.969),(1.0-u_light)*(border*0.26+lockRing*0.62)*chosen);
+if(u_light>0.5){
+col=mix(vec3(0.051,0.082,0.125),vec3(0.106,0.361,1.000),chosen*0.55+border*0.25);
+}
+float a=clamp((fillAlpha+border*dash*0.92+halo+lockRing)*v_col.a,0.0,0.95);
+if(a<0.004)discard;
+outColor=vec4(col*a,a);
+}`;
 
     function releaseResources(gl) {
       if (!gl) return;
@@ -381,7 +352,7 @@
             const prob = sProb[s];
             const chosen = sChosen[s];
 
-            // Non-chosen ghosts fade gracefully early; chosen candidate locks crisply and lingers
+
             let alpha = 0;
             if (chosen) {
               const fadeIn = Math.min(1.0, age / 0.12);
@@ -394,7 +365,7 @@
             }
             if (alpha <= 0.006) continue;
 
-            // Curved ghost Bezier control point fanned gently off-axis
+
             const dx = cx - ox;
             const dy = cy - oy;
             const dist = Math.hypot(dx, dy);
@@ -507,7 +478,7 @@
       },
     };
 
-    // Hook called by 03_dom_api.js showCandidates(); return true to skip DOM boxes
+
     __psyOnCandidates = function onCandidates(pointerId, color, candidates) {
       if (!futuresEffect._inited || !glRef || !progArc || !progRet) return false;
       if (!__psyGovernor.isEffectAllowed(futuresEffect)) return false;
@@ -551,7 +522,7 @@
         written++;
       }
 
-      // Guarantee an explicitly chosen candidate beyond index 7 isn't dropped
+
       if (hasExplicitChosen && list.length > MAX_CANDS) {
         let alreadyHas = false;
         for (let i = 0; i < written; i++) {
@@ -581,7 +552,7 @@
 
       gCount[g] = written;
       gActive[g] = 1;
-      activeGroups = 1; // Updated to exact count in update()
+      activeGroups = 1;
       return true;
     };
 

@@ -1,4 +1,3 @@
-  /* Psycursis Visual Engine — Stage 2 Effect: Living Ink (Ping-Pong Fluid Dye Field) */
   (() => {
     const MAX_SPLATS = 16;
     const MAX_TRACKED = 64;
@@ -9,6 +8,7 @@
     const VEL_DECAY_BASE = 0.972;
     const ENERGY_EPS = 0.002;
     const ZERO_BIAS_8 = 128.0 / 255.0;
+    const BELTRAMI_K = 18.849556;
 
     let glRef = null;
     let simW = 160;
@@ -29,7 +29,7 @@
     let progDye = null;
     let progDisp = null;
 
-    // Ping-pong & scratch FBOs
+
     const velTex = [null, null];
     const velFbo = [null, null];
     let velIdx = 0;
@@ -45,7 +45,7 @@
     let divTex = null;
     let divFbo = null;
 
-    // Uniform locations
+
     let uVel = null;
     let uDiv = null;
     let uJacobi = null;
@@ -53,7 +53,7 @@
     let uDye = null;
     let uDisp = null;
 
-    // Zero-allocation simulation state
+
     let inkEnergy = 0;
     let active = false;
     let frameStamp = 0;
@@ -61,11 +61,11 @@
     let lastDtScale = 1.0;
     let frameMaxStress = 0;
 
-    const splatPos = new Float32Array(MAX_SPLATS * 4); // x(uv), y(uv), vx(norm), vy(norm)
-    const splatCol = new Float32Array(MAX_SPLATS * 4); // r, g, b, radiusUv
+    const splatPos = new Float32Array(MAX_SPLATS * 4);
+    const splatCol = new Float32Array(MAX_SPLATS * 4);
     let splatCount = 0;
 
-    // Cursor previous-position tracker (preallocated, zero per-frame alloc)
+
     const slotMap = new Map();
     const prevX = new Float32Array(MAX_TRACKED);
     const prevY = new Float32Array(MAX_TRACKED);
@@ -74,272 +74,244 @@
     const prevUsed = new Uint8Array(MAX_TRACKED);
 
     const QUAD_VS = `#version 300 es
-    layout(location = 0) in vec2 a_pos;
-    out vec2 v_uv;
-    void main() {
-      v_uv = a_pos * 0.5 + 0.5;
-      gl_Position = vec4(a_pos, 0.0, 1.0);
-    }`;
+layout(location=0)in vec2 a_pos;
+out vec2 v_uv;
+void main(){
+v_uv=a_pos*0.5+0.5;
+gl_Position=vec4(a_pos,0.0,1.0);
+}`;
 
     const VEL_FS = `#version 300 es
-    precision highp float;
-    in vec2 v_uv;
-    uniform sampler2D u_vel;
-    uniform vec2 u_texel;
-    uniform float u_encoded;
-    uniform float u_dtScale;
-    uniform float u_decay;
-    uniform int u_splatCount;
-    uniform vec4 u_splatPos[${MAX_SPLATS}];
-    uniform vec4 u_splatCol[${MAX_SPLATS}];
-    out vec4 outColor;
-
-    vec2 decodeVel(vec4 s) {
-      return mix(s.xy, (s.xy - vec2(${ZERO_BIAS_8.toFixed(6)})) * 2.0, u_encoded);
-    }
-    vec4 encodeVel(vec2 v) {
-      vec2 c = clamp(v, vec2(-1.0), vec2(1.0));
-      if (abs(c.x) < 0.004) c.x = 0.0;
-      if (abs(c.y) < 0.004) c.y = 0.0;
-      vec2 e = mix(c, c * 0.5 + vec2(${ZERO_BIAS_8.toFixed(6)}), u_encoded);
-      return vec4(e, 0.0, 1.0);
-    }
-
-    void main() {
-      vec2 vC = decodeVel(texture(u_vel, v_uv));
-      vec2 vL = decodeVel(texture(u_vel, v_uv - vec2(u_texel.x, 0.0)));
-      vec2 vR = decodeVel(texture(u_vel, v_uv + vec2(u_texel.x, 0.0)));
-      vec2 vB = decodeVel(texture(u_vel, v_uv - vec2(0.0, u_texel.y)));
-      vec2 vT = decodeVel(texture(u_vel, v_uv + vec2(0.0, u_texel.y)));
-
-      // Semi-Lagrangian backtrace
-      vec2 prevUv = clamp(v_uv - vC * (${MAX_VEL_UV.toFixed(4)} * u_dtScale), vec2(0.0), vec2(1.0));
-      vec2 vAdv = decodeVel(texture(u_vel, prevUv));
-
-      // Gentle diffusion to keep swirls silky
-      vec2 vAvg = (vL + vR + vB + vT) * 0.25;
-      vec2 v = mix(vAdv, vAvg, 0.055);
-
-      // Vorticity confinement so crossing wakes visibly curl and roll into eddies
-      float cC = (vR.y - vL.y) - (vT.x - vB.x);
-      float cL = abs((vC.y - decodeVel(texture(u_vel, v_uv - vec2(2.0 * u_texel.x, 0.0))).y) - (vT.x - vB.x));
-      float cR = abs((decodeVel(texture(u_vel, v_uv + vec2(2.0 * u_texel.x, 0.0))).y - vC.y) - (vT.x - vB.x));
-      float cB = abs((vR.y - vL.y) - (vC.x - decodeVel(texture(u_vel, v_uv - vec2(0.0, 2.0 * u_texel.y))).x));
-      float cT = abs((vR.y - vL.y) - (decodeVel(texture(u_vel, v_uv + vec2(0.0, 2.0 * u_texel.y))).x - vC.x));
-      vec2 grad = vec2(cT - cB, cL - cR);
-      float gLen = length(grad) + 1e-4;
-      vec2 vort = (grad / gLen) * cC * (0.28 * u_dtScale);
-      v += vort;
-
-      // Cursor velocity splats
-      float aspect = u_texel.y / max(u_texel.x, 1e-6);
-      for (int i = 0; i < ${MAX_SPLATS}; i++) {
-        if (i >= u_splatCount) break;
-        vec4 sp = u_splatPos[i];
-        float r = max(u_splatCol[i].w, 0.012);
-        vec2 d = v_uv - sp.xy;
-        d.x *= aspect;
-        float falloff = exp(-dot(d, d) / (r * r));
-        v += sp.zw * falloff * 0.85;
-      }
-
-      // Clean boundary damping + decay
-      float bx = smoothstep(0.0, 0.03, v_uv.x) * smoothstep(1.0, 0.97, v_uv.x);
-      float by = smoothstep(0.0, 0.03, v_uv.y) * smoothstep(1.0, 0.97, v_uv.y);
-      v *= u_decay * (0.45 + 0.55 * bx * by);
-
-      outColor = encodeVel(v);
-    }`;
+precision highp float;
+in vec2 v_uv;
+uniform sampler2D u_vel;
+uniform vec2 u_texel;
+uniform float u_encoded;
+uniform float u_dtScale;
+uniform float u_decay;
+uniform float u_time;
+uniform float u_beltramiK;
+uniform int u_splatCount;
+uniform vec4 u_splatPos[${MAX_SPLATS}];
+uniform vec4 u_splatCol[${MAX_SPLATS}];
+out vec4 outColor;
+vec2 decodeVel(vec4 s){
+return mix(s.xy,(s.xy-vec2(${ZERO_BIAS_8.toFixed(6)}))*2.0,u_encoded);
+}
+vec4 encodeVel(vec2 v){
+vec2 c=clamp(v,vec2(-1.0),vec2(1.0));
+if(abs(c.x)<0.004)c.x=0.0;
+if(abs(c.y)<0.004)c.y=0.0;
+vec2 e=mix(c,c*0.5+vec2(${ZERO_BIAS_8.toFixed(6)}),u_encoded);
+return vec4(e,0.0,1.0);
+}
+void main(){
+vec2 vC=decodeVel(texture(u_vel,v_uv));
+vec2 vL=decodeVel(texture(u_vel,v_uv-vec2(u_texel.x,0.0)));
+vec2 vR=decodeVel(texture(u_vel,v_uv+vec2(u_texel.x,0.0)));
+vec2 vB=decodeVel(texture(u_vel,v_uv-vec2(0.0,u_texel.y)));
+vec2 vT=decodeVel(texture(u_vel,v_uv+vec2(0.0,u_texel.y)));
+vec2 prevUv=clamp(v_uv-vC*(${MAX_VEL_UV.toFixed(4)}*u_dtScale),vec2(0.0),vec2(1.0));
+vec2 vAdv=decodeVel(texture(u_vel,prevUv));
+vec2 vAvg=(vL+vR+vB+vT)*0.25;
+vec2 v=mix(vAdv,vAvg,0.055);
+float cC=(vR.y-vL.y)-(vT.x-vB.x);
+float cL=abs((vC.y-decodeVel(texture(u_vel,v_uv-vec2(2.0*u_texel.x,0.0))).y)-(vT.x-vB.x));
+float cR=abs((decodeVel(texture(u_vel,v_uv+vec2(2.0*u_texel.x,0.0))).y-vC.y)-(vT.x-vB.x));
+float cB=abs((vR.y-vL.y)-(vC.x-decodeVel(texture(u_vel,v_uv-vec2(0.0,2.0*u_texel.y))).x));
+float cT=abs((vR.y-vL.y)-(decodeVel(texture(u_vel,v_uv+vec2(0.0,2.0*u_texel.y))).x-vC.x));
+vec2 grad=vec2(cT-cB,cL-cR);
+float gLen=length(grad)+1e-4;
+vec2 vort=(grad/gLen)*cC*(0.28*u_dtScale);
+v+=vort;
+float spd=length(v);
+vec2 beltrami=vec2(
+sin(u_beltramiK*v_uv.y+u_time*0.6),
+sin(u_beltramiK*v_uv.x-u_time*0.6)
+);
+v+=beltrami*(smoothstep(0.02,0.35,spd)*0.018*u_dtScale);
+float aspect=u_texel.y/max(u_texel.x,1e-6);
+for(int i=0;i<${MAX_SPLATS};i++){
+if(i>=u_splatCount)break;
+vec4 sp=u_splatPos[i];
+float r=max(u_splatCol[i].w,0.012);
+vec2 d=v_uv-sp.xy;
+d.x*=aspect;
+float falloff=exp(-dot(d,d)/(r*r));
+v+=sp.zw*falloff*0.85;
+}
+float bx=smoothstep(0.0,0.03,v_uv.x)*smoothstep(1.0,0.97,v_uv.x);
+float by=smoothstep(0.0,0.03,v_uv.y)*smoothstep(1.0,0.97,v_uv.y);
+v*=u_decay*(0.45+0.55*bx*by);
+outColor=encodeVel(v);
+}`;
 
     const DIV_FS = `#version 300 es
-    precision highp float;
-    in vec2 v_uv;
-    uniform sampler2D u_vel;
-    uniform vec2 u_texel;
-    uniform float u_encoded;
-    out vec4 outColor;
-
-    vec2 decodeVel(vec4 s) {
-      return mix(s.xy, (s.xy - vec2(${ZERO_BIAS_8.toFixed(6)})) * 2.0, u_encoded);
-    }
-
-    void main() {
-      float vL = decodeVel(texture(u_vel, v_uv - vec2(u_texel.x, 0.0))).x;
-      float vR = decodeVel(texture(u_vel, v_uv + vec2(u_texel.x, 0.0))).x;
-      float vB = decodeVel(texture(u_vel, v_uv - vec2(0.0, u_texel.y))).y;
-      float vT = decodeVel(texture(u_vel, v_uv + vec2(0.0, u_texel.y))).y;
-      float div = 0.5 * ((vR - vL) + (vT - vB));
-      float e = mix(div, clamp(div, -1.0, 1.0) * 0.5 + ${ZERO_BIAS_8.toFixed(6)}, u_encoded);
-      outColor = vec4(e, 0.0, 0.0, 1.0);
-    }`;
+precision highp float;
+in vec2 v_uv;
+uniform sampler2D u_vel;
+uniform vec2 u_texel;
+uniform float u_encoded;
+out vec4 outColor;
+vec2 decodeVel(vec4 s){
+return mix(s.xy,(s.xy-vec2(${ZERO_BIAS_8.toFixed(6)}))*2.0,u_encoded);
+}
+void main(){
+float vL=decodeVel(texture(u_vel,v_uv-vec2(u_texel.x,0.0))).x;
+float vR=decodeVel(texture(u_vel,v_uv+vec2(u_texel.x,0.0))).x;
+float vB=decodeVel(texture(u_vel,v_uv-vec2(0.0,u_texel.y))).y;
+float vT=decodeVel(texture(u_vel,v_uv+vec2(0.0,u_texel.y))).y;
+float div=0.5*((vR-vL)+(vT-vB));
+float e=mix(div,clamp(div,-1.0,1.0)*0.5+${ZERO_BIAS_8.toFixed(6)},u_encoded);
+outColor=vec4(e,0.0,0.0,1.0);
+}`;
 
     const JACOBI_FS = `#version 300 es
-    precision highp float;
-    in vec2 v_uv;
-    uniform sampler2D u_pres;
-    uniform sampler2D u_div;
-    uniform vec2 u_texel;
-    uniform float u_encoded;
-    out vec4 outColor;
-
-    float decodeS(vec4 s) {
-      return mix(s.x, (s.x - ${ZERO_BIAS_8.toFixed(6)}) * 2.0, u_encoded);
-    }
-
-    void main() {
-      float pL = decodeS(texture(u_pres, v_uv - vec2(u_texel.x, 0.0)));
-      float pR = decodeS(texture(u_pres, v_uv + vec2(u_texel.x, 0.0)));
-      float pB = decodeS(texture(u_pres, v_uv - vec2(0.0, u_texel.y)));
-      float pT = decodeS(texture(u_pres, v_uv + vec2(0.0, u_texel.y)));
-      float div = decodeS(texture(u_div, v_uv));
-      float p = (pL + pR + pB + pT - div) * 0.25;
-      float e = mix(p, clamp(p, -1.0, 1.0) * 0.5 + ${ZERO_BIAS_8.toFixed(6)}, u_encoded);
-      outColor = vec4(e, 0.0, 0.0, 1.0);
-    }`;
+precision highp float;
+in vec2 v_uv;
+uniform sampler2D u_pres;
+uniform sampler2D u_div;
+uniform vec2 u_texel;
+uniform float u_encoded;
+out vec4 outColor;
+float decodeS(vec4 s){
+return mix(s.x,(s.x-${ZERO_BIAS_8.toFixed(6)})*2.0,u_encoded);
+}
+void main(){
+float pL=decodeS(texture(u_pres,v_uv-vec2(u_texel.x,0.0)));
+float pR=decodeS(texture(u_pres,v_uv+vec2(u_texel.x,0.0)));
+float pB=decodeS(texture(u_pres,v_uv-vec2(0.0,u_texel.y)));
+float pT=decodeS(texture(u_pres,v_uv+vec2(0.0,u_texel.y)));
+float div=decodeS(texture(u_div,v_uv));
+float p=(pL+pR+pB+pT-div)*0.25;
+float e=mix(p,clamp(p,-1.0,1.0)*0.5+${ZERO_BIAS_8.toFixed(6)},u_encoded);
+outColor=vec4(e,0.0,0.0,1.0);
+}`;
 
     const GRAD_FS = `#version 300 es
-    precision highp float;
-    in vec2 v_uv;
-    uniform sampler2D u_vel;
-    uniform sampler2D u_pres;
-    uniform vec2 u_texel;
-    uniform float u_encoded;
-    out vec4 outColor;
-
-    vec2 decodeVel(vec4 s) {
-      return mix(s.xy, (s.xy - vec2(${ZERO_BIAS_8.toFixed(6)})) * 2.0, u_encoded);
-    }
-    float decodeS(vec4 s) {
-      return mix(s.x, (s.x - ${ZERO_BIAS_8.toFixed(6)}) * 2.0, u_encoded);
-    }
-
-    void main() {
-      float pL = decodeS(texture(u_pres, v_uv - vec2(u_texel.x, 0.0)));
-      float pR = decodeS(texture(u_pres, v_uv + vec2(u_texel.x, 0.0)));
-      float pB = decodeS(texture(u_pres, v_uv - vec2(0.0, u_texel.y)));
-      float pT = decodeS(texture(u_pres, v_uv + vec2(0.0, u_texel.y)));
-      vec2 v = decodeVel(texture(u_vel, v_uv)) - 0.5 * vec2(pR - pL, pT - pB);
-      vec2 c = clamp(v, vec2(-1.0), vec2(1.0));
-      if (abs(c.x) < 0.004) c.x = 0.0;
-      if (abs(c.y) < 0.004) c.y = 0.0;
-      vec2 e = mix(c, c * 0.5 + vec2(${ZERO_BIAS_8.toFixed(6)}), u_encoded);
-      outColor = vec4(e, 0.0, 1.0);
-    }`;
+precision highp float;
+in vec2 v_uv;
+uniform sampler2D u_vel;
+uniform sampler2D u_pres;
+uniform vec2 u_texel;
+uniform float u_encoded;
+out vec4 outColor;
+vec2 decodeVel(vec4 s){
+return mix(s.xy,(s.xy-vec2(${ZERO_BIAS_8.toFixed(6)}))*2.0,u_encoded);
+}
+float decodeS(vec4 s){
+return mix(s.x,(s.x-${ZERO_BIAS_8.toFixed(6)})*2.0,u_encoded);
+}
+void main(){
+float pL=decodeS(texture(u_pres,v_uv-vec2(u_texel.x,0.0)));
+float pR=decodeS(texture(u_pres,v_uv+vec2(u_texel.x,0.0)));
+float pB=decodeS(texture(u_pres,v_uv-vec2(0.0,u_texel.y)));
+float pT=decodeS(texture(u_pres,v_uv+vec2(0.0,u_texel.y)));
+vec2 v=decodeVel(texture(u_vel,v_uv))-0.5*vec2(pR-pL,pT-pB);
+vec2 c=clamp(v,vec2(-1.0),vec2(1.0));
+if(abs(c.x)<0.004)c.x=0.0;
+if(abs(c.y)<0.004)c.y=0.0;
+vec2 e=mix(c,c*0.5+vec2(${ZERO_BIAS_8.toFixed(6)}),u_encoded);
+outColor=vec4(e,0.0,1.0);
+}`;
 
     const DYE_FS = `#version 300 es
-    precision highp float;
-    in vec2 v_uv;
-    uniform sampler2D u_dye;
-    uniform sampler2D u_vel;
-    uniform vec2 u_texel;
-    uniform float u_encoded;
-    uniform float u_dtScale;
-    uniform float u_decay;
-    uniform int u_splatCount;
-    uniform vec4 u_splatPos[${MAX_SPLATS}];
-    uniform vec4 u_splatCol[${MAX_SPLATS}];
-    out vec4 outColor;
-
-    vec2 decodeVel(vec4 s) {
-      return mix(s.xy, (s.xy - vec2(${ZERO_BIAS_8.toFixed(6)})) * 2.0, u_encoded);
-    }
-
-    void main() {
-      vec2 vel = decodeVel(texture(u_vel, v_uv));
-      vec2 prevUv = clamp(v_uv - vel * (${MAX_VEL_UV.toFixed(4)} * u_dtScale), vec2(0.0), vec2(1.0));
-
-      vec4 dC = texture(u_dye, prevUv);
-      vec4 dL = texture(u_dye, prevUv - vec2(u_texel.x, 0.0));
-      vec4 dR = texture(u_dye, prevUv + vec2(u_texel.x, 0.0));
-      vec4 dB = texture(u_dye, prevUv - vec2(0.0, u_texel.y));
-      vec4 dT = texture(u_dye, prevUv + vec2(0.0, u_texel.y));
-      vec4 dye = mix(dC, (dL + dR + dB + dT) * 0.25, 0.075);
-
-      // Decay toward exact zero so quantized 8-bit textures never retain ghosts
-      dye = max(vec4(0.0), dye * u_decay - vec4(0.0009));
-
-      float aspect = u_texel.y / max(u_texel.x, 1e-6);
-      for (int i = 0; i < ${MAX_SPLATS}; i++) {
-        if (i >= u_splatCount) break;
-        vec4 sp = u_splatPos[i];
-        vec4 sc = u_splatCol[i];
-        float r = max(sc.w, 0.012);
-        vec2 d = v_uv - sp.xy;
-        d.x *= aspect;
-        float speed = clamp(length(sp.zw) * 1.4, 0.35, 1.45);
-        float falloff = exp(-dot(d, d) / (r * r)) * (0.48 * speed);
-        // Mix hue visibly when two agents overlap the same fluid parcel
-        float nextA = clamp(dye.a + falloff, 0.0, 1.6);
-        float mixW = clamp(falloff / max(dye.a + falloff, 0.001), 0.0, 1.0);
-        dye.rgb = mix(dye.rgb, sc.rgb, mixW * 0.86) + sc.rgb * (falloff * 0.22);
-        dye.a = nextA;
-      }
-
-      outColor = clamp(dye, vec4(0.0), vec4(1.0));
-    }`;
+precision highp float;
+in vec2 v_uv;
+uniform sampler2D u_dye;
+uniform sampler2D u_vel;
+uniform vec2 u_texel;
+uniform float u_encoded;
+uniform float u_dtScale;
+uniform float u_decay;
+uniform int u_splatCount;
+uniform vec4 u_splatPos[${MAX_SPLATS}];
+uniform vec4 u_splatCol[${MAX_SPLATS}];
+out vec4 outColor;
+vec2 decodeVel(vec4 s){
+return mix(s.xy,(s.xy-vec2(${ZERO_BIAS_8.toFixed(6)}))*2.0,u_encoded);
+}
+void main(){
+vec2 vel=decodeVel(texture(u_vel,v_uv));
+vec2 prevUv=clamp(v_uv-vel*(${MAX_VEL_UV.toFixed(4)}*u_dtScale),vec2(0.0),vec2(1.0));
+vec4 dC=texture(u_dye,prevUv);
+vec4 dL=texture(u_dye,prevUv-vec2(u_texel.x,0.0));
+vec4 dR=texture(u_dye,prevUv+vec2(u_texel.x,0.0));
+vec4 dB=texture(u_dye,prevUv-vec2(0.0,u_texel.y));
+vec4 dT=texture(u_dye,prevUv+vec2(0.0,u_texel.y));
+vec4 dye=mix(dC,(dL+dR+dB+dT)*0.25,0.075);
+dye=max(vec4(0.0),dye*u_decay-vec4(0.0009));
+float aspect=u_texel.y/max(u_texel.x,1e-6);
+for(int i=0;i<${MAX_SPLATS};i++){
+if(i>=u_splatCount)break;
+vec4 sp=u_splatPos[i];
+vec4 sc=u_splatCol[i];
+float r=max(sc.w,0.012);
+vec2 d=v_uv-sp.xy;
+d.x*=aspect;
+float speed=clamp(length(sp.zw)*1.4,0.35,1.45);
+float falloff=exp(-dot(d,d)/(r*r))*(0.48*speed);
+float nextA=clamp(dye.a+falloff,0.0,1.6);
+float mixW=clamp(falloff/max(dye.a+falloff,0.001),0.0,1.0);
+dye.rgb=mix(dye.rgb,sc.rgb,mixW*0.86)+sc.rgb*(falloff*0.22);
+dye.a=nextA;
+}
+outColor=clamp(dye,vec4(0.0),vec4(1.0));
+}`;
 
     const DISP_FS = `#version 300 es
-    precision highp float;
-    in vec2 v_uv;
-    uniform sampler2D u_dye;
-    uniform sampler2D u_vel;
-    uniform vec2 u_texel;
-    uniform float u_encoded;
-    uniform float u_light;
-    uniform float u_time;
-    uniform float u_energy;
-    out vec4 outColor;
-
-    vec2 decodeVel(vec4 s) {
-      return mix(s.xy, (s.xy - vec2(${ZERO_BIAS_8.toFixed(6)})) * 2.0, u_encoded);
-    }
-
-    float hash21(vec2 p) {
-      p = fract(p * vec2(123.34, 456.21));
-      p += dot(p, p + 45.32);
-      return fract(p.x * p.y);
-    }
-
-    void main() {
-      vec4 dye = texture(u_dye, v_uv);
-      float density = clamp(dye.a, 0.0, 1.0);
-      if (density < 0.004) discard;
-
-      vec2 vel = decodeVel(texture(u_vel, v_uv));
-      float speed = clamp(length(vel) * 1.6, 0.0, 1.0);
-
-      // Local gradient for wet-edge watercolor pooling & nebula shear highlights
-      float aL = texture(u_dye, v_uv - vec2(u_texel.x, 0.0)).a;
-      float aR = texture(u_dye, v_uv + vec2(u_texel.x, 0.0)).a;
-      float aB = texture(u_dye, v_uv - vec2(0.0, u_texel.y)).a;
-      float aT = texture(u_dye, v_uv + vec2(0.0, u_texel.y)).a;
-      float edge = clamp(length(vec2(aR - aL, aT - aB)) * 3.8, 0.0, 1.0);
-
-      vec3 col = clamp(dye.rgb, vec3(0.0), vec3(1.0));
-      float lum = dot(col, vec3(0.299, 0.587, 0.114));
-      float env = smoothstep(0.004, 0.25, density) * smoothstep(0.001, 0.08, u_energy);
-
-      if (u_light < 0.5) {
-        // Dark mode: luminous nebula fluid trails with velocity-lit filaments
-        vec3 sat = mix(vec3(lum), col, 1.38);
-        float glow = smoothstep(0.18, 0.92, density);
-        float shimmer = 0.94 + 0.06 * sin(u_time * 3.0 + v_uv.x * 24.0 - v_uv.y * 18.0);
-        vec3 nebula = sat * (0.95 + speed * 0.42 + edge * 0.32) + vec3(0.88, 0.96, 1.0) * (glow * speed * 0.30);
-        nebula = clamp(nebula * shimmer, vec3(0.0), vec3(1.0));
-        float a = clamp((density * 0.72 + edge * 0.16 + speed * density * 0.14) * env, 0.0, 0.78);
-        outColor = vec4(nebula * a, a);
-      } else {
-        // Light ("ink") mode: rich translucent watercolor pigment with wet-edge pooling
-        float grain = (hash21(floor(v_uv * vec2(320.0, 180.0))) - 0.5) * 0.08;
-        vec3 sat = mix(vec3(lum), col, 1.32);
-        // Deepen pigment hue where ink pools at edges and thick centers
-        float deepen = clamp(0.42 + density * 0.34 + edge * 0.36, 0.0, 0.92);
-        vec3 pigment = mix(sat * 0.92, sat * sat * 0.58, deepen);
-        pigment = clamp(pigment + grain * density, vec3(0.02), vec3(0.82));
-        float a = clamp((density * 0.56 + edge * 0.22) * env, 0.0, 0.62);
-        outColor = vec4(pigment * a, a);
-      }
-    }`;
+precision highp float;
+in vec2 v_uv;
+uniform sampler2D u_dye;
+uniform sampler2D u_vel;
+uniform vec2 u_texel;
+uniform float u_encoded;
+uniform float u_light;
+uniform float u_time;
+uniform float u_energy;
+out vec4 outColor;
+vec2 decodeVel(vec4 s){
+return mix(s.xy,(s.xy-vec2(${ZERO_BIAS_8.toFixed(6)}))*2.0,u_encoded);
+}
+float hash21(vec2 p){
+p=fract(p*vec2(123.34,456.21));
+p+=dot(p,p+45.32);
+return fract(p.x*p.y);
+}
+void main(){
+vec4 dye=texture(u_dye,v_uv);
+float density=clamp(dye.a,0.0,1.0);
+if(density<0.004)discard;
+vec2 vel=decodeVel(texture(u_vel,v_uv));
+float speed=clamp(length(vel)*1.6,0.0,1.0);
+float aL=texture(u_dye,v_uv-vec2(u_texel.x,0.0)).a;
+float aR=texture(u_dye,v_uv+vec2(u_texel.x,0.0)).a;
+float aB=texture(u_dye,v_uv-vec2(0.0,u_texel.y)).a;
+float aT=texture(u_dye,v_uv+vec2(0.0,u_texel.y)).a;
+float edge=clamp(length(vec2(aR-aL,aT-aB))*3.8,0.0,1.0);
+vec3 col=clamp(dye.rgb,vec3(0.0),vec3(1.0));
+float lum=dot(col,vec3(0.299,0.587,0.114));
+float env=smoothstep(0.004,0.25,density)*smoothstep(0.001,0.08,u_energy);
+if(u_light<0.5){
+vec3 sat=mix(vec3(lum),col,1.32);
+vec3 cobaltGlow=vec3(0.180,0.455,1.000);
+float glow=smoothstep(0.18,0.92,density);
+float shimmer=0.94+0.06*sin(u_time*3.0+v_uv.x*24.0-v_uv.y*18.0);
+vec3 nebula=mix(sat,cobaltGlow,0.18*speed)*(0.92+speed*0.40+edge*0.30)+vec3(0.910,0.933,0.969)*(glow*speed*0.28);
+nebula=clamp(nebula*shimmer,vec3(0.0),vec3(1.0));
+float a=clamp((density*0.70+edge*0.16+speed*density*0.14)*env,0.0,0.76);
+outColor=vec4(nebula*a,a);
+}else{
+float grain=(hash21(floor(v_uv*vec2(320.0,180.0)))-0.5)*0.05;
+vec3 deepInk=vec3(0.051,0.082,0.125);
+vec3 cobaltCore=vec3(0.106,0.361,1.000);
+float coreMask=smoothstep(0.22,0.85,speed*0.65+edge*0.55);
+vec3 pigment=mix(deepInk,cobaltCore,clamp(coreMask*0.68,0.0,0.72));
+pigment=clamp(mix(pigment,col*0.55,0.20)+grain*density,vec3(0.02),vec3(0.75));
+float a=clamp((density*0.55+edge*0.20)*env,0.0,0.62);
+outColor=vec4(pigment*a,a);
+}
+}`;
 
     function computeSimSize(w, h) {
       const nw = Math.max(64, Math.min(MAX_SIM_W, Math.round(w * 0.25)));
@@ -414,7 +386,7 @@
         gl.clear(gl.COLOR_BUFFER_BIT);
       }
       gl.bindFramebuffer(gl.FRAMEBUFFER, prevFbo);
-      // Every caller goes on to draw the overlay itself, even if ink never runs.
+
       gl.viewport(0, 0, gl.drawingBufferWidth, gl.drawingBufferHeight);
     }
 
@@ -423,14 +395,14 @@
       simW = w;
       simH = h;
 
-      // Probe RGBA16F first (if color-buffer float/half-float extension present), else RGBA8
+
       let hasHalfFloat = false;
       try {
         hasHalfFloat = Boolean(
           gl.getExtension('EXT_color_buffer_float') ||
           gl.getExtension('EXT_color_buffer_half_float')
         );
-        // Query linear float support cleanly (RGBA16F is core linearly filterable in WebGL2)
+
         gl.getExtension('OES_texture_float_linear');
       } catch (_) {
         hasHalfFloat = false;
@@ -447,7 +419,7 @@
 
       for (let c = 0; c < candidates.length; c++) {
         const cand = candidates[c];
-        // Drain any stale error before probing format support
+
         while (gl.getError() !== gl.NO_ERROR) {}
         const probe = createTarget(gl, simW, simH, cand.internalFmt, cand.fmt, cand.type);
         const err = gl.getError();
@@ -458,7 +430,7 @@
           }
           continue;
         }
-        // Keep probe as vel[0] and allocate remaining 6 targets
+
         velTex[0] = probe.tex;
         velFbo[0] = probe.fbo;
 
@@ -513,6 +485,8 @@
         encoded: gl.getUniformLocation(progVel, 'u_encoded'),
         dtScale: gl.getUniformLocation(progVel, 'u_dtScale'),
         decay: gl.getUniformLocation(progVel, 'u_decay'),
+        time: gl.getUniformLocation(progVel, 'u_time'),
+        beltramiK: gl.getUniformLocation(progVel, 'u_beltramiK'),
         splatCount: gl.getUniformLocation(progVel, 'u_splatCount'),
         splatPos: gl.getUniformLocation(progVel, 'u_splatPos[0]'),
         splatCol: gl.getUniformLocation(progVel, 'u_splatCol[0]'),
@@ -579,7 +553,7 @@
           return i;
         }
       }
-      // Evict oldest unused slot if full
+
       let best = 0;
       let bestStamp = prevStamp[0];
       for (let i = 1; i < MAX_TRACKED; i++) {
@@ -670,7 +644,7 @@
           prevStamp[slot] = frameStamp;
           prevTime[slot] = nowMs;
 
-          // Combine analytical spline velocity with frame-to-frame delta
+
           const vxPx = Math.abs(c.vx) > 0.5 ? c.vx : (dx / Math.max(dtSec, 0.004)) * 0.35;
           const vyPx = Math.abs(c.vy) > 0.5 ? c.vy : (dy / Math.max(dtSec, 0.004)) * 0.35;
           const speed = Math.hypot(vxPx, vyPx);
@@ -679,7 +653,7 @@
           if ((speed > 18 || deltaMove > 1.2) && splatCount < MAX_SPLATS) {
             const pOff = splatCount * 4;
             const cOff = splatCount * 4;
-            // Invert Y because DOM coordinates are top-down while GL textures are bottom-up
+
             const ux = Math.max(0, Math.min(1, c.rx / w));
             const uy = Math.max(0, Math.min(1, 1.0 - c.ry / h));
             splatPos[pOff] = ux;
@@ -729,7 +703,7 @@
         gl.disable(gl.BLEND);
         gl.viewport(0, 0, simW, simH);
 
-        // 1. Velocity advection + vorticity confinement + cursor impulse splats
+
         const nextVel = 1 - velIdx;
         gl.bindFramebuffer(gl.FRAMEBUFFER, velFbo[nextVel]);
         gl.useProgram(progVel);
@@ -740,6 +714,8 @@
         gl.uniform1f(uVel.encoded, encodedFlag);
         gl.uniform1f(uVel.dtScale, lastDtScale);
         gl.uniform1f(uVel.decay, velDecay);
+        if (uVel.time) gl.uniform1f(uVel.time, simTime);
+        if (uVel.beltramiK) gl.uniform1f(uVel.beltramiK, BELTRAMI_K);
         gl.uniform1i(uVel.splatCount, splatCount);
         if (splatCount > 0) {
           gl.uniform4fv(uVel.splatPos, splatPos);
@@ -748,7 +724,7 @@
         gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
         velIdx = nextVel;
 
-        // 2. Divergence computation
+
         gl.bindFramebuffer(gl.FRAMEBUFFER, divFbo);
         gl.useProgram(progDiv);
         gl.activeTexture(gl.TEXTURE0);
@@ -758,7 +734,7 @@
         gl.uniform1f(uDiv.encoded, encodedFlag);
         gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
 
-        // 3. Pressure Jacobi iterations (3 passes keeps swirls incompressible and cheap)
+
         gl.useProgram(progJacobi);
         gl.uniform2f(uJacobi.texel, texX, texY);
         gl.uniform1f(uJacobi.encoded, encodedFlag);
@@ -775,7 +751,7 @@
           presIdx = nextPres;
         }
 
-        // 4. Subtract pressure gradient from velocity
+
         const projVel = 1 - velIdx;
         gl.bindFramebuffer(gl.FRAMEBUFFER, velFbo[projVel]);
         gl.useProgram(progGrad);
@@ -790,7 +766,7 @@
         gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
         velIdx = projVel;
 
-        // 5. Dye advection + diffusion mixing + cursor pigment splats + decay
+
         const nextDye = 1 - dyeIdx;
         gl.bindFramebuffer(gl.FRAMEBUFFER, dyeFbo[nextDye]);
         gl.useProgram(progDye);
@@ -812,7 +788,7 @@
         gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
         dyeIdx = nextDye;
 
-        // 6. Composite onto main framebuffer with premultiplied alpha
+
         gl.bindFramebuffer(gl.FRAMEBUFFER, null);
         gl.viewport(0, 0, gl.drawingBufferWidth, gl.drawingBufferHeight);
         gl.enable(gl.BLEND);
