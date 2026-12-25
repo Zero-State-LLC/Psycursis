@@ -25,6 +25,7 @@ from .hitl_watch import (
     handle_hitl_act,
     handle_hitl_input,
     handle_hitl_telemetry,
+    handle_hitl_view,
     handle_hitl_webmcp,
     render_watch_html,
 )
@@ -474,7 +475,7 @@ class StreamableHttpMcpServer:
                     "GET /stream/<cursor_id>", "GET /stream/<cursor_id>/mjpeg",
                     "GET /control/playbooks", "POST /control/pause", "POST /control/resume",
                     "POST /control/escalations", "POST /control/pawl", "POST /control/playbook",
-                    "POST /mcp",
+                    "POST /control/view", "POST /mcp",
                 ],
                 "ag_ui_protocol_version": AG_UI_PROTOCOL_VERSION,
             }
@@ -567,46 +568,63 @@ class StreamableHttpMcpServer:
         payload = json.dumps({"ok": True, "version": __version__, "count": len(cursors), "cursors": cursors}).encode("utf-8")
         await self._write_response(writer, 200, "OK", "application/json", payload, cors_origin=cors_origin)
 
+    async def _evict_live(self, cdp: Any) -> None:
+        live = self._live.pop(cdp, None)
+        if live is not None:
+            await live.close()
+
     async def _handle_stream_frame(
         self, writer: asyncio.StreamWriter, path_only: str, query_str: str, cors_origin: str
     ) -> None:
         cid = path_only.split("/stream/", 1)[1].strip()
         qs = urllib.parse.parse_qs(query_str)
-        req_fmt = (qs.get("format", ["jpeg"])[0] or "jpeg").lower()
-        fmt = "png" if req_fmt == "png" else "jpeg"
-        mime = "image/png" if fmt == "png" else "image/jpeg"
+        fmt = "png" if (qs.get("format", ["jpeg"])[0] or "jpeg").lower() == "png" else "jpeg"
+        mime = f"image/{fmt}"
+        after_seq: int | None = None
+        if fmt == "jpeg" and "after" in qs:
+            try:
+                after_seq = int(qs["after"][0])
+            except ValueError:
+                after_seq = None
         coord = self.mcp_server.coordinator
         cdp = coord.cdp_pool.backend_for_cursor(cid) or coord.cdp_backend
+        err_msg: str | None = None
         if cdp is not None and cdp.is_available():
             try:
                 hdrs, raw = {"Cache-Control": "no-store"}, b""
-                if fmt == "jpeg" and "after" in qs:
-                    # Answer once the page looks different from the frame the viewer already shows.
+                if after_seq is not None:
                     if cdp not in self._live or self._live[cdp].ended:
                         self._live = {c: live for c, live in self._live.items() if not live.ended}
                         self._live[cdp] = LiveFrames(cdp)
                     live = self._live[cdp]
-                    number, raw = await live.newer_than(int(qs["after"][0]))
+                    number, raw = await live.newer_than(after_seq)
+                    if not cdp.is_available():
+                        await self._evict_live(cdp)
+                        raise ConnectionError("The browser tab was closed")
                     hdrs["X-Frame"] = str(number)
-                    if not raw and live.complete:
-                        await self._write_response(
-                            writer, 204, "No Content", mime, b"", extra_headers=hdrs, cors_origin=cors_origin,
-                        )
+                    if not raw and live.complete and "unchanged" in qs:  # The page stands still.
+                        await self._write_response(writer, 204, "No Content", mime, b"", hdrs, cors_origin)
                         return
-                # The tab can close during that wait. A screenshot would then connect to another tab.
-                if not raw and cdp.is_available():
+                if not raw:
                     shot = await cdp.screenshot(fmt=fmt, quality=72, hide_overlay=False)
                     raw = base64.b64decode(shot.get("data_base64") or shot.get("data") or "")
                 if raw:
-                    await self._write_response(
-                        writer, 200, "OK", mime, raw, extra_headers=hdrs, cors_origin=cors_origin,
-                    )
+                    await self._write_response(writer, 200, "OK", mime, raw, extra_headers=hdrs, cors_origin=cors_origin)
                     return
-            except Exception:
-                pass
-        payload = json.dumps({"ok": False, "cursor_id": cid, "reason": "no_live_cdp_tab"}).encode("utf-8")
+            except ConnectionError as exc:
+                await self._evict_live(cdp)
+                err_msg = str(exc)
+            except Exception as exc:
+                err_msg = str(exc)
+        elif cdp is not None:
+            await self._evict_live(cdp)
+            err_msg = "The browser tab was closed"
+        body_obj: dict[str, Any] = {"ok": False, "cursor_id": cid, "reason": "no_live_cdp_tab"}
+        if err_msg:
+            body_obj["error"] = err_msg
+        status, reason = (503, "Service Unavailable") if after_seq is not None else (200, "OK")
         await self._write_response(
-            writer, 200, "OK", "application/json", payload,
+            writer, status, reason, "application/json", json.dumps(body_obj).encode("utf-8"),
             extra_headers={"Cache-Control": "no-store"}, cors_origin=cors_origin,
         )
 
@@ -631,18 +649,12 @@ class StreamableHttpMcpServer:
             await self._write_response(writer, 400, "Bad Request", "application/json", err_ctrl, cors_origin=cors_origin)
             return
         if not isinstance(data, dict):
-            await self._write_response(
-                writer, 400, "Bad Request", "application/json", b'{"error":"Expected JSON object"}',
-                cors_origin=cors_origin,
-            )
+            await self._write_response(writer, 400, "Bad Request", "application/json", b'{"error":"Expected JSON object"}', cors_origin=cors_origin)
             return
         required_tool = {
-            "approve-esc": "swarm_resume",
-            "bubble": "coop_set_human_bubble",
-            "command": "swarm_command",
-            "playbook": "playbook_manage",
-            "webmcp": "cdp_snapshot",
-            "act": "cursor_click",
+            "approve-esc": "swarm_resume", "bubble": "coop_set_human_bubble",
+            "command": "swarm_command", "playbook": "playbook_manage",
+            "webmcp": "cdp_snapshot", "act": "cursor_click",
         }.get(sub)
         if required_tool and not self._tool_allowed(required_tool):
             msg = json.dumps({"error": f"Forbidden: tool '{required_tool}' is not enabled in profile '{self.mcp_server.tool_profile}'"}).encode("utf-8")
@@ -681,11 +693,13 @@ class StreamableHttpMcpServer:
             res = await handle_hitl_act(coord, data)
         elif sub == "webmcp":
             res = await handle_hitl_webmcp(coord, data, action=str(data.get("action") or "call"))
+        elif sub == "view":
+            res = await handle_hitl_view(coord, data)
+            if not res.get("ok"):
+                await self._write_response(writer, 400, "Bad Request", "application/json", json.dumps(res).encode("utf-8"), cors_origin=cors_origin)
+                return
         else:
-            await self._write_response(
-                writer, 404, "Not Found", "application/json", b'{"error":"Unknown control endpoint"}',
-                cors_origin=cors_origin,
-            )
+            await self._write_response(writer, 404, "Not Found", "application/json", b'{"error":"Unknown control endpoint"}', cors_origin=cors_origin)
             return
         await self._write_response(
             writer, 200, "OK", "application/json", json.dumps({"ok": True, "result": res}).encode("utf-8"),
@@ -956,10 +970,7 @@ class StreamableHttpMcpServer:
                 await self._handle_health(writer, headers, resp_cors_origin)
                 return
             if self.auth_token is not None and not self._is_authorized(headers):
-                await self._write_response(
-                    writer, 401, "Unauthorized", "application/json", b'{"error":"Unauthorized"}',
-                    extra_headers={"WWW-Authenticate": "Bearer"}, cors_origin=resp_cors_origin,
-                )
+                await self._write_response(writer, 401, "Unauthorized", "application/json", b'{"error":"Unauthorized"}', extra_headers={"WWW-Authenticate": "Bearer"}, cors_origin=resp_cors_origin)
                 return
 
             if unread <= self.max_body_bytes:

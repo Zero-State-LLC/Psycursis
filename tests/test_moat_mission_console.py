@@ -66,7 +66,7 @@ def test_watch_ui_zero_unsafe_sinks_zero_external_urls_and_invariants() -> None:
     source = src_path.read_text(encoding="utf-8")
 
     # Strictly forbidden DOM XSS sinks anywhere in watch_ui.py
-    for forbidden in (".innerHTML", "outerHTML", "insertAdjacentHTML", "document.write"):
+    for forbidden in (".innerHTML", "outerHTML", "insertAdjacentHTML", "document.write", "eval(", "new Function"):
         assert forbidden not in source, f"Forbidden sink {forbidden!r} found in watch_ui.py"
 
     html = build_watch_html(["c1", "c2"], auth_required=True)
@@ -76,40 +76,60 @@ def test_watch_ui_zero_unsafe_sinks_zero_external_urls_and_invariants() -> None:
     assert "http://" not in html
     assert "https://" not in html
 
-    # Backward compatibility invariants (test_browser_beast_v9.py)
+    # Backward compatibility invariants (test_browser_beast_v9.py & test_cdp_connection_loss.py)
     assert "HITL WATCH" in html
     assert "/control/input" in html
     assert "/control/pause" in html
     assert "/control/resume" in html
 
-    # Mission Control features & Hallmark Wayfind (platform colourway) design language
+    # 2035 Dual-Polarity Swarmsight tokens & live telemetry features
+    html_lower = html.lower()
     for token in (
-        "Hallmark · v2.0.0 · wayfind: platform",
-        "oklch(95.5% 0.006 250)",
-        "oklch(16% 0.014 262)",
-        "oklch(51% 0.22 264)",
-        "oklch(81% 0.16 82)",
-        "PSYCURSIS",
-        "Viewport",
-        "2D Map",
-        "3D Strata",
-        "Swarm &amp; Act",
-        "WebMCP",
-        "DevTools",
+        "#eceff3",
+        "#0b1018",
+        "swarmsight",
+        "aperture",
+        "finish",
+        "polarity",
+        "data-polarity",
+        "data-aperture",
+        "data-finish",
+        "/control/view",
         "/control/act",
         "/control/webmcp",
         "/control/telemetry",
         "/events?format=ag-ui",
-        "window.__psyWatch",
+        "pr-cell",
+        "stat-pr",
+        "page tools",
+        "direct",
+        "ledger",
+        "sightlines",
+        "parcel",
+        "trueing",
+        "yield field",
+        "pawl catch",
+        "clearance",
+        "focus lens",
+        "exact",
+        "model",
+        "open",
+        "no live picture",
+        "1.39",
+        "window.__psywatch",
         "prefers-reduced-motion",
         "tabular-nums",
         "treemap-canvas",
         "strata-canvas",
         "orb-canvas",
     ):
-        assert token in html, f"Missing expected token {token!r} in watch HTML"
+        assert token in html_lower, f"Missing expected token {token!r} in watch HTML"
 
-    # Confirm NO crimson/blood theme colors or serif mimicry
+    # Zero forbidden legacy/internal labels anywhere in rendered HTML/CSS/JS
+    assert "mission control" not in html_lower, "Forbidden label 'mission control' found in watch HTML"
+    assert "blood" not in html_lower, "Forbidden label 'blood' found in watch HTML"
+
+    # Confirm NO legacy crimson theme colors or serif mimicry
     for banned in ("#07070a", "#e11d48", "#ff2455", "Georgia"):
         assert banned not in html, f"Banned legacy theme token {banned!r} found in watch HTML"
 

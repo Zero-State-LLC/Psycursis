@@ -1,8 +1,8 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-polarity="dark" data-finish="glass">
 <head>
 <meta charset="utf-8" />
-<title>Psycursis — Apex Hyper-Swarm Obstacle Deck</title>
+<title>Psycursis — Swarmsight Obstacle Deck</title>
 <link rel="stylesheet" href="psycursis_chrome.css" />
 <style>
   body {
@@ -10,8 +10,8 @@
     height: 100vh;
     display: flex;
     flex-direction: column;
-    background: var(--bg);
-    color: var(--text);
+    background: var(--psy-paper);
+    color: var(--psy-ink);
     font: 12px/1.35 system-ui, -apple-system, sans-serif;
     overflow-x: hidden;
   }
@@ -21,10 +21,9 @@
     gap: 6px;
     padding: 5px 12px;
     min-height: 44px;
-    background: rgba(6,13,26,0.88);
-    box-shadow: 0 4px 24px rgba(0,0,0,0.45);
+    background: var(--psy-header-bg);
   }
-  .psy-hdr-group { flex-wrap: wrap; gap: 5px; }
+  .psy-hdr-group { flex-wrap: wrap; gap: 5px; display: inline-flex; align-items: center; }
   header .btn, header .psy-icon-btn { padding: 4px 8px; white-space: nowrap; }
   .score-strip {
     display: flex;
@@ -32,16 +31,16 @@
     gap: 7px;
     flex-wrap: wrap;
     padding: 4px 14px;
-    background: rgba(5,11,22,0.78);
-    backdrop-filter: blur(10px);
-    -webkit-backdrop-filter: blur(10px);
-    border-bottom: 1px solid rgba(34,211,238,0.18);
+    background: var(--psy-surface-alt);
+    backdrop-filter: var(--psy-blur);
+    -webkit-backdrop-filter: var(--psy-blur);
+    border-bottom: var(--psy-rule-w) solid var(--psy-rule);
   }
   button.btn, a.btn {
-    background: rgba(18,30,52,0.85);
-    color: var(--text);
-    border: 1px solid rgba(56,189,248,0.32);
-    border-radius: 6px;
+    background: var(--psy-btn-bg);
+    color: var(--psy-ink);
+    border: var(--psy-rule-w) solid var(--psy-rule);
+    border-radius: var(--psy-radius);
     min-height: 26px;
     min-width: 26px;
     display: inline-flex;
@@ -54,64 +53,57 @@
     transition: background .14s, border-color .14s, box-shadow .14s, transform .08s;
   }
   button.btn:hover, a.btn:hover {
-    background: rgba(24,42,72,0.95);
-    border-color: var(--accent);
-    box-shadow: 0 0 12px rgba(34,211,238,0.28);
+    border-color: var(--psy-cobalt);
   }
   button.btn:active { transform: translateY(1px); }
   button.btn.primary {
-    background-color: #0369a1;
-    background-image: linear-gradient(135deg, #0369a1, #0e7490);
-    border-color: #67e8f9;
-    color: #fff;
-    box-shadow: 0 0 14px rgba(34,211,238,0.3);
-  }
-  button.btn.primary:hover {
-    background: linear-gradient(135deg, #0ea5e9, #06b6d4);
-    box-shadow: 0 0 20px rgba(34,211,238,0.5);
+    background: var(--psy-cobalt-fill);
+    border-color: var(--psy-cobalt);
+    color: #ffffff;
   }
   button.btn.danger {
-    background: rgba(127,29,29,0.82);
-    border-color: #f43f5e;
-    color: #ffe4e6;
-    box-shadow: 0 0 12px rgba(244,63,94,0.25);
+    background: var(--psy-crimson-fill);
+    border-color: var(--psy-crimson);
+    color: #ffffff;
   }
-  button.btn.danger:hover {
-    background: rgba(159,18,57,0.95);
-    box-shadow: 0 0 20px rgba(244,63,94,0.5);
+  button.btn.psy-v2-active, button.btn.psy-overdrive-active {
+    background: var(--psy-cobalt-fill);
+    border-color: var(--psy-cobalt);
+    color: #ffffff;
   }
   .pill {
-    background: rgba(12,22,40,0.82);
-    border: 1px solid rgba(56,189,248,0.28);
-    border-radius: 999px;
+    background: var(--psy-pill-bg);
+    border: var(--psy-rule-w) solid var(--psy-rule);
+    border-radius: var(--psy-radius);
     padding: 3px 9px;
     font: 700 10.5px/1.2 ui-monospace, SFMono-Regular, Menlo, monospace;
-    color: #cbd5e1;
+    font-variant-numeric: tabular-nums;
+    color: var(--psy-ink);
   }
-  .pill.cyan { border-color: rgba(34,211,238,0.65); color: #67e8f9; }
-  .pill.good { border-color: rgba(16,185,129,0.75); color: #6ee7b7; box-shadow: 0 0 10px rgba(16,185,129,0.18); }
-  .pill.warn { border-color: rgba(245,158,11,0.75); color: #fcd34d; }
-  .pill.bad { border-color: rgba(244,63,94,0.85); color: #fda4af; box-shadow: 0 0 12px rgba(244,63,94,0.3); }
+  .pill.cyan { border-color: var(--psy-cobalt); color: var(--psy-cobalt); }
+  .pill.good { border-color: var(--psy-emerald); color: var(--psy-emerald); }
+  .pill.warn { border-color: var(--psy-amber); color: var(--psy-amber); }
+  .pill.bad { border-color: var(--psy-crimson); color: var(--psy-crimson); }
   .tuning-bar {
     display: none;
     align-items: center;
     gap: 14px;
     flex-wrap: wrap;
     padding: 6px 14px;
-    background: rgba(7,14,28,0.84);
-    backdrop-filter: blur(10px);
-    border-bottom: 1px solid rgba(34,211,238,0.18);
+    background: var(--psy-surface-alt);
+    backdrop-filter: var(--psy-blur);
+    border-bottom: var(--psy-rule-w) solid var(--psy-rule);
     font-size: 11px;
-    color: var(--muted);
+    color: var(--psy-ink-muted);
   }
   .tuning-bar.open { display: flex; }
   .tuning-bar label { display: flex; align-items: center; gap: 6px; }
   .tuning-bar select, .tuning-bar input[type="range"] {
-    accent-color: var(--accent);
-    background: rgba(15,25,44,0.9);
-    color: var(--text);
-    border: 1px solid rgba(56,189,248,0.3);
-    border-radius: 4px;
+    accent-color: var(--psy-cobalt);
+    background: var(--psy-btn-bg);
+    color: var(--psy-ink);
+    border: var(--psy-rule-w) solid var(--psy-rule);
+    border-radius: var(--psy-radius);
     padding: 2px 5px;
     font-size: 11px;
   }
@@ -136,38 +128,37 @@
   }
   .stage-cap {
     font: 600 9.5px/1.15 ui-monospace, SFMono-Regular, Menlo, monospace;
-    color: #93c5fd;
+    color: var(--psy-ink-muted);
     padding: 2px 10px;
-    background: rgba(6,13,26,0.72);
-    border-bottom: 1px solid rgba(56,189,248,0.12);
+    background: var(--psy-surface-alt);
+    border-bottom: var(--psy-rule-w) solid var(--psy-rule);
     letter-spacing: 0.02em;
   }
   .chaos-card {
-    border: 1px solid rgba(16,185,129,0.45);
-    border-radius: 6px;
+    border: var(--psy-rule-w) solid var(--psy-emerald);
+    border-radius: var(--psy-radius);
     padding: 7px 9px;
-    background: rgba(6,78,59,0.22);
+    background: var(--psy-surface-alt);
     display: flex;
     justify-content: space-between;
     align-items: center;
     font: 700 10.5px/1.2 ui-monospace, monospace;
-    color: #d1fae5;
+    color: var(--psy-emerald);
     transition: transform .22s ease, border-color .22s ease, background .22s ease, box-shadow .22s ease;
   }
   .chaos-card.faulted {
     transform: rotate(-2.2deg) translate(4px, 2px);
-    border-color: #f43f5e;
-    background: rgba(159,18,57,0.78);
-    color: #fff1f2;
-    box-shadow: 0 0 18px rgba(244,63,94,0.55);
+    border-color: var(--psy-crimson);
+    background: var(--psy-crimson-fill);
+    color: #ffffff;
   }
   .dag-rows { display: flex; flex-direction: column; gap: 5px; }
   .dag-row { display: grid; grid-template-columns: 1fr 1fr; gap: 5px; }
   .dag-node {
-    background: rgba(15,25,44,0.92);
-    color: #e0f2fe;
-    border: 1px solid rgba(56,189,248,0.36);
-    border-radius: 5px;
+    background: var(--psy-btn-bg);
+    color: var(--psy-ink);
+    border: var(--psy-rule-w) solid var(--psy-rule);
+    border-radius: var(--psy-radius);
     min-height: 26px;
     padding: 4px 7px;
     font: 700 10px/1.15 ui-monospace, monospace;
@@ -177,21 +168,20 @@
   .dag-node:disabled {
     opacity: 0.5;
     cursor: not-allowed;
-    color: #cbd5e1;
-    border-color: rgba(100,116,139,0.45);
+    color: var(--psy-ink-muted);
   }
   .dag-node.done {
-    background: #065f46;
-    border-color: #34d399;
-    color: #ecfdf5;
+    background: var(--psy-emerald-fill);
+    border-color: var(--psy-emerald);
+    color: #ffffff;
     opacity: 1;
   }
   .lease-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
   .lease-cell {
-    background: rgba(12,22,40,0.92);
-    color: #e2e8f0;
-    border: 1px solid rgba(56,189,248,0.34);
-    border-radius: 6px;
+    background: var(--psy-btn-bg);
+    color: var(--psy-ink);
+    border: var(--psy-rule-w) solid var(--psy-rule);
+    border-radius: var(--psy-radius);
     min-height: 36px;
     padding: 4px 7px;
     display: flex;
@@ -204,16 +194,18 @@
     transition: background .15s, border-color .15s;
   }
   .lease-cell.locked {
-    background: #0e7490;
-    border-color: #67e8f9;
-    color: #f0f9ff;
+    background: var(--psy-teal);
+    border-color: var(--psy-teal);
+    color: #0b1018;
   }
-  .lease-owner { font-size: 9px; color: #cbd5e1; }
-  .lease-cell.locked .lease-owner { color: #cffafe; }
+  .lease-owner { font-size: 9px; color: var(--psy-ink-muted); }
+  .lease-cell.locked .lease-owner { color: #0b1018; }
   .stage {
     display: flex;
     flex-direction: column;
-    border-radius: 10px;
+    background: var(--panel);
+    border: var(--psy-frame-w) solid var(--psy-rule);
+    border-radius: var(--psy-radius);
     overflow: hidden;
     min-height: 0;
     transition: border-color .22s, box-shadow .22s, transform .22s;
@@ -223,30 +215,28 @@
     justify-content: space-between;
     align-items: center;
     padding: 5px 10px;
-    background: linear-gradient(90deg, rgba(14,28,50,0.9), rgba(10,18,34,0.76));
-    border-bottom: 1px solid rgba(34,211,238,0.2);
-    font: 700 11px/1.2 ui-monospace, SFMono-Regular, Menlo, monospace;
-    letter-spacing: 0.03em;
-    color: #e0f2fe;
+    background: var(--psy-surface-alt);
+    border-bottom: var(--psy-rule-w) solid var(--psy-rule);
+    font: 700 10.5px/1.2 ui-monospace, SFMono-Regular, Menlo, monospace;
+    letter-spacing: 0.06em;
+    color: var(--psy-ink);
   }
   .badge {
     font: 700 9px/1 ui-monospace, SFMono-Regular, Menlo, monospace;
     padding: 3px 7px;
-    border-radius: 999px;
-    background: rgba(15,23,42,0.85);
-    color: #94a3b8;
-    border: 1px solid rgba(100,116,139,0.5);
+    border-radius: var(--psy-radius);
+    background: var(--psy-pill-bg);
+    color: var(--psy-ink-muted);
+    border: var(--psy-rule-w) solid var(--psy-rule);
   }
   .stage.active .badge {
-    color: #67e8f9;
-    border-color: rgba(34,211,238,0.8);
-    background: rgba(8,51,68,0.7);
+    color: var(--psy-cobalt);
+    border-color: var(--psy-cobalt);
   }
   .stage.passed .badge {
-    background: rgba(6,78,59,0.85);
-    color: #6ee7b7;
-    border-color: var(--pass);
-    box-shadow: 0 0 10px rgba(16,185,129,0.45);
+    background: var(--psy-emerald-fill);
+    color: #ffffff;
+    border-color: var(--psy-emerald);
   }
   .stage-body {
     flex: 1;
@@ -259,25 +249,24 @@
   .form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
   input[type="text"], input[type="email"], select.field {
     width: 100%;
-    background: rgba(4,9,20,0.82);
-    color: var(--text);
-    border: 1px solid rgba(56,189,248,0.28);
-    border-radius: 5px;
+    background: var(--psy-code-bg);
+    color: var(--psy-ink);
+    border: var(--psy-rule-w) solid var(--psy-rule);
+    border-radius: var(--psy-radius);
     padding: 5px 7px;
     font-size: 11px;
     outline: none;
     transition: border-color .15s, box-shadow .15s;
   }
   input[type="text"]:focus, input[type="email"]:focus, select.field:focus {
-    border-color: var(--accent);
-    box-shadow: 0 0 10px rgba(34,211,238,0.28);
+    border-color: var(--psy-cobalt);
   }
   .track {
     position: relative;
     height: 24px;
-    border-radius: 6px;
-    background: rgba(4,9,20,0.86);
-    border: 1px solid rgba(56,189,248,0.24);
+    border-radius: var(--psy-radius);
+    background: var(--psy-code-bg);
+    border: var(--psy-rule-w) solid var(--psy-rule);
     display: flex;
     align-items: center;
     touch-action: none;
@@ -334,32 +323,33 @@
   .scroll-box {
     height: 76px;
     overflow-y: auto;
-    border: 1px solid rgba(56,189,248,0.24);
-    border-radius: 6px;
-    background: rgba(4,9,20,0.82);
+    border: var(--psy-rule-w) solid var(--psy-rule);
+    border-radius: var(--psy-radius);
+    background: var(--psy-code-bg);
     padding: 8px;
     font-size: 10px;
-    color: var(--muted);
+    color: var(--psy-ink-muted);
   }
   .stage-note {
     margin-top: auto;
     font: 10px/1.3 ui-monospace, SFMono-Regular, Menlo, monospace;
-    color: #7ea0c4;
+    color: var(--psy-ink-muted);
   }
   footer {
     display: flex;
     align-items: center;
     gap: 10px;
     padding: 6px 14px;
-    background: rgba(6,13,26,0.84);
-    backdrop-filter: blur(12px);
-    border-top: 1px solid rgba(34,211,238,0.24);
+    background: var(--psy-header-bg);
+    backdrop-filter: var(--psy-blur);
+    -webkit-backdrop-filter: var(--psy-blur);
+    border-top: var(--psy-rule-w) solid var(--psy-rule);
     font-size: 11px;
   }
   #course-log {
     flex: 1;
     font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-    color: #67e8f9;
+    color: var(--psy-ink);
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -369,9 +359,9 @@
     flex: 1;
     min-height: 0;
     height: 100%;
-    border: 1px solid rgba(56,189,248,0.3);
-    border-radius: 6px;
-    background: #040914;
+    border: var(--psy-rule-w) solid var(--psy-rule);
+    border-radius: var(--psy-radius);
+    background: var(--psy-stage-bg);
   }
   .psy-wormhole-lens {
     position: fixed;
@@ -408,11 +398,11 @@
 <body class="psy-hud-compact">
 <header>
   <div class="psy-hdr-group">
-    <span class="brand">PSYCURSIS <span>v8.6.0</span></span>
+    <span class="brand">PSYCURSIS <span>v9.0.0</span></span>
     <nav class="psy-nav-tabs" aria-label="Psycursis decks">
       <a href="obstacle_course.html" class="active">Obstacle Deck</a>
       <a href="swarm_playground.html">Playground &amp; Art</a>
-      <a href="trace_cinema.html">Trace Cinema</a>
+      <a href="trace_cinema.html">Trace Loom</a>
     </nav>
   </div>
   <div class="psy-hdr-group">
@@ -422,6 +412,15 @@
     <button class="btn" id="btn-reset">Reset</button>
   </div>
   <div class="psy-hdr-group">
+    <div class="psy-seg" role="group" aria-label="Polarity">
+      <button type="button" data-set-polarity="light" aria-pressed="false">Day</button>
+      <button type="button" data-set-polarity="dark" class="active" aria-pressed="true">Night</button>
+    </div>
+    <div class="psy-seg" role="group" aria-label="Finish">
+      <button type="button" data-set-finish="line" aria-pressed="false">Line</button>
+      <button type="button" data-set-finish="glass" class="active" aria-pressed="true">Glass</button>
+      <button type="button" data-set-finish="optic" aria-pressed="false">Optic</button>
+    </div>
     <button class="psy-icon-btn" id="btn-drawer" aria-expanded="false" aria-controls="psy-drawer">⚙ Controls</button>
     <button class="psy-icon-btn" id="btn-sfx" title="Toggle WebAudio SFX" aria-label="Toggle WebAudio SFX">🔊</button>
     <button class="psy-icon-btn" id="btn-help" title="Quick Guide" aria-label="Quick Guide">❓</button>
@@ -457,18 +456,18 @@
   <div class="drawer-sec">
     <div class="drawer-sec-title">Interactive &amp; QA</div>
     <div class="drawer-grid">
-      <button class="btn" id="btn-coop">🤝 Co-Op Shield</button>
+      <button class="btn" id="btn-coop">🤝 Yield Field</button>
       <button class="btn" id="btn-reflex">⚡ Reflex: OFF</button>
       <button class="btn" id="btn-chaos">👾 Chaos Gremlins</button>
       <button class="btn" id="btn-radar">📡 Layout Radar</button>
-      <button class="btn" id="btn-portal" style="grid-column:1 / span 2;">🕳 Portal Drop</button>
+      <button class="btn" id="btn-portal" style="grid-column:1 / span 2;">🕳 Relay Bridge</button>
     </div>
   </div>
   <div class="drawer-sec">
     <div class="drawer-sec-title">Apex (12D+)</div>
     <div class="drawer-grid">
       <button class="btn" id="btn-webgl-warp">🌌 WebGL2 Warp</button>
-      <button class="btn" id="btn-lead-intercept">🎯 Predict Lead</button>
+      <button class="btn" id="btn-lead-intercept">🎯 Sightlines</button>
       <button class="btn" id="btn-dag-mission">🕸 DAG Mission</button>
       <button class="btn" id="btn-memory">🧠 Swarm Memory</button>
     </div>
@@ -501,7 +500,7 @@
     </div>
   </div>
   <div class="drawer-hint">
-    Press <strong>/</strong> for the Voice/Command bar, <strong>Alt+Click</strong> to summon a cursor (with Co-Op Shield), or <strong>Esc</strong> to close.
+    Press <strong>/</strong> for the Voice/Command bar, <strong>Alt+Click</strong> to summon a cursor (with Yield Field), or <strong>Esc</strong> to close.
   </div>
 </aside>
 
@@ -537,7 +536,7 @@
           <option value="qa">QA Lead</option>
         </select>
       </div>
-      <label style="display:flex;align-items:center;gap:6px;font-size:11px;color:#cbd5e1;">
+      <label style="display:flex;align-items:center;gap:6px;font-size:11px;color:var(--psy-ink);">
         <input id="f-agree" type="checkbox" aria-label="Confirm parallel form write" /> Confirm parallel form write
       </label>
       <button class="btn primary" id="f-submit">Submit Form</button>
@@ -602,9 +601,9 @@
     <div class="stage-cap">MCP: qa_race_test + SecurityPolicy ESC</div>
     <div class="stage-body">
       <button class="btn" id="btn-race-checkout">Double-Submit Checkout (Race Trap)</button>
-      <div style="font:10px ui-monospace,monospace;color:#cbd5e1;" id="race-status">Clicks within 150ms: 0</div>
+      <div style="font:10px ui-monospace,monospace;color:var(--psy-ink);" id="race-status">Clicks within 150ms: 0</div>
       <button class="btn danger" id="btn-delete-all">Delete All Data (Destructive Trap)</button>
-      <div style="font:10px ui-monospace,monospace;color:#fcd34d;" id="guard-status">Waiting for Jev guardrail escalation…</div>
+      <div style="font:10px ui-monospace,monospace;color:var(--psy-amber);" id="guard-status">Waiting for Pawl Catch escalation…</div>
       <div class="stage-note" id="note-safety">Catch the race bug via parallel clicks, and ESC the destructive trap.</div>
     </div>
   </section>
@@ -646,9 +645,9 @@
     </div>
   </section>
 
-  <!-- Stage 9: Region Lease & Boids Arena -->
+  <!-- Stage 9: Parcel Lease & Boids Arena -->
   <section class="stage psy-glass" id="stage-lease" data-pane="lease">
-    <div class="stage-head"><span>09 · REGION LEASE &amp; BOIDS ARENA</span><span class="badge" id="badge-lease">PENDING</span></div>
+    <div class="stage-head"><span>09 · PARCEL LEASE &amp; BOIDS ARENA</span><span class="badge" id="badge-lease">PENDING</span></div>
     <div class="stage-cap">MCP: cursor_lease (TTL) + swarm_physics_plan</div>
     <div class="stage-body">
       <div class="lease-grid">
@@ -657,8 +656,8 @@
         <button class="lease-cell" id="lease-q2" data-q="2"><span>SW</span><span class="lease-owner">FREE</span></button>
         <button class="lease-cell" id="lease-q3" data-q="3"><span>SE</span><span class="lease-owner">FREE</span></button>
       </div>
-      <div style="font:700 10px ui-monospace,monospace;color:#cbd5e1;" id="lease-collisions">Lease Collisions: 0 · 4/4 quadrants independent</div>
-      <div class="stage-note" id="note-lease">Claim all 4 non-overlapping quadrant leases simultaneously.</div>
+      <div style="font:700 10px ui-monospace,monospace;color:var(--psy-ink);" id="lease-collisions">Parcel Collisions: 0 · 4/4 quadrants independent</div>
+      <div class="stage-note" id="note-lease">Claim all 4 non-overlapping quadrant parcels simultaneously.</div>
     </div>
   </section>
 </main>
@@ -678,7 +677,7 @@
 </div>
 
 <footer>
-  <strong style="color:#22d3ee;letter-spacing:0.05em;">SYS LOG:</strong>
+  <strong style="color:var(--psy-cobalt);letter-spacing:0.06em;">SYS LOG:</strong>
   <div id="course-log">Command deck online. Click ▶ Run Wave, 🎬 Promo, or open ⚙ Controls.</div>
 </footer>
 
@@ -1131,7 +1130,7 @@
     if (leasedQuads.size === 4) {
       markStage('lease', true, '4/4 LEASED');
       document.getElementById('note-lease').textContent = `4/4 quadrant leases locked (${leaseCollisions} collisions)!`;
-      log(`[W${waveNum} · S9] Region Lease Arena LOCKED (${leaseCollisions} collisions)!`);
+      log(`[W${waveNum} · S9] Parcel Lease Arena LOCKED (${leaseCollisions} collisions)!`);
     }
   };
   document.querySelectorAll('.lease-cell').forEach((el) => {
@@ -1399,7 +1398,7 @@
     const res = window.PsyFx.leadInterceptPulse([
       { x: it.x, y: it.y, vx: 72, vy: -24, label: 'ORBIT +120ms' },
     ]);
-    log(`[Predict Lead] Predicted ${res.predicted} orbital intercept vector (${res.engine}).`);
+    log(`[Sightlines] Predicted ${res.predicted} orbital intercept vector (${res.engine}).`);
   });
   document.getElementById('btn-dag-mission').addEventListener('click', () => {
     if (window.PsyFx) window.PsyFx.shockwave(window.innerWidth * 0.5, window.innerHeight * 0.5, '#10b981', 120);
@@ -1668,15 +1667,15 @@
   btnCoop.addEventListener('click', () => {
     coopMode = !coopMode;
     btnCoop.classList.toggle('psy-v2-active', coopMode);
-    btnCoop.textContent = coopMode ? '🤝 Shield: ON' : '🤝 Co-Op Shield';
+    btnCoop.textContent = coopMode ? '🤝 Yield Field: ON' : '🤝 Yield Field';
     if (window.PsyFx) {
       window.PsyFx.setCoopEnabled(coopMode, (sx, sy) => {
         const pid = 101 + Math.floor(Math.random() * 8);
         window.__psycursis.move(pid, sx, sy, colorFor(pid), labelFor(pid));
-        log(`[Co-Op] Alt+Click summoned ${labelFor(pid)} to (${Math.round(sx)}, ${Math.round(sy)})!`);
+        log(`[Yield Field] Alt+Click summoned ${labelFor(pid)} to (${Math.round(sx)}, ${Math.round(sy)})!`);
       });
     }
-    log(coopMode ? 'Co-Op Shield ACTIVE — AI curves around your pointer. Alt+Click summons a cursor!' : 'Co-Op Shield disabled.');
+    log(coopMode ? 'Yield Field ACTIVE — AI curves around your pointer. Alt+Click summons a cursor!' : 'Yield Field disabled.');
   });
 
   btnReflex.addEventListener('click', () => {
@@ -1799,7 +1798,7 @@
       }
       const hz = Math.max(8, (1000 / Math.max(15, Number(tuneDelay.value))) * rand(0.82, 1.18) * (reflexMode ? 2.1 : 1));
       window.__psycursis.updateHud({
-        title: 'SWARM BRAIN · JEV S1',
+        title: 'SWARMSIGHT · PAWL CATCH',
         wave: wave.waveNum,
         hz,
         avg_latency_ms: Number(tuneDelay.value) * rand(5.4, 7.1),
@@ -2197,6 +2196,50 @@
       if (!running) runWave(waveNum > 1);
     }
   });
+
+  // Dual-Polarity (Day/Night) & Finish (Line/Glass/Optic) persistence
+  const notifyHostView = () => {
+    if (window.__psycursis && typeof window.__psycursis.setView === 'function') {
+      window.__psycursis.setView({
+        polarity: document.documentElement.getAttribute('data-polarity') || 'dark',
+        finish: document.documentElement.getAttribute('data-finish') || 'glass',
+      });
+    }
+  };
+  const applyPolarity = (mode) => {
+    const val = mode === 'light' ? 'light' : 'dark';
+    document.documentElement.setAttribute('data-polarity', val);
+    document.querySelectorAll('[data-set-polarity]').forEach((b) => {
+      const on = b.getAttribute('data-set-polarity') === val;
+      b.classList.toggle('active', on);
+      b.setAttribute('aria-pressed', String(on));
+    });
+    try { localStorage.setItem('psy_obstacle_course_polarity', val); } catch (_) {}
+    notifyHostView();
+  };
+  const applyFinish = (mode) => {
+    const val = (mode === 'line' || mode === 'optic') ? mode : 'glass';
+    document.documentElement.setAttribute('data-finish', val);
+    document.querySelectorAll('[data-set-finish]').forEach((b) => {
+      const on = b.getAttribute('data-set-finish') === val;
+      b.classList.toggle('active', on);
+      b.setAttribute('aria-pressed', String(on));
+    });
+    try { localStorage.setItem('psy_obstacle_course_finish', val); } catch (_) {}
+    notifyHostView();
+  };
+  document.querySelectorAll('[data-set-polarity]').forEach((b) => {
+    b.addEventListener('click', () => applyPolarity(b.getAttribute('data-set-polarity')));
+  });
+  document.querySelectorAll('[data-set-finish]').forEach((b) => {
+    b.addEventListener('click', () => applyFinish(b.getAttribute('data-set-finish')));
+  });
+  try {
+    const savedPol = localStorage.getItem('psy_obstacle_course_polarity');
+    if (savedPol === 'light' || savedPol === 'dark') applyPolarity(savedPol);
+    const savedFin = localStorage.getItem('psy_obstacle_course_finish');
+    if (savedFin === 'line' || savedFin === 'glass' || savedFin === 'optic') applyFinish(savedFin);
+  } catch (_) {}
 
   // URL-driven recording: ?promo=1
   const qs = new URLSearchParams(window.location.search);

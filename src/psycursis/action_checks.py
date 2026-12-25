@@ -15,6 +15,9 @@ from collections.abc import Awaitable, Callable, Iterable
 from dataclasses import dataclass
 from typing import Any
 
+from .conformal_observability import TransferFailureKind, receipt_from_expect
+from .parcel_sightlines import classify_evidence_tier
+
 DEFAULT_TIMEOUT_MS = 3000
 MAX_TIMEOUT_MS = 30_000
 _POLL_S = 0.1
@@ -298,4 +301,17 @@ async def run_checked(
         new = [item for item in now if id(item) not in seen]
         if new:
             check[name] = new[:_MAX_PROBLEMS]
+    receipt = receipt_from_expect(check, request_observed=True, policy_authorized=True)
+    check["receipt"] = receipt.to_dict()
+    check["conformal_action"] = "ACT" if not receipt.not_computable else "ESCALATE"
+    check["conformal_set_size"] = 1 if not receipt.not_computable else 0
+    check["evidence_tier"] = classify_evidence_tier(
+        source="post_state" if not receipt.not_computable else "open",
+        verified=bool(check["ok"] and not receipt.not_computable),
+    )
+    check["transfer_status"] = (
+        TransferFailureKind.OK.value
+        if (check["ok"] and not receipt.not_computable)
+        else TransferFailureKind.DISTRIBUTION_SHIFT.value
+    )
     return result, check

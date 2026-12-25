@@ -1,6 +1,5 @@
-  /* Psycursis Visual Engine — Stage 2 Effect: True Mitosis (2D Metaball SDF Liquid Bridge) */
   (() => {
-    const MAX_BALLS = 25; // slot 0 = AI-01 prime, slots 1..24 = spawning/returning/nearby satellites
+    const MAX_BALLS = 25;
     const SPAWN_WINDOW_MS = 450;
     const MERGE_RADIUS_PX = 148;
     const BRIDGE_MAX_DIST = 300;
@@ -18,9 +17,9 @@
     let uPosRad = null;
     let uCol = null;
 
-    // Preallocated uniform Float32Arrays (zero per-frame heap allocs)
-    const ballPosRad = new Float32Array(MAX_BALLS * 4); // x, y, radius, bridgeWeight
-    const ballColor = new Float32Array(MAX_BALLS * 4);  // r, g, b, alpha
+
+    const ballPosRad = new Float32Array(MAX_BALLS * 4);
+    const ballColor = new Float32Array(MAX_BALLS * 4);
     let ballCount = 0;
     let bboxMinX = 0;
     let bboxMinY = 0;
@@ -29,132 +28,112 @@
     let simTime = 0;
 
     const VS = `#version 300 es
-    layout(location = 0) in vec2 a_corner;
-    uniform vec2 u_res;
-    uniform vec4 u_bbox; // minX, minY, maxX, maxY
-    out vec2 v_pos;
-    void main() {
-      vec2 t = a_corner * 0.5 + 0.5;
-      vec2 pos = mix(u_bbox.xy, u_bbox.zw, t);
-      vec2 ndc = (pos / u_res) * 2.0 - 1.0;
-      gl_Position = vec4(ndc.x, -ndc.y, 0.0, 1.0);
-      v_pos = pos;
-    }`;
+layout(location=0)in vec2 a_corner;
+uniform vec2 u_res;
+uniform vec4 u_bbox;
+out vec2 v_pos;
+void main(){
+vec2 t=a_corner*0.5+0.5;
+vec2 pos=mix(u_bbox.xy,u_bbox.zw,t);
+vec2 ndc=(pos/u_res)*2.0-1.0;
+gl_Position=vec4(ndc.x,-ndc.y,0.0,1.0);
+v_pos=pos;
+}`;
 
     const FS = `#version 300 es
-    precision highp float;
-    in vec2 v_pos;
-    uniform float u_light;
-    uniform float u_time;
-    uniform int u_count;
-    uniform vec4 u_posRad[${MAX_BALLS}]; // x, y, radius, bridgeWeight
-    uniform vec4 u_col[${MAX_BALLS}];    // r, g, b, alpha
-    out vec4 outColor;
-
-    // Polynomial smooth minimum returning (distance, blendFactor)
-    vec2 smin(float a, float b, float k) {
-      float h = clamp(0.5 + 0.5 * (b - a) / max(k, 0.001), 0.0, 1.0);
-      float d = mix(b, a, h) - k * h * (1.0 - h);
-      return vec2(d, 1.0 - h);
-    }
-
-    // Distance to a tapered capsule neck between a (prime) and b (satellite)
-    float sdTaperedBridge(vec2 p, vec2 a, vec2 b, float r0, float r1, float pinch) {
-      vec2 pa = p - a;
-      vec2 ba = b - a;
-      float h = clamp(dot(pa, ba) / max(dot(ba, ba), 0.001), 0.0, 1.0);
-      float neckDip = 1.0 - pinch * sin(h * 3.14159265);
-      float r = mix(r0, r1, h) * max(0.08, neckDip);
-      return length(pa - ba * h) - r;
-    }
-
-    // Returns vec4(sdfDist, r, g, b)
-    vec4 evalField(vec2 p) {
-      vec4 prime = u_posRad[0];
-      float d = length(p - prime.xy) - prime.z;
-      vec3 col = u_col[0].rgb;
-
-      for (int i = 1; i < ${MAX_BALLS}; i++) {
-        if (i >= u_count) break;
-        vec4 s = u_posRad[i];
-        float bw = s.w;
-        float distPair = length(s.xy - prime.xy);
-        float dSat = length(p - s.xy) - s.z;
-
-        // Smooth-min radius swells when close or during mitosis necking
-        float k = mix(22.0, 44.0, clamp(bw, 0.0, 1.0));
-        vec2 mSat = smin(d, dSat, k);
-        d = mSat.x;
-        col = mix(col, u_col[i].rgb, mSat.y * 0.92);
-
-        // Liquid-metal stretching filament that necks down and pinches off cleanly
-        if (bw > 0.03 && distPair > 4.0 && distPair < ${BRIDGE_MAX_DIST.toFixed(1)}) {
-          float stretchFrac = clamp(distPair / ${BRIDGE_MAX_DIST.toFixed(1)}, 0.0, 1.0);
-          float pinch = clamp(0.45 + stretchFrac * 0.42 + (1.0 - bw) * 0.35, 0.25, 0.92);
-          float rPrimeNeck = prime.z * (0.48 * bw);
-          float rSatNeck = s.z * (0.42 * bw);
-          float dBridge = sdTaperedBridge(p, prime.xy, s.xy, rPrimeNeck, rSatNeck, pinch);
-          float bk = mix(10.0, 26.0, bw);
-          vec2 mBr = smin(d, dBridge, bk);
-          vec2 pa = p - prime.xy;
-          vec2 ba = s.xy - prime.xy;
-          float tAlong = clamp(dot(pa, ba) / max(dot(ba, ba), 0.001), 0.0, 1.0);
-          vec3 brCol = mix(u_col[0].rgb, u_col[i].rgb, tAlong);
-          d = mBr.x;
-          col = mix(col, brCol, mBr.y * 0.85);
-        }
-      }
-      return vec4(d, col);
-    }
-
-    void main() {
-      vec4 f = evalField(v_pos);
-      float d = f.x;
-      if (d > 26.0) discard;
-
-      vec3 baseCol = f.yzw;
-      float inside = smoothstep(0.9, -0.9, d);
-
-      // Cheap 2-tap SDF gradient normal for liquid specular shading
-      float e = 1.6;
-      float dx = evalField(v_pos + vec2(e, 0.0)).x - d;
-      float dy = evalField(v_pos + vec2(0.0, e)).x - d;
-      vec2 grad = vec2(dx, dy);
-      float gLen = length(grad) + 1e-4;
-      vec2 n2 = grad / gLen;
-      float dome = clamp(-d / 16.0, 0.0, 1.0);
-      vec3 nrm = normalize(vec3(n2 * (1.0 - dome * 0.55), mix(0.28, 0.96, dome)));
-
-      // Key & rim lighting for liquid metal meniscus
-      vec3 lightDir = normalize(vec3(-0.48 + sin(u_time * 1.1) * 0.18, -0.62, 0.72));
-      vec3 viewDir = vec3(0.0, 0.0, 1.0);
-      vec3 halfDir = normalize(lightDir + viewDir);
-      float diff = clamp(dot(nrm, lightDir) * 0.5 + 0.5, 0.0, 1.0);
-      float spec = pow(max(dot(nrm, halfDir), 0.0), 28.0);
-      float fresnel = pow(1.0 - max(dot(nrm, viewDir), 0.0), 2.4);
-
-      if (u_light < 0.5) {
-        // Dark mode: glowing specular liquid-plasma bridge
-        float halo = exp(-max(d, 0.0) * 0.145) * 0.48;
-        vec3 core = baseCol * (0.48 + 0.78 * diff) + mix(baseCol, vec3(1.0), 0.75) * (spec * 0.92 + fresnel * 0.52);
-        vec3 col = core * inside + baseCol * halo * (1.0 - inside * 0.35);
-        float a = clamp(inside * 0.86 + halo * 0.85, 0.0, 0.92);
-        if (a < 0.004) discard;
-        outColor = vec4(col * a, a);
-      } else {
-        // Light mode: translucent tinted watercolor liquid-ink bridge (keeps card text readable)
-        float shadow = exp(-max(d, 0.0) * 0.22) * 0.14;
-        vec3 inkBase = mix(baseCol * 1.12, vec3(0.18, 0.24, 0.36), 0.14);
-        float edgeRim = smoothstep(-5.5, 0.5, d) * inside;
-        vec3 metal = mix(inkBase * (0.85 + 0.22 * diff), baseCol * 0.72, edgeRim * 0.55);
-        metal += vec3(0.98, 0.99, 1.0) * (spec * 0.58);
-        metal += baseCol * (fresnel * 0.22);
-        vec3 col = mix(baseCol * 0.65, metal, inside);
-        float a = clamp(inside * 0.54 + shadow * (1.0 - inside), 0.0, 0.60);
-        if (a < 0.004) discard;
-        outColor = vec4(col * a, a);
-      }
-    }`;
+precision highp float;
+in vec2 v_pos;
+uniform float u_light;
+uniform float u_time;
+uniform int u_count;
+uniform vec4 u_posRad[${MAX_BALLS}];
+uniform vec4 u_col[${MAX_BALLS}];
+out vec4 outColor;
+vec2 smin(float a,float b,float k){
+float h=clamp(0.5+0.5*(b-a)/max(k,0.001),0.0,1.0);
+float d=mix(b,a,h)-k*h*(1.0-h);
+return vec2(d,1.0-h);
+}
+float sdTaperedBridge(vec2 p,vec2 a,vec2 b,float r0,float r1,float pinch){
+vec2 pa=p-a;
+vec2 ba=b-a;
+float h=clamp(dot(pa,ba)/max(dot(ba,ba),0.001),0.0,1.0);
+float neckDip=1.0-pinch*sin(h*3.14159265);
+float r=mix(r0,r1,h)*max(0.08,neckDip);
+return length(pa-ba*h)-r;
+}
+vec4 evalField(vec2 p){
+vec4 prime=u_posRad[0];
+float d=length(p-prime.xy)-prime.z;
+vec3 col=u_col[0].rgb;
+for(int i=1;i<${MAX_BALLS};i++){
+if(i>=u_count)break;
+vec4 s=u_posRad[i];
+float bw=s.w;
+float distPair=length(s.xy-prime.xy);
+float dSat=length(p-s.xy)-s.z;
+float k=mix(22.0,44.0,clamp(bw,0.0,1.0));
+vec2 mSat=smin(d,dSat,k);
+d=mSat.x;
+col=mix(col,u_col[i].rgb,mSat.y*0.92);
+if(bw>0.03&&distPair>4.0&&distPair<${BRIDGE_MAX_DIST.toFixed(1)}){
+float stretchFrac=clamp(distPair/${BRIDGE_MAX_DIST.toFixed(1)},0.0,1.0);
+float pinch=clamp(0.45+stretchFrac*0.42+(1.0-bw)*0.35,0.25,0.92);
+float rPrimeNeck=prime.z*(0.48*bw);
+float rSatNeck=s.z*(0.42*bw);
+float dBridge=sdTaperedBridge(p,prime.xy,s.xy,rPrimeNeck,rSatNeck,pinch);
+float bk=mix(10.0,26.0,bw);
+vec2 mBr=smin(d,dBridge,bk);
+vec2 pa=p-prime.xy;
+vec2 ba=s.xy-prime.xy;
+float tAlong=clamp(dot(pa,ba)/max(dot(ba,ba),0.001),0.0,1.0);
+vec3 brCol=mix(u_col[0].rgb,u_col[i].rgb,tAlong);
+d=mBr.x;
+col=mix(col,brCol,mBr.y*0.85);
+}
+}
+return vec4(d,col);
+}
+void main(){
+vec4 f=evalField(v_pos);
+float d=f.x;
+if(d>26.0)discard;
+vec3 baseCol=f.yzw;
+float inside=smoothstep(0.9,-0.9,d);
+float e=1.6;
+float dx=evalField(v_pos+vec2(e,0.0)).x-d;
+float dy=evalField(v_pos+vec2(0.0,e)).x-d;
+vec2 grad=vec2(dx,dy);
+float gLen=length(grad)+1e-4;
+vec2 n2=grad/gLen;
+float dome=clamp(-d/16.0,0.0,1.0);
+vec3 nrm=normalize(vec3(n2*(1.0-dome*0.55),mix(0.28,0.96,dome)));
+vec3 lightDir=normalize(vec3(-0.48+sin(u_time*1.1)*0.18,-0.62,0.72));
+vec3 viewDir=vec3(0.0,0.0,1.0);
+vec3 halfDir=normalize(lightDir+viewDir);
+float diff=clamp(dot(nrm,lightDir)*0.5+0.5,0.0,1.0);
+float spec=pow(max(dot(nrm,halfDir),0.0),28.0);
+float fresnel=pow(1.0-max(dot(nrm,viewDir),0.0),2.4);
+if(u_light<0.5){
+float halo=exp(-max(d,0.0)*0.145)*0.48;
+vec3 core=baseCol*(0.48+0.78*diff)+mix(baseCol,vec3(1.0),0.75)*(spec*0.92+fresnel*0.52);
+vec3 col=core*inside+baseCol*halo*(1.0-inside*0.35);
+float a=clamp(inside*0.86+halo*0.85,0.0,0.92);
+if(a<0.004)discard;
+outColor=vec4(col*a,a);
+}else{
+float shadow=exp(-max(d,0.0)*0.22)*0.12;
+vec3 inkBase=mix(baseCol,vec3(0.051,0.082,0.125),0.24);
+float edgeRim=smoothstep(-4.5,0.4,d)*inside;
+vec3 metal=mix(inkBase*(0.86+0.18*diff),vec3(0.051,0.082,0.125),edgeRim*0.42);
+metal+=vec3(1.0)*(spec*0.48);
+metal+=baseCol*(fresnel*0.18);
+vec3 col=mix(vec3(0.051,0.082,0.125),metal,inside);
+float a=clamp(inside*0.52+shadow*(1.0-inside),0.0,0.58);
+if(a<0.004)discard;
+outColor=vec4(col*a,a);
+}
+}`;
 
     function releaseResources(gl) {
       if (!gl) return;
@@ -234,11 +213,11 @@
 
           if (!isSpawning && !isReturning && !isNearby && !isLoaded) continue;
 
-          // Compute liquid bridge weight for smooth stretch -> neck -> pinch-off
+
           let weight = 0;
           if (isSpawning) {
             const t = Math.max(0, Math.min(1, spawnAge / SPAWN_WINDOW_MS));
-            // Smooth cubic falloff so neck stays plump early and pinches sharply near 450ms
+
             weight = (1 - t) * (1 - t * 0.45);
           }
           if (isReturning) {
@@ -288,7 +267,7 @@
         engineCtx.parseHexColor(pCol, ballColor, 0);
         ballColor[3] = 1.0;
 
-        // Expand tight screen-space bounding quad to cover smin radius + glow halo
+
         const pad = 64;
         bboxMinX = Math.max(0, minX - pad);
         bboxMinY = Math.max(0, minY - pad);

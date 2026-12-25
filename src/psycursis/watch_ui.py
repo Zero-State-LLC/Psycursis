@@ -1,23 +1,34 @@
-"""Zero-dependency Hallmark Wayfind HTML builder for Swarmsight, the /watch console."""
+"""Zero-dependency Dual-Polarity Swarmsight HTML builder for the /watch console."""
 
 from __future__ import annotations
 
 import json
 
 _WATCH_HTML_TEMPLATE = r"""<!doctype html>
-<html lang="en">
+<html lang="en" data-polarity="light" data-aperture="2" data-finish="glass">
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width,initial-scale=1" />
-<meta name="description" content="Psycursis Swarmsight, the HITL WATCH console for live cursor swarms, with Viewport, 2D Map, 3D Strata, WebMCP tools, and AG-UI 1.0 stream." />
-<title>PSYCURSIS SWARMSIGHT · HITL WATCH</title>
+<meta name="description" content="Psycursis Swarmsight dual-polarity live cursor swarm console with Viewport, 2D Map, 3D Strata, Page Tools, Ledger, Direct bar, Sightlines, Parcel, Trueing, Yield Field, Pawl Catch, Clearance, and Focus Lens." />
+<title>Psycursis Swarmsight — HITL WATCH</title>
 <style>
-  /* Hallmark · v2.0.0 · wayfind: platform · scope: app · seed psycursis-mission-control-live-2e9f·175c6536·2026-12-24·r0 · hero: workbench · nav: top-bar · footer: none */
-  /* Hallmark · pre-emit critique: P5 H5 E5 S5 R5 V4 · weakest: V, single-page console stays horizontal; offset with cool grey paper chrome, an ink departure-board strip, and a square 2px bordered stage */
-  /* Hallmark · waive 64 · Wayfind material is monospace signage across all tables, controls, and figures · every glyph sits on the fixed departure-board cell grid */
-  /* Hallmark · answered F4 · the top-bar view switcher is a Wayfind edge-joined cell strip where only the active cell fills ink; Connect is the single cobalt primary action */
-  :root {
+  /* Hallmark · v2.0.0 · wayfind: platform · scope: app · seed psycursis-swarmsight-live-2e9f·175c6536·2026-12-25·r0 · hero: workbench · nav: top-bar · footer: none */
+  /* Dual-polarity adaptive paper/obsidian chrome, crisp Ledger departure strip, independent Aperture/Finish/Polarity dials, and square 2px bordered optical stage */
+  :root,
+  [data-polarity="light"] {
     color-scheme: light;
+    --psy-paper: #ECEFF3;
+    --psy-surface: #FFFFFF;
+    --psy-ink: #0D1520;
+    --psy-ink-muted: #4A5568;
+    --psy-cobalt: #1B5CFF;
+    --psy-amber: #D97706;
+    --psy-teal: #0D9488;
+    --psy-crimson: #DC2626;
+    --psy-emerald: #059669;
+    --psy-rule-w: 1px;
+    --psy-frame-w: 2px;
+
     --space-3xs: 2px;
     --space-2xs: 4px;
     --space-xs: 8px;
@@ -26,41 +37,121 @@ _WATCH_HTML_TEMPLATE = r"""<!doctype html>
     --space-lg: 24px;
     --space-xl: 40px;
     --space-2xl: 64px;
-    --text-xs: 0.75rem;
+    --text-xs: 0.72rem;
     --text-sm: 0.8125rem;
     --text-md: 0.875rem;
-    --text-lg: 1.0625rem;
-    --text-xl: 1.25rem;
-    --text-2xl: 1.625rem;
+    --text-lg: 1.02rem;
+    --text-xl: 1.18rem;
+    --text-2xl: 1.58rem;
     --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
     --dur-micro: 120ms;
+    --dur-short: 220ms;
     --container: 1440px;
     --gutter: var(--space-lg);
-    --control-h: 38px;
+    --control-h: 34px;
+    --dial-h: 26px;
+    --z-base: 1;
     --z-raised: 10;
     --z-sticky-nav: 300;
-    --color-paper: oklch(95.5% 0.006 250);
-    --color-paper-2: oklch(91% 0.009 250);
-    --color-paper-3: oklch(99.5% 0.005 250);
-    --color-ink: oklch(16% 0.014 262);
-    --color-ink-2: oklch(29% 0.014 262);
-    --color-muted: oklch(44% 0.016 260);
-    --color-rule: oklch(78% 0.011 250);
-    --color-ink-rule: oklch(34% 0.014 262);
-    --color-accent: oklch(51% 0.22 264);
-    --color-accent-2: oklch(81% 0.16 82);
-    --color-accent-ink: oklch(99.5% 0.003 250);
-    --color-focus: oklch(51% 0.22 264);
-    --color-error: oklch(50% 0.19 27);
-    --color-success: oklch(46% 0.12 150);
-    --font-display: "Chivo Mono", ui-monospace, "Cascadia Mono", "SFMono-Regular", Menlo, Monaco, Consolas, "Liberation Mono", monospace;
-    --font-body: var(--font-display);
-    --font-outlier: var(--font-body);
-    --radius-card: 0;
-    --rule-hair: 1px;
-    --rule-bar: 2px;
-    --tracking-display: -0.025em;
+
+    --color-paper: var(--psy-paper);
+    --color-paper-2: #DFE5EE;
+    --color-paper-3: var(--psy-surface);
+    --color-ink: var(--psy-ink);
+    --color-ink-2: #1E293B;
+    --color-muted: var(--psy-ink-muted);
+    --color-rule: #C5CDD9;
+    --color-ink-rule: rgba(236, 239, 243, 0.22);
+    --color-accent: var(--psy-cobalt);
+    --color-accent-2: var(--psy-amber);
+    --color-accent-ink: #FFFFFF;
+    --color-focus: var(--psy-cobalt);
+    --color-error: var(--psy-crimson);
+    --color-success: var(--psy-emerald);
+    --color-teal: var(--psy-teal);
+    --color-amber: var(--psy-amber);
+    --color-crimson: var(--psy-crimson);
+    --color-emerald: var(--psy-emerald);
+
+    --board-bg: #0D1520;
+    --board-ink: #ECEFF3;
+    --board-muted: #A9B5C6;
+    --board-rule: rgba(236, 239, 243, 0.18);
+    --board-alert-bg: rgba(217, 119, 6, 0.16);
+    --board-alert-ink: #F59E0B;
+    --surface-bar: rgba(223, 229, 238, 0.92);
+    --surface-top: rgba(236, 239, 243, 0.92);
+    --surface-glass: rgba(255, 255, 255, 0.78);
+    --optic-rim: rgba(27, 92, 255, 0.38);
+    --optic-glow: rgba(27, 92, 255, 0.14);
+    --optic-inset: rgba(255, 255, 255, 0.9);
+    --stage-grid: rgba(13, 21, 32, 0.08);
+    --yield-wash: rgba(217, 119, 6, 0.14);
+    --tag-bg: #FFFFFF;
+    --tag-ink: #0D1520;
+
+    --font-ui: system-ui, "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    --font-mono: ui-monospace, "SFMono-Regular", "Cascadia Mono", Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+    --font-display: var(--font-ui);
+    --font-body: var(--font-ui);
+    --radius-card: 0px;
+    --radius-sm: 2px;
+    --rule-hair: var(--psy-rule-w);
+    --rule-bar: var(--psy-frame-w);
+    --tracking-display: 0.04em;
+    --tracking-label: 0.08em;
     --display-weight: 800;
+  }
+
+  [data-polarity="dark"] {
+    color-scheme: dark;
+    --psy-paper: #0B1018;
+    --psy-surface: #121926;
+    --psy-ink: #E8EEF7;
+    --psy-ink-muted: #8FA0B8;
+    --psy-cobalt: #2E74FF;
+    --psy-amber: #F59E0B;
+    --psy-teal: #2DD4BF;
+    --psy-crimson: #EF4444;
+    --psy-emerald: #10B981;
+    --psy-rule-w: 1px;
+    --psy-frame-w: 1px;
+
+    --color-paper: var(--psy-paper);
+    --color-paper-2: #182233;
+    --color-paper-3: var(--psy-surface);
+    --color-ink: var(--psy-ink);
+    --color-ink-2: #C8D4E6;
+    --color-muted: var(--psy-ink-muted);
+    --color-rule: rgba(232, 238, 247, 0.18);
+    --color-ink-rule: rgba(232, 238, 247, 0.16);
+    --color-accent: var(--psy-cobalt);
+    --color-accent-2: var(--psy-amber);
+    --color-accent-ink: #FFFFFF;
+    --color-focus: var(--psy-cobalt);
+    --color-error: var(--psy-crimson);
+    --color-success: var(--psy-emerald);
+    --color-teal: var(--psy-teal);
+    --color-amber: var(--psy-amber);
+    --color-crimson: var(--psy-crimson);
+    --color-emerald: var(--psy-emerald);
+
+    --board-bg: #070B12;
+    --board-ink: #E8EEF7;
+    --board-muted: #8FA0B8;
+    --board-rule: rgba(232, 238, 247, 0.14);
+    --board-alert-bg: rgba(239, 68, 68, 0.18);
+    --board-alert-ink: #EF4444;
+    --surface-bar: rgba(24, 34, 51, 0.86);
+    --surface-top: rgba(11, 16, 24, 0.88);
+    --surface-glass: rgba(18, 25, 38, 0.78);
+    --optic-rim: rgba(45, 212, 191, 0.42);
+    --optic-glow: rgba(46, 116, 255, 0.22);
+    --optic-inset: rgba(232, 238, 247, 0.12);
+    --stage-grid: rgba(232, 238, 247, 0.06);
+    --yield-wash: rgba(245, 158, 11, 0.14);
+    --tag-bg: rgba(11, 16, 24, 0.88);
+    --tag-ink: #E8EEF7;
   }
 
   *, *::before, *::after { box-sizing: border-box; }
@@ -73,13 +164,15 @@ _WATCH_HTML_TEMPLATE = r"""<!doctype html>
     color: var(--color-ink);
     font-family: var(--font-body);
     font-size: var(--text-md);
-    line-height: 1.5;
-    font-variant-numeric: tabular-nums;
+    line-height: 1.45;
     -webkit-font-smoothing: antialiased;
     caret-color: var(--color-accent);
+    transition: background-color var(--dur-short) var(--ease-out), color var(--dur-short) var(--ease-out);
   }
-  ::selection { background: var(--color-accent-2); color: var(--color-ink); }
+  ::selection { background: var(--color-accent-2); color: #0D1520; }
   :focus-visible { outline: 2px solid var(--color-focus); outline-offset: 2px; }
+  a { color: inherit; text-decoration-thickness: 1px; text-underline-offset: 0.16em; }
+  a:hover { color: var(--color-accent); }
   h1, h2, h3 {
     margin: 0;
     font-family: var(--font-display);
@@ -89,12 +182,15 @@ _WATCH_HTML_TEMPLATE = r"""<!doctype html>
     line-height: 1.1;
     overflow-wrap: break-word;
     min-width: 0;
-    text-wrap: balance;
   }
-  p { margin: 0; text-wrap: pretty; }
+  p { margin: 0; }
   [hidden] { display: none !important; }
   button, input { font: inherit; }
 
+  .mono {
+    font-family: var(--font-mono);
+    font-variant-numeric: tabular-nums;
+  }
   .visually-hidden {
     position: absolute;
     width: 1px;
@@ -110,7 +206,7 @@ _WATCH_HTML_TEMPLATE = r"""<!doctype html>
     padding-inline: var(--gutter);
   }
 
-  /* Top bar */
+  /* Sticky Topbar + Instrument Dial Strip */
   .topbar {
     position: sticky;
     top: 0;
@@ -118,21 +214,54 @@ _WATCH_HTML_TEMPLATE = r"""<!doctype html>
     background: var(--color-paper);
     border-bottom: var(--rule-bar) solid var(--color-ink);
   }
+  [data-polarity="dark"] .topbar { border-bottom-color: var(--color-rule); }
+  [data-finish="glass"] .topbar,
+  [data-finish="optic"] .topbar {
+    background: var(--surface-top);
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
+  }
+  [data-finish="optic"] .topbar { border-bottom-color: var(--optic-rim); }
   .topbar-inner {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
     justify-content: space-between;
-    gap: var(--space-sm) var(--space-md);
-    padding-block: var(--space-sm);
+    gap: var(--space-xs) var(--space-md);
+    padding-block: 10px;
+  }
+  .brand {
+    display: inline-flex;
+    align-items: baseline;
+    gap: var(--space-xs);
+    white-space: nowrap;
+  }
+  .brand-org {
+    font-size: 0.68rem;
+    font-weight: 700;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: var(--color-muted);
   }
   .wordmark {
     font-size: var(--text-xl);
     font-weight: 800;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
     line-height: 1;
-    white-space: nowrap;
+    color: var(--color-ink);
   }
-  .view-cells {
+  .brand-mark {
+    display: inline-block;
+    width: 8px;
+    height: 8px;
+    background: var(--color-accent);
+    transform: translateY(-1px);
+  }
+  [data-finish="optic"] .brand-mark { box-shadow: 0 0 8px var(--color-accent); }
+
+  .view-cells,
+  .dial-cells {
     display: inline-flex;
     align-items: stretch;
   }
@@ -143,13 +272,16 @@ _WATCH_HTML_TEMPLATE = r"""<!doctype html>
     border-radius: var(--radius-card);
     background: transparent;
     color: var(--color-ink);
-    font-size: var(--text-sm);
+    font-size: var(--text-xs);
     font-weight: 800;
+    letter-spacing: var(--tracking-label);
+    text-transform: uppercase;
     line-height: 1;
     white-space: nowrap;
     cursor: pointer;
-    transition: background-color var(--dur-micro) steps(1), color var(--dur-micro) steps(1);
+    transition: background-color var(--dur-micro) steps(1), color var(--dur-micro) steps(1), border-color var(--dur-micro) steps(1);
   }
+  [data-polarity="dark"] .view-cell { border-color: var(--color-rule); }
   .view-cell + .view-cell { margin-left: calc(var(--rule-bar) * -1); }
   .view-cell:hover { background: var(--color-paper-2); }
   .view-cell:active { background: var(--color-ink-2); color: var(--color-paper); }
@@ -157,9 +289,18 @@ _WATCH_HTML_TEMPLATE = r"""<!doctype html>
     position: relative;
     z-index: var(--z-raised);
     background: var(--color-ink);
+    border-color: var(--color-ink);
     color: var(--color-paper);
   }
-  .view-cell:disabled { opacity: 0.48; cursor: not-allowed; }
+  [data-polarity="dark"] .view-cell[aria-pressed="true"] {
+    background: var(--color-accent);
+    border-color: var(--color-accent);
+    color: var(--color-accent-ink);
+  }
+  [data-finish="optic"] .view-cell[aria-pressed="true"] {
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.28), 0 0 10px var(--optic-glow);
+  }
+  .view-cell[data-view="strata"][data-dim="true"] { color: var(--color-muted); }
 
   .auth-controls {
     display: flex;
@@ -167,6 +308,95 @@ _WATCH_HTML_TEMPLATE = r"""<!doctype html>
     align-items: center;
     gap: var(--space-xs);
   }
+
+  /* Dial strip (Aperture · Finish · Polarity) */
+  .dial-strip {
+    border-top: var(--rule-hair) solid var(--color-rule);
+    background: var(--color-paper-2);
+  }
+  [data-finish="glass"] .dial-strip,
+  [data-finish="optic"] .dial-strip {
+    background: var(--surface-bar);
+  }
+  .dial-strip-inner {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-xs) var(--space-md);
+    padding-block: 6px;
+  }
+  .dial-group-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-sm) var(--space-md);
+  }
+  .dial-group {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-xs);
+  }
+  .dial-label {
+    font-size: 0.66rem;
+    font-weight: 800;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: var(--color-muted);
+    white-space: nowrap;
+  }
+  .dial-cell {
+    height: var(--dial-h);
+    padding-inline: 9px;
+    border: var(--rule-hair) solid var(--color-ink);
+    border-radius: var(--radius-card);
+    background: var(--color-paper-3);
+    color: var(--color-ink-2);
+    font-family: var(--font-mono);
+    font-size: 0.69rem;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    line-height: 1;
+    white-space: nowrap;
+    cursor: pointer;
+    transition: background-color var(--dur-micro) steps(1), color var(--dur-micro) steps(1), border-color var(--dur-micro) steps(1);
+  }
+  [data-polarity="dark"] .dial-cell {
+    border-color: var(--color-rule);
+    background: transparent;
+    color: var(--color-muted);
+  }
+  .dial-cell + .dial-cell { margin-left: calc(var(--rule-hair) * -1); }
+  .dial-cell:hover {
+    background: var(--color-paper);
+    color: var(--color-ink);
+  }
+  .dial-cell[aria-pressed="true"] {
+    position: relative;
+    z-index: var(--z-raised);
+    background: var(--color-accent);
+    border-color: var(--color-accent);
+    color: var(--color-accent-ink);
+  }
+  [data-finish="line"] .dial-cell[aria-pressed="true"] {
+    background: var(--color-ink);
+    border-color: var(--color-ink);
+    color: var(--color-paper);
+  }
+  [data-finish="optic"] .dial-cell[aria-pressed="true"] {
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.28);
+  }
+  .dial-readout {
+    font-family: var(--font-mono);
+    font-size: 0.69rem;
+    font-weight: 600;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--color-muted);
+    white-space: nowrap;
+  }
+
   .field {
     height: var(--control-h);
     padding-inline: var(--space-sm);
@@ -174,14 +404,20 @@ _WATCH_HTML_TEMPLATE = r"""<!doctype html>
     border-radius: var(--radius-card);
     background: var(--color-paper-3);
     color: var(--color-ink);
+    font-family: var(--font-mono);
     font-size: var(--text-sm);
     line-height: 1;
     min-width: 0;
   }
+  [data-polarity="dark"] .field { border-color: var(--color-rule); }
   .field::placeholder { color: var(--color-muted); }
-  .field:hover:not(:disabled) { border-color: var(--color-ink-2); }
-  .field:disabled { opacity: 0.48; cursor: not-allowed; background: var(--color-paper-2); }
-  .field--token { width: 176px; }
+  .field:hover:not(:disabled) { border-color: var(--color-accent); }
+  .field:disabled {
+    opacity: 0.48;
+    cursor: not-allowed;
+    background: var(--color-paper-2);
+  }
+  .field--token { width: 170px; }
 
   .btn {
     display: inline-flex;
@@ -194,13 +430,16 @@ _WATCH_HTML_TEMPLATE = r"""<!doctype html>
     border-radius: var(--radius-card);
     background: transparent;
     color: var(--color-ink);
-    font-size: var(--text-sm);
+    font-size: var(--text-xs);
     font-weight: 800;
+    letter-spacing: var(--tracking-label);
+    text-transform: uppercase;
     line-height: 1;
     white-space: nowrap;
     cursor: pointer;
     transition: background-color var(--dur-micro) steps(1), color var(--dur-micro) steps(1), border-color var(--dur-micro) steps(1);
   }
+  [data-polarity="dark"] .btn { border-color: var(--color-rule); }
   .btn:hover:not(:disabled) { background: var(--color-paper-2); }
   .btn:active:not(:disabled) { background: var(--color-ink); color: var(--color-paper); }
   .btn:disabled { opacity: 0.48; cursor: not-allowed; }
@@ -215,40 +454,45 @@ _WATCH_HTML_TEMPLATE = r"""<!doctype html>
     border-color: var(--color-ink);
     color: var(--color-paper);
   }
-  .btn--primary:active:not(:disabled) {
-    background: var(--color-ink-2);
-    border-color: var(--color-ink-2);
-    color: var(--color-paper);
+  [data-polarity="dark"] .btn--primary:hover:not(:disabled) {
+    background: #1B5CFF;
+    border-color: #1B5CFF;
+    color: #FFFFFF;
+  }
+  [data-finish="optic"] .btn--primary {
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.25), 0 0 12px var(--optic-glow);
   }
   .btn--sm {
-    height: 30px;
-    padding-inline: var(--space-sm);
-    font-size: var(--text-xs);
+    height: 28px;
+    padding-inline: 10px;
+    font-size: 0.68rem;
   }
   .btn[data-state="paused"] {
-    text-decoration: underline;
-    text-underline-offset: 0.2em;
+    border-color: var(--color-crimson);
+    color: var(--color-crimson);
   }
 
-  /* Departure-board telemetry band */
+  /* Ledger departure-board telemetry band */
   .band--ink {
-    background: var(--color-ink);
-    color: var(--color-paper);
+    background: var(--board-bg);
+    color: var(--board-ink);
     border-bottom: var(--rule-bar) solid var(--color-ink);
   }
+  [data-polarity="dark"] .band--ink { border-bottom-color: var(--color-rule); }
+  [data-finish="optic"] .band--ink { box-shadow: inset 0 -1px 0 var(--optic-rim); }
   .board-grid {
     display: grid;
-    grid-template-columns: repeat(4, minmax(0, 1fr)) minmax(220px, 1.35fr);
+    grid-template-columns: repeat(5, minmax(0, 1fr)) minmax(220px, 1.45fr);
     align-items: stretch;
   }
   .board-cell {
     display: flex;
     flex-direction: column;
     justify-content: center;
-    gap: var(--space-3xs);
-    padding-block: var(--space-sm);
+    gap: 3px;
+    padding-block: 10px;
     padding-inline: var(--space-md);
-    border-right: var(--rule-hair) solid var(--color-ink-rule);
+    border-right: var(--rule-hair) solid var(--board-rule);
     min-width: 0;
   }
   .board-cell:first-child { padding-left: 0; }
@@ -264,61 +508,83 @@ _WATCH_HTML_TEMPLATE = r"""<!doctype html>
     display: block;
     width: 44px;
     height: 44px;
-    border: var(--rule-hair) solid var(--color-ink-rule);
+    border: var(--rule-hair) solid var(--board-rule);
     flex: 0 0 auto;
   }
   .conn-stack {
     display: flex;
     flex-direction: column;
     align-items: flex-end;
-    gap: var(--space-3xs);
+    gap: 3px;
   }
   .board-label {
-    font-size: var(--text-xs);
-    font-weight: 500;
-    color: var(--color-paper-2);
+    font-size: 0.66rem;
+    font-weight: 700;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: var(--board-muted);
   }
   .board-value {
+    font-family: var(--font-mono);
     font-size: var(--text-2xl);
     font-weight: 800;
     line-height: 1;
-    color: var(--color-accent-2);
+    color: var(--psy-amber);
     font-variant-numeric: tabular-nums;
   }
   .board-value--state {
     font-size: var(--text-lg);
-    color: var(--color-paper);
+    color: var(--psy-emerald);
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
   }
-  .board-cell--alert {
-    background: var(--color-accent-2);
-    color: var(--color-ink);
-  }
-  .board-cell--alert .board-label,
-  .board-cell--alert .board-value { color: var(--color-ink); }
+  .board-cell--alert { background: var(--board-alert-bg); }
+  .board-cell--alert .board-value { color: var(--board-alert-ink); }
   .conn-badge {
     display: inline-flex;
     align-items: center;
-    padding-block: var(--space-2xs);
-    padding-inline: var(--space-xs);
-    border: var(--rule-bar) solid var(--color-ink-rule);
-    font-size: var(--text-xs);
+    gap: 6px;
+    padding-block: 3px;
+    padding-inline: 8px;
+    border: var(--rule-hair) solid var(--board-rule);
+    font-family: var(--font-mono);
+    font-size: 0.68rem;
     font-weight: 800;
-    color: var(--color-paper);
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--board-ink);
     white-space: nowrap;
   }
+  .conn-badge::before {
+    content: "";
+    width: 6px;
+    height: 6px;
+    background: var(--board-muted);
+  }
   .conn-badge[data-status="live"] {
-    background: var(--color-accent);
-    border-color: var(--color-accent);
-    color: var(--color-accent-ink);
+    border-color: var(--psy-emerald);
+    color: #FFFFFF;
+    background: rgba(16, 185, 129, 0.2);
   }
+  .conn-badge[data-status="live"]::before { background: var(--psy-emerald); }
   .conn-badge[data-status="error"] {
-    background: var(--color-accent-2);
-    border-color: var(--color-accent-2);
-    color: var(--color-ink);
+    border-color: var(--psy-crimson);
+    color: #FFFFFF;
+    background: rgba(239, 68, 68, 0.22);
   }
-  .conn-meta { font-size: var(--text-xs); color: var(--color-paper-2); }
+  .conn-badge[data-status="error"]::before { background: var(--psy-crimson); }
+  .conn-meta {
+    font-family: var(--font-mono);
+    font-size: 0.68rem;
+    color: var(--board-muted);
+  }
 
-  /* Main layout */
+  /* Aperture 0 Quiet mode compact Ledger */
+  [data-aperture="0"] .board-cell--detail { display: none; }
+  [data-aperture="0"] .board-grid { grid-template-columns: minmax(140px, 1fr) minmax(220px, 1fr); }
+  [data-aperture="0"] .board-cell { padding-block: 7px; }
+
+  /* Main workspace */
   .workspace {
     display: flex;
     flex-direction: column;
@@ -326,7 +592,7 @@ _WATCH_HTML_TEMPLATE = r"""<!doctype html>
     padding-block: var(--space-md) var(--space-2xl);
   }
 
-  /* Smart-Act command row */
+  /* Direct command bar */
   .command-section {
     display: flex;
     flex-direction: column;
@@ -339,15 +605,18 @@ _WATCH_HTML_TEMPLATE = r"""<!doctype html>
     gap: var(--space-xs);
   }
   .command-label {
-    font-size: var(--text-sm);
+    font-size: var(--text-xs);
     font-weight: 800;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
     color: var(--color-ink);
     padding-right: var(--space-xs);
     white-space: nowrap;
   }
   .command-row .field { flex: 1 1 260px; }
   .status-line {
-    min-height: 1.5em;
+    min-height: 1.4em;
+    font-family: var(--font-mono);
     font-size: var(--text-xs);
     font-weight: 500;
     color: var(--color-muted);
@@ -356,10 +625,25 @@ _WATCH_HTML_TEMPLATE = r"""<!doctype html>
   .status-line[data-tone="ok"] { color: var(--color-success); }
   .status-line[data-tone="error"] { color: var(--color-error); }
 
-  /* Stage */
+  /* Interactive optical stage */
   .stage-frame {
     border: var(--rule-bar) solid var(--color-ink);
     background: var(--color-paper-3);
+    transition: border-color var(--dur-short) var(--ease-out), background-color var(--dur-short) var(--ease-out);
+  }
+  [data-polarity="dark"] .stage-frame { border-color: var(--color-rule); }
+  [data-finish="glass"] .stage-frame {
+    background: var(--surface-glass);
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
+    box-shadow: inset 0 1px 0 var(--optic-inset);
+  }
+  [data-finish="optic"] .stage-frame {
+    border-color: var(--optic-rim);
+    background: var(--surface-glass);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    box-shadow: inset 0 1px 0 var(--optic-inset), 0 0 0 1px var(--optic-glow);
   }
   .stage-bar {
     display: flex;
@@ -372,21 +656,41 @@ _WATCH_HTML_TEMPLATE = r"""<!doctype html>
     background: var(--color-paper-2);
     border-bottom: var(--rule-bar) solid var(--color-ink);
   }
+  [data-polarity="dark"] .stage-bar { border-bottom-color: var(--color-rule); }
+  [data-finish="glass"] .stage-bar,
+  [data-finish="optic"] .stage-bar {
+    background: var(--surface-bar);
+  }
+  [data-finish="optic"] .stage-bar { border-bottom-color: var(--optic-rim); }
   .stage-title-group {
     display: flex;
     flex-wrap: wrap;
     align-items: baseline;
     gap: var(--space-sm);
   }
-  .stage-title { font-size: var(--text-md); font-weight: 800; }
-  .stage-readout { font-size: var(--text-xs); font-weight: 500; color: var(--color-muted); }
+  .stage-title {
+    font-size: var(--text-md);
+    font-weight: 800;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+  }
+  .stage-readout {
+    font-family: var(--font-mono);
+    font-size: var(--text-xs);
+    font-weight: 600;
+    color: var(--color-muted);
+    font-variant-numeric: tabular-nums;
+  }
   .stage-tools {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
     gap: var(--space-xs);
   }
-  .stage-note { font-size: var(--text-xs); color: var(--color-muted); }
+  .stage-note {
+    font-size: var(--text-xs);
+    color: var(--color-muted);
+  }
   .canvas-wrap {
     position: relative;
     width: 100%;
@@ -402,50 +706,113 @@ _WATCH_HTML_TEMPLATE = r"""<!doctype html>
   .stage-canvas--orbit { cursor: grab; }
   .stage-canvas--orbit:active { cursor: grabbing; }
 
-  /* Mode strip */
-  .mode-strip {
+  /* Clearance & Extended Diagnostics Strip (Aperture 3) */
+  .clearance-band {
+    display: none;
+    flex-direction: column;
+    gap: var(--space-sm);
+    padding: var(--space-md);
+    border: var(--rule-hair) solid var(--color-ink);
+    background: var(--color-paper-3);
+  }
+  [data-polarity="dark"] .clearance-band { border-color: var(--color-rule); }
+  [data-finish="glass"] .clearance-band,
+  [data-finish="optic"] .clearance-band {
+    background: var(--surface-glass);
+    box-shadow: inset 0 1px 0 var(--optic-inset);
+  }
+  [data-finish="optic"] .clearance-band { border-color: var(--optic-rim); }
+  [data-aperture="3"] .clearance-band { display: flex; }
+  .clearance-row {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
     justify-content: space-between;
+    gap: var(--space-sm) var(--space-lg);
+  }
+  .clearance-badges {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
     gap: var(--space-xs);
   }
-  .mode-cells {
+  .clearance-pill {
     display: inline-flex;
-    align-items: stretch;
-  }
-  .mode-cell {
-    height: 32px;
-    padding-inline: var(--space-sm);
-    border: var(--rule-bar) solid var(--color-ink);
-    border-radius: var(--radius-card);
-    background: transparent;
-    color: var(--color-ink);
-    font-size: var(--text-xs);
+    align-items: center;
+    gap: 6px;
+    padding: 3px 9px;
+    border: var(--rule-hair) solid var(--color-ink);
+    font-family: var(--font-mono);
+    font-size: 0.69rem;
     font-weight: 800;
-    white-space: nowrap;
-    cursor: pointer;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--color-ink);
+    background: var(--color-paper);
   }
-  .mode-cell + .mode-cell { margin-left: calc(var(--rule-bar) * -1); }
-  .mode-cell[aria-pressed="true"] {
-    position: relative;
-    z-index: var(--z-raised);
-    background: var(--color-ink);
-    color: var(--color-paper);
+  [data-polarity="dark"] .clearance-pill {
+    border-color: var(--color-rule);
+    background: rgba(18, 25, 38, 0.9);
+  }
+  .clearance-pill--pure { border-color: var(--psy-emerald); color: var(--psy-emerald); }
+  .clearance-pill--page { border-color: var(--psy-teal); color: var(--psy-teal); }
+  .clearance-pill--net { border-color: var(--psy-cobalt); color: var(--psy-cobalt); }
+  .diag-grid {
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: var(--space-sm);
+    padding-top: var(--space-sm);
+    border-top: var(--rule-hair) solid var(--color-rule);
+  }
+  .diag-item {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+  }
+  .diag-k {
+    font-size: 0.65rem;
+    font-weight: 700;
+    letter-spacing: 0.09em;
+    text-transform: uppercase;
+    color: var(--color-muted);
+  }
+  .diag-v {
+    font-family: var(--font-mono);
+    font-size: var(--text-sm);
+    font-weight: 700;
+    color: var(--color-ink);
+    font-variant-numeric: tabular-nums;
   }
 
-  /* Operational hairline tables */
+  /* Operational hairline tables controlled by Aperture */
   .ops-section {
     display: flex;
     flex-direction: column;
     gap: var(--space-xl);
   }
+  [data-aperture="0"] .ops-section { display: none; }
+  [data-aperture="1"] .stream-block { display: none; }
+  [data-aperture="1"] .ops-split { grid-template-columns: minmax(0, 1fr); }
   .table-block {
     display: flex;
     flex-direction: column;
     gap: var(--space-xs);
     min-width: 0;
   }
+  .table-block[data-focused="true"] {
+    outline: 2px solid var(--color-accent);
+    outline-offset: 2px;
+  }
+  [data-finish="line"] .table-block { padding: 0; }
+  [data-finish="glass"] .table-block,
+  [data-finish="optic"] .table-block {
+    padding: var(--space-md);
+    border: var(--rule-hair) solid var(--color-rule);
+    background: var(--surface-glass);
+    box-shadow: inset 0 1px 0 var(--optic-inset);
+  }
+  [data-finish="optic"] .table-block { border-color: var(--optic-rim); }
   .table-head-row {
     display: flex;
     flex-wrap: wrap;
@@ -455,15 +822,36 @@ _WATCH_HTML_TEMPLATE = r"""<!doctype html>
   }
   .table-head-group {
     display: flex;
-    align-items: baseline;
+    align-items: center;
     gap: var(--space-xs);
   }
-  .section-heading { font-size: var(--text-lg); font-weight: 800; }
-  .section-count { font-size: var(--text-xs); font-weight: 500; color: var(--color-muted); }
+  .section-heading {
+    font-size: var(--text-sm);
+    font-weight: 800;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+  }
+  .section-badge {
+    display: inline-block;
+    padding: 2px 6px;
+    border: var(--rule-hair) solid var(--color-rule);
+    font-family: var(--font-mono);
+    font-size: 0.65rem;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    color: var(--color-muted);
+  }
+  .section-count {
+    font-family: var(--font-mono);
+    font-size: var(--text-xs);
+    font-weight: 600;
+    color: var(--color-muted);
+    font-variant-numeric: tabular-nums;
+  }
   .ops-split {
     display: grid;
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-    gap: var(--space-xl);
+    gap: var(--space-lg);
     align-items: start;
   }
   .table-scroll {
@@ -471,6 +859,7 @@ _WATCH_HTML_TEMPLATE = r"""<!doctype html>
     overflow-x: auto;
     border-bottom: var(--rule-bar) solid var(--color-ink);
   }
+  [data-polarity="dark"] .table-scroll { border-bottom-color: var(--color-rule); }
   table {
     width: 100%;
     border-collapse: collapse;
@@ -481,11 +870,14 @@ _WATCH_HTML_TEMPLATE = r"""<!doctype html>
     padding-block: var(--space-xs);
     padding-inline: var(--space-xs);
     border-bottom: var(--rule-bar) solid var(--color-ink);
-    font-size: var(--text-xs);
+    font-size: 0.68rem;
     font-weight: 800;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
     color: var(--color-ink);
     white-space: nowrap;
   }
+  [data-polarity="dark"] th { border-bottom-color: var(--color-rule); }
   th:first-child, td:first-child { padding-left: 0; }
   th:last-child, td:last-child { padding-right: 0; }
   td {
@@ -494,12 +886,15 @@ _WATCH_HTML_TEMPLATE = r"""<!doctype html>
     border-bottom: var(--rule-hair) solid var(--color-rule);
     vertical-align: middle;
     color: var(--color-ink-2);
+    font-family: var(--font-mono);
+    font-size: var(--text-xs);
   }
   tbody tr:last-child td { border-bottom: 0; }
   td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
   td.empty-cell {
     padding-block: var(--space-md);
     color: var(--color-muted);
+    font-family: var(--font-ui);
     font-size: var(--text-xs);
   }
   .swatch {
@@ -513,27 +908,97 @@ _WATCH_HTML_TEMPLATE = r"""<!doctype html>
   }
   .state-tag {
     display: inline-block;
-    padding-block: var(--space-3xs);
-    padding-inline: var(--space-xs);
+    padding: 2px 7px;
     border: var(--rule-hair) solid var(--color-ink);
-    font-size: var(--text-xs);
-    font-weight: 500;
+    font-family: var(--font-mono);
+    font-size: 0.68rem;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
     color: var(--color-ink);
     white-space: nowrap;
   }
+  [data-polarity="dark"] .state-tag { border-color: var(--color-rule); }
   .state-tag--alert {
-    background: var(--color-accent-2);
-    border-color: var(--color-ink);
-    color: var(--color-ink);
-    font-weight: 800;
+    background: rgba(220, 38, 38, 0.14);
+    border-color: var(--psy-crimson);
+    color: var(--psy-crimson);
   }
   .state-tag--live {
     background: var(--color-accent);
     border-color: var(--color-accent);
     color: var(--color-accent-ink);
-    font-weight: 800;
   }
-  .detail-cell { max-width: 34ch; overflow-wrap: break-word; font-size: var(--text-xs); }
+  .tier-pill {
+    display: inline-flex;
+    align-items: center;
+    padding: 1px 5px;
+    margin-left: 6px;
+    border: var(--rule-hair) solid var(--color-rule);
+    font-family: var(--font-mono);
+    font-size: 0.6rem;
+    font-weight: 800;
+    letter-spacing: 0.06em;
+    line-height: 1.3;
+    text-transform: uppercase;
+    vertical-align: middle;
+    white-space: nowrap;
+    color: var(--color-muted);
+    background: var(--color-paper);
+  }
+  [data-polarity="dark"] .tier-pill {
+    background: rgba(18, 25, 38, 0.85);
+    border-color: var(--color-rule);
+  }
+  .tier-pill--exact {
+    border-color: var(--psy-emerald);
+    color: var(--psy-emerald);
+    background: rgba(5, 150, 105, 0.09);
+  }
+  [data-polarity="dark"] .tier-pill--exact {
+    border-color: var(--psy-emerald);
+    color: var(--psy-emerald);
+    background: rgba(16, 185, 129, 0.14);
+  }
+  .tier-pill--model {
+    border-color: var(--psy-cobalt);
+    color: var(--psy-cobalt);
+    background: rgba(27, 92, 255, 0.08);
+  }
+  [data-polarity="dark"] .tier-pill--model {
+    border-color: var(--psy-cobalt);
+    color: var(--psy-cobalt);
+    background: rgba(46, 116, 255, 0.16);
+  }
+  .tier-pill--open {
+    border-color: var(--psy-amber);
+    color: var(--psy-amber);
+    background: rgba(217, 119, 6, 0.1);
+  }
+  [data-polarity="dark"] .tier-pill--open {
+    border-color: var(--psy-amber);
+    color: var(--psy-amber);
+    background: rgba(245, 158, 11, 0.14);
+  }
+  tbody tr.cursor-row {
+    cursor: pointer;
+    transition: background-color var(--dur-micro) var(--ease-out);
+  }
+  tbody tr.cursor-row:hover td { background: rgba(27, 92, 255, 0.06); }
+  [data-polarity="dark"] tbody tr.cursor-row:hover td { background: rgba(46, 116, 255, 0.12); }
+  tbody tr.cursor-row[data-probed="true"] td {
+    background: rgba(27, 92, 255, 0.11);
+    color: var(--color-ink);
+  }
+  [data-polarity="dark"] tbody tr.cursor-row[data-probed="true"] td {
+    background: rgba(46, 116, 255, 0.2);
+    color: var(--color-ink);
+  }
+  .detail-cell {
+    max-width: 34ch;
+    overflow-wrap: break-word;
+    font-size: var(--text-xs);
+  }
   .noscript-box {
     margin: var(--space-lg) auto;
     max-width: var(--container);
@@ -543,21 +1008,54 @@ _WATCH_HTML_TEMPLATE = r"""<!doctype html>
     color: var(--color-ink);
   }
 
+  /* Quiet alert bar shown only when Pawl Catch or Yield Field is active in Aperture 0 */
+  .quiet-alerts {
+    display: none;
+    flex-wrap: wrap;
+    gap: var(--space-xs);
+  }
+  [data-aperture="0"] .quiet-alerts.is-active { display: flex; }
+  .alert-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 4px 10px;
+    border: var(--rule-hair) solid var(--psy-amber);
+    background: var(--yield-wash);
+    color: var(--psy-amber);
+    font-family: var(--font-mono);
+    font-size: 0.72rem;
+    font-weight: 700;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+  }
+  .alert-chip--catch {
+    border-color: var(--psy-crimson);
+    background: rgba(220, 38, 38, 0.14);
+    color: var(--psy-crimson);
+  }
+
   @media (max-width: 60rem) {
     :root { --gutter: var(--space-md); }
     .board-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-    .board-cell { border-bottom: var(--rule-hair) solid var(--color-ink-rule); }
+    .board-cell { border-bottom: var(--rule-hair) solid var(--board-rule); }
     .board-cell:nth-child(2n) { border-right: 0; }
-    .board-cell:last-child { grid-column: 1 / -1; border-bottom: 0; justify-content: flex-start; padding-left: 0; }
-    .conn-stack { align-items: flex-start; }
+    .board-cell:nth-last-child(2),
+    .board-cell:last-child { border-bottom: 0; }
+    .board-cell:last-child {
+      justify-content: flex-end;
+      padding-right: 0;
+    }
     .ops-split { grid-template-columns: minmax(0, 1fr); }
+    .diag-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .canvas-wrap { height: 340px; }
   }
   @media (max-width: 40rem) {
-    .field--token { width: 140px; }
+    .field--token { width: 136px; }
     .board-cell { padding-inline: var(--space-xs); }
     .board-cell:first-child { padding-left: 0; }
     .canvas-wrap { height: 280px; }
+    .brand-org { display: none; }
   }
   @media (prefers-reduced-motion: reduce) {
     *, *::before, *::after {
@@ -572,7 +1070,11 @@ _WATCH_HTML_TEMPLATE = r"""<!doctype html>
 <body>
 <header class="topbar">
   <div class="container topbar-inner">
-    <h1 class="wordmark">Psycursis Swarmsight</h1>
+    <div class="brand">
+      <span class="brand-mark" aria-hidden="true"></span>
+      <span class="brand-org">PSYCURSIS</span>
+      <h1 class="wordmark">SWARMSIGHT</h1>
+    </div>
     <div class="view-cells" role="tablist" aria-label="Workspace view">
       <button type="button" role="tab" class="view-cell" data-view="viewport" aria-pressed="true" aria-selected="true">Viewport</button>
       <button type="button" role="tab" class="view-cell" data-view="map" aria-pressed="false" aria-selected="false">2D Map</button>
@@ -585,24 +1087,60 @@ _WATCH_HTML_TEMPLATE = r"""<!doctype html>
       <button id="pause-btn" type="button" class="btn" data-state="open" disabled>Pause</button>
     </div>
   </div>
+  <div class="dial-strip" aria-label="Adaptive display controls">
+    <div class="container dial-strip-inner">
+      <div class="dial-group-row">
+        <div class="dial-group">
+          <span class="dial-label">Aperture</span>
+          <div id="aperture-cells" class="dial-cells" role="group" aria-label="Aperture depth">
+            <button type="button" class="dial-cell" data-aperture="0" aria-pressed="false" title="0 Quiet: Viewport, Direct, alerts, compact Ledger">0</button>
+            <button type="button" class="dial-cell" data-aperture="1" aria-pressed="false" title="1 Working: + Cursors &amp; Page Tools">1</button>
+            <button type="button" class="dial-cell" data-aperture="2" aria-pressed="true" title="2 Forecast: + 3D Strata, Ledger &amp; Stream">2</button>
+            <button type="button" class="dial-cell" data-aperture="3" aria-pressed="false" title="3 Full: + Clearance &amp; extended diagnostics">3</button>
+          </div>
+        </div>
+        <div class="dial-group">
+          <span class="dial-label">Finish</span>
+          <div id="finish-cells" class="dial-cells" role="group" aria-label="Visual finish">
+            <button type="button" class="dial-cell" data-finish="line" aria-pressed="false" title="Flat hairlines, zero blur or glow">Line</button>
+            <button type="button" class="dial-cell" data-finish="glass" aria-pressed="true" title="Translucent layered planes and tinted fills">Glass</button>
+            <button type="button" class="dial-cell" data-finish="optic" aria-pressed="false" title="Luminous rims, caustic Yield Field rings, Focus Lens bevels">Optic</button>
+          </div>
+        </div>
+        <div class="dial-group">
+          <span class="dial-label">Polarity</span>
+          <div id="polarity-cells" class="dial-cells" role="group" aria-label="Surface polarity">
+            <button type="button" class="dial-cell" data-polarity-opt="light" aria-pressed="true" title="Daylight paper (#ECEFF3)">Day</button>
+            <button type="button" class="dial-cell" data-polarity-opt="dark" aria-pressed="false" title="Obsidian night (#0B1018)">Night</button>
+            <button type="button" class="dial-cell" data-polarity-opt="auto" aria-pressed="false" title="Follow system prefers-color-scheme">Auto</button>
+          </div>
+        </div>
+      </div>
+      <span id="dial-readout" class="dial-readout">L2 FORECAST · GLASS · DAY</span>
+    </div>
+  </div>
 </header>
 
-<section class="band--ink" aria-label="Live telemetry summary">
+<section class="band--ink" aria-label="Live Ledger summary">
   <div class="container board-grid">
-    <div class="board-cell">
+    <div class="board-cell board-cell--detail">
       <span class="board-label">Cursors</span>
       <span id="stat-cursors" class="board-value">--</span>
     </div>
-    <div class="board-cell">
-      <span class="board-label">WebMCP tools</span>
+    <div class="board-cell board-cell--detail">
+      <span class="board-label">Page Tools</span>
       <span id="stat-tools" class="board-value">--</span>
     </div>
-    <div class="board-cell">
+    <div class="board-cell board-cell--detail">
       <span class="board-label">Events</span>
       <span id="stat-events" class="board-value">--</span>
     </div>
+    <div id="pr-cell" class="board-cell board-cell--detail">
+      <span class="board-label">Coherence / PR</span>
+      <span id="stat-pr" class="board-value">--</span>
+    </div>
     <div id="gate-cell" class="board-cell">
-      <span class="board-label">Gate</span>
+      <span class="board-label">Pawl Catch</span>
       <span id="stat-gate" class="board-value board-value--state">Idle</span>
     </div>
     <div class="board-cell">
@@ -617,18 +1155,19 @@ _WATCH_HTML_TEMPLATE = r"""<!doctype html>
 
 <noscript>
   <div class="noscript-box">
-    JavaScript is disabled. Psycursis Swarmsight requires JavaScript for live canvas frames and AG-UI 1.0 streaming. Use /health and /mcp directly for scripted access.
+    JavaScript is disabled. Psycursis Swarmsight requires JavaScript for live canvas frames and AG-UI 1.0 event streaming. Use /health and /mcp directly for scripted access.
   </div>
 </noscript>
 
 <main class="container workspace">
-  <section class="command-section" aria-label="Smart-Act command">
+  <section class="command-section" aria-label="Direct intent bar">
     <div class="command-row">
-      <label class="command-label" for="smart-input">Command</label>
+      <label class="command-label" for="smart-input">Direct</label>
       <input id="smart-input" class="field" type="text" placeholder="click Sign In" aria-describedby="smart-status" />
       <button id="smart-btn" type="button" class="btn">Run</button>
     </div>
     <div id="smart-status" class="status-line" role="status" aria-live="polite"></div>
+    <div id="quiet-alerts" class="quiet-alerts" aria-label="Active safety alerts"></div>
   </section>
 
   <section class="stage-frame" aria-label="Live stage">
@@ -638,13 +1177,14 @@ _WATCH_HTML_TEMPLATE = r"""<!doctype html>
         <span id="stage-readout" class="stage-readout">640 x 360</span>
       </div>
       <div class="stage-tools">
-        <span id="stage-note" class="stage-note">Click to send input, Shift+click for bubble</span>
+        <span id="stage-note" class="stage-note">Click to send input · Shift+click places Yield Field</span>
         <button id="refresh-frame-btn" type="button" class="btn btn--sm">Refresh frame</button>
         <button id="motion-toggle" type="button" class="btn btn--sm" aria-pressed="false" hidden>Pause motion</button>
         <button id="strata-reset" type="button" class="btn btn--sm" hidden>Reset view</button>
       </div>
     </div>
     <div id="pane-viewport" class="canvas-wrap">
+      <img id="frame" class="visually-hidden" alt="Live viewport frame" />
       <canvas id="viewport-canvas" class="stage-canvas" aria-label="Live overlay viewport canvas"></canvas>
     </div>
     <div id="pane-map" class="canvas-wrap" hidden>
@@ -655,20 +1195,49 @@ _WATCH_HTML_TEMPLATE = r"""<!doctype html>
     </div>
   </section>
 
-  <div class="mode-strip" aria-label="Inspector mode">
-    <div class="mode-cells" role="group" aria-label="Panel filter">
-      <button type="button" class="mode-cell" data-mode="swarm" aria-pressed="true">Swarm &amp; Act</button>
-      <button type="button" class="mode-cell" data-mode="webmcp" aria-pressed="false">WebMCP</button>
-      <button type="button" class="mode-cell" data-mode="devtools" aria-pressed="false">DevTools</button>
+  <section class="clearance-band" aria-label="Clearance and extended telemetry diagnostics">
+    <div class="clearance-row">
+      <div class="table-head-group">
+        <h2 class="section-heading">Clearance</h2>
+        <span class="section-badge">LEDGER AUDIT</span>
+      </div>
+      <div id="clearance-badges" class="clearance-badges">
+        <span id="clearance-pure" class="clearance-pill clearance-pill--pure">PURE · Policy &amp; Redaction</span>
+        <span id="clearance-page" class="clearance-pill clearance-pill--page">PAGE · Page Tools &amp; Stage</span>
+        <span id="clearance-net" class="clearance-pill clearance-pill--net">NET · Bearer Header · Origin Guard</span>
+        <span id="clearance-ratchet" class="clearance-pill" hidden></span>
+      </div>
     </div>
-    <span id="mode-summary" class="stage-note">Active panel: Swarm &amp; Act</span>
-  </div>
+    <div class="diag-grid">
+      <div class="diag-item">
+        <span class="diag-k">Checkpoints</span>
+        <span id="diag-checkpoints" class="diag-v">--</span>
+      </div>
+      <div class="diag-item">
+        <span class="diag-k">Playbooks</span>
+        <span id="diag-playbooks" class="diag-v">--</span>
+      </div>
+      <div class="diag-item">
+        <span class="diag-k">Escalations</span>
+        <span id="diag-escalations" class="diag-v">--</span>
+      </div>
+      <div class="diag-item">
+        <span class="diag-k">Yield Field</span>
+        <span id="diag-yield" class="diag-v">Inactive</span>
+      </div>
+      <div class="diag-item">
+        <span class="diag-k">Last Sync</span>
+        <span id="diag-sync" class="diag-v">--</span>
+      </div>
+    </div>
+  </section>
 
   <section class="ops-section" aria-label="Operational tables">
     <div id="panel-swarm" class="table-block">
       <div class="table-head-row">
         <div class="table-head-group">
           <h2 class="section-heading">Cursors</h2>
+          <span class="section-badge">SIGHTLINES · PARCEL</span>
           <span id="cursor-count" class="section-count">0</span>
         </div>
         <button id="telemetry-refresh-btn" type="button" class="btn btn--sm">Refresh</button>
@@ -694,13 +1263,14 @@ _WATCH_HTML_TEMPLATE = r"""<!doctype html>
       <div id="panel-webmcp" class="table-block">
         <div class="table-head-row">
           <div class="table-head-group">
-            <h2 class="section-heading">WebMCP tools</h2>
+            <h2 class="section-heading">Page Tools</h2>
+            <span class="section-badge">TRUEING</span>
             <span id="webmcp-count" class="section-count">0</span>
           </div>
           <button id="webmcp-refresh-btn" type="button" class="btn btn--sm">Scan</button>
         </div>
         <div class="table-scroll">
-          <table aria-label="Discovered WebMCP tools">
+          <table aria-label="Discovered Page Tools">
             <thead>
               <tr>
                 <th>Tool</th>
@@ -709,22 +1279,23 @@ _WATCH_HTML_TEMPLATE = r"""<!doctype html>
               </tr>
             </thead>
             <tbody id="webmcp-body">
-              <tr><td class="empty-cell" colspan="3">No WebMCP scan loaded yet.</td></tr>
+              <tr><td class="empty-cell" colspan="3">No Page Tools scan loaded yet.</td></tr>
             </tbody>
           </table>
         </div>
       </div>
 
-      <div id="panel-devtools" class="table-block">
+      <div id="panel-devtools" class="table-block stream-block">
         <div class="table-head-row">
           <div class="table-head-group">
-            <h2 class="section-heading">DevTools</h2>
+            <h2 class="section-heading">Ledger</h2>
+            <span class="section-badge">AG-UI 1.0</span>
             <span id="event-count" class="section-count">0</span>
           </div>
           <button id="log-clear-btn" type="button" class="btn btn--sm">Clear</button>
         </div>
         <div class="table-scroll">
-          <table aria-label="AG-UI 1.0 event ledger">
+          <table aria-label="Event Stream Ledger">
             <thead>
               <tr>
                 <th class="num">Time</th>
@@ -751,40 +1322,83 @@ _WATCH_HTML_TEMPLATE = r"""<!doctype html>
     if (bootEl && bootEl.textContent) bootCfg = JSON.parse(bootEl.textContent);
   } catch (_) {}
 
+  const darkMql = window.matchMedia ? window.matchMedia('(prefers-color-scheme: dark)') : null;
   const prefersReduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  const readPref = (key, fallback) => {
+    try {
+      const v = window.localStorage.getItem(key);
+      return v !== null && v !== '' ? v : fallback;
+    } catch (_) {
+      return fallback;
+    }
+  };
+  const writePref = (key, val) => {
+    try { window.localStorage.setItem(key, val); } catch (_) {}
+  };
+
   const tokCss = (name, fallback) => {
     const v = getComputedStyle(document.documentElement).getPropertyValue(name).trim();
     return v || fallback;
   };
-  const palette = () => ({
-    paper: tokCss('--color-paper', 'oklch(95.5% 0.006 250)'),
-    paper2: tokCss('--color-paper-2', 'oklch(91% 0.009 250)'),
-    paper3: tokCss('--color-paper-3', 'oklch(99.5% 0.005 250)'),
-    ink: tokCss('--color-ink', 'oklch(16% 0.014 262)'),
-    ink2: tokCss('--color-ink-2', 'oklch(29% 0.014 262)'),
-    muted: tokCss('--color-muted', 'oklch(44% 0.016 260)'),
-    rule: tokCss('--color-rule', 'oklch(78% 0.011 250)'),
-    accent: tokCss('--color-accent', 'oklch(51% 0.22 264)'),
-    accent2: tokCss('--color-accent-2', 'oklch(81% 0.16 82)'),
-    accentInk: tokCss('--color-accent-ink', 'oklch(99.5% 0.003 250)'),
-    font: tokCss('--font-body', 'monospace'),
-  });
 
+  const palette = () => {
+    const dark = document.documentElement.dataset.polarity === 'dark';
+    return {
+      dark,
+      paper: tokCss('--color-paper', dark ? '#0B1018' : '#ECEFF3'),
+      paper2: tokCss('--color-paper-2', dark ? '#182233' : '#DFE5EE'),
+      paper3: tokCss('--color-paper-3', dark ? '#121926' : '#FFFFFF'),
+      ink: tokCss('--color-ink', dark ? '#E8EEF7' : '#0D1520'),
+      ink2: tokCss('--color-ink-2', dark ? '#C8D4E6' : '#1E293B'),
+      muted: tokCss('--color-muted', dark ? '#8FA0B8' : '#4A5568'),
+      rule: tokCss('--color-rule', dark ? 'rgba(232,238,247,0.18)' : '#C5CDD9'),
+      boardBg: tokCss('--board-bg', dark ? '#070B12' : '#0D1520'),
+      boardInk: tokCss('--board-ink', '#ECEFF3'),
+      accent: tokCss('--color-accent', dark ? '#2E74FF' : '#1B5CFF'),
+      accent2: tokCss('--color-accent-2', dark ? '#F59E0B' : '#D97706'),
+      accentInk: tokCss('--color-accent-ink', '#FFFFFF'),
+      teal: tokCss('--psy-teal', dark ? '#2DD4BF' : '#0D9488'),
+      crimson: tokCss('--psy-crimson', dark ? '#EF4444' : '#DC2626'),
+      emerald: tokCss('--psy-emerald', dark ? '#10B981' : '#059669'),
+      grid: tokCss('--stage-grid', dark ? 'rgba(232,238,247,0.06)' : 'rgba(13,21,32,0.08)'),
+      yieldWash: tokCss('--yield-wash', 'rgba(217,119,6,0.14)'),
+      tagBg: tokCss('--tag-bg', dark ? 'rgba(11,16,24,0.88)' : '#FFFFFF'),
+      tagInk: tokCss('--tag-ink', dark ? '#E8EEF7' : '#0D1520'),
+      fontUi: tokCss('--font-ui', 'system-ui, sans-serif'),
+      font: tokCss('--font-mono', 'ui-monospace, monospace'),
+    };
+  };
+
+  const APERTURE_LABELS = ['QUIET', 'WORKING', 'FORECAST', 'FULL'];
   const state = {
     view: 'viewport',
     mode: 'swarm',
+    aperture: Number(readPref('swarmsight.aperture', '2')),
+    finish: readPref('swarmsight.finish', 'glass'),
+    polarityOpt: readPref('swarmsight.polarity', 'light'),
     connected: false,
     telemetry: null,
     tools: [],
-    webmcpNote: 'No WebMCP scan loaded yet.',
+    webmcpNote: 'No Page Tools scan loaded yet.',
     events: [],
+    lastSyncLabel: '--',
     frameImg: null,
     frameGone: false,
+    frameUrl: null,
+    frameNumber: 0,
+    frameLoop: null,
+    frameTimer: null,
+    frameAbort: null,
+    probedCursorId: null,
+    probedLocked: false,
     abort: null,
     pollTimer: null,
-    lastEventKey: '',
     strata: { yaw: 0.58, pitch: 0.42, dragging: false, lastX: 0, lastY: 0, paused: prefersReduced, raf: null },
   };
+  if (![0, 1, 2, 3].includes(state.aperture)) state.aperture = 2;
+  if (!['line', 'glass', 'optic'].includes(state.finish)) state.finish = 'glass';
+  if (!['light', 'dark', 'auto'].includes(state.polarityOpt)) state.polarityOpt = 'light';
 
   const tokenEl = document.getElementById('token-input');
   const connectBtn = document.getElementById('connect-btn');
@@ -792,9 +1406,12 @@ _WATCH_HTML_TEMPLATE = r"""<!doctype html>
   const smartEl = document.getElementById('smart-input');
   const smartBtn = document.getElementById('smart-btn');
   const smartStatus = document.getElementById('smart-status');
+  const quietAlerts = document.getElementById('quiet-alerts');
   const statCursors = document.getElementById('stat-cursors');
   const statTools = document.getElementById('stat-tools');
   const statEvents = document.getElementById('stat-events');
+  const statPr = document.getElementById('stat-pr');
+  const prCell = document.getElementById('pr-cell');
   const statGate = document.getElementById('stat-gate');
   const gateCell = document.getElementById('gate-cell');
   const connBadge = document.getElementById('conn-state');
@@ -805,13 +1422,23 @@ _WATCH_HTML_TEMPLATE = r"""<!doctype html>
   const refreshFrameBtn = document.getElementById('refresh-frame-btn');
   const motionToggle = document.getElementById('motion-toggle');
   const strataReset = document.getElementById('strata-reset');
+  const dialReadout = document.getElementById('dial-readout');
+  const frameEl = document.getElementById('frame');
   const cursorCountEl = document.getElementById('cursor-count');
   const cursorsBody = document.getElementById('cursors-body');
   const webmcpCountEl = document.getElementById('webmcp-count');
   const webmcpBody = document.getElementById('webmcp-body');
   const eventCountEl = document.getElementById('event-count');
   const logBody = document.getElementById('log');
-  const modeSummary = document.getElementById('mode-summary');
+  const diagCheckpoints = document.getElementById('diag-checkpoints');
+  const diagPlaybooks = document.getElementById('diag-playbooks');
+  const diagEscalations = document.getElementById('diag-escalations');
+  const diagYield = document.getElementById('diag-yield');
+  const diagSync = document.getElementById('diag-sync');
+  const clearancePure = document.getElementById('clearance-pure');
+  const clearancePage = document.getElementById('clearance-page');
+  const clearanceNet = document.getElementById('clearance-net');
+  const clearanceRatchet = document.getElementById('clearance-ratchet');
 
   const clearNode = (el) => { el.replaceChildren(); };
 
@@ -839,6 +1466,107 @@ _WATCH_HTML_TEMPLATE = r"""<!doctype html>
     return h;
   };
 
+  const resolvePolarity = (opt) => {
+    if (opt === 'auto') return darkMql && darkMql.matches ? 'dark' : 'light';
+    return opt === 'dark' ? 'dark' : 'light';
+  };
+
+  const updateDialReadout = () => {
+    const resolved = document.documentElement.dataset.polarity || 'light';
+    const polLabel = resolved === 'dark' ? 'NIGHT' : 'DAY';
+    const polText = state.polarityOpt === 'auto' ? 'AUTO(' + polLabel + ')' : polLabel;
+    dialReadout.textContent = 'L' + state.aperture + ' ' + APERTURE_LABELS[state.aperture] + ' · ' + state.finish.toUpperCase() + ' · ' + polText;
+    const strataBtn = document.querySelector('button[data-view="strata"]');
+    if (strataBtn) {
+      strataBtn.dataset.dim = state.aperture < 2 ? 'true' : 'false';
+    }
+  };
+
+  const applyAperture = (level, persist) => {
+    const n = [0, 1, 2, 3].includes(Number(level)) ? Number(level) : 2;
+    state.aperture = n;
+    document.documentElement.dataset.aperture = String(n);
+    document.querySelectorAll('#aperture-cells button[data-aperture]').forEach((b) => {
+      b.setAttribute('aria-pressed', Number(b.dataset.aperture) === n ? 'true' : 'false');
+    });
+    if (persist) writePref('swarmsight.aperture', String(n));
+    updateDialReadout();
+    renderActiveView();
+    drawOrb();
+  };
+
+  const applyFinish = (finish, persist) => {
+    const f = ['line', 'glass', 'optic'].includes(finish) ? finish : 'glass';
+    state.finish = f;
+    document.documentElement.dataset.finish = f;
+    document.querySelectorAll('#finish-cells button[data-finish]').forEach((b) => {
+      b.setAttribute('aria-pressed', b.dataset.finish === f ? 'true' : 'false');
+    });
+    if (persist) writePref('swarmsight.finish', f);
+    updateDialReadout();
+    renderActiveView();
+    drawOrb();
+  };
+
+  const applyPolarity = (opt, persist) => {
+    const o = ['light', 'dark', 'auto'].includes(opt) ? opt : 'light';
+    state.polarityOpt = o;
+    const resolved = resolvePolarity(o);
+    document.documentElement.dataset.polarity = resolved;
+    document.querySelectorAll('#polarity-cells button[data-polarity-opt]').forEach((b) => {
+      b.setAttribute('aria-pressed', b.dataset.polarityOpt === o ? 'true' : 'false');
+    });
+    if (persist) writePref('swarmsight.polarity', o);
+    updateDialReadout();
+    renderActiveView();
+    drawOrb();
+  };
+
+  const postCtrl = async (path, body) => {
+    const r = await fetch(path, {
+      method: 'POST',
+      headers: jsonHdrs(),
+      body: JSON.stringify(body || {}),
+    });
+    let raw = null;
+    try { raw = await r.json(); } catch (_) {}
+    const inner = raw && raw.result && typeof raw.result === 'object' ? raw.result : raw;
+    return { status: r.status, ok: r.ok, raw, inner };
+  };
+
+  const syncViewLayer = () => {
+    if (!state.connected) return;
+    postCtrl('/control/view', {
+      aperture: state.aperture,
+      finish: state.finish,
+      polarity: state.polarityOpt,
+    }).catch(() => {});
+  };
+
+  document.querySelectorAll('#aperture-cells button[data-aperture]').forEach((b) => {
+    b.addEventListener('click', () => {
+      applyAperture(Number(b.dataset.aperture), true);
+      syncViewLayer();
+    });
+  });
+  document.querySelectorAll('#finish-cells button[data-finish]').forEach((b) => {
+    b.addEventListener('click', () => {
+      applyFinish(b.dataset.finish, true);
+      syncViewLayer();
+    });
+  });
+  document.querySelectorAll('#polarity-cells button[data-polarity-opt]').forEach((b) => {
+    b.addEventListener('click', () => {
+      applyPolarity(b.dataset.polarityOpt, true);
+      syncViewLayer();
+    });
+  });
+  if (darkMql && darkMql.addEventListener) {
+    darkMql.addEventListener('change', () => {
+      if (state.polarityOpt === 'auto') applyPolarity('auto', false);
+    });
+  }
+
   const formatTs = (ts) => {
     if (ts === undefined || ts === null || ts === '') return '--';
     const n = Number(ts);
@@ -865,6 +1593,26 @@ _WATCH_HTML_TEMPLATE = r"""<!doctype html>
     tbody.appendChild(tr);
   };
 
+  const evidenceTierFor = (name) => {
+    const k = String(name || '').toLowerCase();
+    if (k.includes('not_computable')) return 'OPEN';
+    if (k.includes('receipt') || k.includes('parcel') || k.includes('pawl') || k.includes('webmcp') || k.includes('expect') || k.includes('control')) {
+      return 'EXACT';
+    }
+    if (k.includes('conformal') || k.includes('sightlines') || k.includes('view_layer') || k.includes('swarm_step') || k.includes('trueing')) {
+      return 'MODEL';
+    }
+    return 'OPEN';
+  };
+
+  const makeTierPill = (tier) => {
+    const t = (tier === 'EXACT' || tier === 'MODEL' || tier === 'OPEN') ? tier : 'OPEN';
+    const pill = document.createElement('span');
+    pill.className = 'tier-pill tier-pill--' + t.toLowerCase();
+    pill.textContent = t;
+    return pill;
+  };
+
   const drawOrb = () => {
     const canvas = document.getElementById('orb-canvas');
     if (!canvas) return;
@@ -873,29 +1621,71 @@ _WATCH_HTML_TEMPLATE = r"""<!doctype html>
     const p = palette();
     const w = canvas.width;
     const h = canvas.height;
-    ctx.fillStyle = p.ink;
+    ctx.fillStyle = p.boardBg;
     ctx.fillRect(0, 0, w, h);
-    ctx.strokeStyle = p.paper2;
+    ctx.strokeStyle = state.finish === 'optic' ? p.teal : 'rgba(236, 239, 243, 0.25)';
     ctx.lineWidth = 1;
-    ctx.strokeRect(4, 4, w - 8, h - 8);
+    ctx.strokeRect(3, 3, w - 6, h - 6);
     const cx = w * 0.5;
     const cy = h * 0.5;
+    const paused = Boolean(state.telemetry && ((state.telemetry.pause_state && state.telemetry.pause_state.paused) || state.telemetry.paused));
+    const collapsed = Boolean(state.telemetry && state.telemetry.coherence && state.telemetry.coherence.collapsed === true);
+    const horizonR = 11;
+
+    // 1.39x Yield Field ergosphere outer dashed ring
+    ctx.save();
     ctx.beginPath();
-    ctx.arc(cx, cy, 13, 0, Math.PI * 2);
+    ctx.arc(cx, cy, horizonR * 1.39, 0, Math.PI * 2);
+    ctx.setLineDash([2, 3]);
+    ctx.strokeStyle = collapsed ? p.crimson : (state.finish === 'optic' ? p.teal : p.accent);
+    ctx.globalAlpha = state.finish === 'line' ? 0.55 : 0.85;
+    ctx.lineWidth = 1;
+    ctx.stroke();
+    ctx.restore();
+
+    // Horizon ring
+    ctx.beginPath();
+    ctx.arc(cx, cy, horizonR, 0, Math.PI * 2);
     ctx.strokeStyle = state.connected ? p.accent : p.muted;
     ctx.lineWidth = 2;
     ctx.stroke();
+
+    // Core dot
     ctx.beginPath();
-    ctx.arc(cx, cy, 7, 0, Math.PI * 2);
-    ctx.fillStyle = (state.telemetry && state.telemetry.pause_state && state.telemetry.pause_state.paused) ? p.accent2 : p.accent;
+    ctx.arc(cx, cy, 5.5, 0, Math.PI * 2);
+    ctx.fillStyle = (paused || collapsed) ? p.accent2 : (state.connected ? p.emerald : p.accent);
     ctx.fill();
+
+    // Orbiting cursor ticks
     const cursors = state.telemetry && Array.isArray(state.telemetry.cursors) ? state.telemetry.cursors : [];
     const n = Math.max(1, Math.min(8, cursors.length || 3));
     for (let i = 0; i < n; i++) {
       const a = (i / n) * Math.PI * 2 - Math.PI / 2;
-      ctx.fillStyle = i % 2 === 0 ? p.accent2 : p.paper;
-      ctx.fillRect(cx + Math.cos(a) * 13 - 1.5, cy + Math.sin(a) * 13 - 1.5, 3, 3);
+      ctx.fillStyle = i % 2 === 0 ? p.accent2 : p.boardInk;
+      ctx.fillRect(cx + Math.cos(a) * horizonR - 1.5, cy + Math.sin(a) * horizonR - 1.5, 3, 3);
     }
+  };
+
+  const syncProbedRows = () => {
+    const pid = state.probedCursorId;
+    cursorsBody.querySelectorAll('tr.cursor-row').forEach((tr) => {
+      tr.dataset.probed = (pid !== null && tr.dataset.cursorId === pid) ? 'true' : 'false';
+    });
+  };
+
+  const redrawProbe = () => {
+    if (state.view === 'viewport') drawViewport();
+    else if (state.view === 'strata') drawStrata();
+  };
+
+  const setProbedCursor = (id, lock) => {
+    const nextId = id ? String(id) : null;
+    const nextLock = lock !== undefined ? Boolean(lock && nextId) : state.probedLocked;
+    if (state.probedCursorId === nextId && state.probedLocked === nextLock) return;
+    state.probedCursorId = nextId;
+    state.probedLocked = nextLock;
+    syncProbedRows();
+    redrawProbe();
   };
 
   const renderEvents = () => {
@@ -911,7 +1701,11 @@ _WATCH_HTML_TEMPLATE = r"""<!doctype html>
       tdSeq.className = 'num';
       tdSeq.textContent = String(ev.seq || '--');
       const tdName = document.createElement('td');
-      tdName.textContent = String(ev.name || 'event');
+      const evName = String(ev.name || 'event');
+      const nameSpan = document.createElement('span');
+      nameSpan.textContent = evName;
+      tdName.appendChild(nameSpan);
+      tdName.appendChild(makeTierPill(evidenceTierFor(evName)));
       const tdDetail = document.createElement('td');
       tdDetail.className = 'detail-cell';
       tdDetail.textContent = String(ev.detail || '');
@@ -928,14 +1722,56 @@ _WATCH_HTML_TEMPLATE = r"""<!doctype html>
     renderEvents();
   };
 
+  const renderQuietAlerts = (t) => {
+    clearNode(quietAlerts);
+    if (!t) {
+      quietAlerts.classList.remove('is-active');
+      return;
+    }
+    const escCount = Number(t.escalation_count || t.devtools_finding_count || 0);
+    const paused = Boolean((t.pause_state && t.pause_state.paused) || t.paused);
+    let any = false;
+    if (escCount > 0 || paused) {
+      const chip = document.createElement('span');
+      chip.className = 'alert-chip alert-chip--catch';
+      chip.textContent = escCount > 0 ? 'PAWL CATCH · BLOCKED (' + escCount + ')' : 'PAWL CATCH · PAUSED';
+      quietAlerts.appendChild(chip);
+      any = true;
+    }
+    if (t.human_bubble && t.human_bubble.active) {
+      const chip = document.createElement('span');
+      chip.className = 'alert-chip';
+      chip.textContent = 'YIELD FIELD · ' + Math.round(Number(t.human_bubble.x || 0)) + ', ' + Math.round(Number(t.human_bubble.y || 0));
+      quietAlerts.appendChild(chip);
+      any = true;
+    }
+    quietAlerts.classList.toggle('is-active', any);
+  };
+
   const renderTelemetry = () => {
     const t = state.telemetry;
+    renderQuietAlerts(t);
     if (!t) {
       statCursors.textContent = '--';
       statTools.textContent = '--';
       statEvents.textContent = '--';
+      statPr.textContent = '--';
+      prCell.classList.remove('board-cell--alert');
+      prCell.removeAttribute('title');
       statGate.textContent = 'Idle';
       gateCell.classList.remove('board-cell--alert');
+      diagCheckpoints.textContent = '--';
+      diagPlaybooks.textContent = '--';
+      diagEscalations.textContent = '--';
+      diagYield.textContent = 'Inactive';
+      diagSync.textContent = '--';
+      clearancePure.textContent = 'PURE · Policy & Redaction';
+      clearancePage.textContent = 'PAGE · Page Tools & Stage';
+      clearanceNet.textContent = 'NET · Bearer Header · Origin Guard';
+      clearanceRatchet.hidden = true;
+      clearanceRatchet.textContent = '';
+      clearanceRatchet.style.borderColor = '';
+      clearanceRatchet.style.color = '';
       pauseBtn.disabled = true;
       pauseBtn.textContent = 'Pause';
       pauseBtn.dataset.state = 'open';
@@ -946,12 +1782,87 @@ _WATCH_HTML_TEMPLATE = r"""<!doctype html>
     }
     const cursors = Array.isArray(t.cursors) ? t.cursors : [];
     const paused = Boolean((t.pause_state && t.pause_state.paused) || t.paused);
-    const findings = Number(t.devtools_finding_count || t.escalation_count || 0);
+    const escCount = Number(t.escalation_count || t.devtools_finding_count || 0);
     statCursors.textContent = String(t.cursor_count !== undefined ? t.cursor_count : cursors.length);
-    statTools.textContent = String(t.webmcp_count !== undefined ? t.webmcp_count : state.tools.length);
-    statEvents.textContent = String(t.recent_event_count !== undefined ? t.recent_event_count : state.events.length);
-    if (findings > 0) {
-      statGate.textContent = 'Alert (' + findings + ')';
+    statTools.textContent = String(
+      t.webmcp_count !== undefined ? t.webmcp_count : (t.tool_calls !== undefined ? t.tool_calls : state.tools.length)
+    );
+    statEvents.textContent = String(
+      t.recent_event_count !== undefined ? t.recent_event_count : (t.events_published !== undefined ? t.events_published : state.events.length)
+    );
+
+    if (t.coherence && typeof t.coherence === 'object' && t.coherence.pr !== undefined && t.coherence.pr !== null && Number.isFinite(Number(t.coherence.pr))) {
+      const prVal = Number(t.coherence.pr);
+      statPr.textContent = prVal.toFixed(2);
+      prCell.classList.toggle('board-cell--alert', t.coherence.collapsed === true);
+      const fc = t.coherence.free_capital;
+      if (fc !== undefined && fc !== null && Number.isFinite(Number(fc))) {
+        prCell.title = 'Free capital: ' + Number(fc).toFixed(2);
+      } else if (fc !== undefined && fc !== null && fc !== '') {
+        prCell.title = 'Free capital: ' + String(fc);
+      } else {
+        prCell.removeAttribute('title');
+      }
+    } else {
+      statPr.textContent = '--';
+      prCell.classList.remove('board-cell--alert');
+      prCell.removeAttribute('title');
+    }
+
+    diagCheckpoints.textContent = String(t.checkpoints || (t.cache_stats ? t.cache_stats.entries || 0 : 0));
+    diagPlaybooks.textContent = String(t.playbooks || (t.cache_stats ? t.cache_stats.total_heals || 0 : 0));
+    diagEscalations.textContent = String(escCount);
+    diagYield.textContent = (t.human_bubble && t.human_bubble.active)
+      ? Math.round(Number(t.human_bubble.x || 0)) + ', ' + Math.round(Number(t.human_bubble.y || 0)) + ' (r' + Math.round(Number(t.human_bubble.radius || 72)) + ')'
+      : 'Inactive';
+    diagSync.textContent = state.lastSyncLabel;
+
+    const cl = t.clearance;
+    if (cl && typeof cl === 'object') {
+      if (cl.pure_packages !== undefined && cl.pure_packages !== null && cl.pure_packages !== '') {
+        const ppText = Array.isArray(cl.pure_packages) ? cl.pure_packages.join(', ') : String(cl.pure_packages);
+        clearancePure.textContent = 'PURE · ' + ppText;
+      } else {
+        clearancePure.textContent = 'PURE · Policy & Redaction';
+      }
+      clearancePage.textContent = (cl.mode !== undefined && cl.mode !== null && cl.mode !== '')
+        ? 'PAGE · ' + String(cl.mode).toUpperCase()
+        : 'PAGE · Page Tools & Stage';
+      clearanceNet.textContent = (cl.net !== undefined && cl.net !== null && cl.net !== '')
+        ? 'NET · ' + String(cl.net)
+        : 'NET · Bearer Header · Origin Guard';
+      if (cl.ratchet !== undefined && cl.ratchet !== null && cl.ratchet !== '') {
+        const rState = String(cl.ratchet).toLowerCase();
+        clearanceRatchet.hidden = false;
+        clearanceRatchet.textContent = 'RATCHET · ' + String(cl.ratchet).toUpperCase();
+        if (rState === 'blocked' || rState === 'tamper' || rState === 'engaged') {
+          clearanceRatchet.style.borderColor = 'var(--psy-crimson)';
+          clearanceRatchet.style.color = 'var(--psy-crimson)';
+        } else if (rState === 'tightened' || rState === 'warn') {
+          clearanceRatchet.style.borderColor = 'var(--psy-amber)';
+          clearanceRatchet.style.color = 'var(--psy-amber)';
+        } else {
+          clearanceRatchet.style.borderColor = 'var(--psy-emerald)';
+          clearanceRatchet.style.color = 'var(--psy-emerald)';
+        }
+      } else {
+        clearanceRatchet.hidden = true;
+        clearanceRatchet.textContent = '';
+        clearanceRatchet.style.borderColor = '';
+        clearanceRatchet.style.color = '';
+      }
+    } else {
+      clearancePure.textContent = 'PURE · Policy & Redaction';
+      clearancePage.textContent = 'PAGE · Page Tools & Stage';
+      clearanceNet.textContent = 'NET · Bearer Header · Origin Guard';
+      clearanceRatchet.hidden = true;
+      clearanceRatchet.textContent = '';
+      clearanceRatchet.style.borderColor = '';
+      clearanceRatchet.style.color = '';
+    }
+
+    if (escCount > 0) {
+      statGate.textContent = 'Blocked (' + escCount + ')';
       gateCell.classList.add('board-cell--alert');
     } else if (paused) {
       statGate.textContent = 'Paused';
@@ -966,47 +1877,68 @@ _WATCH_HTML_TEMPLATE = r"""<!doctype html>
 
     cursorCountEl.textContent = String(cursors.length);
     if (!cursors.length) {
-      emptyRow(cursorsBody, 4, 'Pool has 0 active cursors.');
-    } else {
-      clearNode(cursorsBody);
-      for (const c of cursors) {
-        const tr = document.createElement('tr');
-        const tdId = document.createElement('td');
-        const sw = document.createElement('span');
-        sw.className = 'swatch';
-        if (c.color && /^#[0-9a-fA-F]{3,8}$/.test(String(c.color))) {
-          sw.style.backgroundColor = String(c.color);
-        }
-        tdId.appendChild(sw);
-        tdId.appendChild(document.createTextNode(String(c.cursor_id || 'c?')));
-
-        const tdLbl = document.createElement('td');
-        tdLbl.textContent = String(c.label || 'Cursor');
-
-        const tdPos = document.createElement('td');
-        tdPos.className = 'num';
-        tdPos.textContent = Math.round(Number(c.x || 0)) + ', ' + Math.round(Number(c.y || 0));
-
-        const tdState = document.createElement('td');
-        const tag = document.createElement('span');
-        if (c.paused) {
-          tag.className = 'state-tag state-tag--alert';
-          tag.textContent = 'Paused';
-        } else if (c.active_drag) {
-          tag.className = 'state-tag state-tag--live';
-          tag.textContent = 'Dragging';
+      emptyRow(cursorsBody, 4, 'Pool has 0 active cursors. Call pool_init over /mcp to spawn slots.');
+      drawOrb();
+      return;
+    }
+    clearNode(cursorsBody);
+    for (const c of cursors) {
+      const cid = String(c.cursor_id || 'c?');
+      const tr = document.createElement('tr');
+      tr.className = 'cursor-row';
+      tr.dataset.cursorId = cid;
+      tr.dataset.probed = (state.probedCursorId !== null && state.probedCursorId === cid) ? 'true' : 'false';
+      tr.addEventListener('mouseenter', () => {
+        if (!state.probedLocked) setProbedCursor(cid, false);
+      });
+      tr.addEventListener('click', () => {
+        if (state.probedLocked && state.probedCursorId === cid) {
+          setProbedCursor(null, false);
         } else {
-          tag.className = 'state-tag';
-          tag.textContent = c.leased ? 'Leased' : 'Ready';
+          setProbedCursor(cid, true);
         }
-        tdState.appendChild(tag);
+      });
 
-        tr.appendChild(tdId);
-        tr.appendChild(tdLbl);
-        tr.appendChild(tdPos);
-        tr.appendChild(tdState);
-        cursorsBody.appendChild(tr);
+      const tdId = document.createElement('td');
+      const sw = document.createElement('span');
+      sw.className = 'swatch';
+      if (c.color && /^#[0-9a-fA-F]{3,8}$/.test(String(c.color))) {
+        sw.style.backgroundColor = String(c.color);
       }
+      tdId.appendChild(sw);
+      tdId.appendChild(document.createTextNode(cid));
+
+      const tdLbl = document.createElement('td');
+      tdLbl.textContent = String(c.label || 'Cursor');
+
+      const tdPos = document.createElement('td');
+      tdPos.className = 'num';
+      tdPos.textContent = Math.round(Number(c.x || 0)) + ', ' + Math.round(Number(c.y || 0));
+
+      const tdState = document.createElement('td');
+      const tag = document.createElement('span');
+      if (c.paused) {
+        tag.className = 'state-tag state-tag--alert';
+        tag.textContent = 'Paused';
+      } else if (c.active_drag) {
+        tag.className = 'state-tag state-tag--live';
+        tag.textContent = 'Dragging';
+      } else {
+        tag.className = 'state-tag';
+        tag.textContent = c.leased ? 'Parcel' : 'Ready';
+      }
+      tdState.appendChild(tag);
+      const rawTier = c.evidence_tier ? String(c.evidence_tier).toUpperCase() : '';
+      const cTier = (rawTier === 'EXACT' || rawTier === 'MODEL' || rawTier === 'OPEN')
+        ? rawTier
+        : evidenceTierFor(c.paused ? 'pawl' : ((c.active_drag || c.leased) ? 'parcel' : 'sightlines'));
+      tdState.appendChild(makeTierPill(cTier));
+
+      tr.appendChild(tdId);
+      tr.appendChild(tdLbl);
+      tr.appendChild(tdPos);
+      tr.appendChild(tdState);
+      cursorsBody.appendChild(tr);
     }
     drawOrb();
   };
@@ -1058,12 +1990,23 @@ _WATCH_HTML_TEMPLATE = r"""<!doctype html>
     const { ctx, w, h } = sizeCanvas(canvas);
     if (!ctx) return;
     const p = palette();
+    const fin = state.finish;
+    const ap = state.aperture;
+
     ctx.fillStyle = p.paper3;
     ctx.fillRect(0, 0, w, h);
 
-    ctx.strokeStyle = p.paper2;
+    if (fin === 'optic') {
+      const g = ctx.createRadialGradient(w * 0.5, h * 0.45, 24, w * 0.5, h * 0.5, Math.max(w, h) * 0.6);
+      g.addColorStop(0, p.dark ? 'rgba(46,116,255,0.10)' : 'rgba(27,92,255,0.06)');
+      g.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = g;
+      ctx.fillRect(0, 0, w, h);
+    }
+
+    ctx.strokeStyle = p.grid;
     ctx.lineWidth = 1;
-    const step = 40;
+    const step = ap >= 3 ? 32 : 40;
     for (let x = step; x < w; x += step) {
       ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, h); ctx.stroke();
     }
@@ -1078,46 +2021,308 @@ _WATCH_HTML_TEMPLATE = r"""<!doctype html>
     const oy = (h - dh) * 0.5;
 
     if (state.frameImg) {
-      ctx.strokeStyle = p.rule;
-      ctx.lineWidth = 1;
+      ctx.save();
+      ctx.strokeStyle = fin === 'optic' ? p.teal : p.rule;
+      ctx.lineWidth = fin === 'line' ? 1 : 1.5;
       ctx.strokeRect(ox, oy, dw, dh);
       ctx.drawImage(state.frameImg, ox, oy, dw, dh);
+      ctx.restore();
     }
 
     const t = state.telemetry;
+
+    // Aperture 1+: Parcel lease bounding rectangles & faceted Parcel Seal marker
+    if (ap >= 1 && t && Array.isArray(t.leases)) {
+      for (const lease of t.leases) {
+        const b = lease && lease.bounds;
+        if (!b) continue;
+        const bx = Number(b.x);
+        const by = Number(b.y);
+        const bw = Number(b.width);
+        const bh = Number(b.height);
+        if (!Number.isFinite(bx) || !Number.isFinite(by) || !Number.isFinite(bw) || !Number.isFinite(bh) || bw <= 0 || bh <= 0) {
+          continue;
+        }
+        const lx = ox + bx * scale;
+        const ly = oy + by * scale;
+        const lw = bw * scale;
+        const lh = bh * scale;
+        const parcelStroke = fin === 'optic' ? p.teal : p.accent;
+
+        ctx.save();
+        if (fin !== 'line') {
+          ctx.fillStyle = p.dark ? 'rgba(45,212,191,0.08)' : 'rgba(13,148,136,0.06)';
+          ctx.fillRect(lx, ly, lw, lh);
+        }
+        ctx.strokeStyle = parcelStroke;
+        ctx.lineWidth = fin === 'optic' ? 1.75 : 1.25;
+        if (fin === 'optic') {
+          ctx.shadowColor = p.teal;
+          ctx.shadowBlur = 6;
+        } else {
+          ctx.setLineDash([5, 3]);
+        }
+        ctx.strokeRect(lx, ly, lw, lh);
+        ctx.setLineDash([]);
+        ctx.shadowBlur = 0;
+
+        const ownerTxt = String(lease.owner || lease.cursor_id || 'lease');
+        const pLbl = 'PARCEL · ' + ownerTxt;
+        ctx.font = '700 9px ' + p.font;
+        const ptw = ctx.measureText(pLbl).width + 10;
+        const pty = Math.max(4, ly - 15);
+        ctx.fillStyle = p.tagBg;
+        ctx.strokeStyle = parcelStroke;
+        ctx.lineWidth = 1;
+        ctx.fillRect(lx, pty, ptw, 14);
+        ctx.strokeRect(lx, pty, ptw, 14);
+        ctx.fillStyle = parcelStroke;
+        ctx.fillText(pLbl, lx + 5, pty + 10);
+
+        if (fin === 'glass' || fin === 'optic') {
+          const sx = Math.min(w - 8, lx + lw - 2);
+          const sy = Math.max(8, ly + 2);
+          const sr = fin === 'optic' ? 6 : 5;
+          ctx.beginPath();
+          ctx.moveTo(sx, sy - sr);
+          ctx.lineTo(sx + sr, sy);
+          ctx.lineTo(sx, sy + sr);
+          ctx.lineTo(sx - sr, sy);
+          ctx.closePath();
+          ctx.fillStyle = fin === 'optic' ? p.teal : p.accent;
+          ctx.fill();
+          ctx.strokeStyle = p.dark ? '#0B1018' : '#FFFFFF';
+          ctx.lineWidth = 1;
+          ctx.stroke();
+          ctx.beginPath();
+          ctx.moveTo(sx, sy - sr);
+          ctx.lineTo(sx + sr * 0.45, sy - sr * 0.1);
+          ctx.lineTo(sx, sy + sr * 0.35);
+          ctx.lineTo(sx - sr * 0.45, sy - sr * 0.1);
+          ctx.closePath();
+          ctx.fillStyle = fin === 'optic' ? 'rgba(255,255,255,0.62)' : 'rgba(255,255,255,0.42)';
+          ctx.fill();
+        }
+        ctx.restore();
+      }
+    }
+
+    // Yield Field exclusion halo & 1.39x ergosphere ring
+    if (t && t.human_bubble && t.human_bubble.active) {
+      const bx = ox + Number(t.human_bubble.x || 0) * scale;
+      const by = oy + Number(t.human_bubble.y || 0) * scale;
+      const br = Number(t.human_bubble.radius || 72) * scale;
+      ctx.save();
+      if (fin !== 'line') {
+        ctx.fillStyle = p.yieldWash;
+        ctx.beginPath();
+        ctx.arc(bx, by, br, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      if (fin === 'optic') {
+        ctx.strokeStyle = p.amber;
+        ctx.globalAlpha = 0.28;
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.arc(bx, by, br * 1.18, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.arc(bx, by, br * 0.72, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.globalAlpha = 1;
+      }
+      ctx.save();
+      ctx.strokeStyle = fin === 'optic' ? p.teal : p.accent;
+      ctx.globalAlpha = fin === 'line' ? 0.3 : (fin === 'glass' ? 0.42 : 0.56);
+      ctx.lineWidth = fin === 'optic' ? 1.5 : 1;
+      ctx.setLineDash([3, 5]);
+      ctx.beginPath();
+      ctx.arc(bx, by, br * 1.39, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+      ctx.strokeStyle = p.accent;
+      ctx.lineWidth = fin === 'optic' ? 2 : 1.5;
+      ctx.setLineDash([5, 4]);
+      ctx.beginPath();
+      ctx.arc(bx, by, br, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.fillStyle = p.amber;
+      ctx.font = '700 10px ' + p.font;
+      ctx.fillText('YIELD FIELD · 1.39x', bx - br * 0.55, Math.max(14, by - br - 6));
+      ctx.restore();
+    }
+
     const cursors = t && Array.isArray(t.cursors) ? t.cursors : [];
+
+    // Aperture 3: Sightlines relay arcs between active cursors
+    if (ap >= 3 && cursors.length >= 2) {
+      ctx.save();
+      ctx.strokeStyle = fin === 'optic' ? p.teal : p.muted;
+      ctx.lineWidth = fin === 'optic' ? 1.5 : 1;
+      ctx.setLineDash([4, 4]);
+      for (let i = 0; i < cursors.length - 1; i++) {
+        const a = cursors[i];
+        const b = cursors[i + 1];
+        const ax = ox + Number(a.x || 0) * scale;
+        const ay = oy + Number(a.y || 0) * scale;
+        const bx = ox + Number(b.x || 0) * scale;
+        const by = oy + Number(b.y || 0) * scale;
+        ctx.beginPath();
+        ctx.moveTo(ax, ay);
+        ctx.quadraticCurveTo((ax + bx) * 0.5, (ay + by) * 0.5 - 18, bx, by);
+        ctx.stroke();
+      }
+      ctx.setLineDash([]);
+      ctx.restore();
+    }
+
     ctx.font = '800 11px ' + p.font;
-    for (const c of cursors) {
+    for (let idx = 0; idx < cursors.length; idx++) {
+      const c = cursors[idx];
       const cx = Math.max(8, Math.min(w - 8, ox + Number(c.x || 0) * scale));
       const cy = Math.max(8, Math.min(h - 8, oy + Number(c.y || 0) * scale));
-      ctx.fillStyle = c.color && /^#[0-9a-fA-F]{3,8}$/.test(String(c.color)) ? String(c.color) : p.accent;
-      ctx.strokeStyle = p.ink;
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.rect(cx - 5, cy - 5, 10, 10);
-      ctx.fill();
-      ctx.stroke();
+      const isPaused = Boolean(c.paused);
+      const markerColor = isPaused ? p.crimson : (c.color && /^#[0-9a-fA-F]{3,8}$/.test(String(c.color)) ? String(c.color) : p.accent);
 
-      const lbl = String(c.cursor_id || 'c');
-      const tw = ctx.measureText(lbl).width + 10;
-      ctx.fillStyle = p.ink;
-      ctx.fillRect(cx + 9, cy - 9, tw, 18);
-      ctx.fillStyle = p.paper;
-      ctx.fillText(lbl, cx + 14, cy + 4);
+      // Aperture 1+: Parcel lease corner brackets
+      if (ap >= 1) {
+        const pr = 22;
+        const bLen = 6;
+        ctx.save();
+        ctx.strokeStyle = isPaused ? p.crimson : p.teal;
+        ctx.lineWidth = fin === 'line' ? 1 : 1.5;
+        ctx.beginPath();
+        ctx.moveTo(cx - pr, cy - pr + bLen); ctx.lineTo(cx - pr, cy - pr); ctx.lineTo(cx - pr + bLen, cy - pr);
+        ctx.moveTo(cx + pr - bLen, cy - pr); ctx.lineTo(cx + pr, cy - pr); ctx.lineTo(cx + pr, cy - pr + bLen);
+        ctx.moveTo(cx - pr, cy + pr - bLen); ctx.lineTo(cx - pr, cy + pr); ctx.lineTo(cx - pr + bLen, cy + pr);
+        ctx.moveTo(cx + pr - bLen, cy + pr); ctx.lineTo(cx + pr, cy + pr); ctx.lineTo(cx + pr, cy + pr - bLen);
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      // Aperture 2+: Focus Lens reticle
+      if (ap >= 2 && idx === 0 && !isPaused) {
+        ctx.save();
+        if (fin === 'optic') {
+          ctx.strokeStyle = p.dark ? 'rgba(45,212,191,0.55)' : 'rgba(13,21,32,0.42)';
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.arc(cx, cy, 32, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.strokeStyle = p.dark ? 'rgba(46,116,255,0.42)' : 'rgba(255,255,255,0.85)';
+          ctx.lineWidth = 1;
+          ctx.beginPath();
+          ctx.arc(cx, cy, 29, 0, Math.PI * 2);
+          ctx.stroke();
+        } else if (fin === 'glass') {
+          ctx.strokeStyle = p.accent;
+          ctx.globalAlpha = 0.45;
+          ctx.lineWidth = 1;
+          ctx.beginPath();
+          ctx.arc(cx, cy, 28, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.globalAlpha = 1;
+        }
+        ctx.restore();
+      }
+
+      // Coupled live cursor probe reachability ellipse
+      const isProbed = state.probedCursorId !== null && String(c.cursor_id || 'c') === state.probedCursorId;
+      if (isProbed && ap >= 2) {
+        const rawVx = Number(c.vx);
+        const rawVy = Number(c.vy);
+        let dirX = Number.isFinite(rawVx) && Math.abs(rawVx) > 0.01 ? rawVx : (320 - Number(c.x || 320));
+        let dirY = Number.isFinite(rawVy) && Math.abs(rawVy) > 0.01 ? rawVy : (180 - Number(c.y || 180));
+        const mag = Math.hypot(dirX, dirY);
+        if (mag > 0.001) { dirX /= mag; dirY /= mag; } else { dirX = 1; dirY = 0; }
+        const theta = Math.atan2(dirY, dirX);
+        const shift = 12 * scale;
+        const ex = cx + dirX * shift;
+        const ey = cy + dirY * shift;
+        const rx = Math.max(24, 48 * scale);
+        const ry = Math.max(14, 28 * scale);
+        ctx.save();
+        if (fin !== 'line') {
+          ctx.fillStyle = p.dark ? 'rgba(46,116,255,0.12)' : 'rgba(27,92,255,0.08)';
+          ctx.beginPath();
+          ctx.ellipse(ex, ey, rx, ry, theta, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.strokeStyle = p.accent;
+        ctx.lineWidth = fin === 'optic' ? 1.75 : 1.25;
+        ctx.setLineDash([5, 4]);
+        ctx.beginPath();
+        ctx.ellipse(ex, ey, rx, ry, theta, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.strokeStyle = fin === 'optic' ? p.teal : p.accent;
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(cx, cy, 14, 0, Math.PI * 2);
+        ctx.stroke();
+        const pTag = 'PROBE · ' + String(c.cursor_id || 'c');
+        ctx.font = '800 9px ' + p.font;
+        const pTw = ctx.measureText(pTag).width + 10;
+        const pTx = Math.max(4, Math.min(w - pTw - 4, ex - pTw * 0.5));
+        const pTy = Math.max(4, ey - ry - 18);
+        ctx.fillStyle = p.accent;
+        ctx.fillRect(pTx, pTy, pTw, 14);
+        ctx.fillStyle = p.accentInk;
+        ctx.fillText(pTag, pTx + 5, pTy + 10);
+        ctx.restore();
+      }
+
+      if (!state.frameImg) {
+        ctx.save();
+        if (fin === 'optic' && !isPaused) {
+          ctx.shadowColor = p.dark ? p.accent : 'rgba(27,92,255,0.45)';
+          ctx.shadowBlur = 10;
+        }
+        ctx.fillStyle = markerColor;
+        ctx.strokeStyle = p.ink;
+        ctx.lineWidth = fin === 'line' ? 1 : 2;
+        ctx.beginPath();
+        ctx.rect(cx - 5, cy - 5, 10, 10);
+        ctx.fill();
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      const idTxt = String(c.cursor_id || 'c');
+      const lbl = ap >= 1
+        ? idTxt + ' ' + Math.round(Number(c.x || 0)) + ',' + Math.round(Number(c.y || 0))
+        : idTxt;
+      const tw = ctx.measureText(lbl).width + 12;
+      ctx.save();
+      ctx.fillStyle = isPaused ? p.crimson : p.tagBg;
+      ctx.strokeStyle = isPaused ? p.crimson : (fin === 'optic' ? p.teal : p.ink);
+      ctx.lineWidth = 1;
+      ctx.fillRect(cx + 10, cy - 9, tw, 18);
+      ctx.strokeRect(cx + 10, cy - 9, tw, 18);
+      ctx.fillStyle = isPaused ? '#FFFFFF' : p.tagInk;
+      ctx.fillText(lbl, cx + 16, cy + 4);
+      ctx.restore();
+    }
+
+    if (ap >= 3 && cursors.length > 0) {
+      ctx.fillStyle = p.muted;
+      ctx.font = '600 10px ' + p.font;
+      ctx.fillText('SWARMSIGHT · L3 FULL · ' + fin.toUpperCase() + ' · ' + (p.dark ? 'NIGHT' : 'DAY'), 14, h - 12);
     }
 
     if (state.frameGone || (!state.frameImg && cursors.length === 0)) {
-      ctx.strokeStyle = p.rule;
-      ctx.lineWidth = 2;
+      ctx.strokeStyle = fin === 'optic' ? p.accent : p.rule;
+      ctx.lineWidth = fin === 'line' ? 1 : 2;
       ctx.strokeRect(24, 24, w - 48, h - 48);
       ctx.fillStyle = p.ink;
-      ctx.font = '800 13px ' + p.font;
-      ctx.fillText(state.frameGone ? 'No live picture' : 'Live viewport idle', 40, h / 2 - 6);
+      ctx.font = '800 13px ' + p.fontUi;
+      ctx.fillText(state.frameGone ? 'No live picture' : 'LIVE VIEWPORT IDLE', 42, h / 2 - 6);
       ctx.fillStyle = p.muted;
-      ctx.font = '400 12px ' + p.font;
+      ctx.font = '500 12px ' + p.font;
       ctx.fillText(state.frameGone
         ? 'The browser tab was closed or is not attached. The picture returns with the next tab.'
-        : 'Select Connect to load live CDP frames and cursor telemetry.', 40, h / 2 + 16);
+        : 'Select Connect to load live CDP frames and Ledger telemetry.', 42, h / 2 + 16);
     }
   };
 
@@ -1126,23 +2331,24 @@ _WATCH_HTML_TEMPLATE = r"""<!doctype html>
     const { ctx, w, h } = sizeCanvas(canvas);
     if (!ctx) return;
     const p = palette();
+    const fin = state.finish;
     ctx.fillStyle = p.paper3;
     ctx.fillRect(0, 0, w, h);
 
     const t = state.telemetry || {};
     const cats = Array.isArray(t.categories) && t.categories.length >= 5 ? t.categories : null;
     const sectors = cats ? [
-      { label: String(cats[0].label || 'Cursors'), value: Number(cats[0].count || 0), fill: p.ink, text: p.paper, fig: p.accent2 },
-      { label: String(cats[1].label || 'WebMCP'), value: Number(cats[1].count || 0), fill: p.accent, text: p.accentInk, fig: p.accentInk },
-      { label: String(cats[5] ? cats[5].label : 'Events'), value: Number(cats[5] ? cats[5].count : 0), fill: p.paper2, text: p.ink, fig: p.ink },
-      { label: String(cats[2].label || 'Cache'), value: Number(cats[2].count || 0), fill: p.paper, text: p.ink, fig: p.ink },
-      { label: String(cats[4].label || 'DevTools'), value: Number(cats[4].count || 0), fill: p.accent2, text: p.ink, fig: p.ink },
+      { label: String(cats[0].label || 'CURSORS').toUpperCase(), value: Number(cats[0].count || 0), fill: fin === 'line' ? p.paper3 : (p.dark ? '#182233' : '#0D1520'), text: fin === 'line' ? p.ink : '#E8EEF7', fig: p.amber, stroke: p.ink },
+      { label: 'PAGE TOOLS', value: Number(cats[1].count || 0), fill: fin === 'line' ? p.paper3 : p.accent, text: fin === 'line' ? p.ink : '#FFFFFF', fig: fin === 'line' ? p.accent : '#FFFFFF', stroke: fin === 'optic' ? p.teal : p.ink },
+      { label: 'EVENTS', value: Number(cats[5] ? cats[5].count : 0), fill: fin === 'line' ? p.paper3 : p.paper2, text: p.ink, fig: p.ink, stroke: p.ink },
+      { label: 'PARCEL CACHE', value: Number(cats[2].count || 0), fill: fin === 'line' ? p.paper3 : p.paper, text: p.ink, fig: p.teal, stroke: p.ink },
+      { label: 'ESCALATIONS', value: Number(cats[4].count || 0), fill: fin === 'line' ? p.paper3 : (Number(cats[4].count || 0) > 0 ? p.crimson : p.paper2), text: fin === 'line' ? p.ink : (Number(cats[4].count || 0) > 0 ? '#FFFFFF' : p.ink), fig: fin === 'line' ? p.crimson : (Number(cats[4].count || 0) > 0 ? '#FFFFFF' : p.amber), stroke: p.ink },
     ] : [
-      { label: 'Cursors', value: Number(t.cursor_count || 0), fill: p.ink, text: p.paper, fig: p.accent2 },
-      { label: 'WebMCP Tools', value: Number(t.webmcp_count || state.tools.length), fill: p.accent, text: p.accentInk, fig: p.accentInk },
-      { label: 'AG-UI Events', value: Number(t.recent_event_count || state.events.length), fill: p.paper2, text: p.ink, fig: p.ink },
-      { label: 'DOM Regions', value: Number(t.dom_region_count || 0), fill: p.paper, text: p.ink, fig: p.ink },
-      { label: 'DevTools', value: Number(t.devtools_finding_count || 0), fill: p.accent2, text: p.ink, fig: p.ink },
+      { label: 'CURSORS', value: Number(t.cursor_count || 0), fill: fin === 'line' ? p.paper3 : (p.dark ? '#182233' : '#0D1520'), text: fin === 'line' ? p.ink : '#E8EEF7', fig: p.amber, stroke: p.ink },
+      { label: 'PAGE TOOLS', value: Number(t.webmcp_count || t.tool_calls || state.tools.length), fill: fin === 'line' ? p.paper3 : p.accent, text: fin === 'line' ? p.ink : '#FFFFFF', fig: fin === 'line' ? p.accent : '#FFFFFF', stroke: fin === 'optic' ? p.teal : p.ink },
+      { label: 'EVENTS', value: Number(t.recent_event_count || t.events_published || state.events.length), fill: fin === 'line' ? p.paper3 : p.paper2, text: p.ink, fig: p.ink, stroke: p.ink },
+      { label: 'CHECKPOINTS', value: Number(t.checkpoints || 0) + Number(t.playbooks || 0) + Number(t.dom_region_count || 0), fill: fin === 'line' ? p.paper3 : p.paper, text: p.ink, fig: p.teal, stroke: p.ink },
+      { label: 'ESCALATIONS', value: Number(t.escalation_count || t.devtools_finding_count || 0), fill: fin === 'line' ? p.paper3 : (Number(t.escalation_count || t.devtools_finding_count || 0) > 0 ? p.crimson : p.paper2), text: fin === 'line' ? p.ink : (Number(t.escalation_count || t.devtools_finding_count || 0) > 0 ? '#FFFFFF' : p.ink), fig: fin === 'line' ? p.crimson : (Number(t.escalation_count || t.devtools_finding_count || 0) > 0 ? '#FFFFFF' : p.amber), stroke: p.ink },
     ];
     const weights = sectors.map((s) => Math.max(1, s.value));
     const total = weights.reduce((a, b) => a + b, 0);
@@ -1168,17 +2374,40 @@ _WATCH_HTML_TEMPLATE = r"""<!doctype html>
     for (const r of rects) {
       ctx.fillStyle = r.s.fill;
       ctx.fillRect(r.x, r.y, r.w, r.h);
-      ctx.strokeStyle = p.ink;
-      ctx.lineWidth = 2;
+      if (fin === 'optic') {
+        const g = ctx.createLinearGradient(r.x, r.y, r.x, r.y + r.h);
+        g.addColorStop(0, p.dark ? 'rgba(232,238,247,0.08)' : 'rgba(255,255,255,0.22)');
+        g.addColorStop(1, 'rgba(0,0,0,0)');
+        ctx.fillStyle = g;
+        ctx.fillRect(r.x, r.y, r.w, r.h);
+      }
+      ctx.strokeStyle = p.dark ? p.rule : r.s.stroke;
+      ctx.lineWidth = fin === 'line' ? 1 : 2;
       ctx.strokeRect(r.x, r.y, r.w, r.h);
 
       ctx.fillStyle = r.s.text;
-      ctx.font = '500 12px ' + p.font;
+      ctx.font = '700 11px ' + p.fontUi;
       ctx.fillText(r.s.label, r.x + 14, r.y + 26);
 
       ctx.fillStyle = r.s.fig;
       ctx.font = '800 32px ' + p.font;
       ctx.fillText(state.telemetry ? String(r.s.value) : '--', r.x + 14, r.y + 68);
+    }
+
+    // Subtle 1.39x Yield Field ergosphere overlay when active
+    if (t.human_bubble && t.human_bubble.active) {
+      const mx = pad + innerW * 0.5;
+      const my = pad + innerH * 0.5;
+      const br = Math.min(innerW, innerH) * 0.16;
+      ctx.save();
+      ctx.strokeStyle = fin === 'optic' ? p.teal : p.accent;
+      ctx.setLineDash([3, 5]);
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.arc(mx, my, br * 1.39, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.restore();
     }
   };
 
@@ -1187,16 +2416,25 @@ _WATCH_HTML_TEMPLATE = r"""<!doctype html>
     const { ctx, w, h } = sizeCanvas(canvas);
     if (!ctx) return;
     const p = palette();
+    const fin = state.finish;
     ctx.fillStyle = p.paper3;
     ctx.fillRect(0, 0, w, h);
 
+    if (fin === 'optic') {
+      const g = ctx.createRadialGradient(w * 0.5, h * 0.5, 20, w * 0.5, h * 0.5, Math.max(w, h) * 0.55);
+      g.addColorStop(0, p.dark ? 'rgba(45,212,191,0.12)' : 'rgba(27,92,255,0.08)');
+      g.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = g;
+      ctx.fillRect(0, 0, w, h);
+    }
+
     const t = state.telemetry || {};
-    const paused = Boolean(t.pause_state && t.pause_state.paused);
+    const paused = Boolean((t.pause_state && t.pause_state.paused) || t.paused);
     const layers = [
-      { name: 'DOM & AX', detail: (t.cursor_count || 0) + ' cursors', fill: p.paper, text: p.ink, stroke: p.ink },
-      { name: 'WebMCP', detail: state.tools.length + ' tools', fill: p.accent, text: p.accentInk, stroke: p.ink },
-      { name: 'Swarm Bus', detail: (t.recent_event_count || state.events.length) + ' events', fill: p.paper2, text: p.ink, stroke: p.ink },
-      { name: 'Pawl Gate', detail: paused ? 'Paused' : 'Open', fill: paused ? p.accent2 : p.ink, text: paused ? p.ink : p.paper, stroke: p.ink },
+      { name: 'PAGE', detail: (t.cursor_count || 0) + ' cursors', fill: fin === 'line' ? p.paper3 : p.paper, text: p.ink, stroke: fin === 'optic' ? p.teal : p.ink },
+      { name: 'PAGE TOOLS', detail: state.tools.length + ' tools', fill: fin === 'line' ? p.paper3 : p.accent, text: fin === 'line' ? p.accent : '#FFFFFF', stroke: fin === 'optic' ? p.teal : p.ink },
+      { name: 'LEDGER', detail: (t.recent_event_count || t.events_published || state.events.length) + ' events', fill: fin === 'line' ? p.paper3 : p.paper2, text: p.ink, stroke: fin === 'optic' ? p.accent : p.ink },
+      { name: 'PAWL CATCH', detail: paused ? 'Paused' : 'Open', fill: fin === 'line' ? p.paper3 : (paused ? p.crimson : (p.dark ? '#070B12' : '#0D1520')), text: fin === 'line' ? (paused ? p.crimson : p.emerald) : '#FFFFFF', stroke: paused ? p.crimson : p.emerald },
     ];
     const yaw = state.strata.yaw;
     const pitch = state.strata.pitch;
@@ -1206,12 +2444,32 @@ _WATCH_HTML_TEMPLATE = r"""<!doctype html>
       x: w * 0.5 + (x * cosY - y * sinY) * 1.0,
       y: h * 0.51 + (x * sinY + y * cosY) * (pitch * 0.72) - z,
     });
-    const hw = Math.min(130, w * 0.22);
-    const hd = Math.min(68, h * 0.16);
+    const hw = Math.min(134, w * 0.22);
+    const hd = Math.min(70, h * 0.16);
+
+    if (fin !== 'line') {
+      const bot = proj(0, 0, -140);
+      const top = proj(0, 0, 140);
+      ctx.save();
+      ctx.strokeStyle = p.rule;
+      ctx.setLineDash([3, 3]);
+      ctx.beginPath();
+      ctx.moveTo(bot.x, bot.y);
+      ctx.lineTo(top.x, top.y);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.restore();
+    }
 
     layers.forEach((layer, idx) => {
       const z = (idx - 1.5) * 82;
       const pts = [proj(-hw, -hd, z), proj(hw, -hd, z), proj(hw, hd, z), proj(-hw, hd, z)];
+      ctx.save();
+      if (fin === 'optic') {
+        ctx.shadowColor = p.dark ? 'rgba(46,116,255,0.28)' : 'rgba(13,21,32,0.16)';
+        ctx.shadowBlur = 14;
+      }
+      if (fin === 'glass') ctx.globalAlpha = 0.9;
       ctx.beginPath();
       ctx.moveTo(pts[0].x, pts[0].y);
       ctx.lineTo(pts[1].x, pts[1].y);
@@ -1220,32 +2478,75 @@ _WATCH_HTML_TEMPLATE = r"""<!doctype html>
       ctx.closePath();
       ctx.fillStyle = layer.fill;
       ctx.fill();
-      ctx.strokeStyle = layer.stroke;
-      ctx.lineWidth = 2;
+      ctx.globalAlpha = 1;
+      ctx.strokeStyle = p.dark && fin === 'line' ? p.rule : layer.stroke;
+      ctx.lineWidth = fin === 'line' ? 1 : 2;
       ctx.stroke();
+      ctx.restore();
 
       const mid = proj(0, 0, z);
       ctx.fillStyle = layer.text;
-      ctx.font = '800 13px ' + p.font;
+      ctx.font = '800 12px ' + p.fontUi;
       ctx.textAlign = 'center';
       ctx.fillText(layer.name, mid.x, mid.y - 2);
-      ctx.font = '500 11px ' + p.font;
+      ctx.font = '600 11px ' + p.font;
       ctx.fillText(state.telemetry ? layer.detail : '--', mid.x, mid.y + 15);
       ctx.textAlign = 'left';
     });
 
-    stageReadout.textContent = 'yaw ' + state.strata.yaw.toFixed(2) + ' rad';
+    // Coupled live cursor probe plumb line connecting all 4 stacked strata layers
+    if (state.probedCursorId !== null && Array.isArray(t.cursors)) {
+      const pc = t.cursors.find((c) => String(c.cursor_id || 'c') === state.probedCursorId);
+      if (pc) {
+        const u = Math.max(-0.88, Math.min(0.88, ((Number(pc.x || 320) / 640) - 0.5) * 2)) * hw;
+        const v = Math.max(-0.88, Math.min(0.88, ((Number(pc.y || 180) / 360) - 0.5) * 2)) * hd;
+        const pBot = proj(u, v, -1.5 * 82);
+        const pTop = proj(u, v, 1.5 * 82);
+        ctx.save();
+        ctx.strokeStyle = fin === 'line' ? p.accent : p.accent2;
+        ctx.lineWidth = fin === 'optic' ? 2 : 1.5;
+        ctx.beginPath();
+        ctx.moveTo(pBot.x, pBot.y);
+        ctx.lineTo(pTop.x, pTop.y);
+        ctx.stroke();
+        for (let idx = 0; idx < 4; idx++) {
+          const z = (idx - 1.5) * 82;
+          const pt = proj(u, v, z);
+          ctx.fillStyle = idx === 0 ? p.accent : p.accent2;
+          ctx.strokeStyle = p.paper3;
+          ctx.lineWidth = 1;
+          ctx.beginPath();
+          ctx.arc(pt.x, pt.y, 4, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+        }
+        const lbl = String(pc.cursor_id || state.probedCursorId);
+        ctx.font = '800 10px ' + p.font;
+        const lw = ctx.measureText(lbl).width + 10;
+        const lx = Math.max(4, Math.min(w - lw - 4, pTop.x - lw * 0.5));
+        const ly = Math.max(4, pTop.y - 22);
+        ctx.fillStyle = p.accent;
+        ctx.fillRect(lx, ly, lw, 15);
+        ctx.fillStyle = p.accentInk;
+        ctx.fillText(lbl, lx + 5, ly + 11);
+        ctx.restore();
+      }
+    }
+
+    if (state.view === 'strata') {
+      stageReadout.textContent = 'yaw ' + state.strata.yaw.toFixed(2) + ' rad';
+    }
   };
 
   const renderActiveView = () => {
     if (state.view === 'viewport') {
       stageTitle.textContent = 'Viewport';
-      stageNote.textContent = state.frameGone ? 'No live picture' : 'Click to send input, Shift+click for bubble';
+      stageNote.textContent = state.frameGone ? 'No live picture' : 'Click to send input · Shift+click places Yield Field';
       stageReadout.textContent = '640 x 360';
       drawViewport();
     } else if (state.view === 'map') {
       stageTitle.textContent = '2D Map';
-      stageNote.textContent = 'Proportional counts from live telemetry';
+      stageNote.textContent = 'Proportional counts from live Ledger';
       stageReadout.textContent = state.telemetry ? 'Live totals' : 'Waiting for data';
       drawTreemap();
     } else {
@@ -1274,6 +2575,18 @@ _WATCH_HTML_TEMPLATE = r"""<!doctype html>
     state.strata.raf = requestAnimationFrame(tickStrata);
   };
 
+  const stopFrameLoop = () => {
+    if (state.frameTimer !== null) {
+      clearTimeout(state.frameTimer);
+      state.frameTimer = null;
+    }
+    if (state.frameAbort) {
+      state.frameAbort.abort();
+      state.frameAbort = null;
+    }
+    state.frameLoop = null;
+  };
+
   const setView = (view, pushUrl) => {
     if (view !== 'viewport' && view !== 'map' && view !== 'strata') view = 'viewport';
     state.view = view;
@@ -1295,33 +2608,28 @@ _WATCH_HTML_TEMPLATE = r"""<!doctype html>
     }
     stopStrataLoop();
     renderActiveView();
-    resumeFrames();
+    if (view === 'viewport') {
+      if (state.connected) scheduleFrameLoop();
+    } else {
+      stopFrameLoop();
+    }
     if (view === 'strata' && !state.strata.paused && !prefersReduced) {
       state.strata.raf = requestAnimationFrame(tickStrata);
     }
   };
 
-  // Pictures stop while the viewport is not shown. Coming back should not wait for the poll timer.
-  const resumeFrames = () => {
-    if (state.connected && state.view === 'viewport' && !document.hidden) fetchFrame();
-  };
-  document.addEventListener('visibilitychange', resumeFrames);
-
   const setMode = (mode) => {
     if (mode !== 'swarm' && mode !== 'webmcp' && mode !== 'devtools') mode = 'swarm';
     state.mode = mode;
-    document.querySelectorAll('button[data-mode]').forEach((b) => {
-      b.setAttribute('aria-pressed', b.dataset.mode === mode ? 'true' : 'false');
+    const mapping = { swarm: 'panel-swarm', webmcp: 'panel-webmcp', devtools: 'panel-devtools' };
+    Object.keys(mapping).forEach((k) => {
+      const el = document.getElementById(mapping[k]);
+      if (el) el.dataset.focused = k === mode ? 'true' : 'false';
     });
-    const labels = { swarm: 'Swarm & Act', webmcp: 'WebMCP', devtools: 'DevTools' };
-    modeSummary.textContent = 'Active panel: ' + labels[mode];
   };
 
   document.querySelectorAll('button[data-view]').forEach((b) => {
     b.addEventListener('click', () => setView(b.dataset.view, true));
-  });
-  document.querySelectorAll('button[data-mode]').forEach((b) => {
-    b.addEventListener('click', () => setMode(b.dataset.mode));
   });
 
   motionToggle.addEventListener('click', () => {
@@ -1359,19 +2667,40 @@ _WATCH_HTML_TEMPLATE = r"""<!doctype html>
   strataCanvas.addEventListener('pointerup', endDrag);
   strataCanvas.addEventListener('pointercancel', endDrag);
 
-  const postCtrl = async (path, body) => {
-    const r = await fetch(path, {
-      method: 'POST',
-      headers: jsonHdrs(),
-      body: JSON.stringify(body || {}),
-    });
-    let raw = null;
-    try { raw = await r.json(); } catch (_) {}
-    const inner = raw && raw.result && typeof raw.result === 'object' ? raw.result : raw;
-    return { status: r.status, ok: r.ok, raw, inner };
-  };
+  cursorsBody.addEventListener('mouseleave', () => {
+    if (!state.probedLocked && state.probedCursorId !== null) {
+      setProbedCursor(null, false);
+    }
+  });
 
   const viewportCanvas = document.getElementById('viewport-canvas');
+  const findNearestViewportCursor = (clientX, clientY, maxDistPx) => {
+    const t = state.telemetry;
+    if (!t || !Array.isArray(t.cursors) || !t.cursors.length) return null;
+    const rect = viewportCanvas.getBoundingClientRect();
+    const scale = Math.min(Math.max(1, rect.width) / 640, Math.max(1, rect.height) / 360);
+    const ox = (rect.width - 640 * scale) * 0.5;
+    const oy = (rect.height - 360 * scale) * 0.5;
+    const mx = clientX - rect.left;
+    const my = clientY - rect.top;
+    let bestId = null;
+    let bestD = maxDistPx;
+    for (const c of t.cursors) {
+      const cx = Math.max(8, Math.min(rect.width - 8, ox + Number(c.x || 0) * scale));
+      const cy = Math.max(8, Math.min(rect.height - 8, oy + Number(c.y || 0) * scale));
+      const d = Math.hypot(mx - cx, my - cy);
+      if (d <= bestD) { bestD = d; bestId = String(c.cursor_id || 'c'); }
+    }
+    return bestId;
+  };
+  viewportCanvas.addEventListener('mousemove', (e) => {
+    if (state.probedLocked) return;
+    const nearId = findNearestViewportCursor(e.clientX, e.clientY, 24);
+    if (nearId !== state.probedCursorId) setProbedCursor(nearId, false);
+  });
+  viewportCanvas.addEventListener('mouseleave', () => {
+    if (!state.probedLocked && state.probedCursorId !== null) setProbedCursor(null, false);
+  });
   viewportCanvas.addEventListener('click', async (e) => {
     const rect = viewportCanvas.getBoundingClientRect();
     const scale = Math.min(Math.max(1, rect.width) / 640, Math.max(1, rect.height) / 360);
@@ -1383,7 +2712,7 @@ _WATCH_HTML_TEMPLATE = r"""<!doctype html>
       const res = await postCtrl('/control/input', { type: e.shiftKey ? 'move' : 'click', x, y, bubble_radius: 96 });
       const d = res.inner || {};
       const ok = res.ok && d.ok !== false;
-      setStatus((e.shiftKey ? 'Bubble moved to ' : 'Input click at ') + x + ', ' + y + '.', ok ? 'ok' : 'error');
+      setStatus((e.shiftKey ? 'Yield Field moved to ' : 'Input click at ') + x + ', ' + y + '.', ok ? 'ok' : 'error');
       if (ok) await fetchTelemetry();
     } catch (_) {
       setStatus('Viewport input request failed.', 'error');
@@ -1405,10 +2734,11 @@ _WATCH_HTML_TEMPLATE = r"""<!doctype html>
       state.telemetry = data;
       if (Array.isArray(data.webmcp_tools)) {
         state.tools = data.webmcp_tools;
-        state.webmcpNote = 'No WebMCP tools discovered on the active page.';
+        state.webmcpNote = 'No Page Tools discovered on the active page.';
         renderTools();
       }
       state.connected = true;
+      state.lastSyncLabel = new Date().toISOString().slice(11, 19);
       setConn('live', 'Live', 'Bearer header active');
       renderTelemetry();
       renderActiveView();
@@ -1419,52 +2749,73 @@ _WATCH_HTML_TEMPLATE = r"""<!doctype html>
     }
   };
 
-  let frameNumber = '0';
-  // The last picture has to go as well, because it would still look live.
+  // Clear previous frame immediately so stale imagery never masquerades as live.
   const dropFrame = () => {
-    frameNumber = '0';
+    if (state.frameUrl) URL.revokeObjectURL(state.frameUrl);
+    state.frameUrl = null;
     if (state.frameImg) state.frameImg.close();
     state.frameImg = null;
+    state.frameNumber = 0;
     state.frameGone = true;
+    if (frameEl) frameEl.removeAttribute('src');
     if (state.view === 'viewport') renderActiveView();
   };
 
-  let frameBusy = false;
-  // Asks again as soon as a picture is drawn. With `after`, the server answers once the page looks different, or says
-  // that it does not (204), so the page sets the pace. A hidden console leaves it out and only asks on the poll timer,
-  // which also restarts this after an error.
-  const fetchFrame = async () => {
-    if (frameBusy) return;
-    frameBusy = true;
-    let next = null;
+  const refreshFrame = async () => {
+    if (state.frameAbort) state.frameAbort.abort();
+    const ctrl = new AbortController();
+    state.frameAbort = ctrl;
     try {
       const cid = (state.telemetry && Array.isArray(state.telemetry.cursors) && state.telemetry.cursors[0] && state.telemetry.cursors[0].cursor_id)
         ? String(state.telemetry.cursors[0].cursor_id)
         : String((bootCfg.cursors && bootCfg.cursors[0]) || 'c1');
-      const after = document.hidden ? '' : '?after=' + frameNumber;
-      const r = await fetch('/stream/' + encodeURIComponent(cid) + after, {method: 'GET', headers: authHdrs()});
-      const ct = r.headers.get('content-type') || '';
+      const useAfter = !document.hidden && state.view === 'viewport' && state.connected;
+      const baseUrl = '/stream/' + encodeURIComponent(cid) + '?format=jpeg';
+      const url = useAfter ? (baseUrl + '&after=' + String(state.frameNumber) + '&unchanged=204') : baseUrl;
+      const r = await fetch(url, { method: 'GET', headers: authHdrs(), signal: ctrl.signal });
+      if (r.status === 204) return true; // The page still looks like the last picture.
+      const ct = (r.headers.get('content-type') || '').toLowerCase();
       if (!r.ok || !ct.startsWith('image/')) {
         dropFrame();
-        return;
+        return false;
       }
-      if (r.status !== 204) {
-        const img = await createImageBitmap(await r.blob());
-        if (state.frameImg) state.frameImg.close();
-        state.frameImg = img;
-        state.frameGone = false;
-        if (state.view === 'viewport') renderActiveView();
+      // The canvas draws a bitmap, because that is decoded off the main thread and does not hold up drawing or input.
+      const blob = await r.blob();
+      const img = await createImageBitmap(blob);
+      if (ctrl.signal.aborted) {
+        img.close();
+        return false;
       }
-      next = r.headers.get('x-frame');
-    } catch (_) {
+      if (state.frameImg) state.frameImg.close();
+      state.frameImg = img;
+      state.frameGone = false;
+      if (state.frameUrl) URL.revokeObjectURL(state.frameUrl);
+      state.frameUrl = URL.createObjectURL(blob);
+      if (frameEl) frameEl.src = state.frameUrl;
+      const seq = Number(r.headers.get('x-frame'));
+      if (seq > 0) state.frameNumber = seq;
+      if (state.view === 'viewport') renderActiveView();
+      return true;
+    } catch (err) {
+      if (err && err.name === 'AbortError') return false;
       dropFrame();
+      return false;
     } finally {
-      frameBusy = false;
+      if (state.frameAbort === ctrl) state.frameAbort = null;
     }
-    if (next) {
-      frameNumber = next;
-      if (state.view === 'viewport') fetchFrame();
-    }
+  };
+
+  // Asks again as soon as a picture is drawn. The server answers when the page looks different, which sets the pace.
+  const scheduleFrameLoop = () => {
+    if (state.frameLoop || !state.connected || state.view !== 'viewport') return;
+    const loop = {};
+    state.frameLoop = loop;
+    const step = async () => {
+      const ok = await refreshFrame();
+      if (state.frameLoop !== loop) return; // Stopped, or replaced by a newer loop.
+      state.frameTimer = setTimeout(step, document.hidden ? 350 : (ok ? 0 : 500));
+    };
+    step();
   };
 
   const fetchWebMcp = async () => {
@@ -1472,22 +2823,22 @@ _WATCH_HTML_TEMPLATE = r"""<!doctype html>
       const r = await fetch('/control/webmcp', {method: 'GET', headers: authHdrs()});
       if (!r.ok) {
         state.tools = [];
-        state.webmcpNote = 'WebMCP unavailable (HTTP ' + r.status + ').';
+        state.webmcpNote = 'Page Tools unavailable (HTTP ' + r.status + ').';
         renderTools();
         return;
       }
       const data = await r.json();
       if (Array.isArray(data.tools)) {
         state.tools = data.tools;
-        state.webmcpNote = 'No WebMCP tools discovered on the active page.';
+        state.webmcpNote = 'No Page Tools discovered on the active page.';
       } else {
         state.tools = [];
-        state.webmcpNote = 'No WebMCP tools array in response.';
+        state.webmcpNote = 'No Page Tools array in response.';
       }
       renderTools();
     } catch (_) {
       state.tools = [];
-      state.webmcpNote = 'WebMCP scan failed.';
+      state.webmcpNote = 'Page Tools scan failed.';
       renderTools();
     }
   };
@@ -1517,12 +2868,12 @@ _WATCH_HTML_TEMPLATE = r"""<!doctype html>
       const inner = res.inner || {};
       const blocked = Boolean(inner.blocked_by_policy || inner.reason === 'policy_blocked');
       const ok = res.ok && inner.ok !== false && !blocked;
-      const label = blocked ? 'Blocked by policy: ' + name : ('WebMCP ' + name + ' HTTP ' + res.status);
+      const label = blocked ? 'Blocked by policy: ' + name : ('Page Tool ' + name + ' HTTP ' + res.status);
       setStatus(label, ok ? 'ok' : 'error');
       await fetchTelemetry();
       await fetchRecentEvents();
     } catch (_) {
-      setStatus('WebMCP request failed for ' + name + '.', 'error');
+      setStatus('Page Tool request failed for ' + name + '.', 'error');
     } finally {
       btn.disabled = false;
       btn.removeAttribute('aria-busy');
@@ -1532,7 +2883,7 @@ _WATCH_HTML_TEMPLATE = r"""<!doctype html>
   const runSmartAct = async () => {
     const cmd = smartEl.value.trim();
     if (!cmd) {
-      setStatus('Enter a command before running.', 'error');
+      setStatus('Enter a Direct intent before running.', 'error');
       return;
     }
     smartBtn.disabled = true;
@@ -1556,7 +2907,7 @@ _WATCH_HTML_TEMPLATE = r"""<!doctype html>
       await fetchTelemetry();
       await fetchRecentEvents();
     } catch (_) {
-      setStatus('Command request failed.', 'error');
+      setStatus('Direct request failed.', 'error');
     } finally {
       smartBtn.disabled = false;
       smartBtn.removeAttribute('aria-busy');
@@ -1577,18 +2928,20 @@ _WATCH_HTML_TEMPLATE = r"""<!doctype html>
       connectBtn.removeAttribute('aria-busy');
       return;
     }
-    await fetchFrame();
+    await refreshFrame();
     await fetchWebMcp();
     await fetchRecentEvents();
     connectBtn.disabled = false;
     connectBtn.removeAttribute('aria-busy');
+
+    stopFrameLoop();
+    if (state.view === 'viewport') scheduleFrameLoop();
 
     if (state.pollTimer) clearInterval(state.pollTimer);
     state.pollTimer = setInterval(() => {
       if (state.connected) {
         fetchTelemetry();
         fetchRecentEvents();
-        if (state.view === 'viewport') fetchFrame();
       }
     }, 3000);
 
@@ -1638,7 +2991,7 @@ _WATCH_HTML_TEMPLATE = r"""<!doctype html>
   };
 
   pauseBtn.addEventListener('click', async () => {
-    const isPaused = Boolean(state.telemetry && state.telemetry.pause_state && state.telemetry.pause_state.paused);
+    const isPaused = Boolean(state.telemetry && ((state.telemetry.pause_state && state.telemetry.pause_state.paused) || state.telemetry.paused));
     const ep = isPaused ? '/control/resume' : '/control/pause';
     pauseBtn.disabled = true;
     try {
@@ -1647,17 +3000,23 @@ _WATCH_HTML_TEMPLATE = r"""<!doctype html>
         setStatus(isPaused ? 'Swarm resumed.' : 'Swarm paused.', 'ok');
         await fetchTelemetry();
       } else {
-        setStatus('Gate toggle failed: HTTP ' + res.status, 'error');
+        setStatus('Pawl Catch toggle failed: HTTP ' + res.status, 'error');
       }
     } catch (_) {
-      setStatus('Gate toggle request failed.', 'error');
+      setStatus('Pawl Catch toggle request failed.', 'error');
     } finally {
       pauseBtn.disabled = false;
     }
   });
 
   connectBtn.addEventListener('click', connectAgUi);
-  refreshFrameBtn.addEventListener('click', fetchFrame);
+  refreshFrameBtn.addEventListener('click', refreshFrame);
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden && state.connected && state.view === 'viewport') {
+      stopFrameLoop();
+      scheduleFrameLoop();
+    }
+  });
   document.getElementById('telemetry-refresh-btn').addEventListener('click', fetchTelemetry);
   document.getElementById('webmcp-refresh-btn').addEventListener('click', fetchWebMcp);
   document.getElementById('log-clear-btn').addEventListener('click', () => {
@@ -1671,9 +3030,16 @@ _WATCH_HTML_TEMPLATE = r"""<!doctype html>
   window.__psyWatch = {
     setView: (v) => setView(v, false),
     setMode: (m) => setMode(m),
+    setAperture: (a) => { applyAperture(a, true); syncViewLayer(); },
+    setFinish: (f) => { applyFinish(f, true); syncViewLayer(); },
+    setPolarity: (pol) => { applyPolarity(pol, true); syncViewLayer(); },
     getState: () => ({
       view: state.view,
       mode: state.mode,
+      aperture: state.aperture,
+      finish: state.finish,
+      polarity: document.documentElement.dataset.polarity || 'light',
+      polarityOpt: state.polarityOpt,
       connected: state.connected,
       eventCount: state.events.length,
       webmcpCount: state.tools.length,
@@ -1686,6 +3052,9 @@ _WATCH_HTML_TEMPLATE = r"""<!doctype html>
     motionToggle.textContent = 'Resume motion';
   }
   const initView = new URLSearchParams(window.location.search).get('view') || 'viewport';
+  applyPolarity(state.polarityOpt, false);
+  applyFinish(state.finish, false);
+  applyAperture(state.aperture, false);
   renderTelemetry();
   renderTools();
   renderEvents();
@@ -1700,7 +3069,7 @@ _WATCH_HTML_TEMPLATE = r"""<!doctype html>
 
 
 def build_watch_html(cursor_ids: list[str], *, auth_required: bool = False) -> str:
-    """Render the self-contained, zero-innerHTML Hallmark Wayfind Swarmsight console for /watch."""
+    """Render the self-contained, zero-unsafe-sink Dual-Polarity Swarmsight console for /watch."""
     safe_ids = [str(cid) for cid in cursor_ids]
     boot = json.dumps({"cursors": safe_ids, "authRequired": bool(auth_required)}).replace("</", "<\\/")
     return _WATCH_HTML_TEMPLATE.replace("__PSY_BOOT_JSON__", boot)

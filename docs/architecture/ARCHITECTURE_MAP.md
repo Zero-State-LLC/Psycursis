@@ -50,7 +50,10 @@ Updated by the entropy-reduction refactor on branch `refactor/entropy-reduction`
 | **Browser-Beast (v8.4)** | `src/psycursis/auth_profiles.py` | 176 | Pure-stdlib `PBKDF2-HMAC-SHA256` + CTR + HMAC encrypted `AuthProfileStore` (redacted summaries). |
 | **Moat Widener (v8.6.0)** | `src/psycursis/webmcp.py` | 999 | W3C WebMCP bridge (`WEBMCP_BOOTSTRAP_JS`, discovery, invocation, in-page & normalized destructive policy gating, secret redaction). |
 | **Moat Widener (v8.6.0)** | `src/psycursis/smart_act.py` | 743 | Deterministic intent parser, DOM/WebMCP/`ActionCache` scorer, drift auto-heal, Visible Futures, and clean Rust SSIM visual critic. |
-| **Moat Widener (v8.6.0)** | `src/psycursis/watch_ui.py` | 1,706 | Zero-`innerHTML`, zero-CDN Swarmsight (`/watch`) HTML/JS (`Viewport`, `2D Map`, `3D Strata`, streaming `fetch()` Bearer SSE & blob frames). |
+| **Moat Widener (v8.6–v9.0)** | `src/psycursis/watch_ui.py` | 3,075 | Zero-`innerHTML`, zero-CDN Dual-Polarity 2035 Swarmsight (`/watch`) HTML/JS (`Day`/`Night`/`Auto`, `Aperture 0–3` × `Finish`, `#pr-cell` coherence alert, coupled cursor probe, `EXACT`/`MODEL`/`OPEN` pills, `LiveFrames` `?after=`/`X-Frame` + `"No live picture"` tab-loss recovery). |
+| **v9.0.0 Parity** | `src/psycursis/parcel_sightlines.py` | 524 | Pure leaf module: `ViewLayerConfig`, single-release `ParcelSeal`, `MitosisShard`, exhaustive `TrueingFailure` → `OverlayDirective`, `classify_evidence_tier`, seeded Sightlines scoring. |
+| **v9.0.0 Parity** | `src/psycursis/conformal_observability.py` | 290+ | Pure leaf module: split-conformal Sightlines, Loghub-3.0 `ActionReceipt` (`not_computable`), RAMP `check_cache_applicability`, AnchorOpt `should_intervene`, 3-way `TransferFailureKind`, 4-mode `InterferenceMode`, neutral-tap ripple. |
+| **v9.0.0 Parity** | `src/psycursis/native_math_ext.py` | 881 | Optional additive C-ABI bindings (`hasattr`-probed, ABI `800`) + pure-Python fallbacks for Kerr, Beltrami, `ReachabilityCone`, Coherence Ascent/PR, nematic dispersion, paired bootstrap CI, and Nyström `diag=0`. |
 | **Orchestration** | `src/psycursis/coord_cdp.py` | 1,132 | `CoordinatorCdpMixin`: CDP tabs, DOM, audits, contexts, vault, uploads, network mock/capture, self-healing locators, AX/annotator/baseline/profile/WebMCP hooks. |
 | **Orchestration** | `src/psycursis/coord_swarm.py` | 915 | `CoordinatorSwarmMixin`: Jev loops (honoring pause gate), fork/relay, closed-loop self-healing reflexes, DAGs (pause gate), memory. |
 | **Orchestration** | `src/psycursis/coord_fleet.py` | 334 | `CoordinatorFleetMixin`: `portal_teleport` (incl. chunked SHA-256 `file`), `mesh_dispatch`, `fleet_manage` (incl. `heal`). |
@@ -62,7 +65,7 @@ Updated by the entropy-reduction refactor on branch `refactor/entropy-reduction`
 | **Protocol** | `src/psycursis/mcp_catalog.py` | 148 | Leaf catalog: `_SUPPORTED_PROTOCOLS`, `_PROMPT_DEFINITIONS`, `_render_prompt`, `_RESOURCE_DEFINITIONS`, `_type_matches`. |
 | **Protocol** | `src/psycursis/ag_ui.py` | 702 | Zero-dep [AG-UI 1.0](https://github.com/ag-ui-protocol/ag-ui) (MIT, [schema v1.0](https://ag-ui.com/spec/1.0/schema.json)) SSE encoder/decoder, `EventBus` translator & inbound `AgUiVisualBridge` (`--watch-ag-ui`). |
 | **Protocol** | `src/psycursis/pawl_bridge.py` | 362 | Zero-dep [Pawl](https://github.com/Zero-State-LLC/pawl) (`pawl-gate`, Apache-2.0) `schema_version: 1` normalizer, `PawlReportWatcher` (`--watch-pawl`), and UI-QA JUnit/metrics exporter. |
-| **Protocol** | `src/psycursis/http_transport.py` | 986 | `StreamableHttpMcpServer` (`GET /`, `/watch`, `/health`, `/metrics`, `/events`, `/events?format=ag-ui`, `/events/recent`, `POST /ag-ui`, `POST /control/*`, `POST/DELETE /mcp`, Bearer-only auth on non-health routes). |
+| **Protocol** | `src/psycursis/http_transport.py` | 997 | `StreamableHttpMcpServer` (`GET /`, `/watch`, `/health`, `/metrics`, `/events`, `/events?format=ag-ui`, `/events/recent`, `POST /ag-ui`, `POST /control/*`, `POST/DELETE /mcp`, Bearer-only auth on non-health routes). |
 | **Harness & CLI** | `src/psycursis/cli_daemon.py` | 230 | Persistent local CLI daemon (`psycursis do <serve|status|snap|click|fill|annotate|extract|diff|webmcp|act|stop>`). |
 | **Harness & CLI** | `src/psycursis/harness.py` | 311 | `build_stdio_server_entry`, `render_client_config` (9 clients incl. `hermes-noca`), `detect_installed_harnesses`, `run_doctor` (imports `TOOL_PROFILES`/`filter_tools` one-way from `mcp_server`). |
 | **Harness & CLI** | `src/psycursis/cli.py` | 695 | `psycursis` CLI entrypoint (`--auto-connect`, `--serve-decks`, `--engine`, `do` subcommand, decomposed startup/cleanup helpers, delegates `build_mcp_config` to `harness.build_stdio_server_entry`). |
@@ -88,10 +91,10 @@ Updated by the entropy-reduction refactor on branch `refactor/entropy-reduction`
 
 ## Native Crates & Web Decks
 
-- `rust/psycursis-core/` (`lib.rs`, `main.rs`, `json.rs`, `net_engine.rs`) — zero external crates, `abi=800`, PNG scanlines, RFC 8259 JSON parser, bounded HTTP/WS/SSE server.
+- `rust/psycursis-core/` (`lib.rs`, `math_ext.rs`, `main.rs`, `json.rs`, `net_engine.rs`) — zero external crates, `abi=800` (with additive Kerr/Beltrami/coherence/bootstrap/Nyström exports), PNG scanlines, RFC 8259 JSON parser, bounded HTTP/WS/SSE server, `env!("CARGO_PKG_VERSION")` CLI version.
 - `rust/psycursis-overlay/` (`main.rs`) — zero external crates click-through overlay daemon.
-- `server.json` — Official MCP Registry descriptor (`io.github.Zero-State-LLC/psycursis`).
-- `.github/workflows/release.yml` — automated v8.6.0 release workflow (Node 24 actions + guarded PyPI OIDC publish job).
+- `server.json` — Official MCP Registry descriptor (`io.github.Zero-State-LLC/psycursis`, synced at `9.0.0`).
+- `.github/workflows/release.yml` — automated v9.0.0 release workflow (Node 24 actions + guarded PyPI OIDC publish job).
 - `src/psycursis/overlay/` (`01_governor.js`, `02_core.js`, `03_dom_api.js`, `10_effect_lens.js`, `11_effect_light.js`, `12_effect_ink.js`, `13_effect_mitosis.js`, `14_effect_futures.js`, `15_effect_ratchet.js`) — zero-dep modular WebGL2 overlay runtime (`ADR-002`, `ADR-003`).
 - `pawl.toml`, `.github/workflows/pawl.yml`, `pawl.baseline.json`, `PAWL_DEBT.md`, `examples/pawl_ui_qa_check.py` — Pawl ratchet CI gate and live UI-QA metric runner.
 - `examples/benchmark_suite.py` — stdlib-only reproducible Rust `abi=800` + headless Chromium speedup benchmark suite.

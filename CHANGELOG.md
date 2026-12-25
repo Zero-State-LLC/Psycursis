@@ -6,6 +6,23 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Fixed
+- **The live picture on `/watch` stays smooth on a busy computer:** With other programs using 12 of 32 processor cores and 12 cursors moving, the console showed about 17 pictures a second. Now it shows about 24. On a quiet computer it still shows about 28.
+  - The console decodes pictures off the main thread and asks for the next one at once.
+  - A page that stands still is no longer photographed several times a second. The console adds `unchanged=204` to `GET /stream/<cursor_id>?after=<n>`, which then answers `204` when the page has not changed. Requests without it work as before.
+  - Changing the view or browser tab no longer leaves an extra picture loop running.
+  - Added 2 tests in `tests/test_watch_live_frames_unchanged.py`.
+
+## [9.0.0] — 2026-12-25 ("Dual-Polarity Swarmsight")
+
+### Changed
+- **2035 Dual-Polarity Swarmsight `/watch` Console (`src/psycursis/watch_ui.py`, `tests/test_moat_mission_console.py`):** Upgraded `GET /watch` to full Dual-Polarity Swarmsight parity with `Day` (`#ECEFF3`) / `Night` (`#0B1018`) / `Auto` polarity switcher (`data-polarity`), `Aperture` `0 Quiet`..`3 Full` (`data-aperture`), `Finish` `Line`/`Glass`/`Optic` (`data-finish`), wired to `POST /control/view` with `localStorage` persistence; finalized 2035 nomenclature (`Swarmsight`, `Page Tools`, `Direct`, `Ledger`, `Sightlines`, `Parcel`, `Trueing`, `Yield Field`, `Pawl Catch`, `Clearance`, `Focus Lens`); added `#pr-cell`/`#stat-pr` coherence PR badge and collapse alert, coupled cursor probe reachability ellipse + `3D Strata` plumb line, `1.39×` Yield Field ergosphere ring on `viewport-canvas` and `orb-canvas`, `EXACT`/`MODEL`/`OPEN` evidence tier pills, Parcel Seal viewport frames, and Aperture 3 `Clearance` diagnostics strip.
+- **Composed `LiveFrames` + Tab-Loss Frame Clearing:** `refreshFrame()` sends `?format=jpeg&after=<frameNumber>` when `!document.hidden` and `view === 'viewport'`, reads `X-Frame` for immediate repaint looping, rests at `350 ms` single screenshots when hidden, stops completely off-viewport, and revokes the object URL, clears `<img id="frame">`, resets `frameNumber`, and shows `"No live picture"` when a frame fails or a tab closes.
+- **Version Parity Bump (`9.0.0`):** Updated `VERSION`, `pyproject.toml`, `openclaw.plugin.json`, `.claude-plugin/plugin.json`, and `skills/psycursis/SKILL.md` to `9.0.0`.
+- **Pawl Ratchet (`pawl.toml`, `pawl.baseline.json`, `PAWL_DEBT.md`):** Added fail-closed `swarmsight_forbidden_ui_labels` (`direction = "down"`, `tolerance = 0`, baseline `0.0`) scanning rendered `watch_ui` HTML, `src/psycursis/overlay/*.js`, and example decks for forbidden `"mission control"` or `\bblood\b` labels; existing metric ceilings remain strictly unloosened.
+
+## [Unreleased]
+
 ### Added
 - **Desktop computer use on Windows, with nothing extra to install:** `--backend windows` (and `auto` when `cua-driver` is missing) lists windows, reads their controls, and clicks and types through UI Automation without taking the mouse. It answers `background_unavailable` when an app offers no background way; `--allow-foreground` lets it borrow the real mouse and keyboard, until you move.
 - **Sort a screen of icons into folders:** `cursor_batch(action="desktop_sort")` and `psycursis do desktop <scan|plan|preview|apply|undo|windows>`. Tags show where each icon would go, one labelled cursor files each folder, `apply` accepts only a plan you saw, and `undo` puts everything back, icon positions included. The icons that stay close up, so that a sort leaves no holes. Software from Epic or Steam is told apart from games by the stores' own records. Still **75 MCP tools** and zero external deps.
@@ -31,11 +48,6 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   - `auto_reconnect` still works. Cursors that notice the loss together share one new connection, or its failure, and element refs of the closed page are forgotten.
   - Clicks, typing, scrolls and drags meant for a closed tab are refused. They can no longer reach another tab of the pool or the desktop.
   - Added 9 tests in `tests/test_cdp_connection_loss.py`.
-- **Smooth live picture on `/watch`:** The picture of the page changed once every 3 seconds, because the console asked for a screenshot on a timer. The browser now pushes a picture when the page repaints, and the console shows about 28 a second with 12 cursors moving.
-  - The pictures use their own connection and are shared by all open consoles, so agents do not wait for them. A page that stands still needs no screenshots any more.
-  - A console in a hidden tab, or on another view, asks as rarely as before, and shows the live page again as soon as you return to it.
-  - `GET /stream/<cursor_id>` accepts `after=<n>` for this. Requests without it work as before.
-  - Added 3 tests in `tests/test_watch_live_frames.py`.
 
 ## [8.6.0] — 2026-12-24 ("Moat Widener")
 

@@ -1,4 +1,4 @@
-//! Psycursis v8.6.0 ("Moat Widener") zero-dependency Rust native engine.
+//! Psycursis v9.0.0 ("Dual-Polarity Parity") zero-dependency Rust native engine.
 //!
 //! Exports a stable C ABI (`psy_abi_version() == 800`) loaded by Python `ctypes`:
 //! - `psy_plan_swarm_step`: Boids inter-cursor separation + Co-Op Shield deflection + lease clamping
@@ -14,7 +14,10 @@
 //! - `psy_png_pack_scanlines`: Native PNG scanline packer (prepends filter byte 0 per row)
 
 pub mod json;
+pub mod math_ext;
 pub mod net_engine;
+
+pub use math_ext::*;
 
 use std::collections::VecDeque;
 
@@ -167,21 +170,11 @@ pub fn plan_swarm_step_slice(
         nx += rx;
         ny += ry;
 
-        // Hard Co-Op Shield personal force-field deflection
-        if bubble_active {
-            let dx = nx - hx;
-            let dy = ny - hy;
-            let dist = (dx * dx + dy * dy).sqrt();
-            if dist < safe_r {
-                if dist < 1e-3 {
-                    nx = hx + safe_r;
-                    ny = hy;
-                } else {
-                    let s = safe_r / dist;
-                    nx = hx + dx * s;
-                    ny = hy + dy * s;
-                }
-            }
+        // Hard Co-Op Shield personal force-field deflection (Kerr ergosphere laminar routing)
+        if bubble_active && hr > 0.0 {
+            let (rx, ry) = kerr_laminar_deflect(nx, ny, c.tx, c.ty, hx, hy, safe_r, 0.9);
+            nx = rx;
+            ny = ry;
         }
 
         // Lease boundary clamping
@@ -1331,9 +1324,10 @@ pub unsafe extern "C" fn psy_roi_delta(
     psy_roi_delta_checked(a_ptr, needed, b_ptr, needed, w, h, rx, ry, rw, rh, out_ptr)
 }
 
-/// Flash & Hogan 5th-order minimum-jerk curved trajectory with optional Co-Op Human Bubble deflection.
+/// Flash & Hogan 5th-order minimum-jerk curved trajectory with optional Co-Op Human Bubble
+/// Kerr laminar deflection and optional `ReachabilityCone` velocity/acceleration bounds.
 #[allow(clippy::too_many_arguments)]
-pub fn smooth_trajectory_vec(
+pub fn smooth_trajectory_vec_constrained(
     x0: f64,
     y0: f64,
     x1: f64,
@@ -1343,6 +1337,7 @@ pub fn smooth_trajectory_vec(
     avoid_x: f64,
     avoid_y: f64,
     avoid_radius: f64,
+    cone: Option<&ReachabilityCone>,
 ) -> Vec<(f64, f64, f64)> {
     let n = steps.clamp(2, 512);
     let dx = x1 - x0;
@@ -1365,23 +1360,107 @@ pub fn smooth_trajectory_vec(
             py += perp_y * bow;
         }
         if avoid_radius > 0.0 && i > 0 && i + 1 < n {
+            let clear_r = avoid_radius + 1.5;
+            let (rx, ry) = kerr_laminar_deflect(px, py, x1, y1, avoid_x, avoid_y, clear_r, 0.9);
+            px = rx;
+            py = ry;
             let vx = px - avoid_x;
             let vy = py - avoid_y;
             let d = (vx * vx + vy * vy).sqrt();
-            if d < avoid_radius {
+            if d < clear_r {
                 let (nx, ny) = if d > 1e-6 {
                     (vx / d, vy / d)
                 } else {
                     (perp_x, perp_y)
                 };
-                let push = avoid_radius + 1.5;
-                px = avoid_x + nx * push;
-                py = avoid_y + ny * push;
+                px = avoid_x + nx * clear_r;
+                py = avoid_y + ny * clear_r;
             }
         }
         out.push((px, py, t));
     }
+    if let Some(c) = cone {
+        c.clamp_points(&mut out);
+    }
     out
+}
+
+/// Flash & Hogan 5th-order minimum-jerk curved trajectory with optional Co-Op Human Bubble deflection.
+#[allow(clippy::too_many_arguments)]
+pub fn smooth_trajectory_vec(
+    x0: f64,
+    y0: f64,
+    x1: f64,
+    y1: f64,
+    steps: usize,
+    curvature: f64,
+    avoid_x: f64,
+    avoid_y: f64,
+    avoid_radius: f64,
+) -> Vec<(f64, f64, f64)> {
+    smooth_trajectory_vec_constrained(
+        x0,
+        y0,
+        x1,
+        y1,
+        steps,
+        curvature,
+        avoid_x,
+        avoid_y,
+        avoid_radius,
+        None,
+    )
+}
+
+/// Additive FFI wrapper for `smooth_trajectory_vec_constrained`.
+///
+/// # Safety
+/// Caller must ensure `cone_ptr` is null or valid, and `out_xyt` has space for `out_cap * 3` `f64` values.
+#[no_mangle]
+#[allow(clippy::too_many_arguments)]
+pub unsafe extern "C" fn psy_smooth_trajectory_constrained(
+    x0: f64,
+    y0: f64,
+    x1: f64,
+    y1: f64,
+    steps: usize,
+    curvature: f64,
+    avoid_x: f64,
+    avoid_y: f64,
+    avoid_radius: f64,
+    cone_ptr: *const ReachabilityCone,
+    out_xyt: *mut f64,
+    out_cap: usize,
+) -> usize {
+    if out_xyt.is_null() || out_cap == 0 {
+        return 0;
+    }
+    let cone = if cone_ptr.is_null() {
+        None
+    } else {
+        Some(&*cone_ptr)
+    };
+    let pts = smooth_trajectory_vec_constrained(
+        x0,
+        y0,
+        x1,
+        y1,
+        steps,
+        curvature,
+        avoid_x,
+        avoid_y,
+        avoid_radius,
+        cone,
+    );
+    let count = pts.len().min(out_cap);
+    let dst = std::slice::from_raw_parts_mut(out_xyt, count * 3);
+    for (i, &(x, y, t)) in pts.iter().take(count).enumerate() {
+        let base = i * 3;
+        dst[base] = x;
+        dst[base + 1] = y;
+        dst[base + 2] = t;
+    }
+    count
 }
 
 /// FFI wrapper for `smooth_trajectory_vec`.

@@ -1,52 +1,47 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-polarity="dark" data-finish="glass">
 <head>
 <meta charset="utf-8" />
-<title>Psycursis — Trace Cinema &amp; Speculative Fork Studio</title>
+<title>Psycursis — Trace Loom &amp; Ghost Compare</title>
 <link rel="stylesheet" href="psycursis_chrome.css" />
 <style>
-  :root {
-    --panel: rgba(8,15,28,0.88);
-    --border: rgba(56,189,248,0.28);
-    --muted: #94a3b8;
-  }
   body {
     margin: 0;
     min-height: 100vh;
     display: flex;
     flex-direction: column;
-    background: var(--bg);
-    color: var(--text);
+    background: var(--psy-paper);
+    color: var(--psy-ink);
     font: 12px/1.38 system-ui, -apple-system, sans-serif;
     overflow-x: hidden;
   }
   body.drop-hover::after {
-    content: "Drop .jsonl or .json trace file to load into Flight Recorder";
+    content: "Drop .jsonl or .json trace file to load into Trace Loom";
     position: fixed;
     inset: 14px;
     z-index: 2147483647;
     display: flex;
     align-items: center;
     justify-content: center;
-    border: 2px dashed #22d3ee;
-    border-radius: 14px;
-    background: rgba(4, 10, 22, 0.92);
-    color: #f0f9ff;
+    border: 2px dashed var(--psy-cobalt);
+    border-radius: var(--psy-radius);
+    background: var(--psy-header-bg);
+    color: var(--psy-ink);
     font: 800 16px/1.4 system-ui, sans-serif;
     pointer-events: none;
   }
-  header { flex-wrap: nowrap; gap: 8px; padding: 7px 12px; background: rgba(6,13,26,0.92); }
-  header .psy-hdr-group { flex-shrink: 0; gap: 6px; }
+  header { flex-wrap: nowrap; gap: 8px; padding: 7px 12px; background: var(--psy-header-bg); }
+  header .psy-hdr-group { flex-shrink: 0; gap: 6px; display: inline-flex; align-items: center; }
   #source-pill { max-width: 132px; overflow: hidden; text-overflow: ellipsis; display: inline-block; }
-  @media (max-width: 1040px) {
+  @media (max-width: 1180px) {
     header { flex-wrap: wrap; }
     .psy-hdr-group { flex-wrap: wrap; }
   }
   button.btn, a.btn, select.btn {
-    background: rgba(18,30,52,0.9);
-    color: var(--text);
-    border: 1px solid rgba(56,189,248,0.34);
-    border-radius: 6px;
+    background: var(--psy-btn-bg);
+    color: var(--psy-ink);
+    border: var(--psy-rule-w) solid var(--psy-rule);
+    border-radius: var(--psy-radius);
     min-height: 26px;
     min-width: 26px;
     display: inline-flex;
@@ -60,52 +55,50 @@
     white-space: nowrap;
   }
   button.btn:hover, a.btn:hover, select.btn:hover {
-    border-color: var(--accent);
-    box-shadow: 0 0 12px rgba(34,211,238,0.25);
+    border-color: var(--psy-cobalt);
   }
   button.btn:disabled { opacity: 0.48; cursor: not-allowed; }
   button.btn.primary {
-    background-color: #0369a1;
-    background-image: linear-gradient(135deg, #0369a1, #0e7490);
-    border-color: #67e8f9;
-    color: #fff;
+    background: var(--psy-cobalt-fill);
+    border-color: var(--psy-cobalt);
+    color: #ffffff;
   }
   button.btn.success {
-    background-color: #047857;
-    background-image: linear-gradient(135deg, #047857, #0f766e);
-    border-color: #6ee7b7;
-    color: #fff;
+    background: var(--psy-emerald-fill);
+    border-color: var(--psy-emerald);
+    color: #ffffff;
   }
   button.btn.psy-v2-active, button.btn.psy-overdrive-active {
-    background-color: #0e7490;
-    border-color: #67e8f9;
-    color: #f0f9ff;
+    background: var(--psy-cobalt-fill);
+    border-color: var(--psy-cobalt);
+    color: #ffffff;
   }
   .pill {
     display: inline-flex;
     align-items: center;
     gap: 4px;
-    padding: 4px 9px;
-    border-radius: 999px;
-    background: rgba(12,22,40,0.92);
-    border: 1px solid rgba(56,189,248,0.28);
-    color: #e2e8f0;
+    padding: 4px 8px;
+    border-radius: var(--psy-radius);
+    background: var(--psy-pill-bg);
+    border: var(--psy-rule-w) solid var(--psy-rule);
+    color: var(--psy-ink);
     font: 700 10.5px/1.2 ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-variant-numeric: tabular-nums;
     white-space: nowrap;
   }
-  .pill.warn { border-color: #f59e0b; color: #fde68a; background: rgba(120,53,15,0.65); }
-  .pill.pass { border-color: #10b981; color: #a7f3d0; background: rgba(6,78,59,0.6); }
-  .pill.info { border-color: #22d3ee; color: #a5f3fc; background: rgba(8,51,68,0.7); }
+  .pill.warn { border-color: var(--psy-amber); color: var(--psy-amber); }
+  .pill.pass { border-color: var(--psy-emerald); color: var(--psy-emerald); }
+  .pill.info { border-color: var(--psy-cobalt); color: var(--psy-cobalt); }
 
   main { flex: 1; display: flex; flex-direction: column; gap: 10px; padding: 10px 14px; }
   .section-box {
-    border-radius: 10px;
+    border-radius: var(--psy-radius);
     padding: 10px 12px;
     display: flex;
     flex-direction: column;
     gap: 8px;
     background: var(--panel);
-    border: 1px solid var(--border);
+    border: var(--psy-frame-w) solid var(--psy-rule);
   }
   .sec-head {
     display: flex;
@@ -113,9 +106,10 @@
     align-items: center;
     flex-wrap: wrap;
     gap: 8px;
-    font: 700 11px/1.25 ui-monospace, SFMono-Regular, Menlo, monospace;
-    letter-spacing: 0.04em;
-    color: #67e8f9;
+    font: 700 10.5px/1.25 ui-monospace, SFMono-Regular, Menlo, monospace;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--psy-cobalt);
   }
   .kpi-strip { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
 
@@ -134,46 +128,46 @@
     top: 0;
     width: 3px;
     height: 100%;
-    border-radius: 2px;
+    border-radius: 1px;
     transform: translateX(-50%);
-    opacity: 0.85;
+    opacity: 0.9;
   }
-  .tick-mark.esc { background: #f59e0b; }
-  .tick-mark.cp { background: #22d3ee; height: 70%; top: 15%; }
-  #scrubber { position: relative; z-index: 2; width: 100%; accent-color: #22d3ee; cursor: pointer; }
+  .tick-mark.esc { background: var(--psy-amber); }
+  .tick-mark.cp { background: var(--psy-teal); height: 70%; top: 15%; }
+  #scrubber { position: relative; z-index: 2; width: 100%; accent-color: var(--psy-cobalt); cursor: pointer; }
 
   .esc-chips { display: flex; gap: 6px; flex-wrap: wrap; }
   .esc-chips:empty { display: none; }
   .chip {
-    background: rgba(120,53,15,0.88);
-    border: 1px solid #f59e0b;
-    color: #fef3c7;
+    background: var(--psy-surface-alt);
+    border: var(--psy-rule-w) solid var(--psy-amber);
+    color: var(--psy-amber);
     min-height: 24px;
     display: inline-flex;
     align-items: center;
     gap: 4px;
-    border-radius: 999px;
-    padding: 3px 10px;
+    border-radius: var(--psy-radius);
+    padding: 3px 9px;
     font: 700 10.5px/1.1 ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-variant-numeric: tabular-nums;
     cursor: pointer;
   }
   .chip.cp {
-    background: rgba(8,51,68,0.9);
-    border-color: #22d3ee;
-    color: #cffafe;
+    border-color: var(--psy-teal);
+    color: var(--psy-teal);
   }
   .chip.filter {
-    background: rgba(18,30,52,0.9);
-    border-color: rgba(56,189,248,0.34);
-    color: #e2e8f0;
+    background: var(--psy-btn-bg);
+    border-color: var(--psy-rule);
+    color: var(--psy-ink);
   }
   .chip.filter.active {
-    background: #0369a1;
-    border-color: #7dd3fc;
-    color: #fff;
+    background: var(--psy-cobalt-fill);
+    border-color: var(--psy-cobalt);
+    color: #ffffff;
   }
 
-  /* 3-column Flight Recorder Studio */
+  /* 3-column Trace Loom Studio */
   .studio-grid {
     display: grid;
     grid-template-columns: 1.35fr 1fr 1.05fr;
@@ -188,9 +182,9 @@
     .studio-grid { grid-template-columns: 1fr; }
   }
   .pane-card {
-    background: rgba(4,9,20,0.86);
-    border: 1px solid rgba(56,189,248,0.24);
-    border-radius: 8px;
+    background: var(--psy-surface);
+    border: var(--psy-rule-w) solid var(--psy-rule);
+    border-radius: var(--psy-radius);
     padding: 8px 10px;
     display: flex;
     flex-direction: column;
@@ -201,9 +195,9 @@
     position: relative;
     flex: 1;
     min-height: 250px;
-    border-radius: 7px;
-    background: #030712;
-    border: 1px solid rgba(34,211,238,0.24);
+    border-radius: var(--psy-radius);
+    background: var(--psy-stage-bg);
+    border: var(--psy-rule-w) solid var(--psy-rule);
     overflow: hidden;
   }
   #stage-canvas, #stage-canvas-3d { width: 100%; height: 100%; display: block; }
@@ -215,7 +209,7 @@
     gap: 10px;
     flex-wrap: wrap;
     font: 600 10px/1.2 ui-monospace, SFMono-Regular, Menlo, monospace;
-    color: #cbd5e1;
+    color: var(--psy-ink-muted);
   }
   .event-feed {
     flex: 1;
@@ -229,44 +223,44 @@
   .ev-row {
     width: 100%;
     text-align: left;
-    background: rgba(12,22,40,0.82);
-    border: 1px solid rgba(56,189,248,0.18);
-    border-radius: 6px;
+    background: var(--psy-surface-alt);
+    border: var(--psy-rule-w) solid var(--psy-rule);
+    border-radius: var(--psy-radius);
     min-height: 28px;
     padding: 5px 8px;
-    color: #e6f4ff;
+    color: var(--psy-ink);
     font: 600 10.5px/1.25 ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-variant-numeric: tabular-nums;
     display: grid;
     grid-template-columns: 26px 44px 1fr 44px 36px;
     gap: 6px;
     align-items: center;
     cursor: pointer;
   }
-  .ev-row:hover { border-color: #22d3ee; background: rgba(18,34,60,0.92); }
+  .ev-row:hover { border-color: var(--psy-cobalt); }
   .ev-row.active {
-    border-color: #22d3ee;
-    background: rgba(8,51,68,0.88);
-    box-shadow: inset 3px 0 0 #22d3ee;
+    border-color: var(--psy-cobalt);
+    box-shadow: inset 3px 0 0 var(--psy-cobalt);
   }
-  .ev-row.esc { border-color: rgba(245,158,11,0.55); background: rgba(69,26,3,0.45); }
-  .ev-row.esc.active { border-color: #fbbf24; box-shadow: inset 3px 0 0 #f59e0b; }
+  .ev-row.esc { border-color: var(--psy-amber); }
+  .ev-row.esc.active { border-color: var(--psy-amber); box-shadow: inset 3px 0 0 var(--psy-amber); }
   .ev-row .act-txt { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .ev-row .lat-txt { color: #cbd5e1; text-align: right; }
-  .ev-row .cnf-txt { color: #6ee7b7; text-align: right; }
-  .ev-row.esc .cnf-txt { color: #fde68a; }
+  .ev-row .lat-txt { color: var(--psy-ink-muted); text-align: right; }
+  .ev-row .cnf-txt { color: var(--psy-emerald); text-align: right; }
+  .ev-row.esc .cnf-txt { color: var(--psy-amber); }
 
-  .prob-row { display: flex; align-items: center; gap: 8px; font: 600 11px/1.2 ui-monospace, monospace; margin-bottom: 6px; color: #e2e8f0; }
+  .prob-row { display: flex; align-items: center; gap: 8px; font: 600 11px/1.2 ui-monospace, monospace; font-variant-numeric: tabular-nums; margin-bottom: 6px; color: var(--psy-ink); }
   .prob-name { width: 108px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .prob-track { flex: 1; height: 10px; border-radius: 999px; background: #0f172a; overflow: hidden; border: 1px solid rgba(56,189,248,0.16); }
-  .prob-fill { height: 100%; background: linear-gradient(90deg, #0ea5e9, #10b981); }
-  .prob-fill.esc { background: linear-gradient(90deg, #f59e0b, #f43f5e); }
+  .prob-track { flex: 1; height: 10px; border-radius: var(--psy-radius); background: var(--psy-surface-alt); overflow: hidden; border: var(--psy-rule-w) solid var(--psy-rule); }
+  .prob-fill { height: 100%; background: var(--psy-cobalt); }
+  .prob-fill.esc { background: var(--psy-amber); }
   .json-box {
     margin: 0;
     padding: 8px;
-    border-radius: 6px;
-    background: #020617;
-    border: 1px solid rgba(56,189,248,0.2);
-    color: #cbd5e1;
+    border-radius: var(--psy-radius);
+    background: var(--psy-code-bg);
+    border: var(--psy-rule-w) solid var(--psy-rule);
+    color: var(--psy-ink);
     font: 600 10.5px/1.38 ui-monospace, SFMono-Regular, Menlo, monospace;
     max-height: 112px;
     overflow: auto;
@@ -274,42 +268,41 @@
     word-break: break-word;
   }
 
-  /* Causal 6-Way Speculative Fork Arena */
+  /* Causal 6-Way Sightlines Arena */
   .fork-grid { display: grid; grid-template-columns: repeat(6, 1fr); gap: 8px; }
   @media (max-width: 1080px) { .fork-grid { grid-template-columns: repeat(3, 1fr); } }
   @media (max-width: 640px) { .fork-grid { grid-template-columns: repeat(2, 1fr); } }
   .branch {
-    border: 1px solid rgba(56,189,248,0.26);
-    border-radius: 8px;
+    border: var(--psy-rule-w) solid var(--psy-rule);
+    border-radius: var(--psy-radius);
     padding: 8px;
-    background: rgba(4,9,20,0.88);
+    background: var(--psy-surface);
     display: flex;
     flex-direction: column;
     gap: 5px;
     transition: border-color .2s, background .2s, opacity .2s, transform .2s;
   }
   .branch.winner {
-    border-color: #10b981;
-    background: rgba(6,78,59,0.42);
-    box-shadow: 0 0 22px rgba(16,185,129,0.4);
+    border-color: var(--psy-emerald);
+    box-shadow: inset 0 2px 0 var(--psy-emerald);
     transform: translateY(-2px);
   }
-  .branch.cancelled { opacity: 0.56; border-color: rgba(148,163,184,0.3); }
-  .b-title { font: 700 10.5px/1.2 ui-monospace, monospace; color: #f0f9ff; display: flex; justify-content: space-between; }
-  .b-name { font: 600 10.5px/1.25 system-ui, sans-serif; color: #bae6fd; min-height: 26px; }
-  .b-bar { height: 7px; border-radius: 999px; background: #0f172a; overflow: hidden; }
-  .b-fill { height: 100%; width: 0%; background: linear-gradient(90deg, #22d3ee, #818cf8); transition: width 0.08s linear; }
-  .branch.winner .b-fill { background: linear-gradient(90deg, #10b981, #34d399); }
-  .branch.cancelled .b-fill { background: #475569; }
-  .b-status { font: 700 10px/1.2 ui-monospace, monospace; color: #cbd5e1; }
-  .branch.winner .b-status { color: #6ee7b7; }
+  .branch.cancelled { opacity: 0.56; }
+  .b-title { font: 700 10.5px/1.2 ui-monospace, monospace; font-variant-numeric: tabular-nums; color: var(--psy-ink); display: flex; justify-content: space-between; }
+  .b-name { font: 600 10.5px/1.25 system-ui, sans-serif; color: var(--psy-ink-muted); min-height: 26px; }
+  .b-bar { height: 7px; border-radius: var(--psy-radius); background: var(--psy-surface-alt); overflow: hidden; border: var(--psy-rule-w) solid var(--psy-rule); }
+  .b-fill { height: 100%; width: 0%; background: var(--psy-cobalt); transition: width 0.08s linear; }
+  .branch.winner .b-fill { background: var(--psy-emerald); }
+  .branch.cancelled .b-fill { background: var(--psy-ink-muted); }
+  .b-status { font: 700 10px/1.2 ui-monospace, monospace; font-variant-numeric: tabular-nums; color: var(--psy-ink-muted); }
+  .branch.winner .b-status { color: var(--psy-emerald); }
 
   footer {
     padding: 7px 14px;
-    background: rgba(6,13,26,0.9);
-    border-top: 1px solid rgba(34,211,238,0.24);
+    background: var(--psy-header-bg);
+    border-top: var(--psy-rule-w) solid var(--psy-rule);
     font: 600 11px/1.3 ui-monospace, SFMono-Regular, Menlo, monospace;
-    color: #67e8f9;
+    color: var(--psy-ink);
     display: flex;
     justify-content: space-between;
     align-items: center;
@@ -321,11 +314,11 @@
 <body>
 <header>
   <div class="psy-hdr-group">
-    <span class="brand">PSYCURSIS <span>v8.6.0</span></span>
+    <span class="brand">PSYCURSIS <span>v9.0.0</span></span>
     <nav class="psy-nav-tabs" aria-label="Psycursis decks">
       <a href="obstacle_course.html">Obstacle Deck</a>
       <a href="swarm_playground.html">Playground &amp; Art</a>
-      <a href="trace_cinema.html" class="active">Trace Cinema</a>
+      <a href="trace_cinema.html" class="active">Trace Loom</a>
     </nav>
   </div>
   <div class="psy-hdr-group">
@@ -341,6 +334,15 @@
     <button class="btn success" id="btn-compile-playbook">⚡ Playbook</button>
   </div>
   <div class="psy-hdr-group">
+    <div class="psy-seg" role="group" aria-label="Polarity">
+      <button type="button" data-set-polarity="light" aria-pressed="false">Day</button>
+      <button type="button" data-set-polarity="dark" class="active" aria-pressed="true">Night</button>
+    </div>
+    <div class="psy-seg" role="group" aria-label="Finish">
+      <button type="button" data-set-finish="line" aria-pressed="false">Line</button>
+      <button type="button" data-set-finish="glass" class="active" aria-pressed="true">Glass</button>
+      <button type="button" data-set-finish="optic" aria-pressed="false">Optic</button>
+    </div>
     <span class="pill" id="source-pill">Source: Sample</span>
     <button class="psy-icon-btn" id="btn-drawer" aria-expanded="false" aria-controls="psy-drawer">⚙ Controls</button>
     <button class="psy-icon-btn" id="btn-sfx" title="Toggle WebAudio SFX" aria-label="Toggle WebAudio SFX">🔊</button>
@@ -350,14 +352,14 @@
 
 <aside class="psy-drawer" id="psy-drawer" aria-label="Controls Drawer">
   <div class="drawer-head">
-    <span>⚙ Flight Recorder Controls</span>
+    <span>⚙ Trace Loom Controls</span>
     <button class="drawer-close" id="drawer-close" aria-label="Close Controls">✕</button>
   </div>
   <div class="drawer-sec">
     <div class="drawer-sec-title">Analysis Overlays</div>
     <div class="drawer-grid">
       <button class="btn" id="btn-heatmap">🔥 Heatmap</button>
-      <button class="btn" id="btn-ghost-diff">👻 Ghost Diff</button>
+      <button class="btn" id="btn-ghost-diff">👻 Ghost Compare</button>
       <button class="btn" id="btn-psy">🌀 Psycursis</button>
       <button class="btn" id="btn-a11y">♿ A11y Radar</button>
     </div>
@@ -365,23 +367,28 @@
   <div class="drawer-sec">
     <div class="drawer-sec-title">Live Sources &amp; State</div>
     <div class="drawer-grid">
-      <button class="btn" id="btn-pull-mcp" style="grid-column:1 / span 2;">📡 Pull Live MCP (:8790)</button>
-      <button class="btn" id="btn-load-ghost">📂 Load Ghost Diff</button>
+      <button class="btn" id="btn-pull-mcp" style="grid-column:1 / span 2;">📡 Pull Live Swarmsight (:8790)</button>
+      <button class="btn" id="btn-load-ghost">📂 Load Ghost Compare</button>
       <button class="btn" id="btn-export-bundle">📦 Export Bundle</button>
       <button class="btn" id="btn-load-sample">Load Sample</button>
       <button class="btn" id="btn-clear-cp">Clear Orbs</button>
     </div>
-    <input type="file" id="file-ghost-trace" accept=".jsonl,.json,.txt" style="display:none;" aria-label="Upload base branch trace for Ghost Diff" />
+    <input type="file" id="file-ghost-trace" accept=".jsonl,.json,.txt" style="display:none;" aria-label="Upload base branch trace for Ghost Compare" />
     <div class="row" style="margin-top:6px;">
       <input type="url" class="btn" id="input-ag-ui-url" value="http://127.0.0.1:8790/events?format=ag-ui" aria-label="AG-UI 1.0 SSE stream URL" style="flex:1;min-width:120px;text-align:left;cursor:text;" />
       <button class="btn" id="btn-ag-ui-connect">⚡ AG-UI</button>
     </div>
   </div>
   <div class="drawer-sec">
-    <div class="drawer-sec-title">Live Swarmsight (:8790)</div>
+    <div class="drawer-sec-title">Relay Bridge · Swarmsight (:8790)</div>
+    <div class="row" style="margin-bottom:6px;">
+      <span class="psy-node-chip"><span class="dot"></span>NODE-01</span>
+      <span class="psy-node-chip"><span class="dot"></span>NODE-02</span>
+      <span class="psy-node-chip"><span class="dot"></span>NODE-03</span>
+    </div>
     <div class="drawer-grid">
       <button class="btn" id="btn-mc-pause">⏸ Pause Swarm</button>
-      <button class="btn" id="btn-mc-approve-esc">✅ Approve ESC</button>
+      <button class="btn" id="btn-mc-approve-esc">✅ Approve Pawl Catch</button>
     </div>
     <div class="row" style="margin-top:6px;">
       <select class="btn" id="sel-stream-cursor" aria-label="Select live stream cursor" style="flex:1;">
@@ -396,9 +403,9 @@
       </select>
       <button class="btn" id="btn-stream-watch">📺 Watch</button>
     </div>
-    <div id="stream-preview-box" style="margin-top:6px;height:112px;border-radius:6px;background:#020617;border:1px solid rgba(56,189,248,0.22);display:flex;align-items:center;justify-content:center;overflow:hidden;position:relative;">
+    <div id="stream-preview-box" style="margin-top:6px;height:112px;border-radius:var(--psy-radius);background:var(--psy-code-bg);border:var(--psy-rule-w) solid var(--psy-rule);display:flex;align-items:center;justify-content:center;overflow:hidden;position:relative;">
       <img id="stream-preview-img" alt="Live cursor tab stream preview" style="display:none;width:100%;height:100%;object-fit:contain;" />
-      <span id="stream-preview-status" style="font:600 10px/1.3 ui-monospace,SFMono-Regular,Menlo,monospace;color:#94a3b8;padding:0 8px;text-align:center;">Stream idle (:8790/stream/c1)</span>
+      <span id="stream-preview-status" style="font:600 10px/1.3 ui-monospace,SFMono-Regular,Menlo,monospace;color:var(--psy-ink-muted);padding:0 8px;text-align:center;">Stream idle (:8790/stream/c1)</span>
     </div>
   </div>
   <div class="drawer-hint">
@@ -410,14 +417,14 @@
   <!-- Top: Annotated Scrubber & KPI Strip -->
   <section class="section-box psy-glass">
     <div class="sec-head">
-      <span>TIME-TRAVEL FLIGHT RECORDER · SCRUB, DIFF &amp; REPLAY</span>
+      <span>TRACE LOOM · SCRUB, GHOST COMPARE &amp; REPLAY</span>
       <div class="kpi-strip">
         <span class="pill" id="frame-readout">Frame 0 / 0</span>
         <span class="pill" id="kpi-acted">Acted: 0</span>
         <span class="pill warn" id="kpi-esc">ESC: 0</span>
         <span class="pill" id="kpi-lat">Avg: — ms</span>
         <span class="pill info" id="kpi-conf">Conf: —%</span>
-        <span class="pill pass" id="ghost-verdict" style="display:none;">GHOST DIFF</span>
+        <span class="pill pass" id="ghost-verdict" style="display:none;">GHOST COMPARE</span>
       </div>
     </div>
     <div class="row">
@@ -445,24 +452,24 @@
       <!-- Col 1: Spatial Flight Map / 3D Space-Time Sculpture -->
       <div class="pane-card">
         <div class="sec-head">
-          <span>SPATIAL FLIGHT MAP · 3D SPACE-TIME</span>
+          <span>TRACE LOOM · 4D BRAID (X, Y, TIME)</span>
           <span class="view-toggle-group">
-            <span id="map-overlay-state" style="color:#cbd5e1;">3D</span>
+            <span id="map-overlay-state" style="color:var(--psy-ink-muted);">3D</span>
             <button type="button" class="chip filter" id="btn-view-2d" aria-label="Switch spatial map to 2D view">2D</button>
-            <button type="button" class="chip filter active" id="btn-view-3d" aria-label="Switch spatial map to 3D space-time sculpture">3D</button>
+            <button type="button" class="chip filter active" id="btn-view-3d" aria-label="Switch spatial map to 3D Trace Loom">3D</button>
             <button type="button" class="chip filter" id="btn-reset-cam" aria-label="Reset 3D camera orbit and zoom">↺ Reset</button>
           </span>
         </div>
         <div id="stage-map">
           <canvas id="stage-canvas" aria-label="Spatial multi-cursor 2D trajectory map" style="display:none;"></canvas>
-          <canvas id="stage-canvas-3d" tabindex="0" aria-label="Orbitable 3D space-time trace sculpture; drag to orbit, scroll to zoom"></canvas>
+          <canvas id="stage-canvas-3d" tabindex="0" aria-label="Orbitable 3D Trace Loom sculpture; drag to orbit, scroll to zoom"></canvas>
         </div>
         <div class="map-legend">
-          <span style="color:#6ee7b7;">● Acted</span>
-          <span style="color:#fde68a;">⚠ ESC Guardrail</span>
-          <span style="color:#67e8f9;">◆ Checkpoint</span>
-          <span style="color:#94a3b8;">--- Ghost</span>
-          <span style="color:#bae6fd;">Drag: Orbit · Wheel: Zoom</span>
+          <span style="color:var(--psy-emerald);">● Acted</span>
+          <span style="color:var(--psy-amber);">⚠ Pawl Catch</span>
+          <span style="color:var(--psy-teal);">◆ Checkpoint</span>
+          <span style="color:var(--psy-ink-muted);">--- Ghost Compare</span>
+          <span style="color:var(--psy-cobalt);">Relay: NODE-01/02/03</span>
         </div>
       </div>
 
@@ -479,14 +486,14 @@
         <div class="event-feed" id="event-feed" role="listbox" aria-label="Trace events"></div>
       </div>
 
-      <!-- Col 3: Jev Decision & Payload Inspector -->
+      <!-- Col 3: Decision & Payload Inspector -->
       <div class="pane-card studio-inspector">
         <div class="sec-head">
-          <span>JEV DECISION INSPECTOR</span>
+          <span>SIGHTLINES INSPECTOR</span>
           <span id="ev-state" class="pill pass">ACTED</span>
         </div>
-        <div id="ev-meta" style="font:700 11.5px/1.3 ui-monospace,monospace;color:#f0f9ff;">Select or scrub any frame.</div>
-        <div id="ev-detail" style="font:600 10.5px/1.3 ui-monospace,monospace;color:#94a3b8;">Pane · Latency · Coordinates</div>
+        <div id="ev-meta" style="font:700 11.5px/1.3 ui-monospace,monospace;color:var(--psy-ink);">Select or scrub any frame.</div>
+        <div id="ev-detail" style="font:600 10.5px/1.3 ui-monospace,monospace;color:var(--psy-ink-muted);">Pane · Latency · Coordinates</div>
         <div id="prob-bars"></div>
         <div class="sec-head" style="margin-top:2px;">
           <span>REDACTED EVENT PAYLOAD</span>
@@ -497,12 +504,12 @@
     </div>
   </section>
 
-  <!-- Bottom: Causal 6-Way Speculative Fork Arena -->
+  <!-- Bottom: Causal 6-Way Sightlines Arena -->
   <section class="section-box psy-glass">
     <div class="sec-head">
-      <span id="fork-head">SPECULATIVE BEAM SEARCH · FORKING CURRENT FRAME</span>
+      <span id="fork-head">SIGHTLINES · FORKING CURRENT FRAME</span>
       <span class="row" style="gap:8px;">
-        <span id="fork-summary" style="color:#e2e8f0;">Pick any frame (especially ⚠ ESC) and race 6 recovery strategies</span>
+        <span id="fork-summary" style="color:var(--psy-ink);">Pick any frame (especially ⚠ Pawl Catch) and race 6 recovery strategies</span>
         <button class="btn success" id="btn-apply-winner" disabled>✓ Apply Winner to Timeline</button>
       </span>
     </div>
@@ -511,8 +518,8 @@
 </main>
 
 <footer>
-  <span id="cinema-log">Trace Cinema ready. Drop any .jsonl trace or click ▶ Play.</span>
-  <span style="color:#94a3b8;">Zero-innerHTML XSS-safe · 100% client-side</span>
+  <span id="cinema-log">Trace Loom ready. Drop any .jsonl trace or click ▶ Play.</span>
+  <span style="color:var(--psy-ink-muted);">Swarmsight · Safe DOM · 100% client-side</span>
 </footer>
 
 <script src="psycursis_fx.js"></script>
@@ -846,11 +853,15 @@
     );
   }
 
+  const isLightPolarity = () => document.documentElement.getAttribute('data-polarity') === 'light';
+
   function drawSpaceTime3dWebGL(idx, dpr) {
     const gl = gl3d;
+    const light = isLightPolarity();
     const w = stageCanvas3d.width, h = stageCanvas3d.height;
     gl.viewport(0, 0, w, h);
-    gl.clearColor(0.012, 0.027, 0.071, 1.0);
+    if (light) gl.clearColor(0.973, 0.980, 0.988, 1.0);
+    else gl.clearColor(0.043, 0.063, 0.094, 1.0);
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
     gl.enable(gl.BLEND);
     gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
@@ -1028,7 +1039,8 @@
     const w = stageCanvas3d.width / dpr;
     const h = stageCanvas3d.height / dpr;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    ctx.fillStyle = '#030712';
+    const light = isLightPolarity();
+    ctx.fillStyle = light ? '#f8fafc' : '#0b1018';
     ctx.fillRect(0, 0, w, h);
 
     const { mvp } = buildMvp(cam3d.yaw, cam3d.pitch, cam3d.dist, w / Math.max(1, h));
@@ -1233,12 +1245,13 @@
     const ctx = stageCtx;
     ctx.clearRect(0, 0, w, h);
 
-    // Subtle dark gradient backdrop
-    ctx.fillStyle = '#030712';
+    // Dual-polarity backdrop
+    const light = isLightPolarity();
+    ctx.fillStyle = light ? '#f8fafc' : '#0b1018';
     ctx.fillRect(0, 0, w, h);
 
     // Coordinate grid
-    ctx.strokeStyle = 'rgba(34,211,238,0.08)';
+    ctx.strokeStyle = light ? 'rgba(13,21,32,0.08)' : 'rgba(46,116,255,0.10)';
     ctx.lineWidth = 1;
     for (let gx = 32; gx < w; gx += 32) {
       ctx.beginPath(); ctx.moveTo(gx, 0); ctx.lineTo(gx, h); ctx.stroke();
@@ -1250,11 +1263,11 @@
     // 2x3 Pane wireframe labels
     ctx.font = '700 9.5px ui-monospace, SFMono-Regular, Menlo, monospace';
     PANES.forEach((p) => {
-      ctx.strokeStyle = 'rgba(56,189,248,0.22)';
-      ctx.fillStyle = 'rgba(11,19,34,0.42)';
+      ctx.strokeStyle = light ? 'rgba(13,21,32,0.22)' : 'rgba(232,238,247,0.20)';
+      ctx.fillStyle = light ? 'rgba(255,255,255,0.72)' : 'rgba(18,25,38,0.52)';
       ctx.fillRect(p.x * w, p.y * h, p.w * w, p.h * h);
       ctx.strokeRect(p.x * w, p.y * h, p.w * w, p.h * h);
-      ctx.fillStyle = 'rgba(148,163,184,0.75)';
+      ctx.fillStyle = light ? 'rgba(74,85,104,0.85)' : 'rgba(143,160,184,0.80)';
       ctx.fillText(p.label, p.x * w + 6, p.y * h + 13);
     });
 
@@ -1390,13 +1403,13 @@
         if (ly < 6) ly = cur.y * h + 16;
         lx = Math.max(6, Math.min(w - tw - 6, lx));
         ly = Math.max(6, Math.min(h - th - 6, ly));
-        const col = cur.status === 'escalated' ? '#f59e0b' : '#22d3ee';
-        ctx.fillStyle = 'rgba(4,10,22,0.94)';
+        const col = cur.status === 'escalated' ? (light ? '#d97706' : '#f59e0b') : (light ? '#1b5cff' : '#2e74ff');
+        ctx.fillStyle = light ? 'rgba(255,255,255,0.96)' : 'rgba(11,16,24,0.92)';
         ctx.strokeStyle = col;
         ctx.lineWidth = 1.4;
         ctx.fillRect(lx, ly, tw, th);
         ctx.strokeRect(lx, ly, tw, th);
-        ctx.fillStyle = '#f0f9ff';
+        ctx.fillStyle = light ? '#0d1520' : '#e8eef7';
         ctx.textBaseline = 'middle';
         ctx.fillText(label, lx + 7, ly + th * 0.5, tw - 14);
       }
@@ -1441,7 +1454,7 @@
       const sign = dLat >= 0 ? '+' : '';
       verdictEl.style.display = 'inline-flex';
       verdictEl.className = dEsc > 0 ? 'pill warn' : 'pill pass';
-      verdictEl.textContent = `GHOST: ${sign}${dLat}ms · ${dEsc === 0 ? '0 ESC delta' : `${dEsc > 0 ? '+' : ''}${dEsc} ESC`}`;
+      verdictEl.textContent = `GHOST COMPARE: ${sign}${dLat}ms · ${dEsc === 0 ? '0 ESC delta' : `${dEsc > 0 ? '+' : ''}${dEsc} ESC`}`;
     } else {
       verdictEl.style.display = 'none';
     }
@@ -1497,7 +1510,7 @@
     document.getElementById('ev-detail').textContent =
       `pane=${ev.pane} · latency=${ev.latency_ms}ms · conf=${Math.round(ev.conf * 100)}% · (${ev.x.toFixed(2)}, ${ev.y.toFixed(2)})`;
     document.getElementById('fork-head').textContent =
-      `SPECULATIVE BEAM SEARCH · FORKING FRAME #${currentIdx + 1} (${ev.action} · ${ev.status.toUpperCase()})`;
+      `SIGHTLINES · FORKING FRAME #${currentIdx + 1} (${ev.action} · ${ev.status.toUpperCase()})`;
 
     // XSS-safe probability bars via DOM API
     probBarsEl.replaceChildren();
@@ -1783,7 +1796,7 @@
     if (!bundle || typeof bundle !== 'object') return { ok: false, reason: 'invalid_bundle' };
     const cand = Array.isArray(bundle.candidate) ? bundle.candidate : [];
     const base = Array.isArray(bundle.baseline) ? bundle.baseline : [];
-    const label = sourceLabel || (bundle.meta && bundle.meta.label) || 'Pawl Diff Bundle';
+    const label = sourceLabel || (bundle.meta && bundle.meta.label) || 'Pawl Catch Diff Bundle';
     if (cand.length) {
       loadTrace(cand, label);
     }
@@ -1803,7 +1816,7 @@
   function buildDiffBundle() {
     return {
       format: 'psycursis-diff-bundle-v1',
-      meta: { label: document.getElementById('source-pill').textContent || 'Trace Cinema', exported_at: new Date().toISOString() },
+      meta: { label: document.getElementById('source-pill').textContent || 'Trace Loom', exported_at: new Date().toISOString() },
       candidate: trace,
       baseline: baselineTrace,
     };
@@ -1892,7 +1905,7 @@
     const playbook = {
       name: `compiled-${(selScenario.value || 'trace').replace(/[^a-z0-9_-]/gi, '-')}`,
       version: '7.1.0',
-      description: `Compiled from ${trace.length} Trace Cinema events`,
+      description: `Compiled from ${trace.length} Trace Loom events`,
       params_schema: paramsSchema,
       steps,
     };
@@ -1927,7 +1940,7 @@
     const cid = String((ev.data && ev.data.cursor_id) || ev.cursor_id || 'c1');
     try {
       await window.PsyFx.approveEsc(cid, 'approve');
-      log(`✅ Approved pending ESC for ${cid} via Swarmsight (:8790).`);
+      log(`✅ Approved pending Pawl Catch for ${cid} via Swarmsight (:8790).`);
     } catch (err) {
       log(`Swarmsight offline (${err.message}). Start: psycursis --transport http --port 8790`);
     }
@@ -2026,7 +2039,7 @@
       a.click();
       a.remove();
       setTimeout(() => URL.revokeObjectURL(a.href), 500);
-      log(`📦 Exported Ghost Diff bundle (${trace.length} cand / ${baselineTrace.length} base).`);
+      log(`📦 Exported Ghost Compare bundle (${trace.length} cand / ${baselineTrace.length} base).`);
     });
   }
   const fileGhostInput = document.getElementById('file-ghost-trace');
@@ -2038,7 +2051,7 @@
       const rawText = await file.text();
       const parsed = parseTraceText(rawText).map((ev, i) => normalizeEvent(ev, i));
       if (!parsed.length) {
-        log(`Ghost Diff file "${file.name}" contained no valid events.`);
+        log(`Ghost Compare file "${file.name}" contained no valid events.`);
         return;
       }
       baselineTrace = parsed;
@@ -2047,9 +2060,9 @@
       updateMapStateLabel();
       drawStageMap(currentIdx);
       drawSpaceTime3d(currentIdx);
-      log(`👻 Loaded ${parsed.length} base-branch events from "${file.name}" into 3D Ghost Diff.`);
+      log(`👻 Loaded ${parsed.length} base-branch events from "${file.name}" into 3D Ghost Compare.`);
     } catch (err) {
-      log(`Ghost Diff load failed: ${err.message}`);
+      log(`Ghost Compare load failed: ${err.message}`);
     } finally {
       fileGhostInput.value = '';
     }
@@ -2198,7 +2211,7 @@
     renderKpis();
     drawStageMap(currentIdx);
     drawSpaceTime3d(currentIdx);
-    log(ghostDiffOn ? '👻 In-map Ghost Diff ON — comparing baseline dashed path vs current run.' : 'Ghost Diff off.');
+    log(ghostDiffOn ? '👻 In-map Ghost Compare ON — comparing baseline dashed path vs current run.' : 'Ghost Compare off.');
   });
   document.getElementById('btn-psy').addEventListener('click', (e) => {
     psyCinemaOn = !psyCinemaOn;
@@ -2261,6 +2274,42 @@
   } else {
     loadTrace(SCENARIOS.gauntlet.events, SCENARIOS.gauntlet.label);
   }
+  // Dual-Polarity (Day/Night) & Finish (Line/Glass/Optic) persistence
+  const applyPolarity = (mode) => {
+    const val = mode === 'light' ? 'light' : 'dark';
+    document.documentElement.setAttribute('data-polarity', val);
+    document.querySelectorAll('[data-set-polarity]').forEach((b) => {
+      const on = b.getAttribute('data-set-polarity') === val;
+      b.classList.toggle('active', on);
+      b.setAttribute('aria-pressed', String(on));
+    });
+    try { localStorage.setItem('psy_trace_loom_polarity', val); } catch (_) {}
+    drawStageMap(currentIdx);
+    drawSpaceTime3d(currentIdx);
+  };
+  const applyFinish = (mode) => {
+    const val = (mode === 'line' || mode === 'optic') ? mode : 'glass';
+    document.documentElement.setAttribute('data-finish', val);
+    document.querySelectorAll('[data-set-finish]').forEach((b) => {
+      const on = b.getAttribute('data-set-finish') === val;
+      b.classList.toggle('active', on);
+      b.setAttribute('aria-pressed', String(on));
+    });
+    try { localStorage.setItem('psy_trace_loom_finish', val); } catch (_) {}
+  };
+  document.querySelectorAll('[data-set-polarity]').forEach((b) => {
+    b.addEventListener('click', () => applyPolarity(b.getAttribute('data-set-polarity')));
+  });
+  document.querySelectorAll('[data-set-finish]').forEach((b) => {
+    b.addEventListener('click', () => applyFinish(b.getAttribute('data-set-finish')));
+  });
+  try {
+    const savedPol = localStorage.getItem('psy_trace_loom_polarity');
+    if (savedPol === 'light' || savedPol === 'dark') applyPolarity(savedPol);
+    const savedFin = localStorage.getItem('psy_trace_loom_finish');
+    if (savedFin === 'line' || savedFin === 'glass' || savedFin === 'optic') applyFinish(savedFin);
+  } catch (_) {}
+
   resizeStageCanvas();
   updateMapStateLabel();
 })();
