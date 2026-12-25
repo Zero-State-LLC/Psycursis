@@ -779,6 +779,7 @@ _WATCH_HTML_TEMPLATE = r"""<!doctype html>
     webmcpNote: 'No WebMCP scan loaded yet.',
     events: [],
     frameImg: null,
+    frameGone: false,
     frameUrl: null,
     abort: null,
     pollTimer: null,
@@ -1106,16 +1107,18 @@ _WATCH_HTML_TEMPLATE = r"""<!doctype html>
       ctx.fillText(lbl, cx + 14, cy + 4);
     }
 
-    if (!state.frameImg && cursors.length === 0) {
+    if (state.frameGone || (!state.frameImg && cursors.length === 0)) {
       ctx.strokeStyle = p.rule;
       ctx.lineWidth = 2;
       ctx.strokeRect(24, 24, w - 48, h - 48);
       ctx.fillStyle = p.ink;
       ctx.font = '800 13px ' + p.font;
-      ctx.fillText('Live viewport idle', 40, h / 2 - 6);
+      ctx.fillText(state.frameGone ? 'No live picture' : 'Live viewport idle', 40, h / 2 - 6);
       ctx.fillStyle = p.muted;
       ctx.font = '400 12px ' + p.font;
-      ctx.fillText('Select Connect to load live CDP frames and cursor telemetry.', 40, h / 2 + 16);
+      ctx.fillText(state.frameGone
+        ? 'The browser tab was closed or is not attached. The picture returns with the next tab.'
+        : 'Select Connect to load live CDP frames and cursor telemetry.', 40, h / 2 + 16);
     }
   };
 
@@ -1238,7 +1241,7 @@ _WATCH_HTML_TEMPLATE = r"""<!doctype html>
   const renderActiveView = () => {
     if (state.view === 'viewport') {
       stageTitle.textContent = 'Viewport';
-      stageNote.textContent = 'Click to send input, Shift+click for bubble';
+      stageNote.textContent = state.frameGone ? 'No live picture' : 'Click to send input, Shift+click for bubble';
       stageReadout.textContent = '640 x 360';
       drawViewport();
     } else if (state.view === 'map') {
@@ -1410,15 +1413,26 @@ _WATCH_HTML_TEMPLATE = r"""<!doctype html>
     }
   };
 
+  // The last picture has to go as well, because it would still look live.
+  const dropFrame = () => {
+    if (state.frameUrl) URL.revokeObjectURL(state.frameUrl);
+    state.frameUrl = null;
+    state.frameImg = null;
+    state.frameGone = true;
+    if (state.view === 'viewport') renderActiveView();
+  };
+
   const fetchFrame = async () => {
     try {
       const cid = (state.telemetry && Array.isArray(state.telemetry.cursors) && state.telemetry.cursors[0] && state.telemetry.cursors[0].cursor_id)
         ? String(state.telemetry.cursors[0].cursor_id)
         : String((bootCfg.cursors && bootCfg.cursors[0]) || 'c1');
       const r = await fetch('/stream/' + encodeURIComponent(cid), {method: 'GET', headers: authHdrs()});
-      if (!r.ok) return;
       const ct = r.headers.get('content-type') || '';
-      if (!ct.startsWith('image/')) return;
+      if (!r.ok || !ct.startsWith('image/')) {
+        dropFrame();
+        return;
+      }
       const blob = await r.blob();
       const nextUrl = URL.createObjectURL(blob);
       const img = new Image();
@@ -1426,11 +1440,14 @@ _WATCH_HTML_TEMPLATE = r"""<!doctype html>
         if (state.frameUrl) URL.revokeObjectURL(state.frameUrl);
         state.frameUrl = nextUrl;
         state.frameImg = img;
-        if (state.view === 'viewport') drawViewport();
+        state.frameGone = false;
+        if (state.view === 'viewport') renderActiveView();
       };
       img.onerror = () => { URL.revokeObjectURL(nextUrl); };
       img.src = nextUrl;
-    } catch (_) {}
+    } catch (_) {
+      dropFrame();
+    }
   };
 
   const fetchWebMcp = async () => {

@@ -138,6 +138,7 @@ class MultiCursorCoordinator(
     async def _maybe_lock_window(
         self, target: TargetWindow, force: bool = False
     ) -> AsyncIterator[None]:
+        self._refuse_lost_page(target)
         needs_lock = force or self.conflict_policy in {
             ConflictPolicy.SWITCHED,
             ConflictPolicy.SERIALIZE,
@@ -147,6 +148,16 @@ class MultiCursorCoordinator(
             return
         async with self._get_lock(target):
             yield
+
+    def _refuse_lost_page(self, target: TargetWindow) -> None:
+        """Input meant for a web page that is gone must not land on the desktop instead."""
+        cdp = self.cdp_backend
+        only_page = target.pid is None and target.window_id is None
+        if cdp is not None and only_page and target.cdp_url == cdp.cdp_url and not cdp.is_available():
+            raise ConnectionError(
+                "The browser tab was closed or its connection was lost. "
+                "Call pool_init or cdp_attach_tabs to attach a tab."
+            )
 
     def _resolve_target(self, target: TargetWindow | None) -> TargetWindow:
         return target if target is not None else self.default_target
