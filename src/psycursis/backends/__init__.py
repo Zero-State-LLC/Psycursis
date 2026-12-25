@@ -19,6 +19,7 @@ from .multitouch import (
     create_os_multitouch_backend,
 )
 from .noca_lite import NocaLiteBackend, discover_noca_cli
+from .windows_desktop import WindowsDesktopBackend
 
 __all__ = [
     "AsyncWebSocketClient",
@@ -30,6 +31,7 @@ __all__ = [
     "LinuxUinputTouchBackend",
     "MockMultiCursorBackend",
     "NocaLiteBackend",
+    "WindowsDesktopBackend",
     "WindowsSyntheticTouchBackend",
     "build_mt_frame_events",
     "close_cdp_tab",

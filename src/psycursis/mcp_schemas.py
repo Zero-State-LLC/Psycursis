@@ -237,7 +237,16 @@ TOOL_DEFINITIONS: list[dict[str, Any]] = [
         "name": "cursor_batch",
         "description": (
             "Dispatch heterogeneous actions (move, click, drag, scroll, type_text) across "
-            "multiple cursors concurrently. Set observe=true to return DOM/AX delta changes."
+            "multiple cursors concurrently. Set observe=true to return DOM/AX delta changes. "
+            "Action desktop_sort tidies a screen of icons into folders: arguments {mode: 'plan', "
+            "assign: {name: folder}, keep: [names]} proposes and moves nothing; show the person the plan, then "
+            "{mode: 'apply', plan_id} moves the files and closes the gaps (tidy: false leaves them), and {mode: 'undo'} "
+            "puts everything back. "
+            "Action desktop_windows works several Windows apps at once: {mode: 'arrange', windows: [ids or titles] or "
+            "'all', layout: grid|split_h|split_v|focus_sidebar|cascade}, 'restore', 'wall' (one picture of them all), "
+            "'read' (find), 'watch' (find, until: any|all), or {mode: 'run', lanes: [{window, steps: [{press: 'Save'}, "
+            "{write: 'text {{total}}', into: 'Field'}, {read: 'Total', as: 'total'}, {wait_for: 'Done'}]}]}: one cursor "
+            "per window, in parallel, and a value read in one window can be written in another."
         ),
         "inputSchema": {
             "type": "object",
@@ -252,7 +261,10 @@ TOOL_DEFINITIONS: list[dict[str, Any]] = [
                             "cursor_id": {"type": "string"},
                             "action": {
                                 "type": "string",
-                                "enum": ["move", "click", "drag", "scroll", "type", "type_text", "webmcp_call"],
+                                "enum": [
+                                    "move", "click", "drag", "scroll", "type", "type_text", "webmcp_call", "desktop_sort",
+                                    "desktop_windows",
+                                ],
                             },
                             "x": {"type": "number"},
                             "y": {"type": "number"},
@@ -330,14 +342,21 @@ TOOL_DEFINITIONS: list[dict[str, Any]] = [
     },
     {
         "name": "window_state",
-        "description": "Snapshot the target window's accessibility tree, optional diff (`since`), and optional screenshot.",
+        "description": (
+            "Snapshot the target window's accessibility tree, optional diff (`since`), and optional screenshot. "
+            "On Windows, no target lists the open windows."
+        ),
         "inputSchema": {
             "type": "object",
             "properties": {
                 "cursor_id": {"type": "string"},
                 "target": _TARGET_SCHEMA,
                 "include_screenshot": {"type": "boolean", "default": False},
-                "tree_format": {"type": "string", "default": "elements"},
+                "tree_format": {
+                    "type": "string",
+                    "default": "elements",
+                    "description": "elements, or icons for every desktop icon with its position (Windows).",
+                },
                 "since": {"type": "string"},
             },
         },

@@ -20,10 +20,12 @@ from .backends.multitouch import (
 )
 from .capabilities import detect_capabilities
 from .coord_cdp import CoordinatorCdpMixin
+from .coord_desktop import CoordinatorDesktopMixin
 from .coord_fleet import CoordinatorFleetMixin
 from .coord_qa import CoordinatorQaMixin
 from .coord_swarm import CoordinatorSwarmMixin
 from .coord_vision import DEFAULT_CURSOR_COLORS, CoordinatorVisionMixin
+from .coord_windows import CoordinatorWindowsMixin
 from .fleet import LocalBrowserFleet
 from .jev import JevClient
 from .mesh import FleetMesh
@@ -62,6 +64,8 @@ _NO_EXPIRY_MS = 10**12
 
 class MultiCursorCoordinator(
     CoordinatorCdpMixin,
+    CoordinatorDesktopMixin,
+    CoordinatorWindowsMixin,
     CoordinatorSwarmMixin,
     CoordinatorFleetMixin,
     CoordinatorQaMixin,
@@ -886,6 +890,10 @@ class MultiCursorCoordinator(
                 arguments=dict(action.get("arguments") or {}),
                 allow_destructive=bool(action.get("allow_destructive", False)),
             )
+        if kind == "desktop_sort":
+            return await self.desktop_sort_action(dict(action.get("arguments") or {}))
+        if kind == "desktop_windows":
+            return await self.desktop_windows_action(dict(action.get("arguments") or {}))
         if kind == "drag":
             return await self.drag(
                 cursor_id,
