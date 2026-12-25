@@ -118,7 +118,7 @@ Subagents sharing a single window can claim exclusive ownership via `cursor_leas
 - **`backends/cdp_overlay_js.py`:** Extracted CSP-safe DOM overlay JS (zero `.innerHTML`, co-exists with `psycursis_fx.js`, emits 5-anchor snapshot metadata).
 - **`backends/cdp_extensions.py`:** Isolated browser contexts (`Target.createBrowserContext`), redacted `SessionVault`, upload validation, download watcher, wire-level `NetworkCaptureBuffer`, and deterministic `NetworkMockRegistry`.
 - **`healer.py` & `watchers.py`:** 5-anchor `ElementFingerprint` self-healing resolver, `compile_trace_to_playbook()`, and `VisionWatcherManager` (`psycursis://watchers`).
-- **Bi-Directional Mission Control (`http_transport.py`):** `POST /control/approve-esc`, `/control/pause`, `/control/resume`, `/control/bubble`, `/control/command`, and `GET /stream/<cursor_id>`.
+- **Bi-Directional Swarmsight controls (`http_transport.py`):** `POST /control/approve-esc`, `/control/pause`, `/control/resume`, `/control/bubble`, `/control/command`, and `GET /stream/<cursor_id>`.
 
 ## Singularity & Universal Agent Harness (v6.0–v6.1)
 
@@ -157,7 +157,7 @@ Nine standalone pure-stdlib modules extend Psycursis via additive optional param
 - **`webmcp.py`:** W3C WebMCP bridge (`WEBMCP_BOOTSTRAP_JS` auto-injected on connect) discovering imperative `navigator.modelContext` tools and declarative `<form toolname>` HTML tools with JSON Schema synthesis, `SecurityPolicy.block_destructive` checks, and secret redaction via `cdp_snapshot(format="webmcp", include_webmcp=True)`, `cursor_batch(action="webmcp_call")`, and `psycursis do webmcp`.
 - **`smart_act.py`:** Deterministic intent parser & candidate scorer (`ActionCache` + WebMCP + AX/DOM + role match) emitting probabilities to WebGL2 Visible Futures (`showCandidates`), enforcing destructive guardrails, auto-healing drifted selectors, and verifying visible state via clean (`hide_overlay=True`) Rust `abi=800` SSIM + hotspot diffs (`intent`/`verify_visual` on `cursor_click`, `cursor_type`, `cursor_batch`, and `psycursis do act`).
 - **Enhanced `cdp_diagnostics.py`:** Adds `inspect_css_cascade` (matched rules + `elementFromPoint` occlusion), `analyze_lcp_and_cls`, `summarize_network_waterfall`, `build_diagnostic_findings`, and `style_ms`/`frames`/`top_category` trace metrics in parallel across tabs via `cdp_perf_audit`.
-- **`watch_ui.py` + Upgraded `hitl_watch.py`:** Original zero-`innerHTML` Psycursis Mission Control (`GET /watch`, 3 views: `Viewport`, `2D Map` aurora treemap, `3D Strata` exploded isometric neural stack) wired to auth-gated `GET /control/telemetry`, `GET/POST /control/webmcp`, `POST /control/act`, and live AG-UI 1.0 streaming `fetch()` SSE (`Authorization: Bearer`).
+- **`watch_ui.py` + Upgraded `hitl_watch.py`:** Original zero-`innerHTML` Swarmsight console (`GET /watch`, 3 views: `Viewport`, `2D Map` aurora treemap, `3D Strata` exploded isometric neural stack) wired to auth-gated `GET /control/telemetry`, `GET/POST /control/webmcp`, `POST /control/act`, and live AG-UI 1.0 streaming `fetch()` SSE (`Authorization: Bearer`).
 - **`examples/moat_benchmark.py`:** Live headless Chromium moat benchmark saving verified metrics to `docs/benchmarks/v8_6_moat_benchmark.json`.
 
 ## Windows Desktop Computer Use (Unreleased)

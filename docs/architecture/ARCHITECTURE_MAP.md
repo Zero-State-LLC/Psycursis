@@ -50,7 +50,7 @@ Updated by the entropy-reduction refactor on branch `refactor/entropy-reduction`
 | **Browser-Beast (v8.4)** | `src/psycursis/auth_profiles.py` | 176 | Pure-stdlib `PBKDF2-HMAC-SHA256` + CTR + HMAC encrypted `AuthProfileStore` (redacted summaries). |
 | **Moat Widener (v8.6.0)** | `src/psycursis/webmcp.py` | 999 | W3C WebMCP bridge (`WEBMCP_BOOTSTRAP_JS`, discovery, invocation, in-page & normalized destructive policy gating, secret redaction). |
 | **Moat Widener (v8.6.0)** | `src/psycursis/smart_act.py` | 743 | Deterministic intent parser, DOM/WebMCP/`ActionCache` scorer, drift auto-heal, Visible Futures, and clean Rust SSIM visual critic. |
-| **Moat Widener (v8.6.0)** | `src/psycursis/watch_ui.py` | 2,306 | Zero-`innerHTML`, zero-CDN `/watch` Mission Control HTML/JS (`Viewport`, `2D Map`, `3D Strata`, streaming `fetch()` Bearer SSE & blob frames). |
+| **Moat Widener (v8.6.0)** | `src/psycursis/watch_ui.py` | 2,306 | Zero-`innerHTML`, zero-CDN Swarmsight (`/watch`) HTML/JS (`Viewport`, `2D Map`, `3D Strata`, streaming `fetch()` Bearer SSE & blob frames). |
 | **Orchestration** | `src/psycursis/coord_cdp.py` | 1,132 | `CoordinatorCdpMixin`: CDP tabs, DOM, audits, contexts, vault, uploads, network mock/capture, self-healing locators, AX/annotator/baseline/profile/WebMCP hooks. |
 | **Orchestration** | `src/psycursis/coord_swarm.py` | 915 | `CoordinatorSwarmMixin`: Jev loops (honoring pause gate), fork/relay, closed-loop self-healing reflexes, DAGs (pause gate), memory. |
 | **Orchestration** | `src/psycursis/coord_fleet.py` | 334 | `CoordinatorFleetMixin`: `portal_teleport` (incl. chunked SHA-256 `file`), `mesh_dispatch`, `fleet_manage` (incl. `heal`). |
@@ -96,7 +96,7 @@ Updated by the entropy-reduction refactor on branch `refactor/entropy-reduction`
 - `pawl.toml`, `.github/workflows/pawl.yml`, `pawl.baseline.json`, `PAWL_DEBT.md`, `examples/pawl_ui_qa_check.py` — Pawl ratchet CI gate and live UI-QA metric runner.
 - `examples/benchmark_suite.py` — stdlib-only reproducible Rust `abi=800` + headless Chromium speedup benchmark suite.
 - `examples/moat_benchmark.py` — live headless Chromium competitive moat benchmark (`docs/benchmarks/v8_6_moat_benchmark.json`).
-- `src/psycursis/webmcp.py`, `src/psycursis/smart_act.py`, `src/psycursis/watch_ui.py` — acyclic zero-dep leaf modules for W3C WebMCP bridge, deterministic `smart_act` + Rust SSIM visual critic, and `/watch` Mission Control (`Viewport` / `2D Map` / `3D Strata`).
+- `src/psycursis/webmcp.py`, `src/psycursis/smart_act.py`, `src/psycursis/watch_ui.py` — acyclic zero-dep leaf modules for W3C WebMCP bridge, deterministic `smart_act` + Rust SSIM visual critic, and the Swarmsight console at `/watch` (`Viewport` / `2D Map` / `3D Strata`).
 - `examples/psycursis_chrome.css` (shared tokens/header/brand chrome), `examples/psycursis_fx.js`, `examples/psycursis_webgl.js`, `examples/swarm_blackboard.js`, `examples/swarm_playground.html`, `examples/obstacle_course.html`, `examples/trace_cinema.html`.
 - `docs/assets/demo.gif` — looping `800×450` (`86` frames, `8 fps`, `10.75 s`, `2.66 MB`) animated showcase captured live on RTX 5060 Ti from the v8.5.2 Sure Click / Browser-Beast v9, 9-stage gauntlet, 64-cursor Singularity + Pawl Ratchet, and 3D Trace Cinema runs.
 - Note: `cdp_perf_audit` (tool #73), `cdp_windows` (tool #74), and `fleet_manage` (tool #75) ship in `v8.2.0` (`core: 15 · browser: 35 · qa: 47 · full: 75`).

@@ -2507,7 +2507,7 @@
     toggleReelRecord,
     mountCommandBar,
     toggleHelp,
-    // Orbital v4.0 FX & Mission Control API
+    // Orbital v4.0 FX & Swarmsight API (function names kept for compatibility)
     setHeatmapEnabled(on) { heatmapEnabled = Boolean(on); scheduleRender(); return heatmapEnabled; },
     isHeatmapEnabled: () => heatmapEnabled,
     addHeatPoint,
@@ -2530,7 +2530,7 @@
     leadInterceptPulse,
     getFps: () => currentFps,
     getLastScanMs: () => lastScanMs,
-    // v7.0 Apex bi-directional Mission Control helpers
+    // v7.0 Apex bi-directional Swarmsight helpers
     async controlPost(endpoint, payload = {}, baseUrl = 'http://127.0.0.1:8790') {
       const resp = await fetch(`${baseUrl}/control/${endpoint}`, {
         method: 'POST',

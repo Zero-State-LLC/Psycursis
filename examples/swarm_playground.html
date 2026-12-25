@@ -1285,7 +1285,7 @@
       e.target.classList.toggle('psy-v2-active', mcPaused);
       log(mcPaused ? '⏸ Live MCP swarm paused (:8790).' : '▶ Live MCP swarm resumed (:8790).');
     } catch (err) {
-      log(`Mission Control offline (${err.message}). Start: psycursis --transport http --port 8790`);
+      log(`Swarmsight offline (${err.message}). Start: psycursis --transport http --port 8790`);
     }
   });
   let streamWallOn = false;
@@ -1323,8 +1323,8 @@
       streamWallOn = false;
       pgStreamWall.style.display = 'none';
       pgStreamStatus.style.display = 'block';
-      pgStreamStatus.textContent = 'Mission Control offline (:8790)';
-      log('Mission Control offline (:8790). Start: psycursis --transport http --port 8790 --serve-decks');
+      pgStreamStatus.textContent = 'Swarmsight offline (:8790)';
+      log('Swarmsight offline (:8790). Start: psycursis --transport http --port 8790 --serve-decks');
     }
   });
 
