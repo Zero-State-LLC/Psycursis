@@ -4,7 +4,9 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import math
 import time
+from collections import deque
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from functools import partial
@@ -41,6 +43,7 @@ from .models import (
     SwarmTuning,
     TargetWindow,
 )
+from .native_bridge import paired_bootstrap_ci
 from .orbital import (
     CognitiveSketchBoard,
     EventBus,
@@ -142,6 +145,53 @@ class MultiCursorCoordinator(
         self.interference_mode: str = "NONE"
         self.transfer_status: str = "OK"
         self.bootstrap_ci: dict[str, Any] | None = None
+        self._cal_residuals: deque[float] = deque(maxlen=64)
+        self._baseline_latencies: deque[float] = deque(maxlen=64)
+        self._current_latencies: deque[float] = deque(maxlen=64)
+        self._latency_samples: deque[float] = deque(maxlen=64)
+        self._ratchet_count: int = 0
+
+    def _record_calibration_outcome(
+        self,
+        *,
+        confidence: float,
+        ok: bool,
+        transfer_status: str | None = None,
+        conformal_action: str | None = None,
+        latency_ms: float | None = None,
+        baseline_latency_ms: float | None = None,
+    ) -> None:
+        """Append a live action residual and latency observation, updating rolling stats & bootstrap CI."""
+        conf_val = float(confidence) if math.isfinite(float(confidence)) else 0.0
+        conf_clamped = max(0.0, min(1.0, conf_val))
+        residual = (1.0 - conf_clamped) if ok else 1.0
+        self._cal_residuals.append(round(residual, 4))
+        if transfer_status is not None:
+            self.transfer_status = str(transfer_status)
+        if conformal_action is not None:
+            self.conformal_action = str(conformal_action)
+        if latency_ms is not None:
+            lat = float(latency_ms)
+            if math.isfinite(lat) and lat >= 0.0:
+                self._current_latencies.append(lat)
+                self._latency_samples.append(lat)
+                if baseline_latency_ms is not None:
+                    base_lat = float(baseline_latency_ms)
+                    if math.isfinite(base_lat) and base_lat >= 0.0:
+                        self._baseline_latencies.append(base_lat)
+                if len(self._baseline_latencies) >= 2 and len(self._current_latencies) >= 2:
+                    n = min(len(self._baseline_latencies), len(self._current_latencies))
+                    a = list(self._baseline_latencies)[-n:]
+                    b = list(self._current_latencies)[-n:]
+                    mean_diff, lo, hi = paired_bootstrap_ci(a, b)
+                    self.bootstrap_ci = {"mean_diff": mean_diff, "lo": lo, "hi": hi, "n": n}
+                elif len(self._latency_samples) >= 4:
+                    samples = list(self._latency_samples)
+                    mid = len(samples) // 2
+                    a = samples[:mid]
+                    b = samples[len(samples) - mid :]
+                    mean_diff, lo, hi = paired_bootstrap_ci(a, b)
+                    self.bootstrap_ci = {"mean_diff": mean_diff, "lo": lo, "hi": hi, "n": mid}
 
     def _get_lock(self, target: TargetWindow) -> asyncio.Lock:
         key = target.window_key()

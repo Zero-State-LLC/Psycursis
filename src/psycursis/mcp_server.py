@@ -357,7 +357,7 @@ class MultiCursorMcpServer:
                 cursor_id=args.get("cursor_id"),
                 cookies=args.get("cookies"),
                 origins=args.get("origins"),
-                redact=bool(args.get("redact", True)),
+                redact=bool(args.get("redact", False)),
             )
         if name == "cdp_upload_files":
             return await self.coordinator.cdp_upload_files(

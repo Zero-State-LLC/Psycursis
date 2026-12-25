@@ -769,7 +769,7 @@ class CoordinatorCdpMixin:
         cursor_id: str | None = None,
         cookies: list[dict[str, Any]] | None = None,
         origins: dict[str, dict[str, Any]] | None = None,
-        redact: bool = True,
+        redact: bool = False,
     ) -> dict[str, Any]:
         act = str(action or "list").lower()
         if act == "list":
@@ -791,14 +791,51 @@ class CoordinatorCdpMixin:
             if entry is None:
                 return {"ok": False, "error": f"Unknown session: {name}"}
             applied = 0
+            origins_map = entry.get("origins") if isinstance(entry.get("origins"), dict) else {}
+            origins_applied = 0
             if self.cdp_backend is not None and self.cdp_backend.is_available():
                 try:
                     _s, cdp = self._require_cdp(cursor_id)
                     res = await cdp.set_cookies(list(entry.get("cookies") or []))
                     applied = int(res.get("set_count", 0))
+                    if origins_map:
+                        restore_js = (
+                            "(() => {"
+                            f" const origins = {json.dumps(origins_map)};"
+                            " const cur = (typeof location !== 'undefined' && location.origin) ? location.origin : '';"
+                            " let n = 0;"
+                            " for (const [orig, store] of Object.entries(origins)) {"
+                            "   if (!store || typeof store !== 'object') continue;"
+                            "   if (orig !== '*' && cur && orig !== cur) continue;"
+                            "   const hasNested = (store.localStorage && typeof store.localStorage === 'object') || (store.sessionStorage && typeof store.sessionStorage === 'object');"
+                            "   const ls = (store.localStorage && typeof store.localStorage === 'object') ? store.localStorage : (hasNested ? {} : store);"
+                            "   const ss = (store.sessionStorage && typeof store.sessionStorage === 'object') ? store.sessionStorage : {};"
+                            "   for (const [k, v] of Object.entries(ls)) { try { localStorage.setItem(k, String(v)); n++; } catch (_) {} }"
+                            "   for (const [k, v] of Object.entries(ss)) { try { sessionStorage.setItem(k, String(v)); n++; } catch (_) {} }"
+                            " }"
+                            " return n;"
+                            "})()"
+                        )
+                        ev: Any = None
+                        if hasattr(cdp, "send"):
+                            ev = await cdp.send("Runtime.evaluate", {"expression": restore_js, "returnByValue": True})
+                        elif hasattr(cdp, "_eval_runtime"):
+                            ev = await cdp._eval_runtime(restore_js)
+                        if isinstance(ev, dict):
+                            val = (ev.get("result") or {}).get("value") if isinstance(ev.get("result"), dict) else None
+                            if isinstance(val, (int, float)) and not isinstance(val, bool):
+                                origins_applied = int(val)
                 except (OSError, TimeoutError, RuntimeError, ValueError, TypeError, AttributeError) as exc:
-                    logger.debug("cdp_session_vault cookie apply failed: %s", exc)
-            return {"ok": True, "name": name, "cookies_loaded": len(entry.get("cookies") or []), "cookies_applied": applied, "redacted": entry.get("redacted")}
+                    logger.debug("cdp_session_vault restore failed: %s", exc)
+            return {
+                "ok": True,
+                "name": name,
+                "cookies_loaded": len(entry.get("cookies") or []),
+                "cookies_applied": applied,
+                "origins_loaded": len(origins_map),
+                "origins_applied": origins_applied,
+                "redacted": entry.get("redacted"),
+            }
         raise ValueError(f"Unsupported cdp_session_vault action: {action!r}")
 
     async def cdp_upload_files(

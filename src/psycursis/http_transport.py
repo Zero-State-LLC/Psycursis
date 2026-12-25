@@ -23,6 +23,7 @@ from .ag_ui import (
     translate_bus_event_to_ag_ui,
 )
 from .hitl_watch import (
+    CONTROL_REQUIRED_TOOLS,
     handle_hitl_act,
     handle_hitl_input,
     handle_hitl_telemetry,
@@ -647,11 +648,7 @@ class StreamableHttpMcpServer:
         if not isinstance(data, dict):
             await self._write_response(writer, 400, "Bad Request", "application/json", b'{"error":"Expected JSON object"}', cors_origin=cors_origin)
             return
-        required_tool = {
-            "approve-esc": "swarm_resume", "bubble": "coop_set_human_bubble",
-            "command": "swarm_command", "playbook": "playbook_manage",
-            "webmcp": "cdp_snapshot", "act": "cursor_click",
-        }.get(sub)
+        required_tool = CONTROL_REQUIRED_TOOLS.get(sub)
         if required_tool and not self._tool_allowed(required_tool):
             msg = json.dumps({"error": f"Forbidden: tool '{required_tool}' is not enabled in profile '{self.mcp_server.tool_profile}'"}).encode("utf-8")
             await self._write_response(writer, 403, "Forbidden", "application/json", msg, cors_origin=cors_origin)

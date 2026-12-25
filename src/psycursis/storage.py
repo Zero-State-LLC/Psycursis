@@ -11,13 +11,27 @@ from typing import Any
 logger = logging.getLogger(__name__)
 
 
-def atomic_write_text(path: Path | str, text: str, *, encoding: str = "utf-8") -> Path:
-    """Atomically write text to `path` via a PID-scoped sibling temp file."""
+def atomic_write_bytes(
+    path: Path | str,
+    data: bytes,
+    *,
+    mode: int | None = None,
+) -> Path:
+    """Atomically write bytes to `path` via a PID-scoped sibling temp file."""
     target = Path(path)
     target.parent.mkdir(parents=True, exist_ok=True)
     tmp = target.with_name(f".{target.name}.{os.getpid()}.tmp")
     try:
-        tmp.write_text(text, encoding=encoding)
+        if mode is not None:
+            fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, mode)
+            with os.fdopen(fd, "wb") as fh:
+                try:
+                    os.fchmod(fh.fileno(), mode)
+                except (OSError, AttributeError) as exc:
+                    logger.debug("fchmod temp file %s failed: %s", tmp, exc)
+                fh.write(data)
+        else:
+            tmp.write_bytes(data)
         os.replace(tmp, target)
     except Exception:
         try:
@@ -28,9 +42,26 @@ def atomic_write_text(path: Path | str, text: str, *, encoding: str = "utf-8") -
     return target
 
 
-def atomic_write_json(path: Path | str, payload: Any, *, indent: int = 2) -> Path:
+def atomic_write_text(
+    path: Path | str,
+    text: str,
+    *,
+    encoding: str = "utf-8",
+    mode: int | None = None,
+) -> Path:
+    """Atomically write text to `path` via a PID-scoped sibling temp file."""
+    return atomic_write_bytes(path, text.encode(encoding), mode=mode)
+
+
+def atomic_write_json(
+    path: Path | str,
+    payload: Any,
+    *,
+    indent: int = 2,
+    mode: int | None = None,
+) -> Path:
     """Atomically write UTF-8 JSON to `path` via a PID-scoped sibling temp file."""
-    return atomic_write_text(path, json.dumps(payload, indent=indent), encoding="utf-8")
+    return atomic_write_text(path, json.dumps(payload, indent=indent), encoding="utf-8", mode=mode)
 
 
 def read_json_safe(path: Path | str, default: Any = None) -> Any:

@@ -6,12 +6,12 @@
     "url": "https://github.com/Zero-State-LLC/Psycursis",
     "source": "github"
   },
-  "version": "9.0.1",
+  "version": "9.1.0",
   "packages": [
     {
       "registryType": "pypi",
       "identifier": "psycursis",
-      "version": "9.0.1",
+      "version": "9.1.0",
       "runtimeHint": "uvx",
       "transport": {
         "type": "stdio"
@@ -75,7 +75,7 @@
     {
       "registryType": "pypi",
       "identifier": "psycursis",
-      "version": "9.0.1",
+      "version": "9.1.0",
       "runtimeHint": "uvx",
       "transport": {
         "type": "streamable-http",

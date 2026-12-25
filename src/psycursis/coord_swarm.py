@@ -3,13 +3,18 @@
 from __future__ import annotations
 
 import asyncio
+import json
 import logging
 import time
 from typing import TYPE_CHECKING, Any
 
 from .backends.cdp import CdpMultiPointerBackend
 from .conductor import parse_swarm_command
-from .conformal_observability import build_conformal_sightline_set
+from .conformal_observability import (
+    InterferenceMode,
+    TransferFailureKind,
+    build_conformal_sightline_set,
+)
 from .jev import build_legal_action_table
 from .models import CursorSlot, RegionBounds, TargetWindow
 from .native_bridge import evaluate_swarm_coherence
@@ -143,9 +148,13 @@ class CoordinatorSwarmMixin:
             if sightline_cands:
                 seed = int(step_index) ^ int(idx) ^ 0x9F2A
                 branches = score_sightlines_seeded(sightline_cands, seed=seed)
-                conformal_set = build_conformal_sightline_set(
-                    branches, (0.05, 0.12, 0.22, 0.35, 0.48), alpha=0.20
+                raw_cals = getattr(self, "_cal_residuals", None)
+                cal_res = (
+                    tuple(float(v) for v in raw_cals)
+                    if raw_cals
+                    else (0.05, 0.12, 0.22, 0.35, 0.48)
                 )
+                conformal_set = build_conformal_sightline_set(branches, cal_res, alpha=0.20)
                 self.conformal_action = conformal_set.action
                 self.event_bus.publish(
                     "sightlines",
@@ -245,20 +254,52 @@ class CoordinatorSwarmMixin:
                 reason_str = str(decision.escalation_reason or "").lower()
                 if "policy" in reason_str or "destructive" in reason_str:
                     failure = TrueingFailure.POLICY_DENIED
+                    esc_transfer = TransferFailureKind.POLICY_MISMATCH.value
                 elif "lease" in reason_str or "expired" in reason_str:
                     failure = TrueingFailure.LEASE_EXPIRED
+                    esc_transfer = TransferFailureKind.DISTRIBUTION_SHIFT.value
                 elif "occlud" in reason_str:
                     failure = TrueingFailure.OCCLUDED
+                    self.interference_mode = InterferenceMode.SPATIAL.value
+                    esc_transfer = TransferFailureKind.DOM_DRIFT.value
+                elif "focus" in reason_str:
+                    failure = TrueingFailure.OCCLUDED
+                    self.interference_mode = InterferenceMode.FOCUS_STEAL.value
+                    esc_transfer = TransferFailureKind.DOM_DRIFT.value
+                elif "modal" in reason_str:
+                    failure = TrueingFailure.OCCLUDED
+                    self.interference_mode = InterferenceMode.MODAL.value
+                    esc_transfer = TransferFailureKind.DOM_DRIFT.value
                 elif "drift" in reason_str:
                     failure = TrueingFailure.DRIFTED
+                    esc_transfer = TransferFailureKind.DOM_DRIFT.value
                 else:
                     failure = TrueingFailure.RATCHET_TRIPPED
+                    esc_transfer = TransferFailureKind.DISTRIBUTION_SHIFT.value
+                dx = (
+                    float(chosen.x) - float(slot.x)
+                    if (chosen is not None and chosen.x is not None)
+                    else float(slot.x) - prev_x
+                )
+                dy = (
+                    float(chosen.y) - float(slot.y)
+                    if (chosen is not None and chosen.y is not None)
+                    else float(slot.y) - prev_y
+                )
+                ratchet_count = int(getattr(self, "_ratchet_count", 0))
+                if failure == TrueingFailure.RATCHET_TRIPPED:
+                    ratchet_count += 1
+                    self._ratchet_count = ratchet_count
+                tooth = max(0, int(step_index)) if step_index else ratchet_count
                 directive = directive_for_trueing_failure(
                     failure,
+                    dx=dx,
+                    dy=dy,
                     cursor_id=slot.cursor_id,
-                    tooth=12,
+                    tooth=tooth,
                     reason=str(decision.escalation_reason or failure.value),
                 )
+                self.transfer_status = esc_transfer
                 self.event_bus.publish(
                     "trueing",
                     {
@@ -267,8 +308,36 @@ class CoordinatorSwarmMixin:
                         "directive": directive.to_dict(),
                     },
                 )
+                if cdp is not None:
+                    d_payload = directive.to_dict()
+                    if hasattr(cdp, "_pointer_id"):
+                        d_payload["pointer_id"] = cdp._pointer_id(slot)
+                    js_expr = (
+                        "window.__psycursis && typeof window.__psycursis.applyDirective === 'function' "
+                        f"&& window.__psycursis.applyDirective({json.dumps(d_payload)})"
+                    )
+                    try:
+                        if hasattr(cdp, "_eval_runtime"):
+                            await cdp._eval_runtime(js_expr)
+                        elif hasattr(cdp, "evaluate"):
+                            await cdp.evaluate(js_expr)
+                    except (OSError, TimeoutError, RuntimeError, ValueError, TypeError, AttributeError) as exc:
+                        logger.debug("applyDirective overlay dispatch failed: %s", exc)
             else:
                 self._escalations.pop(slot.cursor_id, None)
+            step_ok = status != "escalated" and not (isinstance(exec_result, dict) and exec_result.get("ok") is False)
+            recorder = getattr(self, "_record_calibration_outcome", None)
+            if callable(recorder):
+                recorder(
+                    confidence=float(decision.confidence),
+                    ok=step_ok,
+                    transfer_status=(
+                        TransferFailureKind.OK.value
+                        if step_ok
+                        else getattr(self, "transfer_status", TransferFailureKind.DISTRIBUTION_SHIFT.value)
+                    ),
+                    latency_ms=float(decision.latency_ms),
+                )
             self.event_bus.publish(
                 "swarm_step",
                 {
@@ -316,8 +385,14 @@ class CoordinatorSwarmMixin:
                 "order_param": float(order_param),
                 "alert": bool(alert),
             }
+            if alert:
+                self.interference_mode = InterferenceMode.SPATIAL.value
+            elif all(r["status"] != "escalated" for r in results):
+                self.interference_mode = InterferenceMode.NONE.value
         else:
             self.coherence_state = {"coherence_pr": 0.0, "order_param": 0.0, "alert": False}
+            if all(r["status"] != "escalated" for r in results):
+                self.interference_mode = InterferenceMode.NONE.value
         elapsed_ms = round((time.monotonic() - t0) * 1000.0, 2)
         s1_count = sum(1 for r in results if r["status"] in {"acted", "done"})
         esc_count = sum(1 for r in results if r["status"] == "escalated")

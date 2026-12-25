@@ -13,6 +13,23 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   - Changing the view or browser tab no longer leaves an extra picture loop running.
   - Added 2 tests in `tests/test_watch_live_frames_unchanged.py`.
 
+## [9.1.0] — 2026-12-25 ("Depth Pass — Live L2→L4 Wiring & Hardening")
+
+### Fixed
+- **`/watch` Mesh Clearance (`src/psycursis/hitl_watch.py`):** Call `mesh.list_nodes()` when callable (falling back to `mesh.nodes` for plain mocks) so registered `FleetMesh` nodes accurately elevate clearance to `"NET"`.
+- **Control-Plane `tool_profile` Enforcement (`src/psycursis/http_transport.py`, `src/psycursis/hitl_watch.py`):** Extracted `CONTROL_REQUIRED_TOOLS` into `hitl_watch.py` and gated `input`, `pause`, `resume`, `pawl`, and `view` alongside existing routes (`http_transport.py` stays `< 1000` LOC at `986`).
+- **Atomic `0o600` Persistence & Secret Redaction (`src/psycursis/storage.py`, `src/psycursis/auth_profiles.py`, `src/psycursis/backends/cdp_extensions.py`, `src/psycursis/policy.py`):** Added `mode` parameter to `atomic_write_text`/`atomic_write_json` using `os.open(..., os.O_WRONLY | os.O_CREAT | os.O_TRUNC, mode)` + `os.fchmod` to eliminate pre-`chmod` race windows for `SessionVault`, `AuthProfileStore`, and `.key` files; expanded `policy.py` redaction to cover AWS access keys (`AKIA[0-9A-Z]{16}`), Slack tokens (`xox[baprs]-...`), JWTs (`eyJ...`), and `cookie`/`set-cookie` keys.
+- **`cdp_session_vault` Live Restore (`src/psycursis/coord_cdp.py`, `src/psycursis/mcp_server.py`, `src/psycursis/mcp_schemas.py`):** Defaulted MCP `cdp_session_vault` `redact` to `False` for live session persistence (protected by `0o600`, preserving `SessionVault.save(..., redact=True)` default and explicit `redact=True`) and restored `origins` (`localStorage` / `sessionStorage`) onto matching origins via CDP `Runtime.evaluate` in addition to cookies.
+
+### Changed
+- **Live RAMP `ActionCache.get_qualified()` (`src/psycursis/smart_act.py`):** Computed deterministic `dom_sig` from the current DOM snapshot and `policy_version` from `SecurityPolicy`, replacing raw `lookup`/`record` with `get_qualified` and `put` (on `ok` execution).
+- **Rolling Conformal Calibration & Bootstrap CI (`src/psycursis/coordinator.py`, `src/psycursis/smart_act.py`, `src/psycursis/coord_swarm.py`):** Added bounded `deque(maxlen=64)` rolling residual and latency tracking feeding `build_conformal_sightline_set(...)`, `transfer_status`, `interference_mode`, and `paired_bootstrap_ci(...)` live during `smart_act` and `swarm_step`.
+- **Live `OverlayDirective` Dispatch & Shadow DOM Traversal (`src/psycursis/coord_swarm.py`, `src/psycursis/overlay/03_dom_api.js`, `src/psycursis/webmcp.py`):** Computed real `dx`/`dy` drift and `tooth` index (`step_index` or ratchet counter) and dispatched `OverlayDirective` payloads to a new compact `window.__psycursis.applyDirective(d)` covering all 5 directive kinds (`focus_lens_peel`, `trueing_arc`, `sightline_denied`, `engage_pawl_catch`, `yield_and_dim`); extended overlay `extract()` and `webmcp.py` discovery/invocation JS to traverse open `shadowRoot` trees while preserving all Pawl invariants (`overlay_bundle_bytes <= 211,403 B`, `gl.drawArrays == 14`, `innerHTML == 0`).
+- **Docs & Version Parity (`9.0.1 → 9.1.0`):** Updated version manifests, showcase deck headers, `README.md`, `CHANGELOG.md`, and stale `Any` count in `docs/takeover/deferred.md`.
+
+### Added
+- **Depth Pass Verification Suite (`tests/test_v91_depth_pass.py`):** New comprehensive tests covering every fix and wiring item (`TEST_MODIFIED == 0` on existing tests).
+
 ## [9.0.1] — 2026-12-25 ("Hallmark Polish & Hygiene")
 
 ### Added
