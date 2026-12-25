@@ -11,6 +11,9 @@ Psycursis exposes **75 tools**, **14 live MCP resources**, and **5 workflow prom
 | Discover & call tools exposed by the page | `cdp_snapshot(format="webmcp")` → `cursor_batch(action="webmcp_call")` |
 | Fill a form or run several clicks in one turn | `fill_form_parallel` or `cursor_batch` (add `expect` to self-check) |
 | Click or type by plain-English goal | `cursor_click(intent="...", verify_visual=True)` |
+| Read and use a Windows app | `window_state` → `cursor_click(element_token=...)` ([Desktop guide](./DESKTOP.md)) |
+| Sort a screen of icons into folders | `cursor_batch(action="desktop_sort", arguments={"mode": "plan"})`, then `apply` with its `plan_id` |
+| Work in several Windows apps at once | `cursor_batch(action="desktop_windows", arguments={"mode": "run", "lanes": [...]})` ([Desktop guide](./DESKTOP.md#work-in-several-windows-at-once)) |
 | Test race conditions, failing APIs, A11y, or speed | `qa_race_test`, `cdp_network_fault`, `cdp_a11y_audit`, `cdp_perf_audit` |
 | Compare two screenshots or find moving targets fast | `vision_ssim_diff`, `vision_diff_hotspots`, `vision_predict_intercept` |
 | Stop risky actions & keep agents in separate lanes | `policy_set(block_destructive=True)`, `cursor_lease` |
@@ -28,9 +31,9 @@ Psycursis exposes **75 tools**, **14 live MCP resources**, and **5 workflow prom
 | | `cursor_drag` | Single-cursor interpolated drag |
 | | `cursor_scroll` | Scroll at `(x, y)` with `(dx, dy)` |
 | | `cursor_type` | Type/set value via DOM `ref`, plain-English `intent` (`smart_act` + optional `verify_visual`), `(x, y)`, or AX `element_token` |
-| | `cursor_batch` | Fan out heterogeneous actions (`move`, `click`, `drag`, `scroll`, `type`, `webmcp_call`) across cursors concurrently (+ `intent`, `verify_visual`, `observe: true`) |
+| | `cursor_batch` | Fan out heterogeneous actions (`move`, `click`, `drag`, `scroll`, `type`, `webmcp_call`, `desktop_sort`, `desktop_windows`) across cursors concurrently (+ `intent`, `verify_visual`, `observe: true`) |
 | | `cursor_parallel_drag` | 4-tier parallel drags across 2–64 cursors (+ `observe: true`) |
-| **Observation** | `window_state` | Native AX tree snapshot with optional `since=<snapshot_id>` diff & screenshot |
+| **Observation** | `window_state` | Native AX tree snapshot with optional `since=<snapshot_id>` diff & screenshot; on Windows, no target lists open windows and `tree_format="icons"` lists desktop icons |
 | | `cdp_snapshot` | Stamp interactive DOM elements with `data-cua-ref="e1..eN"` and bounding boxes (`all_tabs`, `format="ax_compact"|"webmcp"`, `include_webmcp`, `interactive_only`, `compact`, `selector`, `save_baseline`, `diff_baseline`) |
 | **Browser / Tabs** | `cdp_list_tabs` | List open Chromium/Electron page targets on a CDP endpoint |
 | | `cdp_new_tab` | Open a new Chromium/Electron tab via `/json/new` and optionally bind a cursor |

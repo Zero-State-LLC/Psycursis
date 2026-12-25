@@ -22,6 +22,7 @@ from .backends.cua_driver import CuaDriverBackend
 from .backends.mock import MockMultiCursorBackend
 from .backends.multitouch import create_os_multitouch_backend
 from .backends.noca_lite import NocaLiteBackend
+from .backends.windows_desktop import WindowsDesktopBackend
 from .browser_launcher import discover_running_cdp, launch_browser_cdp, launch_engine_cdp
 from .cli_daemon import handle_do_command
 from .coordinator import MultiCursorCoordinator
@@ -45,9 +46,14 @@ def build_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument(
         "--backend",
-        choices=["auto", "cua-driver", "noca-lite", "mock"],
+        choices=["auto", "windows", "cua-driver", "noca-lite", "mock"],
         default="auto",
-        help="Primary desktop automation backend (default: auto).",
+        help="Desktop backend (default: auto = cua-driver if installed, else the built-in one on Windows).",
+    )
+    parser.add_argument(
+        "--allow-foreground",
+        action="store_true",
+        help="Let the built-in Windows backend borrow your real mouse and keyboard when an app offers no other way.",
     )
     parser.add_argument(
         "--noca-sandbox",
@@ -353,6 +359,7 @@ def build_mcp_config(args: argparse.Namespace) -> dict[str, object]:
         auto_connect=bool(getattr(args, "auto_connect", False)),
         preset=args.preset if getattr(args, "preset", "balanced") != "balanced" else None,
         python_exe=sys.executable,
+        allow_foreground=bool(getattr(args, "allow_foreground", False)),
     )
     if args.cdp_url and args.cdp_mode == "hybrid":
         # Preserve historical explicit --cdp-mode inclusion when --cdp-url is passed.
@@ -377,8 +384,10 @@ def _create_coordinator(args: argparse.Namespace) -> MultiCursorCoordinator:
     elif args.backend == "cua-driver":
         primary = CuaDriverBackend(transport=args.cua_transport)
     else:
-        cua = CuaDriverBackend(transport=args.cua_transport)
-        primary = cua
+        primary = CuaDriverBackend(transport=args.cua_transport)
+        built_in = WindowsDesktopBackend(allow_foreground=bool(getattr(args, "allow_foreground", False)))
+        if args.backend == "windows" or (built_in.is_available() and not primary.is_available()):
+            primary = built_in
 
     touch_backend = (
         create_os_multitouch_backend(max_contacts=max(args.cursors, 10))
@@ -423,6 +432,7 @@ async def _run_early_mode(args: argparse.Namespace) -> int | None:
                 noca_sandbox=getattr(args, "noca_sandbox", None),
                 auto_connect=bool(getattr(args, "auto_connect", False)),
                 preset=args.preset if getattr(args, "preset", "balanced") != "balanced" else None,
+                allow_foreground=bool(getattr(args, "allow_foreground", False)),
             )
         )
         return 0
