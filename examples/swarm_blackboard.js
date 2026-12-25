@@ -1036,7 +1036,7 @@
         ctx.font = 'italic 700 10px ui-monospace, monospace';
         ctx.fillStyle = col;
         ctx.textAlign = 'center';
-        ctx.fillText(`⚠ ${co.text}`, (co.x || 0.5) * W, (co.y || 0.86) * H);
+        ctx.fillText(`! ${co.text}`, (co.x || 0.5) * W, (co.y || 0.86) * H);
         ctx.restore();
       }
     }

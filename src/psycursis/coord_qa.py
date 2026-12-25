@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import hashlib
+import logging
 import time
 from typing import TYPE_CHECKING, Any
 
@@ -16,6 +17,8 @@ from .orbital import compute_matrix_diff
 from .policy import redact_sensitive_data
 from .swarm_ops import build_chaos_reproducer
 from .tuning import recommend_tuning
+
+logger = logging.getLogger(__name__)
 
 
 class CoordinatorQaMixin:
@@ -328,8 +331,8 @@ class CoordinatorQaMixin:
                         for slot, spec in pairs:
                             slot.x, slot.y = spec.to_x, spec.to_y
                         outcome = {"execution_mode": "x11_mpx", **res}
-                    except NotImplementedError:
-                        pass
+                    except NotImplementedError as exc:
+                        logger.debug("x11_mpx parallel_drag unavailable, falling back: %s", exc)
 
             # Tier 3: OS multi-touch (Windows InjectSyntheticPointerInput / Linux uinput MT)
             if outcome is None and preferred_tier in {

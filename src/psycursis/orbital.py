@@ -12,6 +12,7 @@ Zero third-party dependencies:
 from __future__ import annotations
 
 import asyncio
+import logging
 import re
 import time
 from pathlib import Path
@@ -19,6 +20,8 @@ from typing import Any
 
 from .policy import redact_sensitive_data
 from .storage import atomic_write_json, read_json_safe
+
+logger = logging.getLogger(__name__)
 
 _SAFE_NAME_RE = re.compile(r"^[a-zA-Z0-9_-]{1,64}$")
 _PLACEHOLDER_RE = re.compile(r"\{([a-zA-Z0-9_]+)\}")
@@ -60,12 +63,12 @@ class EventBus:
             if q.full():
                 try:
                     q.get_nowait()
-                except asyncio.QueueEmpty:
-                    pass
+                except asyncio.QueueEmpty as exc:
+                    logger.debug("EventBus subscriber queue already empty: %s", exc)
             try:
                 q.put_nowait(event)
-            except asyncio.QueueFull:
-                pass
+            except asyncio.QueueFull as exc:
+                logger.debug("EventBus subscriber queue full, dropping event: %s", exc)
         return event
 
     def subscribe(self, maxsize: int = 64) -> asyncio.Queue[dict[str, Any]]:

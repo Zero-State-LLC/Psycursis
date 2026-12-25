@@ -6,12 +6,15 @@ Importing this module is safe on every OS. Functions call Windows only when they
 from __future__ import annotations
 
 import ctypes
+import logging
 import ntpath
 import time
 from collections.abc import Callable
 from typing import Any
 
 from .win_com import POINT, RECT, lib, make_dpi_aware
+
+logger = logging.getLogger(__name__)
 
 _VP = ctypes.c_void_p
 _INT = ctypes.c_int
@@ -244,7 +247,8 @@ def list_windows() -> list[dict[str, Any]]:
             continue
         try:
             left, top, width, height = window_rect(hwnd)
-        except LookupError:
+        except LookupError as exc:
+            logger.debug("Skipping window hwnd=%s with unavailable rect: %s", hwnd, exc)
             continue
         if width <= 0 or height <= 0:
             continue

@@ -926,8 +926,35 @@
     const runBtn = document.createElement('button');
     runBtn.textContent = 'GO';
     const micBtn = document.createElement('button');
-    micBtn.textContent = '🎙';
+    const svgNS = 'http://www.w3.org/2000/svg';
+    const micSvg = document.createElementNS(svgNS, 'svg');
+    micSvg.setAttribute('class', 'psy-ico');
+    micSvg.setAttribute('aria-hidden', 'true');
+    micSvg.setAttribute('width', '14');
+    micSvg.setAttribute('height', '14');
+    micSvg.setAttribute('viewBox', '0 0 16 16');
+    micSvg.setAttribute('fill', 'none');
+    micSvg.setAttribute('stroke', 'currentColor');
+    micSvg.setAttribute('stroke-width', '1.6');
+    micSvg.setAttribute('stroke-linecap', 'round');
+    micSvg.setAttribute('stroke-linejoin', 'round');
+    const micCapsule = document.createElementNS(svgNS, 'rect');
+    micCapsule.setAttribute('x', '5.5');
+    micCapsule.setAttribute('y', '1.8');
+    micCapsule.setAttribute('width', '5');
+    micCapsule.setAttribute('height', '7.6');
+    micCapsule.setAttribute('rx', '2.5');
+    const micStand = document.createElementNS(svgNS, 'path');
+    micStand.setAttribute('d', 'M3.2 7.6a4.8 4.8 0 0 0 9.6 0M8 12.4v2');
+    const micBase = document.createElementNS(svgNS, 'line');
+    micBase.setAttribute('x1', '5.5');
+    micBase.setAttribute('y1', '14.4');
+    micBase.setAttribute('x2', '10.5');
+    micBase.setAttribute('y2', '14.4');
+    micSvg.append(micCapsule, micStand, micBase);
+    micBtn.appendChild(micSvg);
     micBtn.title = 'Voice command (Web Speech API)';
+    micBtn.setAttribute('aria-label', 'Voice command');
     const dispatch = () => {
       const v = inp.value.trim();
       if (!v) return;
@@ -2477,12 +2504,12 @@
     card.appendChild(elWith('div', { class: 'help-section-label' }, ['Key Controls']));
     const controlsList = elWith('ul', { class: 'help-list' });
     const controlRows = [
-      [{ strong: '▶ Start / Run Wave' }, ' launches the multi-cursor swarm. ', { strong: '🎬 Promo' }, ' auto-loops with showcase pacing.'],
-      [{ strong: '⚙ Controls' }, ' opens the collapsible right drawer with visual FX, Co-Op Shield, Layout Radar, Chaos Gremlins, and chart/wave tuning.'],
-      [{ strong: '⛶ Art Studio' }, ' (Playground) expands the autonomous AI Blackboard full-screen; ', { strong: '🧠 Sketch' }, ' switches to the AI Cognitive Architecture Whiteboard.'],
-      [{ strong: 'Orbital v4.0:' }, ' Open ', { strong: '⚙ Controls' }, ' for ', { strong: '🔥 Heatmap' }, ', ', { strong: '🩹 Auto-Heal' }, ', ', { strong: '♿ A11y Radar' }, ', ', { strong: '⚡ Fault Proxy' }, ', ', { strong: '💾 Checkpoint / Restore' }, ', ', { strong: '🪞 Reality Matrix' }, ', and ', { strong: '📡 Live MCP' }, ' (SSE ', { code: '/events' }, ').'],
-      [{ strong: 'Dimension-11 v5.0:' }, ' Zero-dependency Rust native core (', { code: 'libpsycursis_core' }, ') powering ', { strong: '👁 Sys-0 Vision' }, ' (LiDAR frame-diff & template match), ', { strong: '🧲 Boids Physics' }, ' (real-time cursor separation), ', { strong: '💥 32-Cursor Burst' }, ', and ', { strong: '🦀 Native Core' }, ' micro-benchmarks.'],
-      [{ strong: 'Apex (12D+):' }, ' Real GPU ', { strong: '🌌 WebGL2 Warp' }, ' shader, optical-flow ', { strong: '🎯 Predict Lead' }, ' intercepts, parallel ', { strong: '🕸 DAG Mission' }, ' execution (auto-sketched live on Whiteboard), persistent ', { strong: '🧠 Swarm Memory' }, ', ', { strong: '📊 Core Web Vitals' }, ' (', { code: 'cdp_perf_audit' }, '), ', { strong: '--auto-connect' }, ', and HTTP Origin/Bearer security.'],
+      [{ strong: '▶ Start / Run Wave' }, ' launches the multi-cursor swarm. ', { strong: 'Promo' }, ' auto-loops with showcase pacing.'],
+      [{ strong: 'Controls' }, ' opens the collapsible right drawer with visual FX, Co-Op Shield, Layout Radar, Chaos Gremlins, and chart/wave tuning.'],
+      [{ strong: 'Art Studio' }, ' (Playground) expands the autonomous AI Blackboard full-screen; ', { strong: 'Sketch' }, ' switches to the AI Cognitive Architecture Whiteboard.'],
+      [{ strong: 'Orbital v4.0:' }, ' Open ', { strong: 'Controls' }, ' for ', { strong: 'Heatmap' }, ', ', { strong: 'Auto-Heal' }, ', ', { strong: 'A11y Radar' }, ', ', { strong: 'Fault Proxy' }, ', ', { strong: 'Checkpoint / Restore' }, ', ', { strong: 'Reality Matrix' }, ', and ', { strong: 'Live MCP' }, ' (SSE ', { code: '/events' }, ').'],
+      [{ strong: 'Dimension-11 v5.0:' }, ' Zero-dependency Rust native core (', { code: 'libpsycursis_core' }, ') powering ', { strong: 'Sys-0 Vision' }, ' (LiDAR frame-diff & template match), ', { strong: 'Boids Physics' }, ' (real-time cursor separation), ', { strong: '32-Cursor Burst' }, ', and ', { strong: 'Native Core' }, ' micro-benchmarks.'],
+      [{ strong: 'Apex (12D+):' }, ' Real GPU ', { strong: 'WebGL2 Warp' }, ' shader, optical-flow ', { strong: 'Predict Lead' }, ' intercepts, parallel ', { strong: 'DAG Mission' }, ' execution (auto-sketched live on Whiteboard), persistent ', { strong: 'Swarm Memory' }, ', ', { strong: 'Core Web Vitals' }, ' (', { code: 'cdp_perf_audit' }, '), ', { strong: '--auto-connect' }, ', and HTTP Origin/Bearer security.'],
     ];
     for (const row of controlRows) {
       controlsList.appendChild(elWith('li', null, row));

@@ -8,11 +8,14 @@ about Windows; it checks the plan and drives whatever `LaneDriver` it is given.
 from __future__ import annotations
 
 import asyncio
+import logging
 import re
 import time
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from typing import Any, Protocol
+
+logger = logging.getLogger(__name__)
 
 _PLACEHOLDER = re.compile(r"\{\{\s*(\w+)\s*\}\}")
 _FIELDS: dict[str, set[str]] = {  # the other fields each kind of step may have
@@ -195,7 +198,8 @@ async def run_lanes(
                     raise InterruptedError(stop_reason())
                 try:
                     await asyncio.wait_for(changed.wait(), poll_s)
-                except asyncio.TimeoutError:
+                except asyncio.TimeoutError as exc:
+                    logger.debug("Lane wait for %r timed out, rechecking: %s", name, exc)
                     continue
         origin, value = values[name]
         if origin != lane:

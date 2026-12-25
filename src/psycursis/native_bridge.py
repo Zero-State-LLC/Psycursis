@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import ctypes
+import logging
 import math
 import os
 import sys
@@ -30,6 +31,8 @@ from .native_math_ext import (
     participation_ratio,
     step_coherence_ascent,
 )
+
+logger = logging.getLogger(__name__)
 
 EXPECTED_ABI_VERSION = 800
 MAX_OVERLAY_DIM = 16384
@@ -1035,8 +1038,8 @@ def _hex_to_rgb(color: str) -> tuple[int, int, int]:
     if len(h) == 6:
         try:
             return int(h[0:2], 16), int(h[2:4], 16), int(h[4:6], 16)
-        except ValueError:
-            pass
+        except ValueError as exc:
+            logger.debug("Invalid hex color %r, using default: %s", color, exc)
     return (34, 211, 238)
 
 

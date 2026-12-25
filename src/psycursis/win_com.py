@@ -8,6 +8,7 @@ shell; each app window gets a lane of its own, so an app that hangs holds up nob
 from __future__ import annotations
 
 import ctypes
+import logging
 import sys
 import threading
 from collections.abc import Callable
@@ -15,6 +16,8 @@ from concurrent.futures import Future, ThreadPoolExecutor
 from typing import Any, TypeVar, cast
 
 from .icon_places import steps_to
+
+logger = logging.getLogger(__name__)
 
 T = TypeVar("T")
 _ct: Any = cast(Any, ctypes)
@@ -206,7 +209,8 @@ def picture_of(path: str, size: int = 48) -> dict[str, Any] | None:
             try:
                 com_call(factory, 3, (POINT, _INT, _VP), POINT(size, size), flags, ctypes.byref(bitmap), what="GetImage")
                 break
-            except ComError:
+            except ComError as exc:
+                logger.debug("IShellItemImageFactory::GetImage flags=%#x failed: %s", flags, exc)
                 continue
     finally:
         com_call(factory, 2, ())
@@ -367,7 +371,8 @@ def _open_icon_view(scope: ComScope, folder: str | None) -> _IconView:
             view = _IconView(scope, scope.fetch(windows, 8, (VARIANT,), VARIANT(vt=3, value=i)))
             if _same_path(view.folder_path(), folder):
                 return view
-        except ComError:
+        except ComError as exc:
+            logger.debug("Skipping Explorer window index %s: %s", i, exc)
             continue  # a window that is closing, or one that is not a folder
     raise LookupError(f"No Explorer window is showing {folder!r}")
 

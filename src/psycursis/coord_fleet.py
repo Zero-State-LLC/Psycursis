@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 from typing import TYPE_CHECKING, Any
 
 from .fleet import plan_fleet_allocation
@@ -12,6 +13,8 @@ from .wormhole import (
     encode_file_artifact,
     materialize_file_artifact,
 )
+
+logger = logging.getLogger(__name__)
 
 
 class CoordinatorFleetMixin:
@@ -104,8 +107,8 @@ class CoordinatorFleetMixin:
                     src,
                     {"ink_pulse": {"x": sx, "y": sy, "vx": jet_x, "vy": jet_y, "color": "#a78bfa", "radius": 0.06, "stress": 0.0}},
                 )
-            except Exception:
-                pass
+            except (OSError, TimeoutError, RuntimeError, ValueError, TypeError, KeyError, AttributeError) as exc:
+                logger.debug("Source portal visual failed for %s: %s", src.cursor_id, exc)
 
         relay_result: dict[str, Any] | None = None
         session_imported: dict[str, Any] | None = None
@@ -131,8 +134,8 @@ class CoordinatorFleetMixin:
                     )
                     if src_cdp is dst_cdp:
                         await dst_cdp.wormhole_pulse(sx, sy, dx, dy, label=f"WH:{key}", color="#a78bfa")
-                except Exception:
-                    pass
+                except (OSError, TimeoutError, RuntimeError, ValueError, TypeError, KeyError, AttributeError) as exc:
+                    logger.debug("Dest portal visual failed for %s: %s", dst.cursor_id, exc)
             if ptype == "file" and isinstance(payload_val, dict):
                 file_materialized = materialize_file_artifact(
                     payload_val,

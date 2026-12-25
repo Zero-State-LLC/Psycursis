@@ -8,12 +8,15 @@ fixed places: a path found inside a shortcut is never opened, since it could lea
 from __future__ import annotations
 
 import json
+import logging
 import os
 import re
 import struct
 import sys
 from pathlib import Path
 from urllib.parse import unquote
+
+logger = logging.getLogger(__name__)
 
 _EPIC_URL = re.compile(r"^com\.epicgames\.launcher://apps/([^?#]+)", re.I)
 _STEAM_URL = re.compile(r"^steam://(?:rungameid|run|launch)/(\d+)", re.I)
@@ -92,7 +95,8 @@ def _epic_tools(folder: Path | None) -> tuple[set[str], list[str]]:
                 record = json.loads(handle.read(_LIMIT).decode("utf-8-sig"))
             kinds = {str(c).split("/")[0].lower() for c in record["AppCategories"]}
             name, place = str(record["AppName"]).lower(), _plain(str(record.get("InstallLocation") or ""))
-        except (OSError, ValueError, KeyError, TypeError):
+        except (OSError, ValueError, KeyError, TypeError) as exc:
+            logger.debug("Skipping unreadable Epic manifest %s: %s", path, exc)
             continue  # one damaged record says nothing about the others
         if kinds & _EPIC_TOOLS and "games" not in kinds:
             names.add(name)

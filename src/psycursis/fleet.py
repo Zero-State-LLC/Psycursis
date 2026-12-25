@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import logging
 import shutil
 import socket
 import time
@@ -12,6 +13,8 @@ from .backends.cdp_windows import create_isolated_cdp_tab, send_browser_cdp
 from .backends.cdp_ws import _http_get_json
 from .browser_launcher import launch_browser_cdp
 from .mesh import _post_json_rpc
+
+logger = logging.getLogger(__name__)
 
 
 def is_proc_alive(proc_info: dict[str, Any]) -> bool:
@@ -260,8 +263,8 @@ class LocalBrowserFleet:
                 await send_browser_cdp(
                     cdp_url, "Target.disposeBrowserContext", {"browserContextId": ctx_id}, timeout=2.0
                 )
-            except Exception:
-                pass
+            except (OSError, TimeoutError, RuntimeError, ValueError, TypeError, AttributeError) as exc:
+                logger.debug("disposeBrowserContext %s failed: %s", ctx_id, exc)
             for p in self._processes:
                 if p.get("cdp_url") == cdp_url and ctx_id in p.get("context_ids", []):
                     p["context_ids"].remove(ctx_id)
@@ -286,8 +289,8 @@ class LocalBrowserFleet:
             except Exception:
                 try:
                     proc.kill()
-                except Exception:
-                    pass
+                except (OSError, RuntimeError, TimeoutError, ValueError, AttributeError) as exc:
+                    logger.debug("proc.kill() failed: %s", exc)
         udir = proc_info.get("user_data_dir")
         if udir:
             shutil.rmtree(str(udir), ignore_errors=True)

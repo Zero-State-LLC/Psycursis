@@ -497,18 +497,29 @@ def test_watch_ui_live_headless_chromium_views_canvas_and_xss() -> None:
                         },
                     )
                     await cdp.send("Page.navigate", {"url": f"http://127.0.0.1:{http_port}/watch"})
-                    await asyncio.sleep(0.9)
 
-                    # Verify zero XSS execution & loaded helper
-                    boot = await _eval(
-                        cdp,
-                        """(() => ({
-                            xss: typeof window.__xss,
-                            hasHelper: Boolean(window.__psyWatch),
-                            state: window.__psyWatch ? window.__psyWatch.getState() : null,
-                            errs: window.__errs || [],
-                        }))()""",
-                    )
+                    # Wait with bounded retry for SSE telemetry boot on slower platforms (e.g. Windows)
+                    boot_expr = """(() => ({
+                        xss: typeof window.__xss,
+                        hasHelper: Boolean(window.__psyWatch),
+                        state: window.__psyWatch ? window.__psyWatch.getState() : null,
+                        errs: window.__errs || [],
+                    }))()"""
+                    boot = None
+                    deadline = time.monotonic() + 5.0
+                    while True:
+                        boot = await _eval(cdp, boot_expr)
+                        if (
+                            boot
+                            and boot.get("hasHelper")
+                            and boot.get("state")
+                            and boot["state"].get("eventCount", 0) >= 1
+                        ):
+                            break
+                        if time.monotonic() >= deadline:
+                            break
+                        await asyncio.sleep(0.15)
+                    assert boot is not None
                     assert boot["xss"] == "undefined", f"XSS executed! {boot}"
                     assert boot["hasHelper"] is True
                     assert boot["state"]["view"] == "viewport"

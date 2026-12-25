@@ -3,9 +3,12 @@
 from __future__ import annotations
 
 import json
+import logging
 import os
 from pathlib import Path
 from typing import Any
+
+logger = logging.getLogger(__name__)
 
 
 def atomic_write_text(path: Path | str, text: str, *, encoding: str = "utf-8") -> Path:
@@ -19,8 +22,8 @@ def atomic_write_text(path: Path | str, text: str, *, encoding: str = "utf-8") -
     except Exception:
         try:
             tmp.unlink(missing_ok=True)
-        except OSError:
-            pass
+        except OSError as exc:
+            logger.debug("Failed to unlink temp file %s: %s", tmp, exc)
         raise
     return target
 
