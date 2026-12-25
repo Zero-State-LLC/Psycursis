@@ -13,6 +13,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   - Changing the view or browser tab no longer leaves an extra picture loop running.
   - Added 2 tests in `tests/test_watch_live_frames_unchanged.py`.
 
+## [9.2.0] — 2026-12-25 ("Total Backlog — Live Picture, Math Kernels, Typing Ratchet & 4-OS Parity")
+
+- **Live Picture & Real Viewport Scaling (#43, #52):** Off-thread `createImageBitmap` decoding, `GET /stream/<cursor>?after=<n>&unchanged=204`, single picture loop, `X-Psycursis-Viewport: <W>x<H>` header, telemetry `viewport`, and letterboxed click/cursor scaling replacing the `640×360` assumption.
+- **Opt-In Runtime Wiring for 4 Math Kernels (#52, `mcp_tool_count == 75`):** `swarm_fork(split_lease=True)` (`MitosisShard` split/merge), `swarm_physics_plan(mode="nematic")` + `swarm_step(coherence_dispersion=True)`, additive `topology_embeddings` via `nystrom_diag0_embed` in `swarm_matrix`, and `cursor_trajectory_plan(style="beltrami")`.
+- **`Any` Typing Paydown & Downward-Only Ratchet (#53):** Added `0`-`Any` `src/psycursis/_types.py`, drove AST `Any` from `1,254 → 181` (`-85.6%`, `0` added `# type: ignore`), fixed `cli_daemon.py` `pid: 0` guard before `os.kill`, and locked `ast_any_count` (`tolerance = 0`) in `pawl.toml`.
+- **PyPI OIDC & Workspace Hygiene:** Configured GitHub `pypi` environment (`PYPI_PUBLISH=false` pending `pypi.org` Trusted Publisher registration), removed stale `closed-tab-fix/` worktree, and relocated `promo/` + `video_build/` to `psycursis-media/`.
+
 ## [9.1.0] — 2026-12-25 ("Depth Pass — Live L2→L4 Wiring & Hardening")
 
 ### Fixed
