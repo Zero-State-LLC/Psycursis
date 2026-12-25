@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import atexit
+import logging
 import os
 import re
 import shutil
@@ -13,6 +14,8 @@ from collections.abc import Awaitable, Callable
 from typing import Any
 
 from ..models import BackendTier
+
+logger = logging.getLogger(__name__)
 
 CommandRunner = Callable[[list[str]], Awaitable[tuple[int, str, str]]]
 
@@ -56,8 +59,8 @@ class LinuxMpxBackend:
                     timeout=2.0,
                     check=False,
                 )
-            except Exception:
-                pass
+            except (OSError, subprocess.SubprocessError) as exc:
+                logger.debug("xinput remove-master cleanup failed for %s: %s", master_name, exc)
         self._created_masters.clear()
 
     def is_available(self) -> bool:

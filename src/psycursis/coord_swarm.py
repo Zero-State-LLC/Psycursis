@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import logging
 import time
 from typing import TYPE_CHECKING, Any
 
@@ -19,6 +20,8 @@ from .parcel_sightlines import (
 )
 from .singularity import dag_to_sketch, plan_dag_waves
 from .swarm_ops import HumanBubble, deflect_point
+
+logger = logging.getLogger(__name__)
 
 
 class CoordinatorSwarmMixin:
@@ -524,8 +527,8 @@ class CoordinatorSwarmMixin:
                     slot,
                     {"state": "done" if decision == "abort" else "running"},
                 )
-            except Exception:
-                pass
+            except (OSError, TimeoutError, RuntimeError, ValueError, TypeError, KeyError, AttributeError) as exc:
+                logger.debug("set_cursor_meta failed for %s: %s", slot.cursor_id, exc)
 
         outcome = {
             "cursor_id": slot.cursor_id,
@@ -695,8 +698,8 @@ class CoordinatorSwarmMixin:
                     if cdp is not None:
                         try:
                             await cdp.emit_data_packet(prev_slot, slot, label=str(pub_key), color=slot.color)
-                        except Exception:
-                            pass
+                        except (OSError, TimeoutError, RuntimeError, ValueError, TypeError, KeyError, AttributeError) as exc:
+                            logger.debug("emit_data_packet failed for %s: %s", slot.cursor_id, exc)
                 results.append({"stage": idx, "cursor_id": slot.cursor_id, "published": entry, "result": stage_res})
             else:
                 if prev_slot is not None:
@@ -805,8 +808,8 @@ class CoordinatorSwarmMixin:
                                     }
                                 )
                                 continue
-                        except Exception:
-                            pass
+                        except (OSError, TimeoutError, RuntimeError, ValueError, TypeError, KeyError, AttributeError) as heal_exc:
+                            logger.debug("Anchor self-heal failed for step %s: %s", idx, heal_exc)
                     self_healed += 1
                     reflex.self_heals += 1
                     heal = await self.swarm_step(

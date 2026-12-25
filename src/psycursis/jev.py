@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import logging
 import math
 import os
 import re
@@ -14,6 +15,8 @@ from dataclasses import asdict, dataclass, field
 from typing import Any
 
 from .models import RegionBounds
+
+logger = logging.getLogger(__name__)
 
 _DESTRUCTIVE_RE = re.compile(
     r"\b("
@@ -534,8 +537,8 @@ class JevClient:
                     "provider": provider,
                     "reason": "; ".join(anomalies) if anomalies else "Jev judged race run clean",
                 }
-            except Exception:
-                pass
+            except (OSError, TimeoutError, json.JSONDecodeError, ValueError, TypeError, KeyError, RuntimeError, AttributeError) as exc:
+                logger.debug("Jev judge_race_run request failed, falling back: %s", exc)
 
         # Deterministic fallback classification (also inspects network/console telemetry)
         obs = observation or {}

@@ -11,6 +11,7 @@ from __future__ import annotations
 import asyncio
 import base64
 import json
+import logging
 import os
 import shutil
 import subprocess
@@ -23,6 +24,8 @@ from typing import Any
 from ..models import BackendTier, CursorSlot, TargetWindow
 from ..policy import redact_sensitive_text
 from .base import CursorBackend
+
+logger = logging.getLogger(__name__)
 
 CommandRunner = Callable[[list[str], float], tuple[int, str, str]]
 
@@ -393,8 +396,8 @@ class NocaLiteBackend(CursorBackend):
                     if isinstance(b64_img, str) and b64_img:
                         try:
                             state["screenshot_png"] = base64.b64decode(b64_img, validate=True)
-                        except ValueError:
-                            pass
+                        except ValueError as exc:
+                            logger.debug("Invalid base64 screenshot in noca task view: %s", exc)
             self._visual_state = state
             self._visual_ts = time.monotonic()
             return new_sid

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import ctypes
+import logging
 import os
 import struct
 import sys
@@ -11,6 +12,8 @@ import time
 from typing import Any
 
 from ..models import BackendTier, CursorSlot, DragSpec, TargetWindow
+
+logger = logging.getLogger(__name__)
 
 # ---------------------------------------------------------------------------
 # Windows Synthetic Pointer structures (fixed-width ctypes — safe on all OSes)
@@ -393,12 +396,12 @@ class LinuxUinputTouchBackend:
                 import fcntl
 
                 fcntl.ioctl(self._fd, UI_DEV_DESTROY)
-            except OSError:
-                pass
+            except OSError as exc:
+                logger.debug("uinput UI_DEV_DESTROY failed: %s", exc)
             try:
                 os.close(self._fd)
-            except OSError:
-                pass
+            except OSError as exc:
+                logger.debug("uinput fd close failed: %s", exc)
             self._fd = None
 
 

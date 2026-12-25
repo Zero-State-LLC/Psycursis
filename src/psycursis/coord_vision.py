@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import base64
+import logging
 from typing import TYPE_CHECKING, Any
 
 from .models import CursorSlot, TargetWindow
@@ -18,6 +19,8 @@ from .native_bridge import plan_swarm_step as native_plan_step
 from .native_bridge import render_overlay_rgba as native_render_overlay
 from .native_bridge import smooth_trajectory as native_smooth_trajectory
 from .native_bridge import ssim_diff as native_ssim_diff
+
+logger = logging.getLogger(__name__)
 
 # High-contrast accessible palette for up to 16 simultaneous cursors (cycles for up to 64).
 DEFAULT_CURSOR_COLORS = [
@@ -366,8 +369,8 @@ class CoordinatorVisionMixin:
             task.cancel()
             try:
                 await task
-            except (asyncio.CancelledError, Exception):
-                pass
+            except (asyncio.CancelledError, OSError, TimeoutError, RuntimeError, ValueError, TypeError, KeyError, AttributeError) as exc:
+                logger.debug("Watcher task cancel failed for %s: %s", watcher_id, exc)
             return 1
         tasks = list(self._watcher_tasks.values())
         self._watcher_tasks.clear()
@@ -376,8 +379,8 @@ class CoordinatorVisionMixin:
         for task in tasks:
             try:
                 await task
-            except (asyncio.CancelledError, Exception):
-                pass
+            except (asyncio.CancelledError, OSError, TimeoutError, RuntimeError, ValueError, TypeError, KeyError, AttributeError) as exc:
+                logger.debug("Watcher task cancel failed during stop_all: %s", exc)
         return len(tasks)
 
     async def _watcher_poll_loop(
@@ -404,8 +407,8 @@ class CoordinatorVisionMixin:
                             self.event_bus.publish("vision_watch_triggered", res["alert"])
                 except asyncio.CancelledError:
                     raise
-                except Exception:
-                    pass
+                except (OSError, TimeoutError, RuntimeError, ValueError, TypeError, KeyError, AttributeError) as exc:
+                    logger.debug("Watcher poll iteration failed for %s: %s", watcher_id, exc)
                 await asyncio.sleep(interval_s)
         except asyncio.CancelledError:
             raise

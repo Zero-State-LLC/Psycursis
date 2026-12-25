@@ -85,3 +85,8 @@ file. A human reviews every entry marked LOOSENED.
 
 - tightened `python-unit`: collected `487 -> 516` (`+16` in `tests/test_browser_launcher_gpu.py`, `+13` in `tests/test_hardware_backends_coverage.py`; `0` existing IDs removed, `0` existing test files modified).
 - verified `swarmsight_forbidden_ui_labels = 0`, `overlay_js_innerhtml_hits = 0`, `overlay_bundle_bytes = 207725`, `overlay_gl_draw_sites = 14`, `mcp_tool_count = 75`.
+
+## 2026-12-25: v9.0.1 test stability note (steady — 0 tests removed/loosened)
+
+- owner-approved `tests/test_moat_mission_console.py` Windows SSE retry loop fix (`0` tests removed or loosened; `python-unit` steady at `516`).
+- version bump `9.0.0 -> 9.0.1` across `VERSION`, `pyproject.toml`, `server.json`, `openclaw.plugin.json`, `.claude-plugin/plugin.json`, `skills/psycursis/SKILL.md`, `src/psycursis/_version.py`, `rust/psycursis-core/Cargo.toml`, `rust/psycursis-overlay/Cargo.toml`, and `examples/{obstacle_course,swarm_playground,trace_cinema}.html`.

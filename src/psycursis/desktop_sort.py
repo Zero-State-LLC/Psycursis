@@ -9,6 +9,7 @@ from __future__ import annotations
 import asyncio
 import hashlib
 import json
+import logging
 import os
 import re
 import struct
@@ -19,6 +20,8 @@ from typing import Any
 
 from .storage import atomic_write_json, read_json_safe
 from .store_apps import StoreRecords
+
+logger = logging.getLogger(__name__)
 
 MAX_ITEMS = 2000
 _ID_RE = re.compile(r"^[0-9a-f]{12}$")
@@ -119,7 +122,8 @@ def scan_folder(root: Path, stores: StoreRecords | None = None) -> list[dict[str
         for entry in entries:
             try:
                 info = entry.stat(follow_symlinks=False)
-            except OSError:
+            except OSError as exc:
+                logger.debug("Skipping unreadable desktop entry %s: %s", entry.name, exc)
                 continue
             attributes = getattr(info, "st_file_attributes", 0)
             if entry.name.startswith(".") or attributes & 0x6:  # hidden, system
@@ -475,8 +479,8 @@ class DesktopSorter:
                 try:
                     (root / name).rmdir()  # succeeds only when nothing went into it
                     journal["created_folders"].remove(name)
-                except OSError:
-                    pass
+                except OSError as exc:
+                    logger.debug("Keeping non-empty folder %s during apply cleanup: %s", name, exc)
             journal["status"] = "stopped" if stopped or any(queues) else "done"
             atomic_write_json(path, journal)
 
@@ -532,8 +536,8 @@ class DesktopSorter:
             try:
                 (root / name).rmdir()
                 removed.append(name)
-            except OSError:
-                pass  # not empty: something was added to it since
+            except OSError as exc:
+                logger.debug("Keeping non-empty folder %s during undo: %s", name, exc)  # not empty: something was added to it since
         journal["status"] = "partly_undone" if left else "undone"
         atomic_write_json(path, journal)
         return {

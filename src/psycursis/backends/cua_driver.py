@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import importlib.util
 import json
+import logging
 import shutil
 import sys
 from typing import Any
@@ -12,6 +13,8 @@ from typing import Any
 from .._version import __version__
 from ..models import BackendTier, CursorSlot, DragSpec, TargetWindow
 from .base import CursorBackend
+
+logger = logging.getLogger(__name__)
 
 
 class CuaDriverBackend(CursorBackend):
@@ -272,8 +275,8 @@ class CuaDriverBackend(CursorBackend):
             self._reader_task.cancel()
             try:
                 await self._reader_task
-            except asyncio.CancelledError:
-                pass
+            except asyncio.CancelledError as exc:
+                logger.debug("cua-driver reader task cancelled during close: %s", exc)
             self._reader_task = None
         if self._proc is not None:
             if self._proc.returncode is None:
@@ -287,8 +290,8 @@ class CuaDriverBackend(CursorBackend):
         if self._sdk_driver is not None:
             try:
                 await self._sdk_driver.shutdown()
-            except Exception:
-                pass
+            except (OSError, TimeoutError, RuntimeError, ValueError, TypeError, AttributeError) as exc:
+                logger.debug("cua-driver SDK shutdown failed: %s", exc)
             self._sdk_driver = None
         self.active_transport = None
 
