@@ -1,9 +1,9 @@
 [package]
 name = "psycursis-core"
-version = "9.1.0"
+version = "9.2.0"
 edition = "2021"
 rust-version = "1.88"
-description = "Zero-dependency Rust native engine for Psycursis v9.1.0 (Kerr/Beltrami/Coherence, Boids, Minimum-Jerk Kinematics, Sys-0 Vision, Optical Flow, SSIM/dHash, RGBA Overlay Compositor & Native HTTP/WS MCP Server)"
+description = "Zero-dependency Rust native engine for Psycursis v9.2.0 (Kerr/Beltrami/Coherence, Boids, Minimum-Jerk Kinematics, Sys-0 Vision, Optical Flow, SSIM/dHash, RGBA Overlay Compositor & Native HTTP/WS MCP Server)"
 license = "Apache-2.0"
 authors = ["Zero-State LLC"]
 repository = "https://github.com/Zero-State-LLC/Psycursis"
