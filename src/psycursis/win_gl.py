@@ -28,7 +28,7 @@ _CLASS_NAME = "PsycursisOverlay"
 # layered, transparent to clicks, on top, no taskbar button, never focused
 EX_STYLE = 0x00080000 | 0x00000020 | 0x00000008 | 0x00000080 | 0x08000000
 
-_TYPES: dict[str, Any] = {
+_TYPES: dict[str, object] = {
     "i": _INT, "u": _UINT, "f": ctypes.c_float, "p": _VP, "s": ctypes.c_ssize_t, "c": ctypes.c_char_p,
 }
 # name: (argument types, returns an int)
@@ -109,7 +109,7 @@ class GlWindow:
 
     def __init__(self, left: int, top: int, width: int, height: int, affinity: int) -> None:
         self.left, self.top, self.width, self.height = left, top, width, height
-        self._functions: dict[str, Any] = {}
+        self._functions: dict[str, object] = {}
         self._dc = self._context = None
         self.hwnd = self._create_window(affinity)
         try:

@@ -12,6 +12,7 @@ from collections import deque
 from pathlib import Path
 from typing import Any
 
+from ._types import as_float, as_int, as_list
 from .native_math_ext import (
     _PsyReachabilityCone,
     _py_clamp_reachability_cone,
@@ -190,7 +191,7 @@ def _load_native_lib() -> tuple[ctypes.CDLL | None, str | None, str | None]:
             ]
             lib.psy_frame_diff_hotspots.restype = ctypes.c_size_t
 
-            _optional_specs: list[tuple[str, list[Any], Any]] = [
+            _optional_specs: list[tuple[str, list[object], Any]] = [
                 (
                     "psy_frame_diff_hotspots_checked",
                     [
@@ -449,7 +450,7 @@ def _overlay_binary_path() -> str | None:
     return None
 
 
-def native_status() -> dict[str, Any]:
+def native_status() -> dict[str, object]:
     return {
         "backend": "rust_cdylib" if _NATIVE_LIB is not None else "python_fallback",
         "native_loaded": _NATIVE_LIB is not None,
@@ -462,22 +463,22 @@ def native_status() -> dict[str, Any]:
 
 
 def plan_swarm_step(
-    cursors: list[dict[str, Any]],
-    targets: list[dict[str, Any]] | None = None,
-    bubble: dict[str, Any] | None = None,
+    cursors: list[dict[str, object]],
+    targets: list[dict[str, object]] | None = None,
+    bubble: dict[str, object] | None = None,
     repulsion_radius: float = 42.0,
     step_fraction: float = 0.35,
     force_python: bool = False,
-) -> dict[str, Any]:
+) -> dict[str, object]:
     """Compute one Boids separation + Co-Op Shield + lease-clamped movement step."""
     n = len(cursors)
     if n == 0:
         return {"backend": "rust_cdylib" if (_NATIVE_LIB and not force_python) else "python_fallback", "positions": []}
     tgt_list = list(targets or [])
     b = bubble or {}
-    hx = float(b.get("x", 0.0))
-    hy = float(b.get("y", 0.0))
-    hr = float(b.get("radius", 110.0))
+    hx = as_float(b.get("x", 0.0))
+    hy = as_float(b.get("y", 0.0))
+    hr = as_float(b.get("radius", 110.0))
     b_active = bool(b.get("active", False))
 
     if _NATIVE_LIB is not None and not force_python:
@@ -485,17 +486,17 @@ def plan_swarm_step(
         for i, c in enumerate(cursors):
             t = tgt_list[i] if i < len(tgt_list) else {}
             lease = c.get("lease_bounds")
-            arr[i].x = float(c.get("x", 0.0))
-            arr[i].y = float(c.get("y", 0.0))
-            arr[i].tx = float(t.get("x", arr[i].x))
-            arr[i].ty = float(t.get("y", arr[i].y))
+            arr[i].x = as_float(c.get("x", 0.0))
+            arr[i].y = as_float(c.get("y", 0.0))
+            arr[i].tx = as_float(t.get("x", arr[i].x))
+            arr[i].ty = as_float(t.get("y", arr[i].y))
             if isinstance(lease, dict):
-                lx = float(lease["x"])
-                ly = float(lease["y"])
+                lx = as_float(lease["x"])
+                ly = as_float(lease["y"])
                 arr[i].min_x = lx
                 arr[i].min_y = ly
-                arr[i].max_x = lx + float(lease["width"])
-                arr[i].max_y = ly + float(lease["height"])
+                arr[i].max_x = lx + as_float(lease["width"])
+                arr[i].max_y = ly + as_float(lease["height"])
                 arr[i].has_lease = 1
             else:
                 arr[i].has_lease = 0
@@ -524,17 +525,17 @@ def plan_swarm_step(
     safe_r = max(10.0, hr) + 16.0
     out: list[dict[str, float]] = []
     for i, c in enumerate(cursors):
-        cx = float(c.get("x", 0.0))
-        cy = float(c.get("y", 0.0))
+        cx = as_float(c.get("x", 0.0))
+        cy = as_float(c.get("y", 0.0))
         t = tgt_list[i] if i < len(tgt_list) else {}
-        nx = cx + (float(t.get("x", cx)) - cx) * sf
-        ny = cy + (float(t.get("y", cy)) - cy) * sf
+        nx = cx + (as_float(t.get("x", cx)) - cx) * sf
+        ny = cy + (as_float(t.get("y", cy)) - cy) * sf
         rx = ry = 0.0
         for j, o in enumerate(cursors):
             if i == j:
                 continue
-            dx = nx - float(o.get("x", 0.0))
-            dy = ny - float(o.get("y", 0.0))
+            dx = nx - as_float(o.get("x", 0.0))
+            dy = ny - as_float(o.get("y", 0.0))
             dist = math.hypot(dx, dy)
             if dist < rep_r:
                 if dist < 1e-3:
@@ -548,13 +549,13 @@ def plan_swarm_step(
         nx += rx
         ny += ry
         if b_active and hr > 0.0:
-            tx = float(t.get("x", cx))
-            ty = float(t.get("y", cy))
+            tx = as_float(t.get("x", cx))
+            ty = as_float(t.get("y", cy))
             nx, ny = _py_kerr_laminar_deflect(nx, ny, tx, ty, hx, hy, safe_r, 0.9)
         lease = c.get("lease_bounds")
         if isinstance(lease, dict):
-            min_x, max_x = float(lease["x"]), float(lease["x"]) + float(lease["width"])
-            min_y, max_y = float(lease["y"]), float(lease["y"]) + float(lease["height"])
+            min_x, max_x = as_float(lease["x"]), as_float(lease["x"]) + as_float(lease["width"])
+            min_y, max_y = as_float(lease["y"]), as_float(lease["y"]) + as_float(lease["height"])
             nx = max(min(min_x, max_x), min(max(min_x, max_x), nx))
             ny = max(min(min_y, max_y), min(max(min_y, max_y), ny))
         out.append({"x": round(nx, 2), "y": round(ny, 2)})
@@ -570,7 +571,7 @@ def frame_diff_hotspots(
     cell_size: int = 16,
     max_boxes: int = 24,
     force_python: bool = False,
-) -> dict[str, Any]:
+) -> dict[str, object]:
     """Detect motion/change bounding boxes between two RGB frames."""
     w, h = int(width), int(height)
     mb = max(1, int(max_boxes))
@@ -702,7 +703,7 @@ def locate_template(
     th: int,
     stride: int = 4,
     force_python: bool = False,
-) -> dict[str, Any]:
+) -> dict[str, object]:
     """Locate an RGB template patch inside a larger RGB screen frame."""
     t0 = time.perf_counter()
     sw_i, sh_i, tw_i, th_i = int(sw), int(sh), int(tw), int(th)
@@ -816,7 +817,7 @@ def sweep_layout_overlaps(
     min_overlap: float = 6.0,
     max_pairs: int = 128,
     force_python: bool = False,
-) -> dict[str, Any]:
+) -> dict[str, object]:
     """O(n log n) sweep-line rectangle overlap detector."""
     n = len(rects)
     mp = max(0, int(max_pairs))
@@ -865,11 +866,11 @@ def sweep_layout_overlaps(
     return {"backend": "python_fallback", "overlap_count": total, "pairs": pairs}
 
 
-def run_native_benchmark(cursors: int = 64, frames: int = 40) -> dict[str, Any]:
+def run_native_benchmark(cursors: int = 64, frames: int = 40) -> dict[str, object]:
     n = max(4, int(cursors))
     f = max(4, int(frames))
-    cs = [{"x": (i * 19) % 1200, "y": (i * 31) % 720} for i in range(n)]
-    ts = [{"x": (i * 53 + 200) % 1280, "y": (i * 41 + 120) % 720} for i in range(n)]
+    cs: list[dict[str, object]] = [{"x": (i * 19) % 1200, "y": (i * 31) % 720} for i in range(n)]
+    ts: list[dict[str, object]] = [{"x": (i * 53 + 200) % 1280, "y": (i * 41 + 120) % 720} for i in range(n)]
     t0 = time.perf_counter()
     for _ in range(100):
         res_b = plan_swarm_step(cs, ts, bubble={"x": 640, "y": 360, "radius": 90, "active": True})
@@ -897,7 +898,7 @@ def run_native_benchmark(cursors: int = 64, frames: int = 40) -> dict[str, Any]:
         "boids_us_per_step": round(boids_us, 2),
         "frame_diff_us": round(diff_us, 2),
         "sample_hotspots": res_d["hotspot_count"],
-        "sample_positions": len(res_b["positions"]),
+        "sample_positions": len(as_list(res_b["positions"])),
     }
 
 
@@ -914,7 +915,7 @@ def optical_flow_predict(
     dt_ms: float = 100.0,
     lead_ms: float = 100.0,
     force_python: bool = False,
-) -> dict[str, Any]:
+) -> dict[str, object]:
     """Predict future `(pred_x, pred_y)` intercept point of a moving RGB patch."""
     w, h = int(width), int(height)
     rx_i, ry_i, rw_i, rh_i = int(rx), int(ry), int(rw), int(rh)
@@ -1046,10 +1047,10 @@ def _hex_to_rgb(color: str) -> tuple[int, int, int]:
 def render_overlay_rgba(
     width: int,
     height: int,
-    cursors: list[dict[str, Any]],
-    bubble: dict[str, Any] | None = None,
+    cursors: list[dict[str, object]],
+    bubble: dict[str, object] | None = None,
     force_python: bool = False,
-) -> dict[str, Any]:
+) -> dict[str, object]:
     """Composite cursors + Co-Op Shield into a transparent RGBA byte buffer."""
     w, h = max(1, int(width)), max(1, int(height))
     if w > MAX_OVERLAY_DIM or h > MAX_OVERLAY_DIM or w * h > MAX_OVERLAY_PIXELS:
@@ -1057,7 +1058,7 @@ def render_overlay_rgba(
             f"Overlay dimensions {w}x{h} exceed maximum allowed ({MAX_OVERLAY_DIM}px / {MAX_OVERLAY_PIXELS}px^2)"
         )
     b = bubble or {}
-    hx, hy, hr = float(b.get("x", 0.0)), float(b.get("y", 0.0)), float(b.get("radius", 0.0))
+    hx, hy, hr = as_float(b.get("x", 0.0)), as_float(b.get("y", 0.0)), as_float(b.get("radius", 0.0))
     b_active = bool(b.get("active", False))
     n = len(cursors)
     t0 = time.perf_counter()
@@ -1065,8 +1066,8 @@ def render_overlay_rgba(
         arr = (_PsyOverlayCursor * max(1, n))()
         for i, c in enumerate(cursors):
             r, g, bl = _hex_to_rgb(str(c.get("color", "#22d3ee")))
-            arr[i].x = float(c.get("x", 0.0))
-            arr[i].y = float(c.get("y", 0.0))
+            arr[i].x = as_float(c.get("x", 0.0))
+            arr[i].y = as_float(c.get("y", 0.0))
             arr[i].r = r
             arr[i].g = g
             arr[i].b = bl
@@ -1122,7 +1123,7 @@ def render_overlay_rgba(
                     _blend_px(px + ox, py + oy, 34, 211, 238, 0.72)
 
     for c in cursors:
-        cx, cy = _round_half_away(float(c.get("x", 0.0))), _round_half_away(float(c.get("y", 0.0)))
+        cx, cy = _round_half_away(as_float(c.get("x", 0.0))), _round_half_away(as_float(c.get("y", 0.0)))
         if c.get("is_esc"):
             cr, cg, cb = 245, 158, 11
         else:
@@ -1182,7 +1183,7 @@ def ssim_diff(
     width: int,
     height: int,
     force_python: bool = False,
-) -> dict[str, Any]:
+) -> dict[str, object]:
     """Compute perceptual 8×8 luminance SSIM, 64-bit dHash distance, and changed bbox."""
     w, h = max(0, int(width)), max(0, int(height))
     need = w * h * 3
@@ -1263,7 +1264,7 @@ def roi_delta(
     rw: int,
     rh: int,
     force_python: bool = False,
-) -> dict[str, Any]:
+) -> dict[str, object]:
     """Compute fast ROI MAD and changed-pixel ratio for visual watchers."""
     w, h = max(0, int(width)), max(0, int(height))
     need = w * h * 3
@@ -1344,7 +1345,7 @@ def _py_smooth_trajectory(
     avoid_x: float = 0.0,
     avoid_y: float = 0.0,
     avoid_radius: float = 0.0,
-    reachability_cone: dict[str, Any] | None = None,
+    reachability_cone: dict[str, object] | None = None,
 ) -> list[tuple[float, float, float]]:
     n = max(2, min(512, int(steps)))
     dx = x1 - x0
@@ -1375,10 +1376,10 @@ def _py_smooth_trajectory(
     if reachability_cone is not None:
         out = _py_clamp_reachability_cone(
             out,
-            float(reachability_cone.get("max_vel", 0.0)),
-            float(reachability_cone.get("max_accel", 0.0)),
-            float(reachability_cone.get("dt", 0.0)),
-            int(reachability_cone.get("horizon_steps", 0)),
+            as_float(reachability_cone.get("max_vel", 0.0)),
+            as_float(reachability_cone.get("max_accel", 0.0)),
+            as_float(reachability_cone.get("dt", 0.0)),
+            as_int(reachability_cone.get("horizon_steps", 0)),
         )
     return out
 
@@ -1394,8 +1395,8 @@ def smooth_trajectory(
     avoid_y: float = 0.0,
     avoid_radius: float = 0.0,
     force_python: bool = False,
-    reachability_cone: dict[str, Any] | None = None,
-) -> dict[str, Any]:
+    reachability_cone: dict[str, object] | None = None,
+) -> dict[str, object]:
     """Generate a Flash & Hogan 5th-order minimum-jerk curved trajectory with Co-Op bubble avoidance."""
     n = max(2, min(512, int(steps)))
     fx0, fy0, fx1, fy1 = float(x0), float(y0), float(x1), float(y1)
@@ -1420,10 +1421,10 @@ def smooth_trajectory(
         buf = (ctypes.c_double * (n * 3))()
         if reachability_cone is not None and "psy_smooth_trajectory_constrained" in _CHECKED_FFI_SYMBOLS:
             cone = _PsyReachabilityCone(
-                max_vel=float(reachability_cone.get("max_vel", 0.0)),
-                max_accel=float(reachability_cone.get("max_accel", 0.0)),
-                dt=float(reachability_cone.get("dt", 0.0)),
-                horizon_steps=max(0, int(reachability_cone.get("horizon_steps", 0))),
+                max_vel=as_float(reachability_cone.get("max_vel", 0.0)),
+                max_accel=as_float(reachability_cone.get("max_accel", 0.0)),
+                dt=as_float(reachability_cone.get("dt", 0.0)),
+                horizon_steps=max(0, as_int(reachability_cone.get("horizon_steps", 0))),
                 _pad=0,
             )
             written = int(

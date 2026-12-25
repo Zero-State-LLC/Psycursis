@@ -24,6 +24,7 @@ import xml.etree.ElementTree as ET
 from pathlib import Path
 from typing import Any
 
+from ._types import as_float, as_int
 from .policy import redact_sensitive_data, redact_sensitive_text
 from .storage import atomic_write_json, atomic_write_text, read_json_safe
 
@@ -40,7 +41,7 @@ _WATCH_CANDIDATES = (
 )
 
 
-def _extract_rules(raw: dict[str, Any]) -> list[dict[str, str]]:
+def _extract_rules(raw: dict[str, object]) -> list[dict[str, str]]:
     rules: list[dict[str, str]] = []
     for key, default_sev in (("problems", "error"), ("findings", "warn")):
         items = raw.get(key)
@@ -71,8 +72,8 @@ def _extract_rules(raw: dict[str, Any]) -> list[dict[str, str]]:
     return rules
 
 
-def _extract_metrics(raw: dict[str, Any]) -> list[dict[str, Any]]:
-    out: list[dict[str, Any]] = []
+def _extract_metrics(raw: dict[str, object]) -> list[dict[str, object]]:
+    out: list[dict[str, object]] = []
     metrics_raw = raw.get("metrics")
     if isinstance(metrics_raw, dict):
         for name, info in metrics_raw.items():
@@ -104,11 +105,11 @@ def _extract_metrics(raw: dict[str, Any]) -> list[dict[str, Any]]:
 
 
 def normalize_pawl_report(
-    raw: dict[str, Any],
+    raw: dict[str, object],
     *,
     cursor_id: str | None = None,
     pointer_id: int | None = None,
-) -> dict[str, Any]:
+) -> dict[str, object]:
     """Normalize a Pawl ``schema_version: 1`` report into a redacted visual verdict."""
     kind = str(raw.get("kind") or "check").lower()
     raw_status = str(raw.get("status") or "").lower()
@@ -134,13 +135,14 @@ def normalize_pawl_report(
             next_steps.append(redact_sensitive_text(str(step))[:140])
 
     resolved_pid = pointer_id
-    if resolved_pid is None and isinstance(raw.get("pointer_id"), int):
-        resolved_pid = int(raw["pointer_id"])
+    raw_pid = raw.get("pointer_id")
+    if resolved_pid is None and isinstance(raw_pid, int):
+        resolved_pid = int(raw_pid)
     if resolved_pid is None:
         resolved_pid = 101
 
-    verdict: dict[str, Any] = {
-        "schema_version": int(raw.get("schema_version") or PAWL_SCHEMA_VERSION),
+    verdict: dict[str, object] = {
+        "schema_version": as_int(raw.get("schema_version") or PAWL_SCHEMA_VERSION),
         "tool": "pawl",
         "kind": kind,
         "status": raw_status,
@@ -154,17 +156,17 @@ def normalize_pawl_report(
         "next_steps": next_steps,
         "ts": round(time.time(), 4),
     }
-    safe: dict[str, Any] = redact_sensitive_data(verdict)
+    safe: dict[str, object] = redact_sensitive_data(verdict)
     return safe
 
 
 async def publish_pawl_verdict(
     coord: Any,
-    report: dict[str, Any],
+    report: dict[str, object],
     *,
     cursor_id: str | None = None,
     pointer_id: int | None = None,
-) -> dict[str, Any]:
+) -> dict[str, object]:
     """Publish a normalized Pawl verdict to coordinator, EventBus, and WebGL2 overlay."""
     resolved_pid = pointer_id
     if resolved_pid is None and cursor_id is not None:
@@ -215,9 +217,9 @@ class PawlReportWatcher:
         self.poll_interval_s = max(0.1, float(poll_interval_s))
         self._seen: dict[Path, tuple[int, int]] = {}
 
-    async def scan_once(self) -> list[dict[str, Any]]:
+    async def scan_once(self) -> list[dict[str, object]]:
         """Check candidate report files once and publish any newly updated verdicts."""
-        published: list[dict[str, Any]] = []
+        published: list[dict[str, object]] = []
         for rel in _WATCH_CANDIDATES:
             candidate = self.watch_dir / rel
             if not candidate.is_file():
@@ -252,13 +254,13 @@ class PawlReportWatcher:
 # ---------------------------------------------------------------------------
 
 
-def export_ui_qa_junit(results: dict[str, Any], out_path: Path | str) -> Path:
+def export_ui_qa_junit(results: dict[str, object], out_path: Path | str) -> Path:
     """Export Psycursis UI-QA audit checks as Pawl-compatible JUnit XML."""
     target = Path(out_path)
     target.parent.mkdir(parents=True, exist_ok=True)
-    checks: list[dict[str, Any]] = []
-    if isinstance(results.get("checks"), list):
-        checks = [c for c in results["checks"] if isinstance(c, dict)]
+    checks: list[dict[str, object]] = []
+    if isinstance((raw_checks := results.get("checks")), list):
+        checks = [c for c in raw_checks if isinstance(c, dict)]
     else:
         for name, val in results.items():
             if isinstance(val, dict) and "ok" in val:
@@ -282,7 +284,7 @@ def export_ui_qa_junit(results: dict[str, Any], out_path: Path | str) -> Path:
             attrib={
                 "classname": str(chk.get("classname") or "psycursis.ui_qa"),
                 "name": str(chk.get("name") or "check"),
-                "time": str(round(float(chk.get("duration_s") or 0.0), 4)),
+                "time": str(round(as_float(chk.get("duration_s") or 0.0), 4)),
             },
         )
         if not bool(chk.get("ok", True)):
@@ -297,36 +299,36 @@ def export_ui_qa_junit(results: dict[str, Any], out_path: Path | str) -> Path:
     return atomic_write_text(target, xml_str, encoding="utf-8")
 
 
-def export_ui_qa_metrics(results: dict[str, Any], out_path: Path | str) -> Path:
+def export_ui_qa_metrics(results: dict[str, object], out_path: Path | str) -> Path:
     """Export deterministic numeric UI-QA metrics JSON for Pawl ``json:<path>`` extractors."""
     metrics = {
-        "a11y_min_score": float(results.get("a11y_min_score", 100.0)),
-        "layout_overlap_total": int(results.get("layout_overlap_total", 0)),
-        "screenshot_leak_pixels": int(results.get("screenshot_leak_pixels", 0)),
-        "overlay_idle_raf_delta": int(results.get("overlay_idle_raf_delta", 0)),
-        "overlay_active_draw_calls_16c": int(results.get("overlay_active_draw_calls_16c", 0)),
-        "overlay_dom_nodes_16c": int(results.get("overlay_dom_nodes_16c", 0)),
-        "matrix_min_ssim": float(results.get("matrix_min_ssim", 1.0)),
+        "a11y_min_score": as_float(results.get("a11y_min_score", 100.0)),
+        "layout_overlap_total": as_int(results.get("layout_overlap_total", 0)),
+        "screenshot_leak_pixels": as_int(results.get("screenshot_leak_pixels", 0)),
+        "overlay_idle_raf_delta": as_int(results.get("overlay_idle_raf_delta", 0)),
+        "overlay_active_draw_calls_16c": as_int(results.get("overlay_active_draw_calls_16c", 0)),
+        "overlay_dom_nodes_16c": as_int(results.get("overlay_dom_nodes_16c", 0)),
+        "matrix_min_ssim": as_float(results.get("matrix_min_ssim", 1.0)),
     }
     return atomic_write_json(out_path, metrics)
 
 
 def export_trace_cinema_bundle(
-    candidate_events: list[dict[str, Any]],
+    candidate_events: list[dict[str, object]],
     *,
-    baseline_events: list[dict[str, Any]] | None = None,
-    pawl_report: dict[str, Any] | None = None,
+    baseline_events: list[dict[str, object]] | None = None,
+    pawl_report: dict[str, object] | None = None,
     out_path: Path | str,
     label: str = "Pawl Diff Bundle",
 ) -> Path:
     """Write a redacted 1-click Trace Cinema Ghost Diff bundle (`.psycursis-diff.json`)."""
-    safe_cand: list[dict[str, Any]] = [
+    safe_cand: list[dict[str, object]] = [
         redact_sensitive_data(ev) for ev in (candidate_events or []) if isinstance(ev, dict)
     ]
-    safe_base: list[dict[str, Any]] = [
+    safe_base: list[dict[str, object]] = [
         redact_sensitive_data(ev) for ev in (baseline_events or []) if isinstance(ev, dict)
     ]
-    safe_pawl: dict[str, Any] | None = None
+    safe_pawl: dict[str, object] | None = None
     if isinstance(pawl_report, dict):
         safe_pawl = normalize_pawl_report(pawl_report)
         safe_cand.append(

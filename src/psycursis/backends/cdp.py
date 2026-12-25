@@ -9,10 +9,11 @@ import logging
 import time
 import weakref
 from collections import deque
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from pathlib import Path
 from typing import Any
 
+from .._types import as_float, as_int
 from ..models import BackendTier, CursorSlot, DragSpec, TargetWindow
 from .cdp_extensions import (
     CdpContextRegistry,
@@ -101,7 +102,7 @@ class CdpMultiPointerBackend(CdpFaultsStateMixin):
         mode: str = "pointer",
         auto_accept_dialogs: bool = False,
         auto_reconnect: bool = True,
-        overlay_config: dict[str, Any] | None = None,
+        overlay_config: dict[str, object] | None = None,
     ) -> None:
         if mode not in {"hybrid", "pointer", "touch"}:
             raise ValueError(
@@ -111,10 +112,10 @@ class CdpMultiPointerBackend(CdpFaultsStateMixin):
         self.mode = mode
         self.auto_accept_dialogs = bool(auto_accept_dialogs)
         self.auto_reconnect = bool(auto_reconnect)
-        self.overlay_config: dict[str, Any] | None = dict(overlay_config) if overlay_config else None
+        self.overlay_config: dict[str, object] | None = dict(overlay_config) if overlay_config else None
         self._ws: AsyncWebSocketClient | None = None
         self._reader_task: asyncio.Task[None] | None = None
-        self._pending: dict[int, asyncio.Future[dict[str, Any]]] = {}
+        self._pending: dict[int, asyncio.Future[dict[str, object]]] = {}
         self._next_id = 1
         self._start_lock = asyncio.Lock()
         self._starting: asyncio.Task[Any] | None = None
@@ -123,23 +124,23 @@ class CdpMultiPointerBackend(CdpFaultsStateMixin):
         self._runtime_injected = False
         # Called after each overlay injection, because a fresh overlay has lost earlier visual state
         self.on_runtime_injected: Callable[[], None] | None = None
-        self._ref_cache: dict[str, dict[str, Any]] = {}
+        self._ref_cache: dict[str, dict[str, object]] = {}
         self._load_event = asyncio.Event()
         self._snapshot_lock = asyncio.Lock()
         self._focus_lock = asyncio.Lock()
         # Held from press to release, so cursors never mix their events. Taken after `_focus_lock`.
         self.mouse_lock = asyncio.Lock()
-        self._last_snapshot: dict[str, Any] | None = None
+        self._last_snapshot: dict[str, object] | None = None
         self._last_snapshot_ts: float = 0.0
         self.snapshot_eval_count: int = 0
         # v1.0 OOPIF sessions & live telemetry buffers
-        self._oopif_sessions: dict[str, dict[str, Any]] = {}
-        self.console_errors: deque[dict[str, Any]] = deque(maxlen=500)
-        self.network_errors: deque[dict[str, Any]] = deque(maxlen=500)
-        self.dialog_events: deque[dict[str, Any]] = deque(maxlen=500)
+        self._oopif_sessions: dict[str, dict[str, object]] = {}
+        self.console_errors: deque[dict[str, object]] = deque(maxlen=500)
+        self.network_errors: deque[dict[str, object]] = deque(maxlen=500)
+        self.dialog_events: deque[dict[str, object]] = deque(maxlen=500)
         self._dialog_tasks: set[asyncio.Task[Any]] = set()
         # v4.0 CDP Fetch chaos fault-injection rules
-        self._fault_rules: list[dict[str, Any]] = []
+        self._fault_rules: list[dict[str, object]] = []
         self._fault_hits: int = 0
         # v7.0 deterministic mocks, wire-level capture buffer, and contexts
         self.mock_registry = NetworkMockRegistry()
@@ -232,7 +233,7 @@ class CdpMultiPointerBackend(CdpFaultsStateMixin):
         self._dialog_tasks.add(task)
         task.add_done_callback(self._dialog_tasks.discard)
 
-    def _schedule_body_fetch(self, request_id: str, entry: dict[str, Any]) -> None:
+    def _schedule_body_fetch(self, request_id: str, entry: dict[str, object]) -> None:
         async def _fetch() -> None:
             try:
                 res = await self.send("Network.getResponseBody", {"requestId": request_id})
@@ -246,18 +247,19 @@ class CdpMultiPointerBackend(CdpFaultsStateMixin):
         self._dialog_tasks.add(task)
         task.add_done_callback(self._dialog_tasks.discard)
 
-    async def set_file_input_files(self, selector: str, files: list[str]) -> dict[str, Any]:
+    async def set_file_input_files(self, selector: str, files: list[str]) -> dict[str, object]:
         resolved = validate_upload_files(files)
         doc = await self.send("DOM.getDocument", {"depth": 1})
-        root_id = int(((doc or {}).get("root") or {}).get("nodeId") or 0)
+        raw_root = (doc or {}).get("root")
+        root_id = as_int(raw_root.get("nodeId") or 0) if isinstance(raw_root, dict) else 0
         q = await self.send("DOM.querySelector", {"nodeId": root_id, "selector": selector})
-        node_id = int((q or {}).get("nodeId") or 0)
+        node_id = as_int((q or {}).get("nodeId") or 0)
         if not node_id:
             return {"ok": False, "error": f"File input not found for selector: {selector}"}
         await self.send("DOM.setFileInputFiles", {"nodeId": node_id, "files": resolved})
         return {"ok": True, "selector": selector, "files": resolved, "count": len(resolved)}
 
-    def get_telemetry(self, clear: bool = False) -> dict[str, Any]:
+    def get_telemetry(self, clear: bool = False) -> dict[str, object]:
         snap = {
             "console_errors": list(self.console_errors),
             "network_errors": list(self.network_errors),
@@ -410,21 +412,21 @@ class CdpMultiPointerBackend(CdpFaultsStateMixin):
     async def send(
         self,
         method: str,
-        params: dict[str, Any] | None = None,
+        params: Mapping[str, object] | None = None,
         session_id: str | None = None,
         timeout: float | None = None,
-    ) -> dict[str, Any]:
+    ) -> dict[str, object]:
         if not self.is_available():
             await self._reconnect()
         assert self._ws is not None
         req_id = self._next_id
         self._next_id += 1
         loop = asyncio.get_running_loop()
-        fut: asyncio.Future[dict[str, Any]] = loop.create_future()
+        fut: asyncio.Future[dict[str, object]] = loop.create_future()
         # A command that already failed while sending never looks at its answer.
         fut.add_done_callback(lambda done: done.cancelled() or done.exception())
         self._pending[req_id] = fut
-        payload: dict[str, Any] = {"id": req_id, "method": method, "params": params or {}}
+        payload: dict[str, object] = {"id": req_id, "method": method, "params": params or {}}
         if session_id:
             payload["sessionId"] = session_id
         try:
@@ -436,13 +438,13 @@ class CdpMultiPointerBackend(CdpFaultsStateMixin):
     async def send_session(
         self,
         method: str,
-        params: dict[str, Any] | None,
+        params: dict[str, object] | None,
         session_id: str,
-    ) -> dict[str, Any]:
+    ) -> dict[str, object]:
         """Send a CDP command routed to a flattened OOPIF `sessionId`."""
         return await self.send(method, params, session_id=session_id)
 
-    async def ensure_pointer_runtime(self) -> dict[str, Any]:
+    async def ensure_pointer_runtime(self) -> dict[str, object]:
         if self._runtime_injected:
             return {"ok": True, "reused": True}
         result = await self.send(
@@ -512,7 +514,7 @@ class CdpMultiPointerBackend(CdpFaultsStateMixin):
     def _pointer_id(self, slot: CursorSlot) -> int:
         return 101 + slot.index
 
-    def send_visual_signal(self, slot: CursorSlot | None, signal: dict[str, Any]) -> None:
+    def send_visual_signal(self, slot: CursorSlot | None, signal: dict[str, object]) -> None:
         """Queue a non-blocking semantic signal update for the WebGL2 overlay."""
         if not self._runtime_injected or not self.is_available():
             return
@@ -526,7 +528,7 @@ class CdpMultiPointerBackend(CdpFaultsStateMixin):
             f"&& window.__psycursis.setSignal({pid_js}, {json.dumps(signal)})"
         )
 
-    async def _eval_runtime(self, js_expr: str) -> dict[str, Any]:
+    async def _eval_runtime(self, js_expr: str) -> dict[str, object]:
         await self.ensure_pointer_runtime()
         resp = await self.send(
             "Runtime.evaluate",
@@ -543,7 +545,7 @@ class CdpMultiPointerBackend(CdpFaultsStateMixin):
         return resp
 
     @staticmethod
-    def _extract_eval_value(resp: dict[str, Any]) -> Any:
+    def _extract_eval_value(resp: dict[str, object]) -> Any:
         result = resp.get("result")
         if isinstance(result, dict) and "value" in result:
             return result["value"]
@@ -555,7 +557,7 @@ class CdpMultiPointerBackend(CdpFaultsStateMixin):
         ttl_ms: int = 0,
         force: bool = False,
         include_oopifs: bool = True,
-    ) -> dict[str, Any]:
+    ) -> dict[str, object]:
         """Scan interactive DOM elements, with optional TTL coalescing and OOPIF merging."""
         async with self._snapshot_lock:
             now = time.monotonic()
@@ -623,10 +625,10 @@ class CdpMultiPointerBackend(CdpFaultsStateMixin):
             return float(data["x"]), float(data["y"])
         cached = self._ref_cache.get(str(ref))
         if cached is not None and "x" in cached and "y" in cached:
-            return float(cached["x"]), float(cached["y"])
+            return as_float(cached["x"]), as_float(cached["y"])
         raise KeyError(f"Unknown or detached DOM ref: {ref!r}")
 
-    async def move_cursor(self, slot: CursorSlot, x: float, y: float) -> dict[str, Any]:
+    async def move_cursor(self, slot: CursorSlot, x: float, y: float) -> dict[str, object]:
         pid = self._pointer_id(slot)
         if self.mode == "hybrid":
             self._enqueue_visual(
@@ -652,7 +654,7 @@ class CdpMultiPointerBackend(CdpFaultsStateMixin):
         async with self.mouse_lock:
             pass
 
-    async def _hover(self, x: float, y: float, timeout: float) -> dict[str, Any] | None:
+    async def _hover(self, x: float, y: float, timeout: float) -> dict[str, object] | None:
         """Move the real mouse. None means the tab takes no input now, for example in the background."""
         await self._mouse_free()
         try:
@@ -669,7 +671,7 @@ class CdpMultiPointerBackend(CdpFaultsStateMixin):
         Everything goes out at once, because waiting for each reply would cost every cursor a frame.
         The page then has the events queued, so a click that is not confirmed must never be repeated.
         """
-        events: list[dict[str, Any]] = [{"type": "mouseMoved"}]
+        events: list[dict[str, object]] = [{"type": "mouseMoved"}]
         for count in range(1, clicks + 1):
             events.append({"type": "mousePressed", "button": button, "clickCount": count})
             events.append({"type": "mouseReleased", "button": button, "clickCount": count})
@@ -686,7 +688,7 @@ class CdpMultiPointerBackend(CdpFaultsStateMixin):
 
     async def _page_click(
         self, slot: CursorSlot, x: float, y: float, button: str, clicks: int
-    ) -> dict[str, Any]:
+    ) -> dict[str, object]:
         return await self._eval_runtime(
             f"window.__psycursis.click({self._pointer_id(slot)}, {x}, {y}, "
             f"{json.dumps(slot.color)}, {json.dumps(slot.label)}, {_BUTTONS[button]}, {clicks})"
@@ -694,7 +696,7 @@ class CdpMultiPointerBackend(CdpFaultsStateMixin):
 
     async def _hybrid_click(
         self, slot: CursorSlot, x: float, y: float, button: str = "left", clicks: int = 1, text: str | None = None
-    ) -> dict[str, Any]:
+    ) -> dict[str, object]:
         """Click with the real mouse, then type `text` before another cursor can take the focus."""
         self._enqueue_visual(
             f"window.__psycursis.visualClick({self._pointer_id(slot)}, {x}, {y}, "
@@ -720,7 +722,7 @@ class CdpMultiPointerBackend(CdpFaultsStateMixin):
         y: float,
         button: str = "left",
         clicks: int = 1,
-    ) -> dict[str, Any]:
+    ) -> dict[str, object]:
         if button not in _BUTTONS:
             raise ValueError(f"Unsupported button {button!r} (expected 'left', 'right' or 'middle')")
         if clicks < 1:
@@ -742,7 +744,7 @@ class CdpMultiPointerBackend(CdpFaultsStateMixin):
 
     async def scroll(
         self, slot: CursorSlot, x: float, y: float, dx: float = 0.0, dy: float = 0.0
-    ) -> dict[str, Any]:
+    ) -> dict[str, object]:
         pid = self._pointer_id(slot)
         if self.mode == "hybrid":
             self._enqueue_visual(
@@ -773,7 +775,7 @@ class CdpMultiPointerBackend(CdpFaultsStateMixin):
         x: float | None = None,
         y: float | None = None,
         ref: str | None = None,
-    ) -> dict[str, Any]:
+    ) -> dict[str, object]:
         if ref is not None:
             tx, ty = await self.resolve_ref(ref)
         else:
@@ -794,7 +796,7 @@ class CdpMultiPointerBackend(CdpFaultsStateMixin):
         value = self._extract_eval_value(resp)
         return value if isinstance(value, dict) else {"ok": True, "pointerId": pid, "value": value}
 
-    async def navigate(self, url: str, wait_ms: int = 8000) -> dict[str, Any]:
+    async def navigate(self, url: str, wait_ms: int = 8000) -> dict[str, object]:
         self._load_event.clear()
         self._ref_cache.clear()
         self._last_snapshot = None
@@ -819,7 +821,7 @@ class CdpMultiPointerBackend(CdpFaultsStateMixin):
             "load_timed_out": timed_out,
         }
 
-    async def press_key(self, key: str, modifiers: list[str] | None = None) -> dict[str, Any]:
+    async def press_key(self, key: str, modifiers: list[str] | None = None) -> dict[str, object]:
         mod_bits = 0
         for m in modifiers or []:
             mod_bits |= _MODIFIER_BITS.get(m.lower(), 0)
@@ -834,7 +836,7 @@ class CdpMultiPointerBackend(CdpFaultsStateMixin):
         else:
             key_name, vk, text, code = key, 0, None, key
 
-        down_params: dict[str, Any] = {
+        down_params: dict[str, object] = {
             "type": "rawKeyDown",
             "key": key_name,
             "windowsVirtualKeyCode": vk,
@@ -852,7 +854,7 @@ class CdpMultiPointerBackend(CdpFaultsStateMixin):
             )
         return {"ok": True, "key": key, "modifiers": modifiers or []}
 
-    async def select_option(self, slot: CursorSlot, ref: str, value: str) -> dict[str, Any]:
+    async def select_option(self, slot: CursorSlot, ref: str, value: str) -> dict[str, object]:
         del slot
         resp = await self._eval_runtime(
             f"window.__psycursis.selectOption({json.dumps(ref)}, {json.dumps(value)})"
@@ -866,7 +868,7 @@ class CdpMultiPointerBackend(CdpFaultsStateMixin):
         text: str | None = None,
         timeout_ms: int = 5000,
         poll_ms: int = 120,
-    ) -> dict[str, Any]:
+    ) -> dict[str, object]:
         deadline = time.monotonic() + max(0, timeout_ms) / 1000.0
         while True:
             resp = await self._eval_runtime(
@@ -879,7 +881,7 @@ class CdpMultiPointerBackend(CdpFaultsStateMixin):
                 return {"matched": False, "timed_out": True, "selector": selector, "text": text}
             await asyncio.sleep(max(0.02, poll_ms / 1000.0))
 
-    async def extract(self, mode: str = "text", max_chars: int = 4000) -> dict[str, Any]:
+    async def extract(self, mode: str = "text", max_chars: int = 4000) -> dict[str, object]:
         resp = await self._eval_runtime(
             f"window.__psycursis.extract({json.dumps(mode)}, {int(max_chars)})"
         )
@@ -917,8 +919,8 @@ class CdpMultiPointerBackend(CdpFaultsStateMixin):
         full_page: bool = False,
         out_path: str | None = None,
         hide_overlay: bool = True,
-    ) -> dict[str, Any]:
-        params: dict[str, Any] = {"format": fmt, "captureBeyondViewport": bool(full_page)}
+    ) -> dict[str, object]:
+        params: dict[str, object] = {"format": fmt, "captureBeyondViewport": bool(full_page)}
         if fmt == "jpeg":
             params["quality"] = int(quality)
         did_hide = False
@@ -950,12 +952,12 @@ class CdpMultiPointerBackend(CdpFaultsStateMixin):
             return {"format": fmt, "bytes_len": len(raw), "out_path": out_path}
         return {"format": fmt, "bytes_len": len(raw), "out_path": None, "data_base64": data_b64}
 
-    async def begin_observe(self) -> dict[str, Any]:
+    async def begin_observe(self) -> dict[str, object]:
         resp = await self._eval_runtime("window.__psycursis.beginObserve()")
         val = self._extract_eval_value(resp)
         return val if isinstance(val, dict) else {"ok": True, "observing": True}
 
-    async def end_observe(self) -> dict[str, Any]:
+    async def end_observe(self) -> dict[str, object]:
         resp = await self._eval_runtime("window.__psycursis.endObserve()")
         val = self._extract_eval_value(resp)
         summary = val if isinstance(val, dict) else {"raw": val}
@@ -966,8 +968,8 @@ class CdpMultiPointerBackend(CdpFaultsStateMixin):
         return summary
 
     async def show_candidates(
-        self, slot: CursorSlot, candidates: list[dict[str, Any]]
-    ) -> dict[str, Any]:
+        self, slot: CursorSlot, candidates: list[dict[str, object]]
+    ) -> dict[str, object]:
         pid = self._pointer_id(slot)
         expr = (
             f"window.__psycursis.showCandidates({pid}, "
@@ -978,8 +980,8 @@ class CdpMultiPointerBackend(CdpFaultsStateMixin):
         return val if isinstance(val, dict) else {"ok": True}
 
     async def set_cursor_meta(
-        self, slot: CursorSlot, meta: dict[str, Any]
-    ) -> dict[str, Any]:
+        self, slot: CursorSlot, meta: dict[str, object]
+    ) -> dict[str, object]:
         pid = self._pointer_id(slot)
         expr = (
             f"window.__psycursis.setCursorMeta({pid}, {json.dumps(meta)}, "
@@ -989,13 +991,13 @@ class CdpMultiPointerBackend(CdpFaultsStateMixin):
         val = self._extract_eval_value(resp)
         return val if isinstance(val, dict) else {"ok": True}
 
-    async def update_hud(self, stats: dict[str, Any]) -> dict[str, Any]:
+    async def update_hud(self, stats: dict[str, object]) -> dict[str, object]:
         expr = f"window.__psycursis.updateHud({json.dumps(stats)})"
         resp = await self._eval_runtime(expr)
         val = self._extract_eval_value(resp)
         return val if isinstance(val, dict) else {"ok": True}
 
-    async def layout_audit(self, highlight: bool = True) -> dict[str, Any]:
+    async def layout_audit(self, highlight: bool = True) -> dict[str, object]:
         resp = await self._eval_runtime(
             f"window.__psycursis.layoutAudit({json.dumps(bool(highlight))})"
         )
@@ -1015,7 +1017,7 @@ class CdpMultiPointerBackend(CdpFaultsStateMixin):
         to_slot: CursorSlot,
         label: str = "DATA",
         color: str = "#22d3ee",
-    ) -> dict[str, Any]:
+    ) -> dict[str, object]:
         expr = (
             f"window.__psycursis.dataPacket({self._pointer_id(from_slot)}, "
             f"{self._pointer_id(to_slot)}, {json.dumps(label)}, {json.dumps(color)})"
@@ -1026,7 +1028,7 @@ class CdpMultiPointerBackend(CdpFaultsStateMixin):
 
     async def set_human_bubble(
         self, x: float, y: float, radius: float = 110.0, active: bool = True
-    ) -> dict[str, Any]:
+    ) -> dict[str, object]:
         expr = (
             f"window.__psycursis.setHumanBubble({float(x)}, {float(y)}, "
             f"{float(radius)}, {json.dumps(bool(active))})"
@@ -1042,7 +1044,7 @@ class CdpMultiPointerBackend(CdpFaultsStateMixin):
         direction: str = "out",
         label: str = "PORTAL",
         color: str = "#a78bfa",
-    ) -> dict[str, Any]:
+    ) -> dict[str, object]:
         expr = (
             f"window.__psycursis.openPortal({float(x)}, {float(y)}, "
             f"{json.dumps(direction)}, {json.dumps(label)}, {json.dumps(color)})"
@@ -1053,7 +1055,7 @@ class CdpMultiPointerBackend(CdpFaultsStateMixin):
 
     async def emulate_network(
         self, offline: bool = False, latency_ms: int = 0
-    ) -> dict[str, Any]:
+    ) -> dict[str, object]:
         try:
             await self.send(
                 "Network.emulateNetworkConditions",
@@ -1072,14 +1074,14 @@ class CdpMultiPointerBackend(CdpFaultsStateMixin):
         self,
         slots_and_drags: list[tuple[CursorSlot, DragSpec]],
         target: TargetWindow,
-    ) -> dict[str, Any]:
+    ) -> dict[str, object]:
         del target
         if self.mode == "touch" or (self.mode == "hybrid" and len(slots_and_drags) == 1):
             async with self.mouse_lock:
                 return await self._drag(slots_and_drags)
         return await self._drag(slots_and_drags)
 
-    async def _drag(self, slots_and_drags: list[tuple[CursorSlot, DragSpec]]) -> dict[str, Any]:
+    async def _drag(self, slots_and_drags: list[tuple[CursorSlot, DragSpec]]) -> dict[str, object]:
         max_steps = max(drag.steps for _, drag in slots_and_drags)
         max_duration_ms = max(drag.duration_ms for _, drag in slots_and_drags)
         step_sleep = (max_duration_ms / 1000.0) / max(max_steps, 1)
@@ -1165,7 +1167,7 @@ class CdpMultiPointerBackend(CdpFaultsStateMixin):
         slot: CursorSlot,
         x: float | None = None,
         y: float | None = None,
-    ) -> dict[str, Any]:
+    ) -> dict[str, object]:
         """Materialize only the Prime cursor (`AI-01`) as the mitosis spawn anchor."""
         xj = "null" if x is None else str(float(x))
         yj = "null" if y is None else str(float(y))
@@ -1179,7 +1181,7 @@ class CdpMultiPointerBackend(CdpFaultsStateMixin):
         except Exception:
             return {"ok": False}
 
-    async def converge(self, delay_ms: int = 180) -> dict[str, Any]:
+    async def converge(self, delay_ms: int = 180) -> dict[str, object]:
         """Trigger non-blocking convergence of all satellite cursors back into `AI-01`."""
         try:
             resp = await self._eval_runtime(f"window.__psycursis.converge({int(max(0, delay_ms))})")
@@ -1188,7 +1190,7 @@ class CdpMultiPointerBackend(CdpFaultsStateMixin):
         except Exception:
             return {"ok": False}
 
-    async def choreography_state(self) -> dict[str, Any]:
+    async def choreography_state(self) -> dict[str, object]:
         """Inspect Singularity/Mitosis/Convergence cursor state in the overlay runtime."""
         resp = await self._eval_runtime("window.__psycursis.choreographyState()")
         val = self._extract_eval_value(resp)
@@ -1199,8 +1201,8 @@ class CdpMultiPointerBackend(CdpFaultsStateMixin):
         active: bool,
         x: float | None = None,
         y: float | None = None,
-        meta: dict[str, Any] | None = None,
-    ) -> dict[str, Any]:
+        meta: dict[str, object] | None = None,
+    ) -> dict[str, object]:
         """Activate, update, or collapse the spinning Canvas2D gravitational wormhole nexus."""
         xj = "null" if x is None else str(float(x))
         yj = "null" if y is None else str(float(y))
@@ -1223,7 +1225,7 @@ class CdpMultiPointerBackend(CdpFaultsStateMixin):
         to_y: float,
         label: str = "PKT",
         color: str = "#a78bfa",
-    ) -> dict[str, Any]:
+    ) -> dict[str, object]:
         """Emit a high-speed packet arc diving between two wormhole coordinates."""
         try:
             resp = await self._eval_runtime(
@@ -1236,7 +1238,7 @@ class CdpMultiPointerBackend(CdpFaultsStateMixin):
             logger.debug("wormhole_pulse failed: %s", exc)
             return {"ok": False, "error": str(exc)}
 
-    async def wormhole_state(self) -> dict[str, Any]:
+    async def wormhole_state(self) -> dict[str, object]:
         """Inspect live wormhole nexus, portal, and packet-arc telemetry in the overlay runtime."""
         try:
             resp = await self._eval_runtime("window.__psycursis.wormholeState()")
@@ -1246,9 +1248,9 @@ class CdpMultiPointerBackend(CdpFaultsStateMixin):
             logger.debug("wormhole_state failed: %s", exc)
             return {}
 
-    async def export_session_state(self) -> dict[str, Any]:
+    async def export_session_state(self) -> dict[str, object]:
         """Export cookies + localStorage + sessionStorage from the active tab for teleportation."""
-        cookies: list[dict[str, Any]] = []
+        cookies: list[dict[str, object]] = []
         try:
             cres = await self.send("Network.getCookies", {})
             raw_c = cres.get("cookies") if isinstance(cres, dict) else None
@@ -1285,16 +1287,16 @@ class CdpMultiPointerBackend(CdpFaultsStateMixin):
             "session_storage": dict(st.get("session_storage") or {}),
         }
 
-    async def import_session_state(self, state: dict[str, Any]) -> dict[str, Any]:
+    async def import_session_state(self, state: dict[str, object]) -> dict[str, object]:
         """Inject teleported cookies + localStorage + sessionStorage into the active tab."""
         cookies_set = 0
         raw_cookies = state.get("cookies")
         if isinstance(raw_cookies, list) and raw_cookies:
-            sanitized: list[dict[str, Any]] = []
+            sanitized: list[dict[str, object]] = []
             for c in raw_cookies:
                 if not isinstance(c, dict) or not c.get("name"):
                     continue
-                item: dict[str, Any] = {
+                item: dict[str, object] = {
                     "name": str(c["name"]),
                     "value": str(c.get("value", "")),
                 }
@@ -1309,8 +1311,10 @@ class CdpMultiPointerBackend(CdpFaultsStateMixin):
                 except (OSError, TimeoutError, RuntimeError, AttributeError) as exc:
                     logger.debug("import_session_state Network.setCookies failed: %s", exc)
 
-        ls_json = json.dumps(dict(state.get("local_storage") or {}))
-        ss_json = json.dumps(dict(state.get("session_storage") or {}))
+        raw_ls = state.get("local_storage")
+        raw_ss = state.get("session_storage")
+        ls_json = json.dumps(dict(raw_ls) if isinstance(raw_ls, dict) else {})
+        ss_json = json.dumps(dict(raw_ss) if isinstance(raw_ss, dict) else {})
         inject_js = f"""(() => {{
           let lsN = 0, ssN = 0;
           try {{
@@ -1364,7 +1368,7 @@ class CdpMultiTabPool:
     def __init__(self) -> None:
         self._backends: dict[str, CdpMultiPointerBackend] = {}
         self._cursor_to_target: dict[str, str] = {}
-        self._target_meta: dict[str, dict[str, Any]] = {}
+        self._target_meta: dict[str, dict[str, object]] = {}
 
     def backend_for_cursor(self, cursor_id: str) -> CdpMultiPointerBackend | None:
         """The cursor's own tab. If that is closed its commands fail, and never reach another tab."""
@@ -1374,10 +1378,10 @@ class CdpMultiTabPool:
     def target_id_for_cursor(self, cursor_id: str) -> str | None:
         return self._cursor_to_target.get(cursor_id)
 
-    def window_meta(self, target_id: str) -> dict[str, Any]:
+    def window_meta(self, target_id: str) -> dict[str, object]:
         return dict(self._target_meta.get(target_id) or {})
 
-    def window_meta_for_cursor(self, cursor_id: str) -> dict[str, Any]:
+    def window_meta_for_cursor(self, cursor_id: str) -> dict[str, object]:
         tid = self._cursor_to_target.get(cursor_id)
         return dict(self._target_meta.get(tid) or {}) if tid else {}
 
@@ -1387,7 +1391,7 @@ class CdpMultiTabPool:
         *,
         cdp_url: str | None = None,
         window_id: int | None = None,
-        bounds: dict[str, Any] | None = None,
+        bounds: dict[str, object] | None = None,
     ) -> None:
         meta = self._target_meta.setdefault(target_id, {"target_id": target_id})
         if cdp_url is not None:
@@ -1406,9 +1410,9 @@ class CdpMultiTabPool:
         cursor_ids: list[str],
         mapping: dict[str, str] | None = None,
         mode: str = "pointer",
-    ) -> dict[str, Any]:
+    ) -> dict[str, object]:
         """Attach pool cursors across multiple independent CDP browser endpoints/windows."""
-        all_targets: list[dict[str, Any]] = []
+        all_targets: list[dict[str, object]] = []
         for url in cdp_urls:
             try:
                 targets = await list_cdp_targets(url)
@@ -1446,7 +1450,7 @@ class CdpMultiTabPool:
                 return
             if existing is not None:
                 await existing.close()
-            backend = CdpMultiPointerBackend(meta["ws_url"], mode=mode)
+            backend = CdpMultiPointerBackend(str(meta["ws_url"]), mode=mode)
             await backend.start()
             self._backends[tid] = backend
             self._target_meta[tid] = dict(meta)
@@ -1470,7 +1474,7 @@ class CdpMultiTabPool:
         }
 
     async def attach_single_cursor(
-        self, cursor_id: str, target_meta: dict[str, Any], mode: str = "hybrid"
+        self, cursor_id: str, target_meta: dict[str, object], mode: str = "hybrid"
     ) -> CdpMultiPointerBackend:
         tid = str(target_meta["target_id"])
         existing = self._backends.get(tid)
@@ -1501,7 +1505,7 @@ class CdpMultiTabPool:
         cursor_ids: list[str],
         mapping: dict[str, str] | None = None,
         mode: str = "pointer",
-    ) -> dict[str, Any]:
+    ) -> dict[str, object]:
         targets = await list_cdp_targets(cdp_url)
         page_targets = [t for t in targets if t.get("type") == "page"] or targets
         if not page_targets:
@@ -1521,7 +1525,7 @@ class CdpMultiTabPool:
                     )
                 tid = requested
             else:
-                tid = page_targets[idx % len(page_targets)]["target_id"]
+                tid = str(page_targets[idx % len(page_targets)]["target_id"])
             assignments[cid] = tid
             if tid not in needed_ids:
                 needed_ids.append(tid)
@@ -1533,7 +1537,7 @@ class CdpMultiTabPool:
             if existing is not None:
                 await existing.close()
             meta = by_id[tid]
-            backend = CdpMultiPointerBackend(meta["ws_url"], mode=mode)
+            backend = CdpMultiPointerBackend(str(meta["ws_url"]), mode=mode)
             await backend.start()
             self._backends[tid] = backend
             self._target_meta[tid] = meta

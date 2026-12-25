@@ -4,14 +4,15 @@ from __future__ import annotations
 
 import math
 import re
-from typing import Any
+
+from ._types import as_float
 
 
 def parse_swarm_command(
     utterance: str,
     x: float | None = None,
     y: float | None = None,
-) -> dict[str, Any]:
+) -> dict[str, object]:
     """Parse a natural-language voice or text command into a structured swarm intent."""
     text = str(utterance or "").strip().lower()
     if not text:
@@ -121,11 +122,11 @@ def parse_swarm_command(
 
 
 def compare_ghost_traces(
-    baseline_steps: list[dict[str, Any]],
-    current_events: list[dict[str, Any]],
+    baseline_steps: list[dict[str, object]],
+    current_events: list[dict[str, object]],
     tolerance_px: float = 24.0,
     tolerance_ms: float = 50.0,
-) -> dict[str, Any]:
+) -> dict[str, object]:
     """Compare a baseline reflex/trace against live execution events for drift/regressions."""
     action_events = [
         ev
@@ -133,7 +134,7 @@ def compare_ghost_traces(
         if isinstance(ev, dict)
         and str(ev.get("type") or "") in {"click", "type", "type_text", "move", "scroll"}
     ]
-    step_diffs: list[dict[str, Any]] = []
+    step_diffs: list[dict[str, object]] = []
     matched = 0
     missing = 0
     drift_max_px = 0.0
@@ -153,12 +154,12 @@ def compare_ghost_traces(
 
         cur_ev = action_events[idx]
         raw_payload = cur_ev.get("payload")
-        payload: dict[str, Any] = raw_payload if isinstance(raw_payload, dict) else cur_ev
+        payload: dict[str, object] = raw_payload if isinstance(raw_payload, dict) else cur_ev
         bx, by = base.get("x"), base.get("y")
         cx, cy = payload.get("x"), payload.get("y")
         dist_px = 0.0
         if bx is not None and by is not None and cx is not None and cy is not None:
-            dist_px = round(math.hypot(float(cx) - float(bx), float(cy) - float(by)), 2)
+            dist_px = round(math.hypot(as_float(cx) - as_float(bx), as_float(cy) - as_float(by)), 2)
             drift_max_px = max(drift_max_px, dist_px)
 
         if payload.get("mode") == "jev_self_heal":
@@ -166,7 +167,7 @@ def compare_ghost_traces(
 
         lat_delta = 0.0
         if base.get("latency_ms") is not None and payload.get("latency_ms") is not None:
-            lat_delta = round(float(payload["latency_ms"]) - float(base["latency_ms"]), 2)
+            lat_delta = round(as_float(payload["latency_ms"]) - as_float(base["latency_ms"]), 2)
 
         drifted = dist_px > tolerance_px or lat_delta > tolerance_ms
         matched += 1

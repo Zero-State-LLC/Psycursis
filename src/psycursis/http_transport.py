@@ -311,7 +311,7 @@ class StreamableHttpMcpServer:
                     b64 = shot.get("data_base64") or shot.get("data")
                     if not b64:
                         break
-                    raw = base64.b64decode(b64)
+                    raw = base64.b64decode(b64 if isinstance(b64, (str, bytes)) else b"")
                     part = (
                         f"--psyframe\r\n"
                         f"Content-Type: image/jpeg\r\n"
@@ -436,7 +436,7 @@ class StreamableHttpMcpServer:
     ) -> None:
         is_authed = (self.auth_token is None) or self._is_authorized(headers)
         if not is_authed:
-            data: dict[str, Any] = {"ok": True, "name": "psycursis", "version": __version__, "authenticated": False}
+            data: dict[str, object] = {"ok": True, "name": "psycursis", "version": __version__, "authenticated": False}
         else:
             coord = self.mcp_server.coordinator
             data = {
@@ -490,20 +490,17 @@ class StreamableHttpMcpServer:
         except Exception:
             playbooks_total = 0
         try:
-            watchers_snap = coord.watchers.snapshot()
-            watchers_active = sum(
-                1 for w in watchers_snap.get("watchers", [])
-                if isinstance(w, dict) and w.get("active", True)
-            )
+            raw_ws = coord.watchers.snapshot().get("watchers")
+            watchers_active = sum(1 for w in (raw_ws if isinstance(raw_ws, list) else []) if isinstance(w, dict) and w.get("active", True))
         except Exception:
             watchers_active = 0
         try:
-            contexts_total = len(coord.context_registry.list().get("contexts", []))
+            contexts_total = len(ctxs) if isinstance((ctxs := coord.context_registry.list().get("contexts")), list) else 0
         except Exception:
             contexts_total = 0
         try:
             heatmap_snap = coord.heatmap.snapshot()
-            heatmap_points = int(heatmap_snap.get("total_points", len(heatmap_snap.get("cells", []))))
+            heatmap_points = int(hp) if isinstance((hp := heatmap_snap.get("total_points")), (int, float, str)) else (len(hc) if isinstance((hc := heatmap_snap.get("cells")), list) else 0)
         except Exception:
             heatmap_points = 0
         lines_out = [
@@ -549,8 +546,10 @@ class StreamableHttpMcpServer:
         coord = self.mcp_server.coordinator
         ctx_map: dict[str, str] = {}
         try:
-            for ctx in coord.context_registry.list().get("contexts", []):
-                for bound in ctx.get("cursor_ids", []):
+            ctxs = coord.context_registry.list().get("contexts")
+            for ctx in (ctxs if isinstance(ctxs, list) else []):
+                bids = ctx.get("cursor_ids") if isinstance(ctx, dict) else None
+                for bound in (bids if isinstance(bids, list) else []):
                     ctx_map[str(bound)] = str(ctx.get("context_id", ""))
         except (AttributeError, KeyError, TypeError, ValueError, RuntimeError) as exc:
             logger.debug("Stream list context lookup failed: %s", exc)
@@ -605,7 +604,7 @@ class StreamableHttpMcpServer:
                         return
                 if not raw:
                     shot = await cdp.screenshot(fmt=fmt, quality=72, hide_overlay=False)
-                    raw = base64.b64decode(shot.get("data_base64") or shot.get("data") or "")
+                    raw = base64.b64decode(b64 if isinstance((b64 := shot.get("data_base64") or shot.get("data")), (str, bytes)) else b"")
                 if raw:
                     hdrs.update(viewport_header(cdp, self._live.get(cdp), raw))
                     await self._write_response(writer, 200, "OK", mime, raw, extra_headers=hdrs, cors_origin=cors_origin)
@@ -618,7 +617,7 @@ class StreamableHttpMcpServer:
         elif cdp is not None:
             await self._evict_live(cdp)
             err_msg = "The browser tab was closed"
-        body_obj: dict[str, Any] = {"ok": False, "cursor_id": cid, "reason": "no_live_cdp_tab"}
+        body_obj: dict[str, object] = {"ok": False, "cursor_id": cid, "reason": "no_live_cdp_tab"}
         if err_msg:
             body_obj["error"] = err_msg
         status, reason = (503, "Service Unavailable") if after_seq is not None else (200, "OK")
@@ -673,7 +672,7 @@ class StreamableHttpMcpServer:
             res = await coord.swarm_command(str(data.get("text") or "").strip())
         elif sub == "pawl":
             report_raw = data.get("report")
-            report: dict[str, Any] = report_raw if isinstance(report_raw, dict) else data
+            report: dict[str, object] = report_raw if isinstance(report_raw, dict) else data
             pawl_cid = str(data["cursor_id"]) if data.get("cursor_id") else None
             pawl_pid = int(data["pointer_id"]) if isinstance(data.get("pointer_id"), int) else None
             res = await publish_pawl_verdict(coord, report, cursor_id=pawl_cid, pointer_id=pawl_pid)
@@ -717,7 +716,7 @@ class StreamableHttpMcpServer:
             )
             return
         fwd_raw = ag_input.get("forwardedProps")
-        fwd: dict[str, Any] = fwd_raw if isinstance(fwd_raw, dict) else {}
+        fwd: dict[str, object] = fwd_raw if isinstance(fwd_raw, dict) else {}
         cmd_text = str(fwd["psycursis_command"]).strip() if fwd.get("psycursis_command") else None
         oneshot = bool(ag_input.get("oneshot", False) or fwd.get("oneshot", False))
         await self._stream_events(

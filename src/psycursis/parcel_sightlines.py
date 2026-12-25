@@ -10,7 +10,9 @@ import math
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from enum import Enum
-from typing import Any, Literal
+from typing import Literal
+
+from ._types import as_float, as_int
 
 ClearanceTier = Literal["PURE", "PAGE", "NET"]
 EvidenceTier = Literal["EXACT", "MODEL", "OPEN"]
@@ -56,15 +58,15 @@ def _finite_or_zero(value: float) -> float:
     return f if math.isfinite(f) else 0.0
 
 
-def _normalize_rect(rect: Mapping[str, Any] | None) -> dict[str, float]:
+def _normalize_rect(rect: Mapping[str, object] | None) -> dict[str, float]:
     raw = rect or {}
     w_raw = raw["width"] if raw.get("width") is not None else raw.get("w")
     h_raw = raw["height"] if raw.get("height") is not None else raw.get("h")
     return {
-        "x": _finite_or_zero(float(raw.get("x") or 0.0)),
-        "y": _finite_or_zero(float(raw.get("y") or 0.0)),
-        "width": max(0.0, _finite_or_zero(float(w_raw if w_raw is not None else 0.0))),
-        "height": max(0.0, _finite_or_zero(float(h_raw if h_raw is not None else 0.0))),
+        "x": _finite_or_zero(as_float(raw.get("x") or 0.0)),
+        "y": _finite_or_zero(as_float(raw.get("y") or 0.0)),
+        "width": max(0.0, _finite_or_zero(as_float(w_raw if w_raw is not None else 0.0))),
+        "height": max(0.0, _finite_or_zero(as_float(h_raw if h_raw is not None else 0.0))),
     }
 
 
@@ -88,7 +90,7 @@ class ViewLayerConfig:
         object.__setattr__(self, "finish", norm_finish)
         object.__setattr__(self, "polarity", norm_polarity)
 
-    def to_dict(self) -> dict[str, Any]:
+    def to_dict(self) -> dict[str, object]:
         return {
             "aperture": self.aperture,
             "finish": self.finish,
@@ -96,13 +98,33 @@ class ViewLayerConfig:
         }
 
     @classmethod
-    def from_dict(cls, data: Mapping[str, Any]) -> ViewLayerConfig:
+    def from_dict(cls, data: Mapping[str, object]) -> ViewLayerConfig:
         if not isinstance(data, Mapping):
             raise ValueError("ViewLayerConfig data must be a mapping")
+        raw_finish = str(data.get("finish", "glass")).strip().lower()
+        raw_polarity = str(data.get("polarity", "auto")).strip().lower()
+        finish: FinishMode
+        if raw_finish == "line":
+            finish = "line"
+        elif raw_finish == "glass":
+            finish = "glass"
+        elif raw_finish == "optic":
+            finish = "optic"
+        else:
+            raise ValueError(f"finish must be one of {sorted(_VALID_FINISHES)}, got {raw_finish!r}")
+        polarity: PolarityMode
+        if raw_polarity == "day":
+            polarity = "day"
+        elif raw_polarity == "night":
+            polarity = "night"
+        elif raw_polarity == "auto":
+            polarity = "auto"
+        else:
+            raise ValueError(f"polarity must be one of {sorted(_VALID_POLARITIES)}, got {raw_polarity!r}")
         return cls(
-            aperture=data.get("aperture", 2),
-            finish=data.get("finish", "glass"),
-            polarity=data.get("polarity", "auto"),
+            aperture=as_int(data.get("aperture", 2)),
+            finish=finish,
+            polarity=polarity,
         )
 
 
@@ -142,7 +164,7 @@ class ParcelSeal:
         self.rect = _normalize_rect(self.rect)
         self.epoch = max(0, int(self.epoch))
 
-    def release(self) -> dict[str, Any]:
+    def release(self) -> dict[str, object]:
         """Consume this seal exactly once and return its `parcel.release` event payload."""
         if self.released:
             raise RuntimeError(f"ParcelSeal {self.lease_id!r} has already been released")
@@ -157,7 +179,7 @@ class ParcelSeal:
             "released": True,
         }
 
-    def to_dict(self) -> dict[str, Any]:
+    def to_dict(self) -> dict[str, object]:
         return {
             "lease_id": self.lease_id,
             "cursor_id": self.cursor_id,
@@ -186,7 +208,7 @@ class MitosisShard:
         object.__setattr__(self, "rect", _normalize_rect(self.rect))
         object.__setattr__(self, "epoch", max(0, int(self.epoch)))
 
-    def to_dict(self) -> dict[str, Any]:
+    def to_dict(self) -> dict[str, object]:
         return {
             "parent_id": self.parent_id,
             "child_id": self.child_id,
@@ -260,7 +282,7 @@ class OverlayDirective:
     tooth: int = 0
     reason: str = ""
 
-    def to_dict(self) -> dict[str, Any]:
+    def to_dict(self) -> dict[str, object]:
         return {
             "kind": self.kind,
             "dx": self.dx,
@@ -334,7 +356,7 @@ class SightlineCandidate:
     rule: str = ""
 
     @classmethod
-    def coerce(cls, item: SightlineCandidate | Mapping[str, Any]) -> SightlineCandidate:
+    def coerce(cls, item: SightlineCandidate | Mapping[str, object]) -> SightlineCandidate:
         if isinstance(item, SightlineCandidate):
             return item
         cid = str(item.get("id") or item.get("ref") or item.get("label") or "")
@@ -343,7 +365,7 @@ class SightlineCandidate:
         return cls(
             id=cid,
             label=label,
-            base_score=_finite_or_zero(float(raw_score or 0.0)),
+            base_score=_finite_or_zero(as_float(raw_score or 0.0)),
             denied=bool(item.get("denied", False)),
             rule=str(item.get("rule") or ""),
         )
@@ -362,7 +384,7 @@ class SightlineBranch:
     evidence_tier: EvidenceTier = "MODEL"
     reachable: bool = True
 
-    def to_dict(self) -> dict[str, Any]:
+    def to_dict(self) -> dict[str, object]:
         return {
             "id": self.id,
             "label": self.label,
@@ -384,7 +406,7 @@ def _xorshift64(x: int) -> int:
 
 
 def score_sightlines_seeded(
-    candidates: Sequence[SightlineCandidate | Mapping[str, Any]],
+    candidates: Sequence[SightlineCandidate | Mapping[str, object]],
     seed: int = 0,
 ) -> list[SightlineBranch]:
     """Score Sightlines candidates deterministically using pure xorshift64 tie-breaking."""
@@ -465,7 +487,7 @@ def score_sightlines_seeded(
 
 
 def score_sightlines_with_reachability(
-    candidates: Sequence[SightlineCandidate | Mapping[str, Any]],
+    candidates: Sequence[SightlineCandidate | Mapping[str, object]],
     origin_x: float,
     origin_y: float,
     target_xs: Sequence[float],

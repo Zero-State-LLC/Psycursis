@@ -12,6 +12,7 @@ from contextlib import asynccontextmanager
 from functools import partial
 from typing import Any
 
+from ._types import as_float, as_int, opt_dict, opt_str
 from .backends.base import CursorBackend
 from .backends.cdp import CdpMultiPointerBackend, CdpMultiTabPool, send_browser_cdp
 from .backends.cdp_extensions import CdpContextRegistry, SessionVault
@@ -117,7 +118,7 @@ class MultiCursorCoordinator(
         self.heatmap: FrictionHeatmap = FrictionHeatmap()
         # v6.0.0 Singularity primitives
         self.memory: SwarmMemory = SwarmMemory()
-        self._last_dag: dict[str, Any] = {}
+        self._last_dag: dict[str, object] = {}
         # v7.0.0 Apex primitives
         self.session_vault: SessionVault = SessionVault()
         self.context_registry: CdpContextRegistry = CdpContextRegistry()
@@ -125,7 +126,7 @@ class MultiCursorCoordinator(
         self.paused: bool = False
         self._watcher_tasks: dict[str, asyncio.Task[Any]] = {}
         self._auto_isolated_contexts: list[tuple[str, str]] = []
-        self._escalations: dict[str, dict[str, Any]] = {}
+        self._escalations: dict[str, dict[str, object]] = {}
         self.tuning: SwarmTuning = TUNING_PRESETS["balanced"]
         self.default_target: TargetWindow = TargetWindow()
         self.conflict_policy: ConflictPolicy = ConflictPolicy.SWITCHED
@@ -133,10 +134,10 @@ class MultiCursorCoordinator(
         self._last_snapshot_ids: dict[str, str] = {}
         self._initialized = False
         # Wave 2 blood-parity view, parcel lease, coherence, and observability state
-        self.view_layer: dict[str, Any] = ViewLayerConfig().to_dict()
-        self.active_leases: dict[str, dict[str, Any]] = {}
+        self.view_layer: dict[str, object] = ViewLayerConfig().to_dict()
+        self.active_leases: dict[str, dict[str, object]] = {}
         self._parcel_seals: dict[str, ParcelSeal] = {}
-        self.coherence_state: dict[str, Any] = {
+        self.coherence_state: dict[str, object] = {
             "coherence_pr": 0.0,
             "order_param": 0.0,
             "alert": False,
@@ -144,7 +145,7 @@ class MultiCursorCoordinator(
         self.conformal_action = "UNKNOWN"
         self.interference_mode: str = "NONE"
         self.transfer_status: str = "OK"
-        self.bootstrap_ci: dict[str, Any] | None = None
+        self.bootstrap_ci: dict[str, object] | None = None
         self._cal_residuals: deque[float] = deque(maxlen=64)
         self._baseline_latencies: deque[float] = deque(maxlen=64)
         self._current_latencies: deque[float] = deque(maxlen=64)
@@ -315,7 +316,7 @@ class MultiCursorCoordinator(
         panes: dict[str, str] | None = None,
         enforce_leases: bool = False,
         allowed_hosts: list[str] | None = None,
-    ) -> dict[str, Any]:
+    ) -> dict[str, object]:
         """Initialize or resize the cursor pool (1..max_cursors)."""
         if count < 1 or count > self.max_cursors:
             raise ValueError(f"count must be between 1 and {self.max_cursors}, got {count}")
@@ -390,7 +391,7 @@ class MultiCursorCoordinator(
             "sessions": session_results,
         }
 
-    async def close_pool(self) -> dict[str, Any]:
+    async def close_pool(self) -> dict[str, object]:
         """Close active backends and clear all cursors and leases."""
         await self._stop_watcher_tasks()
         closed_count = len(self.slots)
@@ -443,11 +444,11 @@ class MultiCursorCoordinator(
             max_cursors=self.max_cursors,
         )
 
-    async def close_local_fleet(self) -> dict[str, Any]:
+    async def close_local_fleet(self) -> dict[str, object]:
         """Shut down any Chromium processes spawned by `LocalBrowserFleet`."""
         return await self.local_fleet.shutdown_all()
 
-    def status(self) -> dict[str, Any]:
+    def status(self) -> dict[str, object]:
         self._prune_expired_leases()
         active_c = len(self.slots)
         return {
@@ -467,7 +468,7 @@ class MultiCursorCoordinator(
             "capabilities": self.capabilities().to_dict(),
         }
 
-    def get_policy(self) -> dict[str, Any]:
+    def get_policy(self) -> dict[str, object]:
         return self.policy.to_dict()
 
     def set_policy(
@@ -476,7 +477,7 @@ class MultiCursorCoordinator(
         block_destructive: bool | None = None,
         redact_secrets: bool | None = None,
         default_lease_ttl_s: float | None = None,
-    ) -> dict[str, Any]:
+    ) -> dict[str, object]:
         if allowed_hosts is not None:
             self.policy.allowed_hosts = list(allowed_hosts) if allowed_hosts else None
             self.allowed_hosts = self.policy.allowed_hosts
@@ -500,7 +501,7 @@ class MultiCursorCoordinator(
         bounds: RegionBounds | None = None,
         target: TargetWindow | None = None,
         ttl_s: float | None = None,
-    ) -> dict[str, Any]:
+    ) -> dict[str, object]:
         """Claim exclusive ownership of a cursor, optional pane, bounds, and optional TTL."""
         self._prune_expired_leases()
         resolved = self._resolve_target(target)
@@ -608,7 +609,7 @@ class MultiCursorCoordinator(
             for item in self.leases.values()
             if item.bounds is not None and item.window_key == lease.window_key and self._lease_page(item) is cdp
         ]
-        signal: dict[str, Any] = {"lease_ttl_ms": 0, "load": 0.0, "guarded_rects": rects, "clear_guarded": not rects}
+        signal: dict[str, object] = {"lease_ttl_ms": 0, "load": 0.0, "guarded_rects": rects, "clear_guarded": not rects}
         if self.leases.get(lease.cursor_id) is lease:
             duration_ms = (
                 _NO_EXPIRY_MS if lease.expires_at is None else round((lease.expires_at - lease.acquired_at) * 1000.0)
@@ -627,7 +628,7 @@ class MultiCursorCoordinator(
         self,
         cursor_id: str | None = None,
         owner: str | None = None,
-    ) -> dict[str, Any]:
+    ) -> dict[str, object]:
         """Release one lease (by cursor_id) or all leases held by `owner`."""
         released: list[CursorLease]
         if cursor_id is not None:
@@ -644,18 +645,18 @@ class MultiCursorCoordinator(
             released = [lease for lease in self.leases.values() if owner is None or lease.owner == owner]
         return {"released": self._drop_leases(released)}
 
-    def get_tuning(self) -> dict[str, Any]:
+    def get_tuning(self) -> dict[str, object]:
         return self.tuning.to_dict()
 
     def set_tuning(
         self,
         preset: str | None = None,
-        overrides: dict[str, Any] | None = None,
-    ) -> dict[str, Any]:
+        overrides: dict[str, object] | None = None,
+    ) -> dict[str, object]:
         self.tuning = resolve_tuning(self.tuning, preset=preset, overrides=overrides)
         return self.tuning.to_dict()
 
-    async def _begin_observation(self, target: TargetWindow) -> dict[str, Any] | None:
+    async def _begin_observation(self, target: TargetWindow) -> dict[str, object] | None:
         if self._cdp_active_for(target):
             assert self.cdp_backend is not None
             await self.cdp_backend.begin_observe()
@@ -675,29 +676,29 @@ class MultiCursorCoordinator(
             return None
 
     async def _end_observation(
-        self, target: TargetWindow, token: dict[str, Any] | None
-    ) -> dict[str, Any] | None:
+        self, target: TargetWindow, token: dict[str, object] | None
+    ) -> dict[str, object] | None:
         if token is None:
             return None
         kind = token.get("kind")
         if kind == "cdp" and self.cdp_backend is not None:
             return {"source": "cdp_mutation_observer", **(await self.cdp_backend.end_observe())}
         if kind == "cdp_pool":
-            backends = token.get("backends", [])
-            deltas = await asyncio.gather(*(b.end_observe() for b in backends))
+            raw_backends = token.get("backends")
+            deltas = await asyncio.gather(*(b.end_observe() for b in (raw_backends if isinstance(raw_backends, list) else [])))
             return {
                 "source": "cdp_pool_mutation_observer",
                 "tabs": len(deltas),
                 "deltas": list(deltas),
             }
         if kind == "native":
-            since = token.get("since")
+            since = opt_str(token.get("since"))
             diff = await self.window_state(
                 target=target, include_screenshot=False, since=since
             )
             snap_id = diff.get("snapshot_id")
             if isinstance(snap_id, str):
-                self._last_snapshot_ids[token["window_key"]] = snap_id
+                self._last_snapshot_ids[str(token["window_key"])] = snap_id
             return {"source": "cua_driver_since_diff", "since": since, "diff": diff}
         return None
 
@@ -710,7 +711,7 @@ class MultiCursorCoordinator(
         duration_ms: int = 0,
         target: TargetWindow | None = None,
         owner: str | None = None,
-    ) -> dict[str, Any]:
+    ) -> dict[str, object]:
         """Move a cursor concurrently (no per-window lock required)."""
         slot = self._resolve_slot(cursor_id)
         resolved = self._resolve_target(target)
@@ -722,7 +723,7 @@ class MultiCursorCoordinator(
         total_steps = max(1, int(steps))
         step_sleep = (max(0, int(duration_ms)) / 1000.0) / total_steps if total_steps > 1 else 0.0
 
-        last_result: dict[str, Any] = {}
+        last_result: dict[str, object] = {}
         for step in range(1, total_steps + 1):
             t = step / total_steps
             nx = start_x + (x - start_x) * t
@@ -755,7 +756,7 @@ class MultiCursorCoordinator(
         owner: str | None = None,
         intent: str | None = None,
         verify_visual: bool = False,
-    ) -> dict[str, Any]:
+    ) -> dict[str, object]:
         """Click via AX token (parallel), CDP DOM ref, natural-language intent, or pixel coordinates."""
         if intent:
             from .smart_act import execute_smart_act
@@ -852,7 +853,7 @@ class MultiCursorCoordinator(
         button: str = "left",
         target: TargetWindow | None = None,
         owner: str | None = None,
-    ) -> dict[str, Any]:
+    ) -> dict[str, object]:
         """Execute a single cursor drag."""
         slot = self._resolve_slot(cursor_id)
         resolved = self._resolve_target(target)
@@ -886,7 +887,7 @@ class MultiCursorCoordinator(
         dy: float = 0.0,
         target: TargetWindow | None = None,
         owner: str | None = None,
-    ) -> dict[str, Any]:
+    ) -> dict[str, object]:
         slot = self._resolve_slot(cursor_id)
         resolved = self._resolve_target(target)
         if self.human_bubble.active and owner != "human":
@@ -912,7 +913,7 @@ class MultiCursorCoordinator(
         owner: str | None = None,
         intent: str | None = None,
         verify_visual: bool = False,
-    ) -> dict[str, Any]:
+    ) -> dict[str, object]:
         if intent:
             from .smart_act import execute_smart_act
 
@@ -945,8 +946,8 @@ class MultiCursorCoordinator(
             return await self.primary_backend.type_text(slot, resolved, text, element_token=None)
 
     async def _dispatch_action(
-        self, action: dict[str, Any], default_target: TargetWindow | None
-    ) -> dict[str, Any]:
+        self, action: dict[str, object], default_target: TargetWindow | None
+    ) -> dict[str, object]:
         expect = action.get("expect")
         if expect is not None:
             plain = {k: v for k, v in action.items() if k != "expect"}
@@ -955,58 +956,58 @@ class MultiCursorCoordinator(
                 expect,
                 kind=str(action.get("action") or action.get("type") or ""),
                 cursor_id=str(action["cursor_id"]),
-                target=TargetWindow.from_dict(action.get("target")) or default_target,
-                ref=action.get("ref"),
+                target=TargetWindow.from_dict(opt_dict(action.get("target"))) or default_target,
+                ref=opt_str(action.get("ref")),
             )
         kind = str(action.get("action") or action.get("type") or "")
         cursor_id = str(action["cursor_id"])
-        target = TargetWindow.from_dict(action.get("target")) or default_target
-        owner = action.get("owner")
+        target = TargetWindow.from_dict(opt_dict(action.get("target"))) or default_target
+        owner = opt_str(action.get("owner"))
 
         if kind == "move":
             return await self.move(
                 cursor_id,
-                float(action["x"]),
-                float(action["y"]),
-                steps=int(action.get("steps", 1)),
-                duration_ms=int(action.get("duration_ms", 0)),
+                as_float(action["x"]),
+                as_float(action["y"]),
+                steps=as_int(action.get("steps", 1)),
+                duration_ms=as_int(action.get("duration_ms", 0)),
                 target=target,
                 owner=owner,
             )
         if kind == "click":
             return await self.click(
                 cursor_id,
-                x=float(action["x"]) if action.get("x") is not None else None,
-                y=float(action["y"]) if action.get("y") is not None else None,
-                element_token=action.get("element_token"),
-                ref=action.get("ref"),
+                x=as_float(action["x"]) if action.get("x") is not None else None,
+                y=as_float(action["y"]) if action.get("y") is not None else None,
+                element_token=opt_str(action.get("element_token")),
+                ref=opt_str(action.get("ref")),
                 button=str(action.get("button", "left")),
-                clicks=int(action.get("clicks", 1)),
+                clicks=as_int(action.get("clicks", 1)),
                 target=target,
                 owner=owner,
-                intent=action.get("intent"),
+                intent=opt_str(action.get("intent")),
                 verify_visual=bool(action.get("verify_visual", False)),
             )
         if kind == "webmcp_call":
             return await self.cdp_call_webmcp(
                 cursor_id=cursor_id,
                 tool_name=str(action.get("tool_name") or ""),
-                arguments=dict(action.get("arguments") or {}),
+                arguments=dict(opt_dict(action.get("arguments")) or {}),
                 allow_destructive=bool(action.get("allow_destructive", False)),
             )
         if kind == "desktop_sort":
-            return await self.desktop_sort_action(dict(action.get("arguments") or {}))
+            return await self.desktop_sort_action(dict(opt_dict(action.get("arguments")) or {}))
         if kind == "desktop_windows":
-            return await self.desktop_windows_action(dict(action.get("arguments") or {}))
+            return await self.desktop_windows_action(dict(opt_dict(action.get("arguments")) or {}))
         if kind == "drag":
             return await self.drag(
                 cursor_id,
-                from_x=float(action["from_x"]),
-                from_y=float(action["from_y"]),
-                to_x=float(action["to_x"]),
-                to_y=float(action["to_y"]),
-                steps=int(action.get("steps", 12)),
-                duration_ms=int(action.get("duration_ms", 250)),
+                from_x=as_float(action["from_x"]),
+                from_y=as_float(action["from_y"]),
+                to_x=as_float(action["to_x"]),
+                to_y=as_float(action["to_y"]),
+                steps=as_int(action.get("steps", 12)),
+                duration_ms=as_int(action.get("duration_ms", 250)),
                 button=str(action.get("button", "left")),
                 target=target,
                 owner=owner,
@@ -1014,10 +1015,10 @@ class MultiCursorCoordinator(
         if kind == "scroll":
             return await self.scroll(
                 cursor_id,
-                x=float(action["x"]),
-                y=float(action["y"]),
-                dx=float(action.get("dx", 0.0)),
-                dy=float(action.get("dy", 0.0)),
+                x=as_float(action["x"]),
+                y=as_float(action["y"]),
+                dx=as_float(action.get("dx", 0.0)),
+                dy=as_float(action.get("dy", 0.0)),
                 target=target,
                 owner=owner,
             )
@@ -1025,26 +1026,26 @@ class MultiCursorCoordinator(
             return await self.type_text(
                 cursor_id,
                 text=str(action["text"]),
-                element_token=action.get("element_token"),
-                ref=action.get("ref"),
-                x=float(action["x"]) if action.get("x") is not None else None,
-                y=float(action["y"]) if action.get("y") is not None else None,
+                element_token=opt_str(action.get("element_token")),
+                ref=opt_str(action.get("ref")),
+                x=as_float(action["x"]) if action.get("x") is not None else None,
+                y=as_float(action["y"]) if action.get("y") is not None else None,
                 target=target,
                 owner=owner,
-                intent=action.get("intent"),
+                intent=opt_str(action.get("intent")),
                 verify_visual=bool(action.get("verify_visual", False)),
             )
         raise ValueError(f"Unsupported batch action: {kind!r}")
 
     async def _batch_noca_lite(
         self,
-        actions: list[dict[str, Any]],
+        actions: list[dict[str, object]],
         default_target: TargetWindow | None,
-    ) -> list[dict[str, Any]]:
+    ) -> list[dict[str, object]]:
         """Coalesce consecutive visual/AX NOCA Lite ops into `POST /actions` calls."""
-        results: list[dict[str, Any]] = []
+        results: list[dict[str, object]] = []
         run_mode: str | None = None
-        run_entries: list[tuple[dict[str, Any], CursorSlot, dict[str, Any]]] = []
+        run_entries: list[tuple[dict[str, object], CursorSlot, dict[str, object]]] = []
         build_fn = self.primary_backend.build_batch_item  # type: ignore[attr-defined]
         batch_fn = self.primary_backend.batch_actions  # type: ignore[attr-defined]
 
@@ -1064,11 +1065,12 @@ class MultiCursorCoordinator(
                 for act_item, slot_item, noca_item in run_entries:
                     kind = str(act_item.get("action") or act_item.get("type") or "")
                     if kind == "drag":
-                        to_pt = noca_item["to"]["point"]
-                        slot_item.x, slot_item.y = float(to_pt["x"]), float(to_pt["y"])
-                    elif run_mode == "visual" and "target" in noca_item and "point" in noca_item["target"]:
-                        pt = noca_item["target"]["point"]
-                        slot_item.x, slot_item.y = float(pt["x"]), float(pt["y"])
+                        to_obj = opt_dict(noca_item.get("to"))
+                        to_pt = opt_dict(to_obj["point"]) if to_obj is not None else None
+                        if to_pt is not None:
+                            slot_item.x, slot_item.y = as_float(to_pt["x"]), as_float(to_pt["y"])
+                    elif run_mode == "visual" and isinstance((t_obj := noca_item.get("target")), dict) and isinstance((pt := t_obj.get("point")), dict):
+                        slot_item.x, slot_item.y = as_float(pt["x"]), as_float(pt["y"])
                     results.append(
                         {
                             "backend": BackendTier.NOCA_LITE.value,
@@ -1086,22 +1088,22 @@ class MultiCursorCoordinator(
         for raw_action in actions:
             cursor_id = str(raw_action["cursor_id"])
             slot = self._resolve_slot(cursor_id)
-            act_target = self._resolve_target(TargetWindow.from_dict(raw_action.get("target")) or default_target)
+            act_target = self._resolve_target(TargetWindow.from_dict(opt_dict(raw_action.get("target"))) or default_target)
             if self._cdp_for_cursor(slot, act_target) is not None:
                 await _flush()
                 results.append(await self._dispatch_action(raw_action, default_target))
                 continue
 
             prepared = dict(raw_action)
-            owner = prepared.get("owner")
+            owner = opt_str(prepared.get("owner"))
             kind = str(prepared.get("action") or prepared.get("type") or "")
             if self.human_bubble.active and owner != "human":
                 if kind in {"click", "scroll"} and prepared.get("x") is not None and prepared.get("y") is not None:
-                    dx, dy = deflect_point(float(prepared["x"]), float(prepared["y"]), self.human_bubble)
+                    dx, dy = deflect_point(as_float(prepared["x"]), as_float(prepared["y"]), self.human_bubble)
                     prepared["x"], prepared["y"] = dx, dy
                 elif kind == "drag" and all(prepared.get(k) is not None for k in ("from_x", "from_y", "to_x", "to_y")):
-                    fx, fy = deflect_point(float(prepared["from_x"]), float(prepared["from_y"]), self.human_bubble)
-                    tx, ty = deflect_point(float(prepared["to_x"]), float(prepared["to_y"]), self.human_bubble)
+                    fx, fy = deflect_point(as_float(prepared["from_x"]), as_float(prepared["from_y"]), self.human_bubble)
+                    tx, ty = deflect_point(as_float(prepared["to_x"]), as_float(prepared["to_y"]), self.human_bubble)
                     prepared["from_x"], prepared["from_y"], prepared["to_x"], prepared["to_y"] = fx, fy, tx, ty
 
             built = build_fn(prepared)
@@ -1113,10 +1115,10 @@ class MultiCursorCoordinator(
             mode, noca_item = built
             if mode == "visual":
                 if kind == "drag":
-                    self._check_lease_access(slot, act_target, x=float(prepared["from_x"]), y=float(prepared["from_y"]), owner=owner)
-                    self._check_lease_access(slot, act_target, x=float(prepared["to_x"]), y=float(prepared["to_y"]), owner=owner)
+                    self._check_lease_access(slot, act_target, x=as_float(prepared["from_x"]), y=as_float(prepared["from_y"]), owner=owner)
+                    self._check_lease_access(slot, act_target, x=as_float(prepared["to_x"]), y=as_float(prepared["to_y"]), owner=owner)
                 else:
-                    self._check_lease_access(slot, act_target, x=float(prepared["x"]), y=float(prepared["y"]), owner=owner)
+                    self._check_lease_access(slot, act_target, x=as_float(prepared["x"]), y=as_float(prepared["y"]), owner=owner)
             else:
                 self._check_lease_access(slot, act_target, owner=owner)
 
@@ -1130,10 +1132,10 @@ class MultiCursorCoordinator(
 
     async def batch(
         self,
-        actions: list[dict[str, Any]],
+        actions: list[dict[str, object]],
         target: TargetWindow | None = None,
         observe: bool = False,
-    ) -> dict[str, Any]:
+    ) -> dict[str, object]:
         """Fan out heterogeneous actions across multiple cursors (coalescing NOCA Lite `/actions`)."""
         resolved = self._resolve_target(target)
         # One bad `expect` must stop the whole batch before any cursor acts.
@@ -1152,7 +1154,7 @@ class MultiCursorCoordinator(
                     return_exceptions=False,
                 )
             )
-        out: dict[str, Any] = {"count": len(results), "results": results}
+        out: dict[str, object] = {"count": len(results), "results": results}
         if self.cdp_backend is not None and len(actions) > 1:
             conv_fn = getattr(self.cdp_backend, "converge", None)
             if callable(conv_fn):
@@ -1161,7 +1163,7 @@ class MultiCursorCoordinator(
             out["observation"] = await self._end_observation(resolved, obs_token)
         return out
 
-    def set_paused(self, paused: bool) -> dict[str, Any]:
+    def set_paused(self, paused: bool) -> dict[str, object]:
         self.paused = bool(paused)
         self.event_bus.publish("swarm_pause_state", {"paused": self.paused})
         return {"ok": True, "paused": self.paused}

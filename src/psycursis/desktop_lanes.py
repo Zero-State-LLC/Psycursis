@@ -145,17 +145,17 @@ def _plain(name: str) -> str:
     return " ".join(name.lower().replace("&", "").split()) or name.strip().lower()
 
 
-def find_control(elements: list[dict[str, Any]], name: str, kind: str) -> dict[str, Any]:
+def find_control(elements: list[dict[str, object]], name: str, kind: str) -> dict[str, object]:
     """Pick the control a step means: an exact name first, then a single partial match."""
     wanted = _plain(name)
 
-    def usable(element: dict[str, Any]) -> bool:
+    def usable(element: dict[str, object]) -> bool:
         if kind == "write":
             return element["role"] in _WRITABLE
         return kind != "press" or element["role"] not in _NOT_PRESSABLE
 
-    def names(element: dict[str, Any]) -> tuple[str, str]:
-        return _plain(element["name"]), str(element.get("automation_id", "")).lower()
+    def names(element: dict[str, object]) -> tuple[str, str]:
+        return _plain(str(element["name"])), str(element.get("automation_id", "")).lower()
 
     pool = [e for e in elements if usable(e)]
     exact = [e for e in pool if wanted in names(e)]
@@ -165,7 +165,7 @@ def find_control(elements: list[dict[str, Any]], name: str, kind: str) -> dict[s
     if len(found) == 1:
         return found[0]
     if not found:
-        near = ", ".join(repr(e["name"][:40]) for e in pool if e["name"])[:300]
+        near = ", ".join(repr(str(e["name"])[:40]) for e in pool if e["name"])[:300]
         raise LookupError(f"Nothing called {name!r} can be used for {kind!r}. There is: {near or 'nothing with a name'}")
     raise LookupError(f"{len(found)} controls match {name!r}, so it is unclear which one is meant")
 
@@ -178,7 +178,7 @@ async def run_lanes(
     before_step: Callable[[], Awaitable[None]] | None = None,
     show_value: Callable[[str], str] = lambda text: text,
     poll_s: float = 0.35,
-) -> dict[str, Any]:
+) -> dict[str, object]:
     """Run all lanes at the same time. One that fails stops only itself and those waiting for its values."""
     values: dict[str, tuple[int, str]] = {}
     failures: dict[int, str] = {}
@@ -217,9 +217,9 @@ async def run_lanes(
                 raise TimeoutError(f"{text!r} did not {verb} within {step.timeout_s:g} s")
             await asyncio.sleep(poll_s)
 
-    async def run_lane(number: int, lane: Lane) -> dict[str, Any]:
-        done: list[dict[str, Any]] = []
-        out: dict[str, Any] = {"window": lane.window, "ok": True, "steps_done": done}
+    async def run_lane(number: int, lane: Lane) -> dict[str, object]:
+        done: list[dict[str, object]] = []
+        out: dict[str, object] = {"window": lane.window, "ok": True, "steps_done": done}
         try:
             for step in lane.steps:
                 if before_step is not None:
@@ -228,7 +228,7 @@ async def run_lanes(
                 text = fill(step.text, ready)
                 if stop_reason() is not None:
                     raise InterruptedError(stop_reason())
-                note: dict[str, Any] = {step.kind: step.text}
+                note: dict[str, object] = {step.kind: step.text}
                 if step.kind == "press":
                     await driver.press(number, text)
                 elif step.kind == "write":

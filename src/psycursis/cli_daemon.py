@@ -11,7 +11,6 @@ import sys
 import time
 import urllib.request
 from pathlib import Path
-from typing import Any
 
 from .backends.mock import MockMultiCursorBackend
 from .coordinator import MultiCursorCoordinator
@@ -32,7 +31,7 @@ def _state_path(session: str = "default") -> Path:
     return _daemon_dir() / f"daemon_{safe or 'default'}.json"
 
 
-def read_daemon_state(session: str = "default") -> dict[str, Any] | None:
+def read_daemon_state(session: str = "default") -> dict[str, object] | None:
     p = _state_path(session)
     if not p.is_file():
         return None
@@ -46,10 +45,10 @@ def read_daemon_state(session: str = "default") -> dict[str, Any] | None:
 def call_daemon_tool(
     session: str,
     tool: str,
-    arguments: dict[str, Any] | None = None,
+    arguments: dict[str, object] | None = None,
     *,
     timeout_s: float = 15.0,
-) -> dict[str, Any]:
+) -> dict[str, object]:
     state = read_daemon_state(session)
     if not state:
         raise RuntimeError(f"Daemon session {session!r} is not running. Start it with: psycursis do start")
@@ -151,16 +150,17 @@ def handle_do_command(args: list[str]) -> int:
     if verb == "stop":
         st = read_daemon_state(session)
         sp = _state_path(session)
-        if st and st.get("pid"):
+        raw_pid = st.get("pid") if st else None
+        if isinstance(raw_pid, (int, float, str)) and not isinstance(raw_pid, bool) and int(raw_pid) > 0:
             try:
-                os.kill(int(st["pid"]), 15)
+                os.kill(int(raw_pid), 15)
             except OSError as exc:
-                logger.debug("SIGTERM daemon pid %s failed: %s", st.get("pid"), exc)
+                logger.debug("SIGTERM daemon pid %s failed: %s", raw_pid, exc)
         sp.unlink(missing_ok=True)
         print(json.dumps({"ok": True, "stopped": session}))
         return 0
     if verb == "snap":
-        params: dict[str, Any] = {
+        params: dict[str, object] = {
             "format": "ax_compact",
             "interactive_only": "-i" in tail or "--interactive" in tail,
             "compact": "-c" in tail or "--compact" in tail,

@@ -192,7 +192,7 @@ class WindowsSyntheticTouchBackend:
         self,
         slots_and_drags: list[tuple[CursorSlot, DragSpec]],
         target: TargetWindow,
-    ) -> dict[str, Any]:
+    ) -> dict[str, object]:
         del target
         self._ensure_device()
         assert self._user32 is not None and self._device is not None
@@ -362,7 +362,7 @@ class LinuxUinputTouchBackend:
         self,
         slots_and_drags: list[tuple[CursorSlot, DragSpec]],
         target: TargetWindow,
-    ) -> dict[str, Any]:
+    ) -> dict[str, object]:
         del target
         fd = self._open_device()
         max_steps = max(drag.steps for _, drag in slots_and_drags)

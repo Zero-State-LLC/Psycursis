@@ -16,6 +16,7 @@ import urllib.parse
 from dataclasses import asdict, dataclass
 from typing import Any
 
+from ._types import as_float, as_list
 from .action_cache import ActionCache
 from .conformal_observability import (
     ActionReceipt,
@@ -228,17 +229,17 @@ def _softmax_normalized(scores: list[float]) -> list[float]:
     return probs
 
 
-def _element_bounds(el: dict[str, Any]) -> dict[str, float]:
+def _element_bounds(el: dict[str, object]) -> dict[str, float]:
     raw = el.get("bounds")
     if isinstance(raw, dict):
         return {
-            "x": float(raw.get("x") or 0.0),
-            "y": float(raw.get("y") or 0.0),
-            "width": max(4.0, float(raw.get("width") or raw.get("w") or 24.0)),
-            "height": max(4.0, float(raw.get("height") or raw.get("h") or 24.0)),
+            "x": as_float(raw.get("x") or 0.0),
+            "y": as_float(raw.get("y") or 0.0),
+            "width": max(4.0, as_float(raw.get("width") or raw.get("w") or 24.0)),
+            "height": max(4.0, as_float(raw.get("height") or raw.get("h") or 24.0)),
         }
-    cx = float(el.get("x") or 0.0)
-    cy = float(el.get("y") or 0.0)
+    cx = as_float(el.get("x") or 0.0)
+    cy = as_float(el.get("y") or 0.0)
     return {"x": max(0.0, cx - 16.0), "y": max(0.0, cy - 12.0), "width": 32.0, "height": 24.0}
 
 
@@ -255,12 +256,12 @@ def _is_destructive_normalized(text: str) -> bool:
 
 def score_candidates(
     intent: ParsedIntent,
-    elements: list[dict[str, Any]],
+    elements: list[dict[str, object]],
     *,
-    webmcp_tools: list[dict[str, Any]] | None = None,
-    cached: dict[str, Any] | None = None,
+    webmcp_tools: list[dict[str, object]] | None = None,
+    cached: dict[str, object] | None = None,
     top_k: int = 5,
-) -> list[dict[str, Any]]:
+) -> list[dict[str, object]]:
     """Deterministically rank DOM elements and WebMCP tools for an intent."""
     k = max(1, int(top_k))
     tgt_norm = _normalize(intent.target)
@@ -269,7 +270,7 @@ def score_candidates(
     cached_tid = str(cached.get("testid") or "").strip() if isinstance(cached, dict) else ""
     cached_lbl = _normalize(str(cached.get("label") or "")) if isinstance(cached, dict) else ""
 
-    scored: list[dict[str, Any]] = []
+    scored: list[dict[str, object]] = []
 
     for el in elements:
         if not isinstance(el, dict):
@@ -351,8 +352,8 @@ def score_candidates(
         bounds = _element_bounds(el)
         raw_x = el.get("x")
         raw_y = el.get("y")
-        cx = float(raw_x) if raw_x is not None else bounds["x"] + bounds["width"] * 0.5
-        cy = float(raw_y) if raw_y is not None else bounds["y"] + bounds["height"] * 0.5
+        cx = as_float(raw_x) if raw_x is not None else bounds["x"] + bounds["width"] * 0.5
+        cy = as_float(raw_y) if raw_y is not None else bounds["y"] + bounds["height"] * 0.5
 
         scored.append(
             {
@@ -412,10 +413,10 @@ def score_candidates(
             }
         )
 
-    scored.sort(key=lambda c: float(c["score"]), reverse=True)
+    scored.sort(key=lambda c: as_float(c["score"]), reverse=True)
     top = scored[:k]
-    probs = _softmax_normalized([float(c["score"]) for c in top])
-    out: list[dict[str, Any]] = []
+    probs = _softmax_normalized([as_float(c["score"]) for c in top])
+    out: list[dict[str, object]] = []
     for idx, (cand, prob) in enumerate(zip(top, probs)):
         item = dict(cand)
         item["p"] = prob
@@ -450,7 +451,7 @@ def run_visual_critic(
     after_png: bytes,
     *,
     diff_threshold: int = 18,
-) -> dict[str, Any]:
+) -> dict[str, object]:
     """Compare before/after PNG frames using Rust `abi=800` SSIM and hotspot diff."""
     try:
         b_rgb, bw, bh = decode_png_to_rgb(before_png)
@@ -471,8 +472,8 @@ def run_visual_critic(
 
     ssim_res = ssim_diff(b_rgb, a_rgb, bw, bh)
     hs_res = frame_diff_hotspots(b_rgb, a_rgb, bw, bh, threshold=int(diff_threshold))
-    ssim_val = float(ssim_res.get("ssim", 1.0))
-    hotspots = list(hs_res.get("hotspots") or [])
+    ssim_val = as_float(ssim_res.get("ssim", 1.0))
+    hotspots = as_list(hs_res.get("hotspots")) if isinstance(hs_res.get("hotspots"), list) else []
     engine = str(ssim_res.get("engine") or hs_res.get("backend") or "unknown")
     changed = bool(ssim_val < 0.9999 or len(hotspots) > 0)
     return {
@@ -485,7 +486,7 @@ def run_visual_critic(
     }
 
 
-def _compute_dom_sig(elements: list[dict[str, Any]]) -> str:
+def _compute_dom_sig(elements: list[dict[str, object]]) -> str:
     """Compute a deterministic short signature over the current DOM elements snapshot."""
     parts = [
         (
@@ -522,7 +523,7 @@ def _origin_from_url(url: str | None) -> str:
     return "default"
 
 
-async def _optional_discover_webmcp(cdp: Any) -> list[dict[str, Any]]:
+async def _optional_discover_webmcp(cdp: Any) -> list[dict[str, object]]:
     if cdp is None:
         return []
     try:
@@ -550,10 +551,10 @@ async def execute_smart_act(
     text: str | None = None,
     verify_visual: bool = False,
     use_cache: bool = True,
-    expect: dict[str, Any] | None = None,
+    expect: dict[str, object] | None = None,
     allow_destructive: bool = False,
     cache: ActionCache | None = None,
-) -> dict[str, Any]:
+) -> dict[str, object]:
     """Resolve and execute a natural-language action with cache healing, Visible Futures, and SSIM verification."""
     t0 = time.monotonic()
     parsed = parse_intent(intent, explicit_value=text)
@@ -627,7 +628,7 @@ async def execute_smart_act(
         if (use_cache and acache is not None)
         else None
     )
-    drift_entry: dict[str, Any] | None = None
+    drift_entry: dict[str, object] | None = None
     if use_cache and acache is not None and cached_entry is None:
         raw_entry = acache.lookup(origin, action_key)
         if (
@@ -693,7 +694,7 @@ async def execute_smart_act(
             "intent": intent,
             "parsed": asdict(parsed),
             "target": winner,
-            "confidence": float(winner["probability"]),
+            "confidence": as_float(winner["probability"]),
             "cache_hit": False,
             "healed": False,
             "candidates": candidates,
@@ -734,10 +735,10 @@ async def execute_smart_act(
         ):
             cache_hit = True
 
-    action_result: dict[str, Any] | None = None
+    action_result: dict[str, object] | None = None
     ref = str(winner.get("ref") or "") or None
-    wx = float(winner["x"])
-    wy = float(winner["y"])
+    wx = as_float(winner["x"])
+    wy = as_float(winner["y"])
 
     if winner.get("kind") == "webmcp" and hasattr(coord, "cdp_call_webmcp"):
         args = {"value": parsed.value} if parsed.value is not None else {}
@@ -750,7 +751,7 @@ async def execute_smart_act(
     elif parsed.verb == "type" and parsed.value is not None:
         typed_val = parsed.value
 
-        async def _do_type() -> dict[str, Any]:
+        async def _do_type() -> dict[str, object]:
             return await coord.type_text(cursor_id=cid, text=typed_val, ref=ref, x=wx, y=wy)
 
         if expect is not None and hasattr(coord, "act_and_check"):
@@ -768,7 +769,7 @@ async def execute_smart_act(
     ):
         select_val = parsed.value
 
-        async def _do_select() -> dict[str, Any]:
+        async def _do_select() -> dict[str, object]:
             return await coord.cdp_select_option(cursor_id=cid, ref=ref, value=select_val)
 
         if expect is not None and hasattr(coord, "act_and_check"):
@@ -779,7 +780,7 @@ async def execute_smart_act(
             action_result = await _do_select()
     else:
 
-        async def _do_click() -> dict[str, Any]:
+        async def _do_click() -> dict[str, object]:
             return await coord.click(cursor_id=cid, x=wx, y=wy, ref=ref)
 
         if expect is not None and hasattr(coord, "act_and_check"):
@@ -790,7 +791,7 @@ async def execute_smart_act(
             action_result = await _do_click()
 
     ok = True
-    expect_check: dict[str, Any] | None = None
+    expect_check: dict[str, object] | None = None
     if isinstance(action_result, dict):
         if action_result.get("ok") is False:
             ok = False
@@ -815,7 +816,7 @@ async def execute_smart_act(
         except OSError as exc:
             logger.debug("ActionCache put failed for %s: %s", action_key, exc)
 
-    visual_critic: dict[str, Any] | None = None
+    visual_critic: dict[str, object] | None = None
     if verify_visual and before_png is not None and cdp is not None and hasattr(cdp, "screenshot"):
         await asyncio.sleep(0.05)
         try:
@@ -866,7 +867,7 @@ async def execute_smart_act(
     recorder = getattr(coord, "_record_calibration_outcome", None)
     if callable(recorder):
         recorder(
-            confidence=float(winner["probability"]),
+            confidence=as_float(winner["probability"]),
             ok=ok,
             transfer_status=transfer_status,
             conformal_action=conformal.action,
@@ -878,12 +879,12 @@ async def execute_smart_act(
         if hasattr(coord, "conformal_action"):
             coord.conformal_action = conformal.action
 
-    result: dict[str, Any] = {
+    result: dict[str, object] = {
         "ok": ok,
         "intent": intent,
         "parsed": asdict(parsed),
         "target": winner,
-        "confidence": float(winner["probability"]),
+        "confidence": as_float(winner["probability"]),
         "cache_hit": cache_hit,
         "healed": healed,
         "candidates": candidates,

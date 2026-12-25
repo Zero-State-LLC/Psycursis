@@ -13,6 +13,7 @@ import threading
 import time
 from typing import Any
 
+from ._types import as_float, as_int
 from .win_com import POINT, is_windows, lib, make_dpi_aware
 from .win_desktop import shows_at
 
@@ -81,7 +82,7 @@ class DesktopOverlay:
         self._thread: threading.Thread | None = None
         self._wake: Any = None
         self._error: BaseException | None = None
-        self._sprites: dict[str, dict[str, Any]] = {}
+        self._sprites: dict[str, dict[str, object]] = {}
 
     def start(self) -> None:
         if self._thread is not None:
@@ -102,7 +103,7 @@ class DesktopOverlay:
     def show(
         self, key: str, text: str, color: str, x: float, y: float, *,
         arrow: bool = True, over: int = 0, anchor: tuple[float, float] | None = None, ttl_s: float = 0.0,
-        born_at: tuple[float, float] | None = None, carries: dict[str, Any] | None = None,
+        born_at: tuple[float, float] | None = None, carries: dict[str, object] | None = None,
     ) -> None:
         """Add or replace a cursor (`arrow=True`) or a plain tag, with its tip at a screen point.
 
@@ -279,25 +280,38 @@ class DesktopOverlay:
 
     def _animate(self, now: float) -> None:
         for sprite in self._sprites.values():
-            if not sprite["until"]:
+            until = as_float(sprite["until"])
+            if not until:
                 continue
-            t = min(1.0, (now - sprite["since"]) / (sprite["until"] - sprite["since"]))
+            since = as_float(sprite["since"])
+            t = min(1.0, (now - since) / (until - since))
             eased = t * t * t * (10.0 - 15.0 * t + 6.0 * t * t)  # minimum jerk, as in the browser overlay
-            (x0, y0), (x1, y1) = sprite["start"], sprite["end"]
-            sprite["x"], sprite["y"] = x0 + (x1 - x0) * eased, y0 + (y1 - y0) * eased
+            raw_s, raw_e = sprite["start"], sprite["end"]
+            if not (isinstance(raw_s, tuple) and len(raw_s) == 2 and isinstance(raw_e, tuple) and len(raw_e) == 2):
+                continue
+            x0, y0 = as_float(raw_s[0]), as_float(raw_s[1])
+            x1, y1 = as_float(raw_e[0]), as_float(raw_e[1])
+            sx, sy = x0 + (x1 - x0) * eased, y0 + (y1 - y0) * eased
+            sprite["x"], sprite["y"] = sx, sy
             if t >= 1.0:
                 sprite["until"] = 0.0
             # keep size, keep order, do not activate
-            lib("user32").SetWindowPos(sprite["hwnd"], None, round(sprite["x"]), round(sprite["y"]), 0, 0, 0x0001 | 0x0004 | 0x0010)
+            lib("user32").SetWindowPos(sprite["hwnd"], None, round(sx), round(sy), 0, 0, 0x0001 | 0x0004 | 0x0010)
 
     def _refresh(self, now: float) -> None:
         """Drop what has expired, and show or hide the rest as windows cover or uncover it."""
         for key, sprite in list(self._sprites.items()):
-            if sprite["expires"] and now >= sprite["expires"]:
+            expires = as_float(sprite["expires"])
+            if expires and now >= expires:
                 self._remove(key)
                 continue
-            x, y = sprite["anchor"] or (sprite["x"], sprite["y"])
-            visible = not sprite["over"] or shows_at(sprite["over"], x, y)
+            anchor = sprite["anchor"]
+            if isinstance(anchor, tuple) and len(anchor) == 2:
+                x, y = as_float(anchor[0]), as_float(anchor[1])
+            else:
+                x, y = as_float(sprite["x"]), as_float(sprite["y"])
+            over = sprite["over"]
+            visible = not over or shows_at(as_int(over), x, y)
             if visible != sprite["visible"]:
                 sprite["visible"] = visible
                 lib("user32").ShowWindow(sprite["hwnd"], 4 if visible else 0)  # show without focus, or hide

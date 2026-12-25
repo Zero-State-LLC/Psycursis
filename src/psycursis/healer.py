@@ -6,7 +6,8 @@ import math
 import re
 from collections.abc import Callable
 from dataclasses import asdict, dataclass
-from typing import Any
+
+from ._types import as_float, opt_str
 
 
 def _norm(text: str | None) -> str:
@@ -25,14 +26,14 @@ class ElementFingerprint:
     rel_bbox: tuple[float, float, float, float] | None = None  # (nx, ny, nw, nh)
     template_b64: str | None = None
 
-    def to_dict(self) -> dict[str, Any]:
+    def to_dict(self) -> dict[str, object]:
         d = asdict(self)
         if self.rel_bbox is not None:
             d["rel_bbox"] = [round(float(v), 4) for v in self.rel_bbox]
         return d
 
     @classmethod
-    def from_dict(cls, data: dict[str, Any]) -> "ElementFingerprint":
+    def from_dict(cls, data: dict[str, object]) -> "ElementFingerprint":
         raw_bb = data.get("rel_bbox")
         rel_bbox: tuple[float, float, float, float] | None = None
         if isinstance(raw_bb, (list, tuple)) and len(raw_bb) == 4:
@@ -49,10 +50,10 @@ class ElementFingerprint:
 
 
 def resolve_against_elements(
-    elements: list[dict[str, Any]],
+    elements: list[dict[str, object]],
     fingerprint: ElementFingerprint,
     memory_selector: str | None = None,
-) -> dict[str, Any]:
+) -> dict[str, object]:
     """Match a 5-anchor fingerprint against snapshot elements in descending confidence order."""
     # Anchor 0: exact current ref (if still matching testid/role/label loosely or alone)
     if fingerprint.ref:
@@ -60,7 +61,7 @@ def resolve_against_elements(
             if el.get("ref") == fingerprint.ref:
                 # Guard against silently clicking a totally different shifted element
                 fp_lbl = _norm(fingerprint.label)
-                el_lbl = _norm(el.get("label"))
+                el_lbl = _norm(opt_str(el.get("label")))
                 if not fp_lbl or not el_lbl or fp_lbl == el_lbl or fp_lbl in el_lbl or el_lbl in fp_lbl:
                     return _hit(el, "direct_ref", healed=False, confidence=1.0)
 
@@ -75,11 +76,11 @@ def resolve_against_elements(
     fp_role = _norm(fingerprint.role)
     fp_label = _norm(fingerprint.label)
     if fp_role or fp_label:
-        exact: dict[str, Any] | None = None
-        fuzzy: dict[str, Any] | None = None
+        exact: dict[str, object] | None = None
+        fuzzy: dict[str, object] | None = None
         for el in elements:
-            er = _norm(el.get("role"))
-            en = _norm(el.get("label"))
+            er = _norm(opt_str(el.get("role")))
+            en = _norm(opt_str(el.get("label")))
             if fp_role and fp_label and er == fp_role and en == fp_label:
                 exact = el
                 break
@@ -106,7 +107,7 @@ def resolve_against_elements(
     # Anchor 4: nearest interactive element by normalized relative bounding box center
     if fingerprint.rel_bbox is not None and elements:
         tx, ty, _tw, _th = fingerprint.rel_bbox
-        best_el: dict[str, Any] | None = None
+        best_el: dict[str, object] | None = None
         best_d = 999.0
         for el in elements:
             bb = el.get("rel_bbox")
@@ -129,7 +130,7 @@ def resolve_against_elements(
     }
 
 
-def _hit(el: dict[str, Any], strategy: str, *, healed: bool, confidence: float) -> dict[str, Any]:
+def _hit(el: dict[str, object], strategy: str, *, healed: bool, confidence: float) -> dict[str, object]:
     return {
         "found": True,
         "healed": healed,
@@ -151,15 +152,15 @@ def _sanitize_param_name(raw: str, idx: int) -> str:
 
 
 def compile_trace_to_playbook(
-    events: list[dict[str, Any]],
+    events: list[dict[str, object]],
     name: str,
     parameterize: bool = True,
     redact_fn: Callable[[str], str] | None = None,
-) -> dict[str, Any]:
+) -> dict[str, object]:
     """Compile a recorded JSONL swarm trace into a reusable parameterized playbook."""
     if not name or not str(name).strip():
         raise ValueError("playbook name is required")
-    steps: list[dict[str, Any]] = []
+    steps: list[dict[str, object]] = []
     params: dict[str, str] = {}
     seen_sigs: set[str] = set()
     p_idx = 1
@@ -178,7 +179,8 @@ def compile_trace_to_playbook(
         if kind in {"pool_status", "pool_capabilities", "cdp_screenshot"}:
             continue
 
-        args = dict(ev.get("args") or ev.get("arguments") or ev.get("details") or {})
+        raw_args = ev.get("args") or ev.get("arguments") or ev.get("details")
+        args: dict[str, object] = dict(raw_args) if isinstance(raw_args, dict) else {}
         step_target = {
             "ref": ev.get("ref") or args.get("ref"),
             "testid": ev.get("testid") or args.get("testid"),
@@ -211,13 +213,13 @@ def compile_trace_to_playbook(
             continue
         seen_sigs.add(sig)
 
-        step: dict[str, Any] = {"action": kind}
+        step: dict[str, object] = {"action": kind}
         if step_target:
             step["anchors"] = step_target
         if args:
             step["args"] = args
         if ev.get("x") is not None and ev.get("y") is not None:
-            step["fallback_xy"] = [round(float(ev["x"]), 1), round(float(ev["y"]), 1)]
+            step["fallback_xy"] = [round(as_float(ev["x"]), 1), round(as_float(ev["y"]), 1)]
         steps.append(step)
 
     return {

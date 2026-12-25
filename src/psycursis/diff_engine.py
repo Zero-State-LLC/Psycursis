@@ -6,8 +6,8 @@ import base64
 import json
 import re
 from pathlib import Path
-from typing import Any
 
+from ._types import as_float
 from .annotator import render_annotated_png
 from .native_bridge import frame_diff_hotspots, ssim_diff
 from .storage import atomic_write_json
@@ -33,12 +33,12 @@ class BaselineStore:
     def _shot_path(self, name: str) -> Path:
         return self.base_dir / f"shot_{_safe_name(name)}.png"
 
-    def save_snapshot(self, name: str, elements: list[dict[str, Any]], *, url: str = "") -> Path:
+    def save_snapshot(self, name: str, elements: list[dict[str, object]], *, url: str = "") -> Path:
         path = self._snap_path(name)
         atomic_write_json(path, {"name": _safe_name(name), "url": url, "elements": elements})
         return path
 
-    def load_snapshot(self, name: str) -> dict[str, Any] | None:
+    def load_snapshot(self, name: str) -> dict[str, object] | None:
         path = self._snap_path(name)
         if not path.is_file():
             return None
@@ -61,19 +61,19 @@ class BaselineStore:
         return path.read_bytes() if path.is_file() else None
 
 
-def _elem_key(el: dict[str, Any]) -> str:
+def _elem_key(el: dict[str, object]) -> str:
     return str(el.get("testid") or el.get("css_path") or el.get("label") or el.get("ref") or "")
 
 
 def diff_snapshots(
-    baseline_elements: list[dict[str, Any]],
-    current_elements: list[dict[str, Any]],
+    baseline_elements: list[dict[str, object]],
+    current_elements: list[dict[str, object]],
     *,
     move_threshold_px: float = 4.0,
-) -> dict[str, Any]:
+) -> dict[str, object]:
     """Compare two element lists and report added, removed, moved, and relabeled nodes."""
-    base_map: dict[str, dict[str, Any]] = {}
-    curr_map: dict[str, dict[str, Any]] = {}
+    base_map: dict[str, dict[str, object]] = {}
+    curr_map: dict[str, dict[str, object]] = {}
     for el in baseline_elements:
         if isinstance(el, dict):
             k = _elem_key(el)
@@ -87,14 +87,14 @@ def diff_snapshots(
 
     added = [curr_map[k] for k in curr_map if k not in base_map]
     removed = [base_map[k] for k in base_map if k not in curr_map]
-    moved: list[dict[str, Any]] = []
-    label_changed: list[dict[str, Any]] = []
+    moved: list[dict[str, object]] = []
+    label_changed: list[dict[str, object]] = []
     for k in curr_map:
         if k not in base_map:
             continue
         b, c = base_map[k], curr_map[k]
-        dx = float(c.get("x") or 0) - float(b.get("x") or 0)
-        dy = float(c.get("y") or 0) - float(b.get("y") or 0)
+        dx = as_float(c.get("x") or 0) - as_float(b.get("x") or 0)
+        dy = as_float(c.get("y") or 0) - as_float(b.get("y") or 0)
         if abs(dx) > move_threshold_px or abs(dy) > move_threshold_px:
             moved.append({"key": k, "dx": round(dx, 1), "dy": round(dy, 1)})
         bl = str(b.get("label") or "").strip()
@@ -122,7 +122,7 @@ def diff_screenshots(
     *,
     threshold: float = 0.995,
     render_diff_png: bool = True,
-) -> dict[str, Any]:
+) -> dict[str, object]:
     """Compute SSIM + hotspot boxes between two PNG screenshots and optionally render a diff overlay."""
     b_rgb, bw, bh = decode_png_to_rgb(baseline_png)
     c_rgb, cw, ch = decode_png_to_rgb(current_png)
@@ -136,11 +136,12 @@ def diff_screenshots(
             "hotspots": [],
         }
     ssim_res = ssim_diff(b_rgb, c_rgb, bw, bh)
-    ssim = float(ssim_res.get("ssim", 1.0)) if isinstance(ssim_res, dict) else float(ssim_res)
+    ssim = as_float(ssim_res.get("ssim", 1.0)) if isinstance(ssim_res, dict) else float(ssim_res)
     hs_res = frame_diff_hotspots(b_rgb, c_rgb, bw, bh, threshold=18, cell_size=32)
-    raw_hotspots = list(hs_res.get("hotspots") or []) if isinstance(hs_res, dict) else list(hs_res or [])
+    raw_hs = hs_res.get("hotspots") if isinstance(hs_res, dict) else hs_res
+    raw_hotspots = list(raw_hs) if isinstance(raw_hs, list) else []
     changed = ssim < float(threshold) or len(raw_hotspots) > 0
-    out: dict[str, Any] = {
+    out: dict[str, object] = {
         "changed": changed,
         "ssim": round(ssim, 5),
         "threshold": float(threshold),

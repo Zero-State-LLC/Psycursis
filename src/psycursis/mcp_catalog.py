@@ -6,7 +6,7 @@ from typing import Any
 
 _SUPPORTED_PROTOCOLS = ("2024-11-05", "2025-03-26", "2025-06-18", "2025-11-25")
 
-_PROMPT_DEFINITIONS: list[dict[str, Any]] = [
+_PROMPT_DEFINITIONS: list[dict[str, object]] = [
     {
         "name": "psycursis_quickstart",
         "description": "Fastest 1-turn parallel multi-cursor workflow and tool profile guide.",
@@ -46,7 +46,7 @@ _PROMPT_DEFINITIONS: list[dict[str, Any]] = [
 ]
 
 
-def _render_prompt(name: str, arguments: dict[str, Any]) -> dict[str, Any]:
+def _render_prompt(name: str, arguments: dict[str, object]) -> dict[str, object]:
     """Render an MCP prompt definition into a user prompt message."""
     goal = str(arguments.get("goal") or "explore and automate the active target")
     url = str(arguments.get("url") or "http://127.0.0.1:8789/swarm_playground.html")

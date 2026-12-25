@@ -24,7 +24,7 @@
     "python-unit": {
       "failures": 0,
       "failing_ids": [],
-      "collected": 536,
+      "collected": 539,
       "identity": "ids",
       "confirmed_orders": 2,
       "collected_ids": [
@@ -480,6 +480,9 @@
         "tests/test_v91_depth_pass.py::test_swarm_step_live_calibration_bootstrap_ci_and_trueing_directive",
         "tests/test_v91_depth_pass.py::test_version_is_9_1_0",
         "tests/test_v91_depth_pass.py::test_watch_mesh_clearance_uses_list_nodes",
+        "tests/test_v92_typing_contracts.py::test_src_ast_any_count_below_budget",
+        "tests/test_v92_typing_contracts.py::test_types_aliases_and_narrowing_helpers_runtime",
+        "tests/test_v92_typing_contracts.py::test_types_module_zero_any_and_zero_internal_imports",
         "tests/test_v92_viewport_and_math.py::test_cursor_trajectory_plan_beltrami_and_default",
         "tests/test_v92_viewport_and_math.py::test_mcp_tool_count_and_optional_schema_properties",
         "tests/test_v92_viewport_and_math.py::test_parse_image_dimensions_and_metadata",
@@ -618,6 +621,10 @@
     }
   },
   "metrics": {
+    "ast_any_count": {
+      "value": 181.0,
+      "direction": "down"
+    },
     "mcp_tool_count": {
       "value": 75.0,
       "direction": "up"

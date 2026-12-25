@@ -7,8 +7,8 @@ import logging
 import shutil
 import socket
 import time
-from typing import Any
 
+from ._types import as_float, as_int, as_list
 from .backends.cdp_windows import create_isolated_cdp_tab, send_browser_cdp
 from .backends.cdp_ws import _http_get_json
 from .browser_launcher import launch_browser_cdp
@@ -17,7 +17,7 @@ from .mesh import _post_json_rpc
 logger = logging.getLogger(__name__)
 
 
-def is_proc_alive(proc_info: dict[str, Any]) -> bool:
+def is_proc_alive(proc_info: dict[str, object]) -> bool:
     """Return True when a tracked Chromium subprocess is still running (or synthetic)."""
     proc = proc_info.get("process")
     if proc is None:
@@ -37,9 +37,9 @@ async def register_with_hub(
     auth_token: str | None = None,
     tags: list[str] | None = None,
     timeout: float = 8.0,
-) -> dict[str, Any]:
+) -> dict[str, object]:
     """Register (or heartbeat-refresh) this worker node with a coordinator hub's `/mcp`."""
-    args: dict[str, Any] = {
+    args: dict[str, object] = {
         "action": "register_node",
         "name": str(worker_name),
         "url": str(advertise_url).rstrip("/"),
@@ -84,7 +84,7 @@ async def _wait_cdp_ready(cdp_url: str, timeout_s: float = 12.0) -> bool:
 
 def plan_fleet_allocation(
     total_browsers: int,
-    nodes: list[dict[str, Any]],
+    nodes: list[dict[str, object]],
 ) -> dict[str, int]:
     """Allocate `total_browsers` across fleet nodes weighted by `weight` and capped by `max_browsers`."""
     remaining = max(0, int(total_browsers))
@@ -93,10 +93,10 @@ def plan_fleet_allocation(
 
     alloc: dict[str, int] = {str(n["name"]): 0 for n in nodes}
     caps: dict[str, int] = {
-        str(n["name"]): max(1, int(n.get("max_browsers") or 10)) for n in nodes
+        str(n["name"]): max(1, as_int(n.get("max_browsers") or 10)) for n in nodes
     }
     weights: dict[str, float] = {
-        str(n["name"]): max(0.1, float(n.get("weight") or 1)) for n in nodes
+        str(n["name"]): max(0.1, as_float(n.get("weight") or 1)) for n in nodes
     }
     total_weight = sum(weights.values()) or 1.0
 
@@ -132,8 +132,8 @@ class LocalBrowserFleet:
     def __init__(self, max_browsers: int = 32, max_processes: int = 8) -> None:
         self.max_browsers = max(1, int(max_browsers))
         self.max_processes = max(1, int(max_processes))
-        self._processes: list[dict[str, Any]] = []
-        self._browsers: list[dict[str, Any]] = []
+        self._processes: list[dict[str, object]] = []
+        self._browsers: list[dict[str, object]] = []
         self._isolation: str = "context"
         self._contexts_per_browser: int = 5
         self._last_base_url: str = "about:blank"
@@ -147,7 +147,7 @@ class LocalBrowserFleet:
         headless: bool = True,
         base_url: str = "about:blank",
         binary: str | None = None,
-    ) -> dict[str, Any]:
+    ) -> dict[str, object]:
         target_count = max(1, min(self.max_browsers, int(count)))
         iso = "process" if str(isolation).lower() == "process" else "context"
         cpb = max(1, int(contexts_per_browser))
@@ -165,7 +165,7 @@ class LocalBrowserFleet:
         if iso == "process":
             extra_procs = needed
         else:
-            free_ctx_slots = sum(max(0, cpb - int(p.get("active_contexts", 0))) for p in alive_procs)
+            free_ctx_slots = sum(max(0, cpb - as_int(p.get("active_contexts", 0))) for p in alive_procs)
             deficit = max(0, needed - free_ctx_slots)
             extra_procs = (deficit + cpb - 1) // cpb if deficit > 0 else 0
         if len(alive_procs) + extra_procs > self.max_processes:
@@ -179,12 +179,12 @@ class LocalBrowserFleet:
         self._last_base_url = base_url
         self._last_headless = bool(headless)
 
-        created: list[dict[str, Any]] = []
+        created: list[dict[str, object]] = []
         for _ in range(needed):
-            reuse_proc: dict[str, Any] | None = None
+            reuse_proc: dict[str, object] | None = None
             if iso == "context":
                 for p in self._processes:
-                    if is_proc_alive(p) and int(p.get("active_contexts", 0)) < cpb:
+                    if is_proc_alive(p) and as_int(p.get("active_contexts", 0)) < cpb:
                         reuse_proc = p
                         break
 
@@ -203,7 +203,7 @@ class LocalBrowserFleet:
                     headless,
                     binary,
                 )
-                ready = await _wait_cdp_ready(proc_info["cdp_url"], timeout_s=12.0)
+                ready = await _wait_cdp_ready(str(proc_info["cdp_url"]), timeout_s=12.0)
                 if not ready:
                     self._terminate_proc(proc_info)
                     raise RuntimeError(f"Spawned Chromium failed to expose CDP at {proc_info['cdp_url']}")
@@ -215,8 +215,8 @@ class LocalBrowserFleet:
             cdp_url = str(reuse_proc["cdp_url"])
             meta = await create_isolated_cdp_tab(cdp_url, url=base_url)
             ctx_id = str(meta["browser_context_id"])
-            reuse_proc["active_contexts"] = int(reuse_proc.get("active_contexts", 0)) + 1
-            reuse_proc["context_ids"].append(ctx_id)
+            reuse_proc["active_contexts"] = as_int(reuse_proc.get("active_contexts", 0)) + 1
+            as_list(reuse_proc["context_ids"]).append(ctx_id)
             entry = {
                 "browser_index": len(self._browsers),
                 "cdp_url": cdp_url,
@@ -240,7 +240,7 @@ class LocalBrowserFleet:
         headless: bool = True,
         base_url: str = "about:blank",
         binary: str | None = None,
-    ) -> dict[str, Any]:
+    ) -> dict[str, object]:
         target_count = max(0, min(self.max_browsers, int(count)))
         if target_count == 0:
             return await self.shutdown_all()
@@ -266,13 +266,14 @@ class LocalBrowserFleet:
             except (OSError, TimeoutError, RuntimeError, ValueError, TypeError, AttributeError) as exc:
                 logger.debug("disposeBrowserContext %s failed: %s", ctx_id, exc)
             for p in self._processes:
-                if p.get("cdp_url") == cdp_url and ctx_id in p.get("context_ids", []):
-                    p["context_ids"].remove(ctx_id)
-                    p["active_contexts"] = max(0, int(p.get("active_contexts", 1)) - 1)
+                raw_cids = p.get("context_ids")
+                if p.get("cdp_url") == cdp_url and isinstance(raw_cids, list) and ctx_id in raw_cids:
+                    raw_cids.remove(ctx_id)
+                    p["active_contexts"] = max(0, as_int(p.get("active_contexts", 1)) - 1)
         # Reap empty processes
-        kept: list[dict[str, Any]] = []
+        kept: list[dict[str, object]] = []
         for p in self._processes:
-            if int(p.get("active_contexts", 0)) == 0:
+            if as_int(p.get("active_contexts", 0)) == 0:
                 self._terminate_proc(p)
             else:
                 kept.append(p)
@@ -280,9 +281,9 @@ class LocalBrowserFleet:
         return {**self.status(), "removed": len(to_remove)}
 
     @staticmethod
-    def _terminate_proc(proc_info: dict[str, Any]) -> None:
+    def _terminate_proc(proc_info: dict[str, object]) -> None:
         proc = proc_info.get("process")
-        if proc is not None:
+        if proc is not None and hasattr(proc, "terminate") and hasattr(proc, "wait") and hasattr(proc, "kill"):
             try:
                 proc.terminate()
                 proc.wait(timeout=3.0)
@@ -295,7 +296,7 @@ class LocalBrowserFleet:
         if udir:
             shutil.rmtree(str(udir), ignore_errors=True)
 
-    async def shutdown_all(self) -> dict[str, Any]:
+    async def shutdown_all(self) -> dict[str, object]:
         removed_browsers = len(self._browsers)
         removed_procs = len(self._processes)
         for p in self._processes:
@@ -315,7 +316,7 @@ class LocalBrowserFleet:
         headless: bool | None = None,
         base_url: str | None = None,
         binary: str | None = None,
-    ) -> dict[str, Any]:
+    ) -> dict[str, object]:
         """Detect crashed Chromium processes, reap dead slots, and respawn missing browsers."""
         target_total = len(self._browsers)
         dead_procs = [p for p in self._processes if not is_proc_alive(p)]
@@ -347,7 +348,7 @@ class LocalBrowserFleet:
                 base_url=self._last_base_url if base_url is None else base_url,
                 binary=binary,
             )
-            healed = int(res.get("spawned", 0))
+            healed = as_int(res.get("spawned", 0))
         return {
             **self.status(),
             "checked": True,
@@ -355,7 +356,7 @@ class LocalBrowserFleet:
             "healed_browsers": healed,
         }
 
-    def status(self) -> dict[str, Any]:
+    def status(self) -> dict[str, object]:
         alive_procs = sum(1 for p in self._processes if is_proc_alive(p))
         dead_procs = len(self._processes) - alive_procs
         return {

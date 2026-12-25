@@ -10,7 +10,6 @@ import logging
 import ntpath
 import time
 from collections.abc import Callable
-from typing import Any
 
 from .win_com import POINT, RECT, lib, make_dpi_aware
 
@@ -225,7 +224,7 @@ def _is_cloaked(hwnd: int) -> bool:
     return fn(hwnd, 14, ctypes.byref(value), 4) == 0 and value.value != 0
 
 
-def list_windows() -> list[dict[str, Any]]:
+def list_windows() -> list[dict[str, object]]:
     """List the windows a person could switch to, front to back."""
     user32 = lib("user32")
     user32.IsWindowVisible.argtypes = [_VP]
@@ -531,7 +530,7 @@ def real_text(text: str) -> None:
 # ---------------------------------------------------------------------------
 
 
-def capture(hwnd: int | None = None, max_side: int = 1568) -> dict[str, Any]:
+def capture(hwnd: int | None = None, max_side: int = 1568) -> dict[str, object]:
     """Capture a window (also when it is covered) or the whole desktop as RGB pixels."""
     make_dpi_aware()
     user32, gdi32 = lib("user32"), lib("gdi32")

@@ -58,7 +58,7 @@ class ConformalSightlineSet:
     selected_ids: list[str]
     alpha: float = 0.1
 
-    def to_dict(self) -> dict[str, Any]:
+    def to_dict(self) -> dict[str, object]:
         return {
             "action": self.action,
             "set_size": self.set_size,
@@ -97,7 +97,7 @@ def _extract_candidate_fields(cand: Any) -> tuple[str, float, str, bool, bool]:
 
 
 def build_conformal_sightline_set(
-    candidates: Sequence[Any],
+    candidates: Sequence[object],
     cal_residuals: Sequence[float],
     alpha: float = 0.1,
 ) -> ConformalSightlineSet:
@@ -147,7 +147,7 @@ class ActionReceipt:
     note: str = ""
     missing: dict[str, str] = field(default_factory=dict)
 
-    def to_dict(self) -> dict[str, Any]:
+    def to_dict(self) -> dict[str, object]:
         return {
             "request_observed": self.request_observed,
             "policy_authorized": self.policy_authorized,
@@ -161,7 +161,7 @@ class ActionReceipt:
 
 
 def receipt_from_expect(
-    expect_result: Mapping[str, Any] | None,
+    expect_result: Mapping[str, object] | None,
     *,
     request_observed: bool = True,
     policy_authorized: bool = True,
@@ -275,7 +275,7 @@ def evaluate_neutral_tap_ripple(
     ssim_drop: float,
     focus_changed: bool,
     handler_alive: bool,
-) -> dict[str, Any]:
+) -> dict[str, object]:
     """Evaluate a neutral tap ripple probe into verdict and 4-mode :class:`InterferenceMode`."""
     muts = max(0, int(dom_mutations))
     drop = _finite_or_zero(ssim_drop)

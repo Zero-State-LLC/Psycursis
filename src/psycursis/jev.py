@@ -12,8 +12,8 @@ import time
 import urllib.parse
 import urllib.request
 from dataclasses import asdict, dataclass, field
-from typing import Any
 
+from ._types import as_float, as_list, opt_dict
 from .models import RegionBounds
 
 logger = logging.getLogger(__name__)
@@ -45,10 +45,10 @@ class LegalAction:
     y: float | None = None
     text: str | None = None
     dy: float | None = None
-    bounds: dict[str, Any] | None = None
+    bounds: dict[str, object] | None = None
     destructive: bool = False
 
-    def to_dict(self) -> dict[str, Any]:
+    def to_dict(self) -> dict[str, object]:
         return asdict(self)
 
 
@@ -65,7 +65,7 @@ class JevDecision:
     escalated: bool = False
     escalation_reason: str | None = None
 
-    def to_dict(self) -> dict[str, Any]:
+    def to_dict(self) -> dict[str, object]:
         return asdict(self)
 
 
@@ -150,12 +150,12 @@ def _tokenize(text: str) -> set[str]:
 
 
 def build_legal_action_table(
-    elements: list[dict[str, Any]],
+    elements: list[dict[str, object]],
     goal: str,
     pane: str | None = None,
     bounds: RegionBounds | None = None,
     preset_values: dict[str, str] | None = None,
-    scroll_info: dict[str, Any] | None = None,
+    scroll_info: dict[str, object] | None = None,
     allowed_hosts: list[str] | None = None,
     max_actions: int = 12,
 ) -> list[LegalAction]:
@@ -174,8 +174,8 @@ def build_legal_action_table(
         if pane is not None and el_pane is not None and str(el_pane) != pane:
             continue
 
-        ex = float(el["x"]) if el.get("x") is not None else None
-        ey = float(el["y"]) if el.get("y") is not None else None
+        ex = as_float(el["x"]) if el.get("x") is not None else None
+        ey = as_float(el["y"]) if el.get("y") is not None else None
         if bounds is not None and ex is not None and ey is not None:
             if not bounds.contains(ex, ey):
                 continue
@@ -185,7 +185,7 @@ def build_legal_action_table(
         tag = str(el.get("tag") or el.get("role") or "element").lower()
         role = str(el.get("role") or tag).lower()
         label = str(el.get("label") or el.get("name") or ref or token or tag)
-        el_bounds = el.get("bounds") if isinstance(el.get("bounds"), dict) else None
+        el_bounds = opt_dict(el.get("bounds")) if isinstance(el.get("bounds"), dict) else None
         href = el.get("href")
         off_host = bool(href and allowed_hosts and not is_url_allowed(str(href), allowed_hosts))
         destructive = is_destructive_label(label) or off_host
@@ -307,7 +307,7 @@ class JevClient:
             return "typesafe_jev"
         return "typesafe_jev" if self.api_key else "heuristic_fallback"
 
-    def _post_systemone_sync(self, state: str, questions: dict[str, Any]) -> dict[str, Any]:
+    def _post_systemone_sync(self, state: str, questions: dict[str, object]) -> dict[str, object]:
         if not self.api_key:
             raise RuntimeError(
                 "TYPESAFE_API_TOKEN (or TYPESAFE_API_KEY) is not set for Jev mode='typesafe'"
@@ -331,7 +331,7 @@ class JevClient:
         with urllib.request.urlopen(req, timeout=self.timeout) as resp:
             return json.loads(resp.read().decode("utf-8"))
 
-    async def _post_systemone(self, state: str, questions: dict[str, Any]) -> dict[str, Any]:
+    async def _post_systemone(self, state: str, questions: dict[str, object]) -> dict[str, object]:
         return await asyncio.to_thread(self._post_systemone_sync, state, questions)
 
     def _heuristic_decide(
@@ -380,7 +380,7 @@ class JevClient:
         goal: str,
         state_summary: str,
         actions: list[LegalAction],
-        last_delta: dict[str, Any] | None = None,
+        last_delta: dict[str, object] | None = None,
         action_history: list[str] | None = None,
         page_excerpt: str | None = None,
         confidence_threshold: float = 0.65,
@@ -417,7 +417,7 @@ class JevClient:
                 f"Last Delta: {delta_text}"
             )
             criteria = {a.action_id: a.description for a in actions}
-            questions = {
+            questions: dict[str, object] = {
                 "next_action": {
                     "type": "choice",
                     "instructions": "Select the single best legal next action to advance the goal.",
@@ -436,9 +436,12 @@ class JevClient:
                 },
             }
             resp = await self._post_systemone(state, questions)
-            answers = resp.get("answers", {})
-            na = answers.get("next_action", {})
-            cs = answers.get("cycle_status", {})
+            raw_answers = resp.get("answers")
+            answers = raw_answers if isinstance(raw_answers, dict) else {}
+            raw_na = answers.get("next_action")
+            na = raw_na if isinstance(raw_na, dict) else {}
+            raw_cs = answers.get("cycle_status")
+            cs = raw_cs if isinstance(raw_cs, dict) else {}
             chosen_id = str(na.get("choice", "escalate"))
             if chosen_id not in by_id:
                 chosen_id = "escalate"
@@ -487,9 +490,9 @@ class JevClient:
         self,
         scenario: str,
         error_count: int,
-        observation: dict[str, Any] | None,
+        observation: dict[str, object] | None,
         anomalies: list[str],
-    ) -> dict[str, Any]:
+    ) -> dict[str, object]:
         """Classify post-race telemetry as clean or anomalous using Jev or local rules."""
         provider = self.active_provider()
         if provider == "typesafe_jev":
@@ -499,7 +502,7 @@ class JevClient:
                 f"Observed anomalies: {anomalies}\n"
                 f"Delta observation: {json.dumps(observation or {})}"
             )
-            questions = {
+            questions: dict[str, object] = {
                 "verdict": {
                     "type": "choice",
                     "instructions": "Did the concurrent UI race test surface a real defect or anomaly?",
@@ -521,9 +524,12 @@ class JevClient:
             }
             try:
                 resp = await self._post_systemone(state, questions)
-                answers = resp.get("answers", {})
-                v = answers.get("verdict", {})
-                s = answers.get("severity", {})
+                raw_answers = resp.get("answers")
+                answers = raw_answers if isinstance(raw_answers, dict) else {}
+                raw_v = answers.get("verdict")
+                v = raw_v if isinstance(raw_v, dict) else {}
+                raw_s = answers.get("severity")
+                s = raw_s if isinstance(raw_s, dict) else {}
                 score_val = float(s.get("score", 0.0))
                 severity = (
                     "high"
@@ -542,8 +548,8 @@ class JevClient:
 
         # Deterministic fallback classification (also inspects network/console telemetry)
         obs = observation or {}
-        net_errs = list(obs.get("network_errors") or [])
-        con_errs = list(obs.get("console_errors") or [])
+        net_errs = list(as_list(obs["network_errors"])) if isinstance(obs.get("network_errors"), list) else []
+        con_errs = list(as_list(obs["console_errors"])) if isinstance(obs.get("console_errors"), list) else []
         if net_errs:
             has_5xx = any(int(e.get("status", 0) or 0) >= 500 for e in net_errs if isinstance(e, dict))
             return {

@@ -13,6 +13,7 @@ import sys
 from pathlib import Path
 from typing import Any
 
+from ._types import as_dict, as_dict_list, as_float, as_list
 from .backends.base import CursorBackend
 from .backends.mock import MockMultiCursorBackend
 from .backends.windows_desktop import WindowsDesktopBackend
@@ -48,73 +49,74 @@ def _parser() -> argparse.ArgumentParser:
     return parser
 
 
-def _describe(result: dict[str, Any]) -> str:
+def _describe(result: dict[str, object]) -> str:
     """Say in plain text what a result means."""
     if result.get("mode") in _WINDOWS:
         return _describe_windows(result)
     if "windows" in result:
-        return "\n".join(f"{w['window_id']:>10}  {w['app']:<24} {w['title']}" for w in result["windows"])
+        return "\n".join(f"{w['window_id']:>10}  {w['app']:<24} {w['title']}" for w in as_dict_list(result["windows"]))
     mode = result["mode"]
     lines: list[str] = []
     if mode == "scan":
-        for item in result["items"]:
+        for item in as_dict_list(result["items"]):
             lines.append(f"{item['name']}  ({item.get('suggested') or 'folder'})")
         lines.append(f"\n{result['count']} items in {result['root']}")
     elif mode == "plan":
-        for folder in result["folders"]:
+        for folder in as_dict_list(result["folders"]):
             lines.append(f"{folder['name']}{'' if folder['exists'] else ' (new)'}")
-            lines.extend(f"    {name}" for name in folder["items"])
+            lines.extend(f"    {name}" for name in as_list(folder["items"]))
         if result["kept"]:
             lines.append("Stays where it is")
-            lines.extend(f"    {k['name']}  ({k['reason']})" for k in result["kept"])
+            lines.extend(f"    {k['name']}  ({k['reason']})" for k in as_dict_list(result["kept"]))
         lines.append(f"\n{result['move_count']} items would move. Nothing has moved yet.")
         if result["move_count"] and result.get("closes_gaps"):
             lines.append("The icons that stay will close up behind the new folders. To leave them where they are, add --no-tidy.")
         if result["move_count"]:
             lines.append(f"To do it:  psycursis do desktop apply {result['plan_id']}")
     elif mode == "apply":
-        lines.append(f"Moved {result['verified']} of {result['planned']} items in {result['elapsed_ms'] / 1000:.1f} s.")
+        lines.append(f"Moved {result['verified']} of {result['planned']} items in {as_float(result['elapsed_ms']) / 1000:.1f} s.")
         if result["stopped_because"]:
             lines.append(f"Stopped early: {result['stopped_because']}.")
-        lines.extend(f"    Not moved: {f['name']} ({f['error']})" for f in result["failed"])
-        lines.extend(f"    Renamed, the name was taken: {r['name']} -> {r['to']}" for r in result["renamed"])
+        lines.extend(f"    Not moved: {f['name']} ({f['error']})" for f in as_dict_list(result["failed"]))
+        lines.extend(f"    Renamed, the name was taken: {r['name']} -> {r['to']}" for r in as_dict_list(result["renamed"]))
         if result["moved"]:
             lines.append(f"To put it all back:  psycursis do desktop undo {result['sort_id']}")
     elif mode == "undo":
         lines.append(f"Put {result['restored']} items back in {result['root']}.")
-        lines.extend(f"    Left in place: {left['name']} ({left['error']})" for left in result["left_in_place"])
+        lines.extend(f"    Left in place: {left['name']} ({left['error']})" for left in as_dict_list(result["left_in_place"]))
     return "\n".join(lines)
 
 
-def _describe_windows(result: dict[str, Any]) -> str:
+def _describe_windows(result: dict[str, object]) -> str:
     mode = result["mode"]
     lines: list[str] = []
     if mode == "arrange":
-        lines.extend(f"{'Placed' if w['ok'] else 'Problem'}  {w['title']}{'' if w['ok'] else ': ' + w['error']}" for w in result["windows"])
+        lines.extend(f"{'Placed' if w['ok'] else 'Problem'}  {w['title']}{'' if w['ok'] else ': ' + str(w['error'])}" for w in as_dict_list(result["windows"]))
         lines.append(f"\nTo put them back:  psycursis do desktop restore {result['layout_id']}")
     elif mode == "restore":
         lines.append(f"Put {result['restored']} windows back.")
-        if result["gone"]:
-            lines.append(f"{len(result['gone'])} have been closed since.")
-        lines.extend(f"Problem with window {w['window_id']}: {w['error']}" for w in result["failed"])
+        gone = as_list(result["gone"])
+        if gone:
+            lines.append(f"{len(gone)} have been closed since.")
+        lines.extend(f"Problem with window {w['window_id']}: {w['error']}" for w in as_dict_list(result["failed"]))
     elif mode == "wall":
-        lines.append(f"Saved a picture of {len(result['windows'])} windows to {result['saved_to']}")
+        lines.append(f"Saved a picture of {len(as_list(result['windows']))} windows to {result['saved_to']}")
     elif mode == "watch":
-        lines.extend(f"After {f['after_s']} s in {f['title']}: {f['text']}" for f in result["found"])
-        lines.extend(f"Not in {title}" for title in result["not_found_in"])
-        lines.extend(f"Problem with {p['title']}: {p['error']}" for p in result["problems"])
+        lines.extend(f"After {f['after_s']} s in {f['title']}: {f['text']}" for f in as_dict_list(result["found"]))
+        lines.extend(f"Not in {title}" for title in as_list(result["not_found_in"]))
+        lines.extend(f"Problem with {p['title']}: {p['error']}" for p in as_dict_list(result["problems"]))
     else:
-        for lane in result["lanes"]:
-            lines.append(f"{'Done' if lane['ok'] else 'Stopped'}  {lane['title']}  ({len(lane['steps_done'])} steps)")
+        for lane in as_dict_list(result["lanes"]):
+            lines.append(f"{'Done' if lane['ok'] else 'Stopped'}  {lane['title']}  ({len(as_list(lane['steps_done']))} steps)")
             if not lane["ok"]:
                 lines.append(f"    at {lane['stopped_at']}: {lane['error']}")
-        lines.extend(f"{name} = {value}" for name, value in result["values"].items())
+        lines.extend(f"{name} = {value}" for name, value in as_dict(result["values"]).items())
     if result.get("stopped_because"):
         lines.append(f"Stopped early: {result['stopped_because']}.")
     return "\n".join(lines)
 
 
-async def _run_windows(args: argparse.Namespace, coordinator: MultiCursorCoordinator) -> dict[str, Any]:
+async def _run_windows(args: argparse.Namespace, coordinator: MultiCursorCoordinator) -> dict[str, object]:
     if not is_windows():
         raise RuntimeError("Working with app windows needs Psycursis to run on Windows itself")
     names: list[int | str] = [int(n) if n.isdigit() else n for n in args.names]
@@ -140,19 +142,22 @@ async def _run_windows(args: argparse.Namespace, coordinator: MultiCursorCoordin
         return await coordinator.desktop_windows("arrange", windows=chosen, layout=args.layout)
     result = await coordinator.desktop_windows("wall", windows=chosen)
     out = Path(args.out).resolve()
-    out.write_bytes(base64.b64decode(result.pop("screenshot")["data_base64"]))
+    shot = as_dict(result.pop("screenshot"))
+    out.write_bytes(base64.b64decode(str(shot["data_base64"])))
     return {**result, "saved_to": str(out)}
 
 
-async def _run(args: argparse.Namespace) -> dict[str, Any]:
+async def _run(args: argparse.Namespace) -> dict[str, object]:
     backend: CursorBackend = WindowsDesktopBackend() if is_windows() else MockMultiCursorBackend(latency_ms=0.0)
     coordinator = MultiCursorCoordinator(backend)
     try:
         if args.action in _WINDOWS:
             return await _run_windows(args, coordinator)
         if args.action in {"apply", "undo"}:
-            wanted: dict[str, Any] = {"plan_id" if args.action == "apply" else "sort_id": args.names[0] if args.names else None}
-            return await coordinator.desktop_sort(args.action, show=not args.no_show, tidy=not args.no_tidy, **wanted)
+            target_id = args.names[0] if args.names else None
+            if args.action == "apply":
+                return await coordinator.desktop_sort("apply", plan_id=target_id, show=not args.no_show, tidy=not args.no_tidy)
+            return await coordinator.desktop_sort("undo", sort_id=target_id, show=not args.no_show, tidy=not args.no_tidy)
         assign: dict[str, str | None] = {}
         for pair in args.assign:
             name, equals, folder = pair.rpartition("=")

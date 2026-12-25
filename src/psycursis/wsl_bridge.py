@@ -12,7 +12,6 @@ import urllib.parse
 import urllib.request
 from collections.abc import Sequence
 from pathlib import Path
-from typing import Any
 
 logger = logging.getLogger(__name__)
 
@@ -81,7 +80,7 @@ def detect_wsl_networking_mode(
     proc_version_text: str | None = None,
     resolv_conf_text: str | None = None,
     route_output: str | None = None,
-) -> dict[str, Any]:
+) -> dict[str, object]:
     """Detect WSL2 networking mode (mirrored vs nat) and Windows host IP candidates."""
     wsl = is_wsl2(proc_version_text)
     if not wsl:
@@ -122,7 +121,7 @@ def detect_wsl_networking_mode(
     }
 
 
-def _probe_one_cdp(host: str, port: int, timeout: float) -> dict[str, Any] | None:
+def _probe_one_cdp(host: str, port: int, timeout: float) -> dict[str, object] | None:
     url = f"http://{host}:{port}"
     version_url = f"{url}/json/version"
     try:
@@ -145,9 +144,10 @@ async def probe_cdp_endpoints(
     ports: Sequence[int] = (9222, 9223, 9229),
     hosts: Sequence[str] | None = None,
     timeout: float = 0.4,
-) -> list[dict[str, Any]]:
+) -> list[dict[str, object]]:
     """Probe candidate hosts and ports concurrently for live Chromium/Electron CDP endpoints."""
-    target_hosts = list(hosts) if hosts is not None else detect_wsl_networking_mode()["windows_host_candidates"]
+    raw_candidates = detect_wsl_networking_mode()["windows_host_candidates"]
+    target_hosts = list(hosts) if hosts is not None else (list(raw_candidates) if isinstance(raw_candidates, list) else [])
     tasks = [
         asyncio.to_thread(_probe_one_cdp, host, int(port), timeout)
         for host in target_hosts
@@ -188,12 +188,13 @@ def generate_windows_launch_commands(
 async def get_host_bridge_status(
     probe_ports: Sequence[int] = (9222, 9223, 9229),
     timeout: float = 0.4,
-) -> dict[str, Any]:
+) -> dict[str, object]:
     """Collect full WSL2/host bridge diagnostics and live CDP endpoint discovery."""
     net = detect_wsl_networking_mode()
+    raw_cands = net["windows_host_candidates"]
     endpoints = await probe_cdp_endpoints(
         ports=probe_ports,
-        hosts=net["windows_host_candidates"],
+        hosts=[str(h) for h in raw_cands] if isinstance(raw_cands, list) else None,
         timeout=timeout,
     )
     primary_port = int(probe_ports[0]) if probe_ports else 9222
@@ -203,6 +204,6 @@ async def get_host_bridge_status(
         "probed_cdp_endpoints": endpoints,
         "launch_commands": generate_windows_launch_commands(
             port=primary_port,
-            networking_mode=net["networking_mode"],
+            networking_mode=str(net["networking_mode"]),
         ),
     }

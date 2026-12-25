@@ -10,6 +10,7 @@ import time
 from collections.abc import Awaitable, Callable
 from typing import TYPE_CHECKING, Any
 
+from ._types import as_dict_list, as_float, as_int, opt_dict
 from .action_cache import ActionCache, extract_with_schema
 from .action_checks import Expectation, check_page_first, parse_expect, run_checked
 from .annotator import plan_annotations, push_live_annotations, render_annotated_png
@@ -48,7 +49,7 @@ class CoordinatorCdpMixin:
     if TYPE_CHECKING:
         def __getattr__(self, name: str) -> Any: ...
 
-    async def cdp_list_tabs(self, cdp_url: str | None = None) -> dict[str, Any]:
+    async def cdp_list_tabs(self, cdp_url: str | None = None) -> dict[str, object]:
         """List open Chromium/Electron targets at `cdp_url`."""
         url = cdp_url or self.default_target.cdp_url or (
             self.cdp_backend.cdp_url if self.cdp_backend else None
@@ -65,7 +66,7 @@ class CoordinatorCdpMixin:
         mode: str = "pointer",
         isolate_contexts: bool = False,
         url: str = "about:blank",
-    ) -> dict[str, Any]:
+    ) -> dict[str, object]:
         """Attach pool cursors to individual browser tabs (1 cursor = 1 tab, optionally isolated contexts)."""
         if not self.slots:
             raise RuntimeError("Cursor pool is empty — call pool_init first")
@@ -79,7 +80,7 @@ class CoordinatorCdpMixin:
         if isolate_contexts:
             if url and url != "about:blank":
                 self._assert_url_allowed(url)
-            assignments: list[dict[str, Any]] = []
+            assignments: list[dict[str, object]] = []
             for cid in cursor_ids:
                 meta = await create_isolated_cdp_tab(base_url, url=url)
                 ctx_id = str(meta["browser_context_id"])
@@ -174,27 +175,27 @@ class CoordinatorCdpMixin:
         return wanted, cdp
 
     async def _prepare_batch_checks(
-        self, actions: list[dict[str, Any]], target: TargetWindow | None
+        self, actions: list[dict[str, object]], target: TargetWindow | None
     ) -> None:
         """Check every `expect` of a batch against its page. Raises before anything is done."""
         pages: dict[int, tuple[CdpMultiPointerBackend, list[Expectation]]] = {}
         for act in actions:
             if act.get("expect") is not None:
-                own_target = TargetWindow.from_dict(act.get("target")) or target
+                own_target = TargetWindow.from_dict(opt_dict(act.get("target"))) or target
                 wanted, cdp = self._prepare_check(act["expect"], str(act["cursor_id"]), own_target)
                 pages.setdefault(id(cdp), (cdp, []))[1].append(wanted)
         await asyncio.gather(*(check_page_first(cdp, wanted) for cdp, wanted in pages.values()))
 
     async def act_and_check(
         self,
-        act: Callable[[], Awaitable[dict[str, Any]]],
+        act: Callable[[], Awaitable[dict[str, object]]],
         expect: Any,
         *,
         kind: str,
         cursor_id: str | None = None,
         target: TargetWindow | None = None,
         ref: str | None = None,
-    ) -> dict[str, Any]:
+    ) -> dict[str, object]:
         """Run one action and add a `check` that says whether the page showed the expected result."""
         wanted, cdp = self._prepare_check(expect, cursor_id, target)
         result, check = await run_checked(
@@ -220,7 +221,7 @@ class CoordinatorCdpMixin:
         url: str,
         cursor_id: str | None = None,
         wait_ms: int = 8000,
-    ) -> dict[str, Any]:
+    ) -> dict[str, object]:
         self._assert_url_allowed(url)
         _slot, cdp = self._require_cdp(cursor_id)
         return await cdp.navigate(url, wait_ms=wait_ms)
@@ -233,7 +234,7 @@ class CoordinatorCdpMixin:
         mode: str = "hybrid",
         isolated: bool = False,
         context_id: str | None = None,
-    ) -> dict[str, Any]:
+    ) -> dict[str, object]:
         self._assert_url_allowed(url)
         base_url = cdp_url or self.default_target.cdp_url or (
             self.cdp_backend.cdp_url if self.cdp_backend else None
@@ -263,7 +264,7 @@ class CoordinatorCdpMixin:
 
     async def cdp_close_tab(
         self, target_id: str, cdp_url: str | None = None
-    ) -> dict[str, Any]:
+    ) -> dict[str, object]:
         base_url = cdp_url or self.default_target.cdp_url or (
             self.cdp_backend.cdp_url if self.cdp_backend else None
         )
@@ -280,14 +281,14 @@ class CoordinatorCdpMixin:
         cursor_id: str,
         key: str,
         modifiers: list[str] | None = None,
-    ) -> dict[str, Any]:
+    ) -> dict[str, object]:
         slot, cdp = self._require_cdp(cursor_id)
         assert slot is not None
         return await cdp.press_key(key, modifiers=modifiers)
 
     async def cdp_select_option(
         self, cursor_id: str, ref: str, value: str
-    ) -> dict[str, Any]:
+    ) -> dict[str, object]:
         slot, cdp = self._require_cdp(cursor_id)
         assert slot is not None
         return await cdp.select_option(slot, ref, value)
@@ -299,7 +300,7 @@ class CoordinatorCdpMixin:
         text: str | None = None,
         timeout_ms: int = 5000,
         poll_ms: int = 120,
-    ) -> dict[str, Any]:
+    ) -> dict[str, object]:
         _slot, cdp = self._require_cdp(cursor_id)
         return await cdp.wait_for(
             selector=selector, text=text, timeout_ms=timeout_ms, poll_ms=poll_ms
@@ -310,14 +311,14 @@ class CoordinatorCdpMixin:
         cursor_id: str | None = None,
         mode: str = "text",
         max_chars: int = 4000,
-        schema: dict[str, Any] | None = None,
-    ) -> dict[str, Any]:
+        schema: dict[str, object] | None = None,
+    ) -> dict[str, object]:
         _slot, cdp = self._require_cdp(cursor_id)
         data = await cdp.extract(mode=mode, max_chars=max_chars)
         if schema and isinstance(schema, dict):
             snap = await cdp.snapshot_dom(max_elements=120)
             extracted = extract_with_schema(
-                list(snap.get("elements") or []),
+                as_dict_list(snap["elements"]) if isinstance(snap.get("elements"), list) else [],
                 str(data.get("text") or ""),
                 schema,
             )
@@ -333,13 +334,13 @@ class CoordinatorCdpMixin:
         out_path: str | None = None,
         annotate: bool = False,
         goal: str | None = None,
-        annotations: list[dict[str, Any]] | None = None,
+        annotations: list[dict[str, object]] | None = None,
         annotate_strategy: str = "auto",
         max_annotations: int = 12,
         show_live_annotations: bool = False,
         save_baseline: str | None = None,
         diff_baseline: str | None = None,
-    ) -> dict[str, Any]:
+    ) -> dict[str, object]:
         slot, cdp = self._require_cdp(cursor_id)
         res = await cdp.screenshot(
             fmt=fmt, quality=quality, full_page=full_page, out_path=out_path
@@ -367,14 +368,14 @@ class CoordinatorCdpMixin:
         if (annotate or show_live_annotations) and raw_bytes is not None and is_png:
             snap = await cdp.snapshot_dom(max_elements=120)
             plan = await plan_annotations(
-                list(snap.get("elements") or []),
+                as_dict_list(snap["elements"]) if isinstance(snap.get("elements"), list) else [],
                 goal=goal,
                 annotations=annotations,
                 strategy=annotate_strategy,
                 max_annotations=max_annotations,
                 jev_client=getattr(self, "jev_client", None),
             )
-            items = list(plan.get("annotations") or [])
+            items = as_dict_list(plan["annotations"]) if isinstance(plan.get("annotations"), list) else []
             res["annotation_plan"] = plan
             if show_live_annotations:
                 push_live_annotations(cdp, slot, items)
@@ -400,7 +401,7 @@ class CoordinatorCdpMixin:
         save_baseline: str | None = None,
         diff_baseline: str | None = None,
         include_webmcp: bool = False,
-    ) -> dict[str, Any]:
+    ) -> dict[str, object]:
         """Return interactive DOM elements stamped with `data-cua-ref='e1..eN'` (single tab or all attached tabs)."""
         if all_tabs:
             cursor_ids = list(self.slots.keys())
@@ -414,7 +415,7 @@ class CoordinatorCdpMixin:
             if not targets:
                 raise RuntimeError("No active CDP backend. Pass cdp_url to pool_init or call cdp_attach_tabs.")
 
-            async def _snap_one(cid: str, backend: CdpMultiPointerBackend) -> tuple[str, dict[str, Any]]:
+            async def _snap_one(cid: str, backend: CdpMultiPointerBackend) -> tuple[str, dict[str, object]]:
                 try:
                     return cid, await backend.snapshot_dom(max_elements=max_elements)
                 except Exception as exc:
@@ -445,7 +446,7 @@ class CoordinatorCdpMixin:
             if diff_baseline:
                 prev = store.load_snapshot(diff_baseline)
                 if prev is not None:
-                    snap["diff"] = diff_snapshots(list(prev.get("elements") or []), elems)
+                    snap["diff"] = diff_snapshots(as_dict_list(prev["elements"]) if isinstance(prev.get("elements"), list) else [], elems)
                 else:
                     snap["diff"] = {"changed": False, "error": f"baseline_not_found:{diff_baseline}"}
         fmt = str(format or "json").lower()
@@ -473,7 +474,7 @@ class CoordinatorCdpMixin:
             snap["webmcp"] = await discover_webmcp_tools(cdp)
         return snap
 
-    async def cdp_discover_webmcp(self, cursor_id: str | None = None) -> dict[str, Any]:
+    async def cdp_discover_webmcp(self, cursor_id: str | None = None) -> dict[str, object]:
         """Discover imperative (`navigator.modelContext`) and declarative (`form[toolname]`) WebMCP tools."""
         from .webmcp import discover_webmcp_tools
 
@@ -486,9 +487,9 @@ class CoordinatorCdpMixin:
         self,
         cursor_id: str | None = None,
         tool_name: str = "",
-        arguments: dict[str, Any] | None = None,
+        arguments: dict[str, object] | None = None,
         allow_destructive: bool = False,
-    ) -> dict[str, Any]:
+    ) -> dict[str, object]:
         """Invoke a discovered W3C WebMCP tool with SecurityPolicy checks and visual feedback."""
         from .webmcp import call_webmcp_tool
 
@@ -520,7 +521,7 @@ class CoordinatorCdpMixin:
 
     async def cdp_layout_audit(
         self, cursor_id: str | None = None, highlight: bool = True
-    ) -> dict[str, Any]:
+    ) -> dict[str, object]:
         """Run spatial overlap, clipped-text, and offscreen geometry audit."""
         try:
             _slot, cdp = self._require_cdp(cursor_id)
@@ -549,9 +550,9 @@ class CoordinatorCdpMixin:
         self,
         action: str = "list",
         cursor_id: str | None = None,
-        rules: list[dict[str, Any]] | None = None,
+        rules: list[dict[str, object]] | None = None,
         target: TargetWindow | None = None,
-    ) -> dict[str, Any]:
+    ) -> dict[str, object]:
         """Inject, list, or clear CDP Fetch fault-injection rules (503, delay, offline drops)."""
         cdp = self._active_cdp(cursor_id=cursor_id, target=target)
         if cdp is None:
@@ -577,7 +578,7 @@ class CoordinatorCdpMixin:
         cursor_id: str | None = None,
         dest_cursor_ids: list[str] | None = None,
         target: TargetWindow | None = None,
-    ) -> dict[str, Any]:
+    ) -> dict[str, object]:
         """Save, restore, clone, list, or delete named browser state checkpoints."""
         if action == "list":
             items = self.checkpoints.list_checkpoints()
@@ -616,7 +617,7 @@ class CoordinatorCdpMixin:
                 if dest_cursor_ids
                 else ([cursor_id] if cursor_id else [None])
             )
-            results: list[dict[str, Any]] = []
+            results: list[dict[str, object]] = []
             for cid in targets:
                 cdp = self._active_cdp(cursor_id=cid, target=target)
                 if cdp is not None:
@@ -643,7 +644,8 @@ class CoordinatorCdpMixin:
             cdp = self._active_cdp(cursor_id=cursor_id, target=target)
             if cdp is not None:
                 await cdp.restore_state(loaded)
-            return {"loaded": True, "profile_name": name, "cookie_count": len(loaded.get("cookies") or []), "encrypted": True}
+            raw_ck = loaded.get("cookies")
+            return {"loaded": True, "profile_name": name, "cookie_count": len(raw_ck) if isinstance(raw_ck, list) else 0, "encrypted": True}
         raise ValueError(
             f"Unsupported cdp_state_checkpoint action: {action!r} (expected save|restore|clone|list|delete|save_profile|load_profile|list_profiles|delete_profile)"
         )
@@ -656,7 +658,7 @@ class CoordinatorCdpMixin:
         cursor_id: str | None = None,
         verify_audit: bool = True,
         target: TargetWindow | None = None,
-    ) -> dict[str, Any]:
+    ) -> dict[str, object]:
         """Inject or revert a live CSS hotfix preview and optionally verify layout/a11y delta."""
         cdp = self._active_cdp(cursor_id=cursor_id, target=target)
         if cdp is None:
@@ -687,7 +689,7 @@ class CoordinatorCdpMixin:
         highlight: bool = True,
         include_heatmap: bool = True,
         target: TargetWindow | None = None,
-    ) -> dict[str, Any]:
+    ) -> dict[str, object]:
         """Run WCAG contrast, missing accessible name, touch target, and focus audit."""
         cdp = self._active_cdp(cursor_id=cursor_id, target=target)
         if cdp is not None:
@@ -714,7 +716,7 @@ class CoordinatorCdpMixin:
         context_id: str | None = None,
         label: str | None = None,
         cursor_id: str | None = None,
-    ) -> dict[str, Any]:
+    ) -> dict[str, object]:
         act = str(action or "list").lower()
         if act == "list":
             return self.context_registry.list()
@@ -767,10 +769,10 @@ class CoordinatorCdpMixin:
         action: str = "list",
         name: str | None = None,
         cursor_id: str | None = None,
-        cookies: list[dict[str, Any]] | None = None,
-        origins: dict[str, dict[str, Any]] | None = None,
+        cookies: list[dict[str, object]] | None = None,
+        origins: dict[str, dict[str, object]] | None = None,
         redact: bool = False,
-    ) -> dict[str, Any]:
+    ) -> dict[str, object]:
         act = str(action or "list").lower()
         if act == "list":
             return self.session_vault.list()
@@ -796,8 +798,8 @@ class CoordinatorCdpMixin:
             if self.cdp_backend is not None and self.cdp_backend.is_available():
                 try:
                     _s, cdp = self._require_cdp(cursor_id)
-                    res = await cdp.set_cookies(list(entry.get("cookies") or []))
-                    applied = int(res.get("set_count", 0))
+                    res = await cdp.set_cookies(as_dict_list(entry["cookies"]) if isinstance(entry.get("cookies"), list) else [])
+                    applied = as_int(res.get("set_count", 0))
                     if origins_map:
                         restore_js = (
                             "(() => {"
@@ -843,7 +845,7 @@ class CoordinatorCdpMixin:
         selector: str,
         files: list[str],
         cursor_id: str | None = None,
-    ) -> dict[str, Any]:
+    ) -> dict[str, object]:
 
         if self.cdp_backend is not None and self.cdp_backend.is_available():
             _s, cdp = self._require_cdp(cursor_id)
@@ -857,7 +859,7 @@ class CoordinatorCdpMixin:
         timeout_s: float = 10.0,
         cursor_id: str | None = None,
         before_files: list[str] | None = None,
-    ) -> dict[str, Any]:
+    ) -> dict[str, object]:
         ddir = download_dir or get_env_download_dir()
         if self.cdp_backend is not None and self.cdp_backend.is_available():
             try:
@@ -878,7 +880,7 @@ class CoordinatorCdpMixin:
         include_bodies: bool = True,
         limit: int = 50,
         cursor_id: str | None = None,
-    ) -> dict[str, Any]:
+    ) -> dict[str, object]:
         cdp = self.cdp_backend
         if cursor_id and self.cdp_pool.backend_for_cursor(cursor_id) is not None:
             cdp = self.cdp_pool.backend_for_cursor(cursor_id)
@@ -902,7 +904,7 @@ class CoordinatorCdpMixin:
         json_body: Any = None,
         headers: dict[str, str] | None = None,
         cursor_id: str | None = None,
-    ) -> dict[str, Any]:
+    ) -> dict[str, object]:
         cdp = self.cdp_backend
         if cursor_id and self.cdp_pool.backend_for_cursor(cursor_id) is not None:
             cdp = self.cdp_pool.backend_for_cursor(cursor_id)
@@ -924,7 +926,7 @@ class CoordinatorCdpMixin:
         return {"ok": True, **cdp.mock_registry.list()}
 
     def _show_located_element(
-        self, resolved: dict[str, Any], elems: list[dict[str, Any]], cursor_id: str
+        self, resolved: dict[str, object], elems: list[dict[str, object]], cursor_id: str
     ) -> None:
         """Highlight a located element and its nearest alternatives in the overlay."""
         if resolved.get("x") is None or resolved.get("y") is None:
@@ -933,11 +935,11 @@ class CoordinatorCdpMixin:
         cdp = self._active_cdp(cursor_id=cursor_id)
         if cdp is None or not cdp._runtime_injected:
             return
-        conf = float(resolved.get("confidence", 0.95))
-        rx, ry = float(resolved["x"]), float(resolved["y"])
+        conf = as_float(resolved.get("confidence", 0.95))
+        rx, ry = as_float(resolved["x"]), as_float(resolved["y"])
         raw_b = resolved.get("bounds")
         c_bounds = raw_b if isinstance(raw_b, dict) else {"x": rx - 32.0, "y": ry - 16.0, "width": 64.0, "height": 32.0}
-        cands: list[dict[str, Any]] = [
+        cands: list[dict[str, object]] = [
             {"bounds": c_bounds, "probability": conf, "chosen": True, "label": str(resolved.get("strategy_used") or "locate")}
         ]
         for el in elems:
@@ -964,20 +966,20 @@ class CoordinatorCdpMixin:
 
     async def cdp_locate_healed(
         self,
-        anchors: dict[str, Any],
+        anchors: dict[str, object],
         action: str = "locate",
         text: str | None = None,
         cursor_id: str | None = None,
-        elements: list[dict[str, Any]] | None = None,
+        elements: list[dict[str, object]] | None = None,
         domain: str = "default",
         cache_key: str | None = None,
         use_cache: bool = True,
-    ) -> dict[str, Any]:
+    ) -> dict[str, object]:
         fp = ElementFingerprint.from_dict(anchors or {})
         elems = elements
         if elems is None:
             snap = await self.cdp_snapshot(cursor_id=cursor_id)
-            elems = list(snap.get("elements") or [])
+            elems = as_dict_list(snap["elements"]) if isinstance(snap.get("elements"), list) else []
         mem_key = str(cache_key or fp.testid or fp.label or fp.ref or "locator")
         acache = ActionCache() if use_cache else None
         cached_entry = acache.lookup(domain, mem_key) if acache is not None else None
@@ -1017,9 +1019,9 @@ class CoordinatorCdpMixin:
         act = str(action or "locate").lower()
         if resolved.get("found") and act in {"click", "type"} and cursor_id:
             if act == "click":
-                await self.click(cursor_id=cursor_id, x=float(resolved["x"]), y=float(resolved["y"]))
+                await self.click(cursor_id=cursor_id, x=as_float(resolved["x"]), y=as_float(resolved["y"]))
             elif act == "type" and text is not None:
-                await self.type_text(cursor_id=cursor_id, text=text, x=float(resolved["x"]), y=float(resolved["y"]))
+                await self.type_text(cursor_id=cursor_id, text=text, x=as_float(resolved["x"]), y=as_float(resolved["y"]))
             resolved["action_executed"] = act
         return resolved
 
@@ -1037,9 +1039,9 @@ class CoordinatorCdpMixin:
         bind_cursors: bool = True,
         mode: str = "pointer",
         window_id: int | None = None,
-        bounds: dict[str, Any] | None = None,
+        bounds: dict[str, object] | None = None,
         target_id: str | None = None,
-    ) -> dict[str, Any]:
+    ) -> dict[str, object]:
         """Manage real separate browser windows across 1 or many CDP endpoints."""
         act = str(action or "list").strip().lower()
         base_single = cdp_url or self.default_target.cdp_url or (
@@ -1081,7 +1083,7 @@ class CoordinatorCdpMixin:
             )
             spawn_urls = list(urls or [])
             cursor_ids = list(self.slots.keys())
-            created: list[dict[str, Any]] = []
+            created: list[dict[str, object]] = []
             for idx in range(n):
                 u = str(spawn_urls[idx]) if idx < len(spawn_urls) else "about:blank"
                 if u and u != "about:blank":
@@ -1131,10 +1133,10 @@ class CoordinatorCdpMixin:
                 screen_width=screen_width,
                 screen_height=screen_height,
             )
-            arranged: list[dict[str, Any]] = []
+            arranged: list[dict[str, object]] = []
             for idx, w in enumerate(real_wins):
                 w_url = str(w["cdp_url"])
-                wid = int(w["window_id"])
+                wid = as_int(w["window_id"])
                 b = planned[idx]
                 ok = True
                 err: str | None = None
@@ -1143,7 +1145,8 @@ class CoordinatorCdpMixin:
                 except Exception as exc:
                     ok = False
                     err = str(exc)
-                for tgt in w.get("targets") or []:
+                raw_tgts = w.get("targets")
+                for tgt in (raw_tgts if isinstance(raw_tgts, list) else []):
                     self.cdp_pool.update_window_meta(
                         str(tgt["target_id"]), cdp_url=w_url, window_id=wid, bounds=b
                     )

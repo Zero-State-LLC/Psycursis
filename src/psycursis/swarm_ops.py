@@ -15,11 +15,11 @@ class SwarmBlackboard:
     """Shared redacted key-value blackboard for cursor-to-cursor relay pipelines."""
 
     def __init__(self, max_history: int = 200) -> None:
-        self._store: dict[str, dict[str, Any]] = {}
-        self._history: list[dict[str, Any]] = []
+        self._store: dict[str, dict[str, object]] = {}
+        self._history: list[dict[str, object]] = []
         self._max_history = max(20, int(max_history))
 
-    def publish(self, key: str, value: Any, publisher: str = "system") -> dict[str, Any]:
+    def publish(self, key: str, value: Any, publisher: str = "system") -> dict[str, object]:
         safe_val = redact_sensitive_data(value)
         entry = {
             "key": str(key),
@@ -37,7 +37,7 @@ class SwarmBlackboard:
         entry = self._store.get(str(key))
         return entry["value"] if entry is not None else default
 
-    def snapshot(self) -> dict[str, Any]:
+    def snapshot(self) -> dict[str, object]:
         return {
             "keys": {k: v["value"] for k, v in self._store.items()},
             "entries": list(self._store.values()),
@@ -54,12 +54,12 @@ class CompiledReflex:
     """Compiled muscle-memory fast-path replayable with zero model calls."""
 
     name: str
-    steps: list[dict[str, Any]] = field(default_factory=list)
+    steps: list[dict[str, object]] = field(default_factory=list)
     compiled_at: float = 0.0
     hit_count: int = 0
     self_heals: int = 0
 
-    def to_dict(self) -> dict[str, Any]:
+    def to_dict(self) -> dict[str, object]:
         return asdict(self)
 
 
@@ -69,8 +69,8 @@ class ReflexCompiler:
     def __init__(self) -> None:
         self._reflexes: dict[str, CompiledReflex] = {}
 
-    def compile(self, name: str, events_or_steps: list[dict[str, Any]]) -> CompiledReflex:
-        compiled_steps: list[dict[str, Any]] = []
+    def compile(self, name: str, events_or_steps: list[dict[str, object]]) -> CompiledReflex:
+        compiled_steps: list[dict[str, object]] = []
         for item in events_or_steps:
             if not isinstance(item, dict):
                 continue
@@ -101,7 +101,7 @@ class ReflexCompiler:
     def delete(self, name: str) -> bool:
         return self._reflexes.pop(str(name), None) is not None
 
-    def list_reflexes(self) -> list[dict[str, Any]]:
+    def list_reflexes(self) -> list[dict[str, object]]:
         return [r.to_dict() for r in self._reflexes.values()]
 
 
@@ -123,7 +123,7 @@ class HumanBubble:
             height=self.radius * 2.0,
         )
 
-    def to_dict(self) -> dict[str, Any]:
+    def to_dict(self) -> dict[str, object]:
         return {
             "x": self.x,
             "y": self.y,
@@ -157,16 +157,24 @@ def deflect_point(
 
 def build_chaos_reproducer(
     scenario_url: str | None,
-    findings: dict[str, Any],
+    findings: dict[str, object],
 ) -> str:
     """Generate a self-contained runnable pytest regression test from Chaos Swarm findings."""
     url_lit = repr(scenario_url or "http://127.0.0.1:8789/obstacle_course.html")
-    err_count = int(findings.get("error_count", 0) or 0)
-    layout = findings.get("layout_audit") or {}
-    overlaps = int(layout.get("overlap_count", 0) or 0)
-    verdict = (findings.get("jev_verdict") or {}).get("verdict", "clean")
-    net_errs = len((findings.get("observation") or {}).get("network_errors") or [])
-    con_errs = len((findings.get("observation") or {}).get("console_errors") or [])
+    raw_err = findings.get("error_count", 0)
+    err_count = int(raw_err) if isinstance(raw_err, (int, float, str)) else 0
+    raw_layout = findings.get("layout_audit")
+    layout = raw_layout if isinstance(raw_layout, dict) else {}
+    raw_overlaps = layout.get("overlap_count", 0)
+    overlaps = int(raw_overlaps) if isinstance(raw_overlaps, (int, float, str)) else 0
+    raw_verdict = findings.get("jev_verdict")
+    verdict = raw_verdict.get("verdict", "clean") if isinstance(raw_verdict, dict) else "clean"
+    raw_obs = findings.get("observation")
+    obs = raw_obs if isinstance(raw_obs, dict) else {}
+    raw_net_errs = obs.get("network_errors")
+    net_errs = len(raw_net_errs) if isinstance(raw_net_errs, list) else 0
+    raw_con_errs = obs.get("console_errors")
+    con_errs = len(raw_con_errs) if isinstance(raw_con_errs, list) else 0
 
     return (
         '"""Auto-generated Psycursis Chaos Swarm regression reproducer."""\n\n'

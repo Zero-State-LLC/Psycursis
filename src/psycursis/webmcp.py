@@ -579,7 +579,7 @@ def _truncate_str(value: Any, limit: int) -> str:
 
 def build_webmcp_call_js(
     tool_name: str,
-    arguments: dict[str, Any] | None = None,
+    arguments: dict[str, object] | None = None,
     *,
     block_destructive: bool = False,
 ) -> str:
@@ -839,10 +839,10 @@ def _format_param_signature(schema: Any) -> str:
     return ", ".join(parts)
 
 
-def format_webmcp_catalog(discovery: dict[str, Any]) -> dict[str, Any]:
+def format_webmcp_catalog(discovery: dict[str, object]) -> dict[str, object]:
     """Produce a compact, token-efficient summary of discovered WebMCP tools."""
     raw_tools = discovery.get("tools") if isinstance(discovery, dict) else None
-    normalized_tools: list[dict[str, Any]] = []
+    normalized_tools: list[dict[str, object]] = []
     imperative_count = 0
     declarative_count = 0
 
@@ -861,7 +861,7 @@ def format_webmcp_catalog(discovery: dict[str, Any]) -> dict[str, Any]:
             schema = item.get("inputSchema")
             if not isinstance(schema, dict):
                 schema = {"type": "object", "properties": {}, "required": []}
-            entry: dict[str, Any] = {
+            entry: dict[str, object] = {
                 "name": name,
                 "kind": kind,
                 "description": _truncate_str(item.get("description"), _DEFAULT_MAX_DESCRIPTION),
@@ -899,7 +899,7 @@ def format_webmcp_catalog(discovery: dict[str, Any]) -> dict[str, Any]:
     }
 
 
-async def discover_webmcp_tools(cdp: Any) -> dict[str, Any]:
+async def discover_webmcp_tools(cdp: Any) -> dict[str, object]:
     """Discover imperative and declarative WebMCP tools in the active CDP page."""
     try:
         resp = await cdp.send(
@@ -930,11 +930,11 @@ async def discover_webmcp_tools(cdp: Any) -> dict[str, Any]:
 async def call_webmcp_tool(
     cdp: Any,
     tool_name: str,
-    arguments: dict[str, Any] | None = None,
+    arguments: dict[str, object] | None = None,
     *,
     policy: SecurityPolicy | None = None,
     allow_destructive: bool = False,
-) -> dict[str, Any]:
+) -> dict[str, object]:
     """Invoke a WebMCP tool with destructive-action policy gating and secret redaction."""
     effective_policy = policy if policy is not None else SecurityPolicy()
     args = dict(arguments) if arguments is not None else {}
@@ -943,7 +943,8 @@ async def call_webmcp_tool(
     if effective_policy.block_destructive and not allow_destructive:
         discovery = await discover_webmcp_tools(cdp)
         descriptions: list[str] = []
-        for item in discovery.get("tools", []):
+        raw_tools = discovery.get("tools", [])
+        for item in (raw_tools if isinstance(raw_tools, list) else []):
             if (
                 isinstance(item, dict)
                 and _truncate_str(item.get("name"), _DEFAULT_MAX_NAME) == tool_key

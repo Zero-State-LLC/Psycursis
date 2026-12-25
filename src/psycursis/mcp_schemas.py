@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-from typing import Any
-
 from .mcp_catalog import (
     _PROMPT_DEFINITIONS,
     _RESOURCE_DEFINITIONS,
@@ -25,7 +23,7 @@ __all__ = [
     "validate_tool_arguments",
 ]
 
-_TARGET_SCHEMA: dict[str, Any] = {
+_TARGET_SCHEMA: dict[str, object] = {
     "type": "object",
     "description": "Optional override for the target window.",
     "properties": {
@@ -36,7 +34,7 @@ _TARGET_SCHEMA: dict[str, Any] = {
     },
 }
 
-_EXPECT_SCHEMA: dict[str, Any] = {
+_EXPECT_SCHEMA: dict[str, object] = {
     "type": "object",
     "description": (
         "Wait until the page visibly shows all of this, then add `check`: ok, missing, changes. "
@@ -54,7 +52,7 @@ CHECKED_TOOLS = frozenset(
     {"cursor_click", "cursor_type", "cdp_navigate", "cdp_press_key", "cdp_select_option"}
 )
 
-_BOUNDS_SCHEMA: dict[str, Any] = {
+_BOUNDS_SCHEMA: dict[str, object] = {
     "type": "object",
     "required": ["x", "y", "width", "height"],
     "properties": {
@@ -65,7 +63,7 @@ _BOUNDS_SCHEMA: dict[str, Any] = {
     },
 }
 
-_GOAL_ITEM_SCHEMA: dict[str, Any] = {
+_GOAL_ITEM_SCHEMA: dict[str, object] = {
     "type": "object",
     "required": ["goal"],
     "properties": {
@@ -79,7 +77,7 @@ _GOAL_ITEM_SCHEMA: dict[str, Any] = {
     },
 }
 
-TOOL_DEFINITIONS: list[dict[str, Any]] = [
+TOOL_DEFINITIONS: list[dict[str, object]] = [
     {
         "name": "pool_init",
         "description": (
@@ -1531,8 +1529,8 @@ _TOOL_ANNOTATIONS: dict[str, dict[str, bool]] = {
 for _tool in TOOL_DEFINITIONS:
     _tool["annotations"] = dict(_TOOL_ANNOTATIONS[str(_tool["name"])])
 
-_TOOL_SCHEMAS: dict[str, dict[str, Any]] = {
-    str(t["name"]): dict(t.get("inputSchema", {})) for t in TOOL_DEFINITIONS
+_TOOL_SCHEMAS: dict[str, dict[str, object]] = {
+    str(t["name"]): dict(s) if isinstance((s := t.get("inputSchema")), dict) else {} for t in TOOL_DEFINITIONS
 }
 
 _CORE_TOOLS: frozenset[str] = frozenset(
@@ -1606,9 +1604,9 @@ TOOL_PROFILES: dict[str, frozenset[str] | None] = {
 
 
 def filter_tools(
-    tool_definitions: list[dict[str, Any]],
+    tool_definitions: list[dict[str, object]],
     profile: str = "full",
-) -> list[dict[str, Any]]:
+) -> list[dict[str, object]]:
     """Return tools permitted by `profile`, preserving declaration order."""
     if profile not in TOOL_PROFILES:
         valid = ", ".join(TOOL_PROFILES.keys())
@@ -1618,21 +1616,25 @@ def filter_tools(
         return list(tool_definitions)
     return [tool for tool in tool_definitions if tool.get("name") in allow]
 
-def validate_tool_arguments(tool_name: str, args: dict[str, Any]) -> str | None:
+def validate_tool_arguments(tool_name: str, args: dict[str, object]) -> str | None:
     """Validate incoming tool arguments against TOOL_DEFINITIONS schema; return error or None."""
     schema = _TOOL_SCHEMAS.get(tool_name)
     if schema is None:
         return None
     if not isinstance(args, dict):
         return "arguments must be an object"
-    for req in schema.get("required", []):
+    req_list = schema.get("required")
+    for req in req_list if isinstance(req_list, list) else []:
         if req not in args or args[req] is None:
             return f"missing required argument {req!r}"
-    props = schema.get("properties", {})
+    raw_props = schema.get("properties")
+    props = raw_props if isinstance(raw_props, dict) else {}
     for key, val in args.items():
         if key not in props or val is None:
             continue
         spec = props[key]
+        if not isinstance(spec, dict):
+            continue
         expected_type = spec.get("type")
         if isinstance(expected_type, str) and not _type_matches(val, expected_type):
             return f"argument {key!r} must be of type {expected_type}"

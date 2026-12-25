@@ -18,6 +18,7 @@ import time
 from pathlib import Path
 from typing import Any
 
+from ._types import as_dict, as_float, as_int, as_list
 from .policy import redact_sensitive_data
 from .storage import atomic_write_json, read_json_safe
 
@@ -41,14 +42,14 @@ class EventBus:
     def __init__(self, max_history: int = 120) -> None:
         self._max_history = max(10, int(max_history))
         self._seq = 0
-        self._history: list[dict[str, Any]] = []
-        self._subscribers: set[asyncio.Queue[dict[str, Any]]] = set()
+        self._history: list[dict[str, object]] = []
+        self._subscribers: set[asyncio.Queue[dict[str, object]]] = set()
 
     @property
     def subscriber_count(self) -> int:
         return len(self._subscribers)
 
-    def publish(self, event_type: str, data: dict[str, Any] | None = None) -> dict[str, Any]:
+    def publish(self, event_type: str, data: dict[str, object] | None = None) -> dict[str, object]:
         self._seq += 1
         event = {
             "seq": self._seq,
@@ -71,15 +72,15 @@ class EventBus:
                 logger.debug("EventBus subscriber queue full, dropping event: %s", exc)
         return event
 
-    def subscribe(self, maxsize: int = 64) -> asyncio.Queue[dict[str, Any]]:
-        q: asyncio.Queue[dict[str, Any]] = asyncio.Queue(maxsize=max(8, int(maxsize)))
+    def subscribe(self, maxsize: int = 64) -> asyncio.Queue[dict[str, object]]:
+        q: asyncio.Queue[dict[str, object]] = asyncio.Queue(maxsize=max(8, int(maxsize)))
         self._subscribers.add(q)
         return q
 
-    def unsubscribe(self, q: asyncio.Queue[dict[str, Any]]) -> None:
+    def unsubscribe(self, q: asyncio.Queue[dict[str, object]]) -> None:
         self._subscribers.discard(q)
 
-    def recent(self, limit: int = 40) -> list[dict[str, Any]]:
+    def recent(self, limit: int = 40) -> list[dict[str, object]]:
         n = max(1, int(limit))
         return list(self._history[-n:])
 
@@ -90,7 +91,7 @@ class CognitiveSketchBoard:
     def __init__(self, max_history: int = 30) -> None:
         self._max_history = max(5, int(max_history))
         self._revision = 0
-        self._current: dict[str, Any] = {
+        self._current: dict[str, object] = {
             "title": "",
             "nodes": [],
             "edges": [],
@@ -98,16 +99,16 @@ class CognitiveSketchBoard:
             "updated_at": 0.0,
             "revision": 0,
         }
-        self._history: list[dict[str, Any]] = []
+        self._history: list[dict[str, object]] = []
 
     def sketch(
         self,
         title: str,
-        nodes: list[dict[str, Any]],
-        edges: list[dict[str, Any]] | None = None,
-        callouts: list[dict[str, Any]] | None = None,
-    ) -> dict[str, Any]:
-        safe_nodes: list[dict[str, Any]] = []
+        nodes: list[dict[str, object]],
+        edges: list[dict[str, object]] | None = None,
+        callouts: list[dict[str, object]] | None = None,
+    ) -> dict[str, object]:
+        safe_nodes: list[dict[str, object]] = []
         for idx, node in enumerate(nodes or []):
             if not isinstance(node, dict):
                 continue
@@ -121,7 +122,7 @@ class CognitiveSketchBoard:
                     "color": str(node.get("color") or "#22d3ee")[:24],
                 }
             )
-        safe_edges: list[dict[str, Any]] = []
+        safe_edges: list[dict[str, object]] = []
         for edge in edges or []:
             if not isinstance(edge, dict):
                 continue
@@ -138,7 +139,7 @@ class CognitiveSketchBoard:
                     "fault": bool(edge.get("fault", False)),
                 }
             )
-        safe_callouts: list[dict[str, Any]] = []
+        safe_callouts: list[dict[str, object]] = []
         for callout in callouts or []:
             if not isinstance(callout, dict):
                 continue
@@ -165,7 +166,7 @@ class CognitiveSketchBoard:
             self._history = self._history[-self._max_history :]
         return dict(snap)
 
-    def clear(self) -> dict[str, Any]:
+    def clear(self) -> dict[str, object]:
         self._revision += 1
         self._current = {
             "title": "",
@@ -177,7 +178,7 @@ class CognitiveSketchBoard:
         }
         return dict(self._current)
 
-    def snapshot(self) -> dict[str, Any]:
+    def snapshot(self) -> dict[str, object]:
         return {
             **self._current,
             "history_count": len(self._history),
@@ -189,21 +190,25 @@ class StateCheckpointStore:
 
     def __init__(self, max_checkpoints: int = 40) -> None:
         self._max = max(5, int(max_checkpoints))
-        self._store: dict[str, dict[str, Any]] = {}
+        self._store: dict[str, dict[str, object]] = {}
 
-    def save(self, name: str, state: dict[str, Any]) -> dict[str, Any]:
+    def save(self, name: str, state: dict[str, object]) -> dict[str, object]:
         key = str(name).strip()
         if not key:
             raise ValueError("checkpoint name must be non-empty")
-        entry = {
+        raw_ck, raw_ls, raw_ss, raw_sc, raw_fm = (
+            state.get("cookies"), state.get("local_storage"), state.get("session_storage"),
+            state.get("scroll"), state.get("forms"),
+        )
+        entry: dict[str, object] = {
             "name": key,
             "url": str(state.get("url") or ""),
             "title": str(state.get("title") or ""),
-            "cookies": list(state.get("cookies") or []),
-            "local_storage": dict(state.get("local_storage") or {}),
-            "session_storage": dict(state.get("session_storage") or {}),
-            "scroll": dict(state.get("scroll") or {"x": 0, "y": 0}),
-            "forms": list(state.get("forms") or []),
+            "cookies": list(raw_ck) if isinstance(raw_ck, list) else [],
+            "local_storage": dict(raw_ls) if isinstance(raw_ls, dict) else {},
+            "session_storage": dict(raw_ss) if isinstance(raw_ss, dict) else {},
+            "scroll": dict(raw_sc) if isinstance(raw_sc, dict) else {"x": 0, "y": 0},
+            "forms": list(raw_fm) if isinstance(raw_fm, list) else [],
             "created_at": round(time.time(), 4),
         }
         if key not in self._store and len(self._store) >= self._max:
@@ -212,7 +217,7 @@ class StateCheckpointStore:
         self._store[key] = entry
         return self._summary(entry)
 
-    def get(self, name: str) -> dict[str, Any] | None:
+    def get(self, name: str) -> dict[str, object] | None:
         entry = self._store.get(str(name))
         return dict(entry) if entry is not None else None
 
@@ -220,20 +225,20 @@ class StateCheckpointStore:
         return self._store.pop(str(name), None) is not None
 
     @staticmethod
-    def _summary(entry: dict[str, Any]) -> dict[str, Any]:
+    def _summary(entry: dict[str, object]) -> dict[str, object]:
         return {
             "name": entry["name"],
             "url": entry["url"],
             "title": entry["title"],
-            "cookie_count": len(entry["cookies"]),
-            "local_storage_keys": sorted(str(k) for k in entry["local_storage"].keys()),
-            "session_storage_keys": sorted(str(k) for k in entry["session_storage"].keys()),
-            "form_field_count": len(entry["forms"]),
+            "cookie_count": len(as_list(entry["cookies"])),
+            "local_storage_keys": sorted(str(k) for k in as_dict(entry["local_storage"]).keys()),
+            "session_storage_keys": sorted(str(k) for k in as_dict(entry["session_storage"]).keys()),
+            "form_field_count": len(as_list(entry["forms"])),
             "scroll": entry["scroll"],
             "created_at": entry["created_at"],
         }
 
-    def list_checkpoints(self) -> list[dict[str, Any]]:
+    def list_checkpoints(self) -> list[dict[str, object]]:
         return [self._summary(e) for e in self._store.values()]
 
 
@@ -262,10 +267,10 @@ class PlaybookStore:
     def save(
         self,
         name: str,
-        steps: list[dict[str, Any]],
+        steps: list[dict[str, object]],
         description: str = "",
-        params_schema: dict[str, Any] | None = None,
-    ) -> dict[str, Any]:
+        params_schema: dict[str, object] | None = None,
+    ) -> dict[str, object]:
         safe_name = self._safe_name(name)
         self.storage_dir.mkdir(parents=True, exist_ok=True)
         payload = {
@@ -279,7 +284,7 @@ class PlaybookStore:
         atomic_write_json(target, payload)
         return payload
 
-    def load(self, name: str) -> dict[str, Any] | None:
+    def load(self, name: str) -> dict[str, object] | None:
         path = self._path_for(name)
         data = read_json_safe(path, default=None)
         return data if isinstance(data, dict) else None
@@ -291,10 +296,10 @@ class PlaybookStore:
         path.unlink()
         return True
 
-    def list_playbooks(self) -> list[dict[str, Any]]:
+    def list_playbooks(self) -> list[dict[str, object]]:
         if not self.storage_dir.is_dir():
             return []
-        items: list[dict[str, Any]] = []
+        items: list[dict[str, object]] = []
         for path in sorted(self.storage_dir.glob("*.json")):
             data = read_json_safe(path, default=None)
             if isinstance(data, dict):
@@ -310,7 +315,7 @@ class PlaybookStore:
         return items
 
     @classmethod
-    def _substitute(cls, value: Any, params: dict[str, Any]) -> Any:
+    def _substitute(cls, value: Any, params: dict[str, object]) -> Any:
         if isinstance(value, str):
             def _repl(match: re.Match[str]) -> str:
                 key = match.group(1)
@@ -325,8 +330,8 @@ class PlaybookStore:
 
     @classmethod
     def render_steps(
-        cls, steps: list[dict[str, Any]], params: dict[str, Any] | None = None
-    ) -> list[dict[str, Any]]:
+        cls, steps: list[dict[str, object]], params: dict[str, object] | None = None
+    ) -> list[dict[str, object]]:
         if not params:
             return [dict(s) for s in steps]
         return [cls._substitute(dict(s), params) for s in steps]
@@ -337,7 +342,7 @@ class FrictionHeatmap:
 
     def __init__(self, max_points: int = 400) -> None:
         self._max_points = max(20, int(max_points))
-        self._points: list[dict[str, Any]] = []
+        self._points: list[dict[str, object]] = []
 
     def record(
         self,
@@ -360,29 +365,31 @@ class FrictionHeatmap:
         if len(self._points) > self._max_points:
             self._points = self._points[-self._max_points :]
 
-    def snapshot(self, cell_size: int = 80) -> dict[str, Any]:
+    def snapshot(self, cell_size: int = 80) -> dict[str, object]:
         cs = max(20, int(cell_size))
-        buckets: dict[tuple[int, int], dict[str, Any]] = {}
+        buckets: dict[tuple[int, int], dict[str, object]] = {}
         for pt in self._points:
-            cx = int(pt["x"] // cs)
-            cy = int(pt["y"] // cs)
+            cx = int(as_float(pt["x"]) // cs)
+            cy = int(as_float(pt["y"]) // cs)
             key = (cx, cy)
             b = buckets.get(key)
             if b is None:
+                kinds: dict[str, int] = {}
                 b = {
                     "x": round((cx + 0.5) * cs, 1),
                     "y": round((cy + 0.5) * cs, 1),
                     "weight": 0.0,
                     "count": 0,
-                    "kinds": {},
+                    "kinds": kinds,
                 }
                 buckets[key] = b
-            b["weight"] = round(b["weight"] + float(pt["weight"]), 2)
-            b["count"] += 1
+            b["weight"] = round(as_float(b["weight"]) + as_float(pt["weight"]), 2)
+            b["count"] = as_int(b["count"]) + 1
             k = str(pt["kind"])
-            b["kinds"][k] = int(b["kinds"].get(k, 0)) + 1
+            b_kinds = as_dict(b["kinds"])
+            b_kinds[k] = as_int(b_kinds.get(k, 0)) + 1
 
-        hotspots = sorted(buckets.values(), key=lambda h: h["weight"], reverse=True)[:16]
+        hotspots = sorted(buckets.values(), key=lambda h: as_float(h["weight"]), reverse=True)[:16]
         return {
             "total_points": len(self._points),
             "hotspots": hotspots,
@@ -393,7 +400,7 @@ class FrictionHeatmap:
         self._points.clear()
 
 
-def compute_matrix_diff(results: list[dict[str, Any]]) -> dict[str, Any]:
+def compute_matrix_diff(results: list[dict[str, object]]) -> dict[str, object]:
     """Compare parallel reality outcomes against `results[0]` baseline."""
     if not results:
         return {
@@ -406,7 +413,7 @@ def compute_matrix_diff(results: list[dict[str, Any]]) -> dict[str, Any]:
         }
     base = results[0]
     base_label = str(base.get("label") or "baseline")
-    divergences: list[dict[str, Any]] = []
+    divergences: list[dict[str, object]] = []
     for item in results[1:]:
         label = str(item.get("label") or "reality")
         if bool(item.get("ok", True)) != bool(base.get("ok", True)):
@@ -418,40 +425,40 @@ def compute_matrix_diff(results: list[dict[str, Any]]) -> dict[str, Any]:
                     "actual": item.get("ok"),
                 }
             )
-        if int(item.get("layout_overlaps", 0) or 0) != int(base.get("layout_overlaps", 0) or 0):
+        if as_int(item.get("layout_overlaps", 0) or 0) != as_int(base.get("layout_overlaps", 0) or 0):
             divergences.append(
                 {
                     "kind": "layout_divergence",
                     "reality": label,
-                    "baseline": int(base.get("layout_overlaps", 0) or 0),
-                    "actual": int(item.get("layout_overlaps", 0) or 0),
+                    "baseline": as_int(base.get("layout_overlaps", 0) or 0),
+                    "actual": as_int(item.get("layout_overlaps", 0) or 0),
                 }
             )
-        if int(item.get("a11y_issues", 0) or 0) != int(base.get("a11y_issues", 0) or 0):
+        if as_int(item.get("a11y_issues", 0) or 0) != as_int(base.get("a11y_issues", 0) or 0):
             divergences.append(
                 {
                     "kind": "a11y_divergence",
                     "reality": label,
-                    "baseline": int(base.get("a11y_issues", 0) or 0),
-                    "actual": int(item.get("a11y_issues", 0) or 0),
+                    "baseline": as_int(base.get("a11y_issues", 0) or 0),
+                    "actual": as_int(item.get("a11y_issues", 0) or 0),
                 }
             )
-        if int(item.get("network_errors", 0) or 0) != int(base.get("network_errors", 0) or 0):
+        if as_int(item.get("network_errors", 0) or 0) != as_int(base.get("network_errors", 0) or 0):
             divergences.append(
                 {
                     "kind": "network_error_delta",
                     "reality": label,
-                    "baseline": int(base.get("network_errors", 0) or 0),
-                    "actual": int(item.get("network_errors", 0) or 0),
+                    "baseline": as_int(base.get("network_errors", 0) or 0),
+                    "actual": as_int(item.get("network_errors", 0) or 0),
                 }
             )
-        if int(item.get("console_errors", 0) or 0) != int(base.get("console_errors", 0) or 0):
+        if as_int(item.get("console_errors", 0) or 0) != as_int(base.get("console_errors", 0) or 0):
             divergences.append(
                 {
                     "kind": "console_error_delta",
                     "reality": label,
-                    "baseline": int(base.get("console_errors", 0) or 0),
-                    "actual": int(item.get("console_errors", 0) or 0),
+                    "baseline": as_int(base.get("console_errors", 0) or 0),
+                    "actual": as_int(item.get("console_errors", 0) or 0),
                 }
             )
         if (
@@ -467,13 +474,13 @@ def compute_matrix_diff(results: list[dict[str, Any]]) -> dict[str, Any]:
                     "actual": item.get("extract_hash"),
                 }
             )
-        if item.get("ssim") is not None and float(item["ssim"]) < 0.92:
+        if item.get("ssim") is not None and as_float(item["ssim"]) < 0.92:
             divergences.append(
                 {
                     "kind": "visual_ssim_drift",
                     "reality": label,
                     "baseline": 1.0,
-                    "actual": float(item["ssim"]),
+                    "actual": as_float(item["ssim"]),
                     "dhash_dist": item.get("dhash_dist"),
                     "changed_bbox": item.get("changed_bbox"),
                 }

@@ -36,7 +36,7 @@ class SecurityPolicy:
     default_lease_ttl_s: float | None = None
     max_lease_ttl_s: float = 3600.0
 
-    def to_dict(self) -> dict[str, Any]:
+    def to_dict(self) -> dict[str, object]:
         return asdict(self)
 
 
@@ -59,7 +59,7 @@ def redact_sensitive_data(obj: Any) -> Any:
     if isinstance(obj, str):
         return redact_sensitive_text(obj)
     if isinstance(obj, dict):
-        result: dict[str, Any] = {}
+        result: dict[str, object] = {}
         for k, v in obj.items():
             key_str = str(k)
             if _SENSITIVE_KEY_RE.search(key_str) and isinstance(v, (str, bytes)) and len(v) > 0:

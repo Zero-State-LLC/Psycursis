@@ -11,6 +11,7 @@ from contextlib import suppress
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
+from ._types import as_dict, as_dict_list, as_float, as_int, as_list, opt_int, opt_str
 from .backends.windows_desktop import WindowsDesktopBackend
 from .coord_desktop import until_escape
 from .desktop_lanes import find_control, parse_lanes, run_lanes
@@ -40,7 +41,7 @@ _SEARCHED = 2000  # controls to look through when one is wanted by name
 _GAP = 8
 
 
-def choose_windows(wanted: Any, windows: list[dict[str, Any]], *, one: bool = False) -> list[dict[str, Any]]:
+def choose_windows(wanted: Any, windows: list[dict[str, object]], *, one: bool = False) -> list[dict[str, object]]:
     """Turn ids, names, or "all" into open windows, in the order asked for and without repeats."""
     if wanted is None or wanted == []:
         raise ValueError("Say which windows: a list of window_ids or parts of their titles, or 'all'")
@@ -57,11 +58,11 @@ def choose_windows(wanted: Any, windows: list[dict[str, Any]], *, one: bool = Fa
             found = [w for w in windows if w["window_id"] == want]
         else:
             text = want.lower()
-            found = [w for w in windows if text in w["title"].lower() or text in w["app"].lower()]
+            found = [w for w in windows if text in str(w["title"]).lower() or text in str(w["app"]).lower()]
         if not found:
             raise LookupError(f"No open window matches {want!r}")
         if one and len(found) > 1:
-            titles = "; ".join(f"{w['window_id']} {w['title'][:50]!r}" for w in found[:6])
+            titles = "; ".join(f"{w['window_id']} {str(w['title'])[:50]!r}" for w in found[:6])
             raise LookupError(f"{len(found)} windows match {want!r}. Use the window_id of one of them: {titles}")
         for window in found:
             if window["window_id"] not in seen:
@@ -83,11 +84,13 @@ def wall_cells(sizes: list[tuple[int, int]], width: int) -> tuple[list[tuple[int
     return cells, width, _GAP + rows * (cell_h + _GAP)
 
 
-def paste(sheet: bytearray, sheet_width: int, shot: dict[str, Any], left: int, top: int) -> None:
-    row = shot["width"] * 3
-    for y in range(shot["height"]):
+def paste(sheet: bytearray, sheet_width: int, shot: dict[str, object], left: int, top: int) -> None:
+    row = as_int(shot["width"]) * 3
+    raw_rgb = shot["rgb"]
+    rgb = raw_rgb if isinstance(raw_rgb, (bytes, bytearray)) else b""
+    for y in range(as_int(shot["height"])):
         at = ((top + y) * sheet_width + left) * 3
-        sheet[at : at + row] = shot["rgb"][y * row : (y + 1) * row]
+        sheet[at : at + row] = rgb[y * row : (y + 1) * row]
 
 
 class _WindowDriver:
@@ -95,37 +98,37 @@ class _WindowDriver:
 
     def __init__(
         self, coordinator: CoordinatorWindowsMixin, backend: WindowsDesktopBackend,
-        windows: list[dict[str, Any]], slots: list[CursorSlot], pace_s: float,
+        windows: list[dict[str, object]], slots: list[CursorSlot], pace_s: float,
     ) -> None:
         self._coordinator, self._backend = coordinator, backend
         self._windows, self._slots, self._pace_s = windows, slots, pace_s
         self._at: dict[int, tuple[float, float]] = {}  # where each lane's cursor last was
 
     def _target(self, lane: int) -> TargetWindow:
-        return TargetWindow(window_id=self._windows[lane]["window_id"])
+        return TargetWindow(window_id=as_int(self._windows[lane]["window_id"]))
 
-    async def _go_to(self, lane: int, name: str, kind: str) -> dict[str, Any]:
+    async def _go_to(self, lane: int, name: str, kind: str) -> dict[str, object]:
         """Find a control and let the lane's cursor travel to it."""
         state = await self._backend.get_window_state(self._slots[lane], self._target(lane), limit=_SEARCHED)
         try:
-            control = find_control(state["elements"], name, kind)
+            control = find_control(as_dict_list(state["elements"]), name, kind)
         except LookupError as exc:
             more = f" Only the first {_SEARCHED} controls were looked at." if state["truncated"] else ""
             raise LookupError(f"{exc}{more}") from exc
-        left, top, width, height = control["frame"]
-        origin_x, origin_y = state["window"]["frame"][:2]
+        left, top, width, height = (as_int(v) for v in as_list(control["frame"]))
+        origin_x, origin_y = (as_int(v) for v in as_list(as_dict(state["window"])["frame"])[:2])
         x, y = origin_x + left + width / 2, origin_y + top + height / 2
         if self._point(lane, name, x, y):
             await asyncio.sleep(self._pace_s)
             with suppress(OSError, RuntimeError):
-                shared_overlay().pulse(x, y, self._slots[lane].color, over=self._windows[lane]["window_id"])
+                shared_overlay().pulse(x, y, self._slots[lane].color, over=as_int(self._windows[lane]["window_id"]))
         return control
 
     async def begin(self) -> None:
         """Send every cursor to its own window, splitting off from the first one."""
         self._backend.stage(self._slots, True)
         for lane, window in enumerate(self._windows):
-            left, top, width, height = window_rect(window["window_id"])
+            left, top, width, height = window_rect(as_int(window["window_id"]))
             self._point(lane, "ready", left + width / 2, top + height / 2)
         await asyncio.sleep(self._pace_s)
 
@@ -133,7 +136,7 @@ class _WindowDriver:
         slot, first = self._slots[lane], lane not in self._at
         try:
             shared_overlay().show(
-                f"run:{lane}", f"{slot.label}  {text}", slot.color, x, y, over=self._windows[lane]["window_id"],
+                f"run:{lane}", f"{slot.label}  {text}", slot.color, x, y, over=as_int(self._windows[lane]["window_id"]),
                 born_at=self._at.get(0) if first else None,
             )
         except (OSError, RuntimeError):
@@ -162,17 +165,17 @@ class _WindowDriver:
         control = await self._go_to(lane, field, "write")
         slot, target = self._slots[lane], self._target(lane)
         self._coordinator._check_lease_access(slot, target)
-        result = await self._backend.set_value(slot, target, control["element_token"], text)
+        result = await self._backend.set_value(slot, target, str(control["element_token"]), text)
         if not result["ok"]:
             raise RuntimeError(f"{field!r} did not keep the text that was written into it")
 
     async def read(self, lane: int, name: str) -> str:
         control = await self._go_to(lane, name, "read")
-        return await self._backend.read_text(control["element_token"])
+        return await self._backend.read_text(str(control["element_token"]))
 
     async def shows(self, lane: int, text: str) -> bool | None:
         try:
-            return await self._backend.window_has(self._windows[lane]["window_id"], text) is not None
+            return await self._backend.window_has(as_int(self._windows[lane]["window_id"]), text) is not None
         except TimeoutError:
             return None  # busy or frozen for now, which says nothing about the text
 
@@ -180,7 +183,7 @@ class _WindowDriver:
         """Show a value travelling from the window it was read in to the one that uses it."""
         if from_lane not in self._at:
             return
-        hwnds = self._windows[from_lane]["window_id"], self._windows[to_lane]["window_id"]
+        hwnds = (as_int(self._windows[from_lane]["window_id"]), as_int(self._windows[to_lane]["window_id"]))
         left, top, width, height = window_rect(hwnds[1])
         end = self._at.get(to_lane, (left + width / 2, top + height / 2))
         try:
@@ -201,14 +204,25 @@ class CoordinatorWindowsMixin:
     _check_lease_access: Callable[..., Any]
     click: Callable[..., Any]
 
-    async def desktop_windows_action(self, arguments: dict[str, Any]) -> dict[str, Any]:
+    async def desktop_windows_action(self, arguments: dict[str, object]) -> dict[str, object]:
         """Run `desktop_windows` with arguments that came from a tool call."""
         for name, value in arguments.items():
             if name not in _ARGUMENTS:
                 raise ValueError(f"desktop_windows has no argument {name!r}; it takes {', '.join(_ARGUMENTS)}")
             if not isinstance(value, _ARGUMENTS[name]) or isinstance(value, bool):
                 raise ValueError(f"desktop_windows argument {name!r} must be a {_ARGUMENTS[name][0].__name__}")
-        return await self.desktop_windows(**arguments)
+        return await self.desktop_windows(
+            str(arguments["mode"]),
+            windows=arguments.get("windows"),
+            layout=str(arguments.get("layout", "grid")),
+            layout_id=opt_str(arguments.get("layout_id")),
+            find=opt_str(arguments.get("find")),
+            until=str(arguments.get("until", "any")),
+            timeout_s=as_float(arguments.get("timeout_s", 60.0)),
+            lanes=as_list(arguments["lanes"]) if arguments.get("lanes") is not None else None,
+            pace_ms=as_float(arguments.get("pace_ms", 220)),
+            width=as_int(arguments.get("width", _WALL_WIDTH)),
+        )
 
     async def desktop_windows(
         self,
@@ -220,10 +234,10 @@ class CoordinatorWindowsMixin:
         find: str | None = None,
         until: str = "any",
         timeout_s: float = 60.0,
-        lanes: list[Any] | None = None,
+        lanes: list[object] | None = None,
         pace_ms: float = 220,
         width: int = _WALL_WIDTH,
-    ) -> dict[str, Any]:
+    ) -> dict[str, object]:
         """Arrange, picture, read, watch or operate several windows together."""
         if mode not in WINDOW_MODES:
             raise ValueError(f"Unknown desktop_windows mode {mode!r}; use one of {', '.join(WINDOW_MODES)}")
@@ -263,9 +277,9 @@ class CoordinatorWindowsMixin:
     def _layout_folder() -> Path:
         return Path.home() / ".psycursis" / "window-layouts"
 
-    async def _arrange(self, chosen: list[dict[str, Any]], layout: str) -> dict[str, Any]:
-        def work() -> dict[str, Any]:
-            hwnds = [int(w["window_id"]) for w in chosen]
+    async def _arrange(self, chosen: list[dict[str, object]], layout: str) -> dict[str, object]:
+        def work() -> dict[str, object]:
+            hwnds = [as_int(w["window_id"]) for w in chosen]
             left, top, wide, high = work_area(hwnds[0])
             cells = compute_window_layout(len(hwnds), layout, wide, high, left, top, _GAP)
             too_small = min(min(c["width"], c["height"]) for c in cells) < 160 or any(
@@ -279,15 +293,16 @@ class CoordinatorWindowsMixin:
 
         result = await asyncio.wrap_future(submit_com(work))
         titles = {w["window_id"]: w["title"] for w in chosen}
-        for entry in result["windows"]:
+        res_windows = as_dict_list(result["windows"])
+        for entry in res_windows:
             entry["title"] = titles[entry["window_id"]]
-        result["ok"] = all(w["ok"] for w in result["windows"])
+        result["ok"] = all(w["ok"] for w in res_windows)
         result["undo"] = f"Call restore with layout_id {result['layout_id']!r} to put the windows back."
         self.tracer.record("desktop_windows", {"mode": "arrange", "layout": layout, "count": len(chosen)})
         return dict(result)
 
-    async def _restore_layout(self, layout_id: str | None) -> dict[str, Any]:
-        def work() -> dict[str, Any]:
+    async def _restore_layout(self, layout_id: str | None) -> dict[str, object]:
+        def work() -> dict[str, object]:
             folder = self._layout_folder()
             if layout_id is not None and not layout_id.isalnum():
                 raise ValueError(f"{layout_id!r} is not a layout_id")
@@ -295,7 +310,7 @@ class CoordinatorWindowsMixin:
             for path in [folder / f"{layout_id}.json"] if layout_id else newest_first:
                 saved = read_json_safe(path)
                 if isinstance(saved, dict) and (layout_id or not saved.get("restored")):
-                    result = put_back(saved["windows"])
+                    result = put_back(as_dict_list(saved["windows"]))
                     atomic_write_json(path, {**saved, "restored": True})
                     return {"ok": not result["gone"] and not result["failed"], "layout_id": path.stem, **result}
             raise LookupError("There is no window layout to restore")
@@ -304,28 +319,30 @@ class CoordinatorWindowsMixin:
 
     # -- looking at many windows --------------------------------------------------------------
 
-    async def _wall(self, chosen: list[dict[str, Any]], width: int) -> dict[str, Any]:
+    async def _wall(self, chosen: list[dict[str, object]], width: int) -> dict[str, object]:
         """One picture that holds all the windows, so that a model can look at them in one go."""
         backend, shown = self._windows_backend(), [w for w in chosen if not w["minimized"]]
         if not shown:
             raise RuntimeError("Those windows are all minimized, so Windows has no picture of them")
-        cells, sheet_w, sheet_h = wall_cells([(w["frame"][2], w["frame"][3]) for w in shown], width)
+        cells, sheet_w, sheet_h = wall_cells([(as_int(as_list(w["frame"])[2]), as_int(as_list(w["frame"])[3])) for w in shown], width)
 
-        async def picture(window: dict[str, Any], scale: float) -> dict[str, Any]:
-            longest = max(1, math.floor(max(window["frame"][2:]) * scale))
-            return await backend._run(capture, window["window_id"], longest, window=window["window_id"])
+        async def picture(window: dict[str, object], scale: float) -> dict[str, object]:
+            wid = opt_int(window["window_id"])
+            frame = [as_int(v) for v in as_list(window["frame"])]
+            longest = max(1, math.floor(max(frame[2:]) * scale))
+            return await backend._run(capture, wid, longest, window=wid)
 
         shots = await asyncio.gather(*(picture(w, c[2]) for w, c in zip(shown, cells, strict=True)), return_exceptions=True)
         sheet, legend = bytearray(b"\x18\x1c\x26" * (sheet_w * sheet_h)), []
         for window, (left, top, _scale), shot in zip(shown, cells, shots, strict=True):
-            entry = {"window_id": window["window_id"], "app": window["app"], "title": window["title"]}
+            entry: dict[str, object] = {"window_id": window["window_id"], "app": window["app"], "title": window["title"]}
             if isinstance(shot, BaseException):
                 if not isinstance(shot, (OSError, RuntimeError, LookupError)):
                     raise shot
                 entry["error"] = str(shot)
             else:
                 paste(sheet, sheet_w, shot, left, top)
-                entry.update(box=[left, top, shot["width"], shot["height"]], scale=round(shot["scale"], 4))
+                entry.update(box=[left, top, shot["width"], shot["height"]], scale=round(as_float(shot["scale"]), 4))
             legend.append(entry)
         png = await asyncio.to_thread(encode_rgb_png, bytes(sheet), sheet_w, sheet_h)
         return {
@@ -336,20 +353,20 @@ class CoordinatorWindowsMixin:
             },
         }
 
-    async def _read_windows(self, chosen: list[dict[str, Any]], find: str | None) -> dict[str, Any]:
+    async def _read_windows(self, chosen: list[dict[str, object]], find: str | None) -> dict[str, object]:
         """Read all windows at the same time. A frozen one is reported and holds up nobody."""
         backend = self._windows_backend()
         slot = next(iter(self.slots.values()), CursorSlot("c1", 0, "psycursis-c1", "#22d3ee", "AI-01"))
 
-        async def read(window: dict[str, Any]) -> dict[str, Any]:
+        async def read(window: dict[str, object]) -> dict[str, object]:
             entry = {"window_id": window["window_id"], "app": window["app"], "title": window["title"]}
             try:
                 state = await backend.get_window_state(
-                    slot, TargetWindow(window_id=window["window_id"]), limit=_SEARCHED if find else 300
+                    slot, TargetWindow(window_id=as_int(window["window_id"])), limit=_SEARCHED if find else 300
                 )
             except (OSError, RuntimeError, LookupError) as exc:
                 return {**entry, "error": str(exc)}
-            elements = state["elements"]
+            elements = as_dict_list(state["elements"])
             if find:
                 elements = [e for e in elements if find.lower() in f"{e['name']}\n{e.get('value', '')}".lower()]
             return {**entry, "snapshot_id": state["snapshot_id"], "truncated": state["truncated"], "elements": elements}
@@ -357,18 +374,18 @@ class CoordinatorWindowsMixin:
         results = await asyncio.gather(*(read(w) for w in chosen))
         return {"windows": results, "ok": not any("error" in r for r in results)}
 
-    async def _watch(self, chosen: list[dict[str, Any]], find: str, until: str, timeout_s: float) -> dict[str, Any]:
+    async def _watch(self, chosen: list[dict[str, object]], find: str, until: str, timeout_s: float) -> dict[str, object]:
         """Wait until a text shows up in any or all of several windows."""
         backend = self._windows_backend()
-        found: list[dict[str, Any]] = []
-        problems: list[dict[str, Any]] = []
+        found: list[dict[str, object]] = []
+        problems: list[dict[str, object]] = []
         loop = asyncio.get_running_loop()
         started = loop.time()
 
-        async def look(window: dict[str, Any], stop_reason: Callable[[], str | None]) -> bool:
+        async def look(window: dict[str, object], stop_reason: Callable[[], str | None]) -> bool:
             while stop_reason() is None:
                 try:
-                    text = await backend.window_has(window["window_id"], find)
+                    text = await backend.window_has(as_int(window["window_id"]), find)
                 except TimeoutError:
                     text = None  # busy or frozen for now; the others are still being watched
                 except (OSError, LookupError) as exc:
@@ -402,7 +419,7 @@ class CoordinatorWindowsMixin:
 
     # -- working in many windows --------------------------------------------------------------
 
-    async def _run_lanes(self, plan: list[Any], chosen: list[dict[str, Any]], pace_s: float) -> dict[str, Any]:
+    async def _run_lanes(self, plan: list[Any], chosen: list[dict[str, object]], pace_s: float) -> dict[str, object]:
         backend, slots = self._windows_backend(), list(self.slots.values())
         if len(slots) < len(plan):
             raise RuntimeError(f"{len(plan)} windows need {len(plan)} cursors, but there are {len(slots)}. Call pool_init first.")
@@ -422,7 +439,7 @@ class CoordinatorWindowsMixin:
                 )
         finally:
             driver.finish()
-        for lane, slot, window in zip(result["lanes"], slots, chosen, strict=False):
+        for lane, slot, window in zip(as_dict_list(result["lanes"]), slots, chosen, strict=False):
             lane.update(cursor_id=slot.cursor_id, window_id=window["window_id"], title=window["title"])
         self.tracer.record("desktop_windows", {"mode": "run", "lanes": len(plan), "ok": result["ok"]})
         self.event_bus.publish("desktop_windows", {"phase": "done", "ok": result["ok"]})

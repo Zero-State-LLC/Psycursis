@@ -7,8 +7,10 @@ import json
 import logging
 import time
 import urllib.parse
+from collections.abc import Mapping
 from typing import Any
 
+from .._types import as_dict, as_int
 from .cdp_ws import AsyncWebSocketClient, _http_get_json, _http_request
 
 logger = logging.getLogger(__name__)
@@ -27,7 +29,7 @@ __all__ = [
 ]
 
 
-async def list_cdp_targets(cdp_url: str, timeout: float = 5.0) -> list[dict[str, Any]]:
+async def list_cdp_targets(cdp_url: str, timeout: float = 5.0) -> list[dict[str, object]]:
     """Return normalized CDP target entries (page tabs) from `/json`."""
     if cdp_url.startswith(("ws://", "wss://")):
         return [
@@ -41,7 +43,7 @@ async def list_cdp_targets(cdp_url: str, timeout: float = 5.0) -> list[dict[str,
         ]
     list_url = cdp_url.rstrip("/") + "/json"
     raw = await asyncio.to_thread(_http_get_json, list_url, timeout)
-    targets: list[dict[str, Any]] = []
+    targets: list[dict[str, object]] = []
     for idx, item in enumerate(raw):
         if not isinstance(item, dict) or not item.get("webSocketDebuggerUrl"):
             continue
@@ -59,13 +61,13 @@ async def list_cdp_targets(cdp_url: str, timeout: float = 5.0) -> list[dict[str,
 
 async def create_cdp_tab(
     cdp_url: str, url: str = "about:blank", timeout: float = 5.0
-) -> dict[str, Any]:
+) -> dict[str, object]:
     """Open a new Chromium/Electron tab via `/json/new` (PUT preferred, GET fallback)."""
     base = cdp_url.rstrip("/")
     encoded = urllib.parse.quote(url, safe="")
     new_url = f"{base}/json/new?{encoded}"
 
-    def _call() -> dict[str, Any]:
+    def _call() -> dict[str, object]:
         try:
             data = _http_request(new_url, method="PUT", timeout=timeout)
         except Exception as exc:
@@ -90,8 +92,8 @@ async def _poll_target_meta(
     *,
     attempts: int = 10,
     timeout: float = 5.0,
-) -> dict[str, Any]:
-    meta: dict[str, Any] | None = None
+) -> dict[str, object]:
+    meta: dict[str, object] | None = None
     for _ in range(attempts):
         try:
             targets = await list_cdp_targets(cdp_url, timeout=timeout)
@@ -125,7 +127,7 @@ async def create_isolated_cdp_tab(
     url: str = "about:blank",
     browser_context_id: str | None = None,
     timeout: float = 5.0,
-) -> dict[str, Any]:
+) -> dict[str, object]:
     """Create a tab inside an isolated Chromium BrowserContext (dedicated cookie/storage jar)."""
     created_context = False
     if browser_context_id:
@@ -158,28 +160,29 @@ async def create_isolated_cdp_tab(
 
 async def get_window_for_target(
     cdp_url: str, target_id: str, timeout: float = 5.0
-) -> dict[str, Any]:
+) -> dict[str, object]:
     """Return `{window_id, bounds}` for a CDP target ID via `Browser.getWindowForTarget`."""
     res = await send_browser_cdp(
         cdp_url, "Browser.getWindowForTarget", {"targetId": target_id}, timeout=timeout
     )
+    raw_bounds = res.get("bounds")
     return {
         "window_id": res.get("windowId"),
-        "bounds": dict(res.get("bounds") or {}),
+        "bounds": dict(raw_bounds) if isinstance(raw_bounds, dict) else {},
     }
 
 
 async def set_window_bounds(
     cdp_url: str,
     window_id: int,
-    bounds: dict[str, Any],
+    bounds: Mapping[str, object],
     timeout: float = 5.0,
-) -> dict[str, Any]:
+) -> dict[str, object]:
     """Move, resize, or change windowState of an OS browser window via CDP."""
-    clean: dict[str, Any] = {}
+    clean: dict[str, object] = {}
     for key in ("left", "top", "width", "height"):
         if key in bounds and bounds[key] is not None:
-            clean[key] = int(bounds[key])
+            clean[key] = as_int(bounds[key])
     if bounds.get("window_state") or bounds.get("windowState"):
         clean["windowState"] = str(bounds.get("window_state") or bounds.get("windowState"))
     await send_browser_cdp(
@@ -194,11 +197,11 @@ async def set_window_bounds(
 async def create_cdp_window(
     cdp_url: str,
     url: str = "about:blank",
-    bounds: dict[str, Any] | None = None,
+    bounds: Mapping[str, object] | None = None,
     isolated: bool = False,
     context_id: str | None = None,
     timeout: float = 5.0,
-) -> dict[str, Any]:
+) -> dict[str, object]:
     """Open a real separate browser window via `Target.createTarget(newWindow=True)`."""
     created_context = False
     ctx_id: str | None = str(context_id) if context_id else None
@@ -209,13 +212,13 @@ async def create_cdp_window(
             raise RuntimeError(f"Target.createBrowserContext returned no browserContextId: {ctx_res}")
         created_context = True
 
-    params: dict[str, Any] = {"url": url, "newWindow": True}
+    params: dict[str, object] = {"url": url, "newWindow": True}
     if ctx_id:
         params["browserContextId"] = ctx_id
     if bounds:
         for key in ("width", "height"):
             if bounds.get(key) is not None:
-                params[key] = int(bounds[key])
+                params[key] = as_int(bounds[key])
     try:
         tgt_res = await send_browser_cdp(cdp_url, "Target.createTarget", params, timeout=timeout)
     except (OSError, TimeoutError, RuntimeError) as exc:
@@ -232,11 +235,11 @@ async def create_cdp_window(
     meta = await _poll_target_meta(cdp_url, tid, url, attempts=12, timeout=timeout)
 
     win_id: int | None = None
-    actual_bounds: dict[str, Any] = dict(bounds or {})
+    actual_bounds: dict[str, object] = dict(bounds or {})
     try:
         win_info = await get_window_for_target(cdp_url, tid, timeout=timeout)
         if win_info.get("window_id") is not None:
-            win_id = int(win_info["window_id"])
+            win_id = as_int(win_info["window_id"])
             if bounds:
                 try:
                     await set_window_bounds(cdp_url, win_id, bounds, timeout=timeout)
@@ -244,10 +247,10 @@ async def create_cdp_window(
                 except (OSError, TimeoutError, RuntimeError) as exc:
                     # Headless builds may reject Browser.setWindowBounds; retain reported bounds.
                     logger.debug("Browser.setWindowBounds failed for window %s: %s", win_id, exc)
-                    if win_info.get("bounds"):
-                        actual_bounds = dict(win_info["bounds"])
-            elif win_info.get("bounds"):
-                actual_bounds = dict(win_info["bounds"])
+                    if isinstance(win_info.get("bounds"), dict):
+                        actual_bounds = dict(as_dict(win_info["bounds"]))
+            elif isinstance(win_info.get("bounds"), dict):
+                actual_bounds = dict(as_dict(win_info["bounds"]))
     except (OSError, TimeoutError, RuntimeError) as exc:
         logger.debug("Browser.getWindowForTarget failed for target %s: %s", tid, exc)
 
@@ -263,9 +266,9 @@ async def create_cdp_window(
     }
 
 
-async def list_cdp_windows(cdp_urls: list[str], timeout: float = 5.0) -> list[dict[str, Any]]:
+async def list_cdp_windows(cdp_urls: list[str], timeout: float = 5.0) -> list[dict[str, object]]:
     """Inventory browser windows and page targets across one or many CDP endpoints."""
-    windows: list[dict[str, Any]] = []
+    windows: list[dict[str, object]] = []
     for base in cdp_urls:
         try:
             targets = await list_cdp_targets(base, timeout=timeout)
@@ -273,16 +276,17 @@ async def list_cdp_windows(cdp_urls: list[str], timeout: float = 5.0) -> list[di
             windows.append({"cdp_url": base, "error": str(exc), "targets": []})
             continue
         page_targets = [t for t in targets if t.get("type") == "page"] or targets
-        grouped: dict[str, dict[str, Any]] = {}
+        grouped: dict[str, dict[str, object]] = {}
         for t in page_targets:
             tid = str(t["target_id"])
             win_id: Any = tid
-            bounds: dict[str, Any] = {}
+            bounds: dict[str, object] = {}
             try:
                 wi = await get_window_for_target(base, tid, timeout=min(timeout, 2.0))
                 if wi.get("window_id") is not None:
                     win_id = wi["window_id"]
-                bounds = dict(wi.get("bounds") or {})
+                raw_wb = wi.get("bounds")
+                bounds = dict(raw_wb) if isinstance(raw_wb, dict) else {}
             except (OSError, TimeoutError, RuntimeError) as exc:
                 logger.debug("get_window_for_target failed for %s: %s", tid, exc)
             key = f"{base}::{win_id}"
@@ -293,12 +297,14 @@ async def list_cdp_windows(cdp_urls: list[str], timeout: float = 5.0) -> list[di
                     "bounds": bounds,
                     "targets": [],
                 }
-            grouped[key]["targets"].append(t)
+            tgt_list = grouped[key]["targets"]
+            if isinstance(tgt_list, list):
+                tgt_list.append(t)
         windows.extend(grouped.values())
     return windows
 
 
-async def close_cdp_tab(cdp_url: str, target_id: str, timeout: float = 5.0) -> dict[str, Any]:
+async def close_cdp_tab(cdp_url: str, target_id: str, timeout: float = 5.0) -> dict[str, object]:
     """Close a Chromium/Electron tab via `/json/close/<target_id>`."""
     close_url = f"{cdp_url.rstrip('/')}/json/close/{urllib.parse.quote(target_id, safe='')}"
     raw = await asyncio.to_thread(_http_request, close_url, "GET", timeout)
@@ -322,9 +328,9 @@ async def resolve_cdp_ws_url(cdp_url: str) -> str:
 async def send_browser_cdp(
     cdp_url: str,
     method: str,
-    params: dict[str, Any] | None = None,
+    params: dict[str, object] | None = None,
     timeout: float = 5.0,
-) -> dict[str, Any]:
+) -> dict[str, object]:
     """Send a browser-level CDP command via `/json/version` webSocketDebuggerUrl."""
     if cdp_url.startswith(("ws://", "wss://")):
         if "/devtools/browser/" not in cdp_url:

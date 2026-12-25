@@ -9,6 +9,7 @@ import math
 import time
 from typing import TYPE_CHECKING, Any
 
+from ._types import as_float, as_int, opt_dict
 from .conductor import compare_ghost_traces
 from .healer import compile_trace_to_playbook
 from .jev import build_legal_action_table
@@ -34,7 +35,7 @@ class CoordinatorQaMixin:
         cdp_url: str | None = None,
         preset: str | None = None,
         target: TargetWindow | None = None,
-    ) -> dict[str, Any]:
+    ) -> dict[str, object]:
         """Run a 6-stage scored benchmark suite measuring speed, coalescing, leases, and safety."""
         if preset is not None:
             self.set_tuning(preset=preset)
@@ -51,7 +52,7 @@ class CoordinatorQaMixin:
         elif len(self.slots) < 6:
             await self.init_pool(count=6, target=resolved)
 
-        stages: list[dict[str, Any]] = []
+        stages: list[dict[str, object]] = []
         suite_t0 = time.monotonic()
 
         # Stage 1: Snapshot coalescing
@@ -145,7 +146,7 @@ class CoordinatorQaMixin:
         # Stage 4: Lease isolation
         t0 = time.monotonic()
         lease_passed = False
-        lease_details: dict[str, Any] = {}
+        lease_details: dict[str, object] = {}
         try:
             self.lease_cursor(
                 cursor_id="c1",
@@ -226,7 +227,7 @@ class CoordinatorQaMixin:
         passed_stages = sum(1 for s in stages if s["passed"])
         total_stages = len(stages)
         total_ms = round((time.monotonic() - suite_t0) * 1000.0, 2)
-        scorecard: dict[str, Any] = {
+        scorecard: dict[str, object] = {
             "passed_stages": passed_stages,
             "total_stages": total_stages,
             "score_pct": round((passed_stages / max(total_stages, 1)) * 100.0, 1),
@@ -239,10 +240,10 @@ class CoordinatorQaMixin:
 
     async def fill_form_parallel(
         self,
-        fields: list[dict[str, Any]],
+        fields: list[dict[str, object]],
         target: TargetWindow | None = None,
         observe: bool = False,
-    ) -> dict[str, Any]:
+    ) -> dict[str, object]:
         """Fill/toggle multiple form fields in parallel across cursors (auto round-robin)."""
         if not self.slots:
             raise RuntimeError("Cursor pool is empty — call pool_init first")
@@ -250,13 +251,13 @@ class CoordinatorQaMixin:
         cursor_ids = list(self.slots.keys())
         obs_token = await self._begin_observation(resolved) if observe else None
 
-        async def _fill_one(idx: int, field: dict[str, Any]) -> dict[str, Any]:
+        async def _fill_one(idx: int, field: dict[str, object]) -> dict[str, object]:
             cid = str(field.get("cursor_id") or cursor_ids[idx % len(cursor_ids)])
             slot = self._resolve_slot(cid)
             ref = field.get("ref")
             el_token = field.get("element_token")
-            fx = float(field["x"]) if field.get("x") is not None else None
-            fy = float(field["y"]) if field.get("y") is not None else None
+            fx = as_float(field["x"]) if field.get("x") is not None else None
+            fy = as_float(field["y"]) if field.get("y") is not None else None
             owner = field.get("owner")
 
             if field.get("click"):
@@ -285,7 +286,7 @@ class CoordinatorQaMixin:
             conv_fn = getattr(self.cdp_backend, "converge", None)
             if callable(conv_fn):
                 await conv_fn(delay_ms=220)
-        out: dict[str, Any] = {"count": len(results), "results": list(results)}
+        out: dict[str, object] = {"count": len(results), "results": list(results)}
         if observe:
             out["observation"] = await self._end_observation(resolved, obs_token)
         return out
@@ -296,7 +297,7 @@ class CoordinatorQaMixin:
         target: TargetWindow | None = None,
         preferred_tier: str = "auto",
         observe: bool = False,
-    ) -> dict[str, Any]:
+    ) -> dict[str, object]:
         """Execute multiple drag gestures using the best available parallel tier."""
         if not drags:
             return {"execution_mode": "noop", "count": 0, "results": []}
@@ -311,7 +312,7 @@ class CoordinatorQaMixin:
         for slot, _ in pairs:
             slot.active_drag = True
         try:
-            outcome: dict[str, Any] | None = None
+            outcome: dict[str, object] | None = None
 
             # Tier 4: CDP browser / Electron (works across macOS, Windows, Linux)
             if preferred_tier in {"auto", BackendTier.CDP_BROWSER.value}:
@@ -392,12 +393,12 @@ class CoordinatorQaMixin:
     async def qa_race_test(
         self,
         scenario: str,
-        targets: list[dict[str, Any]],
+        targets: list[dict[str, object]],
         cursor_ids: list[str] | None = None,
         iterations: int = 1,
         target: TargetWindow | None = None,
         observe: bool = True,
-    ) -> dict[str, Any]:
+    ) -> dict[str, object]:
         """Fire synchronized concurrent clicks, drags, or form submits to surface UI race bugs."""
         if scenario not in {"simultaneous_click", "competing_drags", "form_storm"}:
             raise ValueError(f"Unsupported qa_race_test scenario: {scenario!r}")
@@ -421,7 +422,7 @@ class CoordinatorQaMixin:
                     cdp.send_visual_signal(slot, {"stress": 0.85, "ttl_ms": 1800})
         obs_token = await self._begin_observation(resolved) if observe else None
         t0 = time.monotonic()
-        all_results: list[dict[str, Any]] = []
+        all_results: list[dict[str, object]] = []
         error_count = 0
         anomalies: list[str] = []
 
@@ -430,12 +431,12 @@ class CoordinatorQaMixin:
                 drags = [
                     DragSpec(
                         cursor_id=cids[i % len(cids)],
-                        from_x=float(spec["from_x"]),
-                        from_y=float(spec["from_y"]),
-                        to_x=float(spec["to_x"]),
-                        to_y=float(spec["to_y"]),
-                        steps=int(spec.get("steps", 6)),
-                        duration_ms=int(spec.get("duration_ms", 0)),
+                        from_x=as_float(spec["from_x"]),
+                        from_y=as_float(spec["from_y"]),
+                        to_x=as_float(spec["to_x"]),
+                        to_y=as_float(spec["to_y"]),
+                        steps=as_int(spec.get("steps", 6)),
+                        duration_ms=as_int(spec.get("duration_ms", 0)),
                         button=str(spec.get("button", "left")),
                     )
                     for i, spec in enumerate(targets)
@@ -462,7 +463,7 @@ class CoordinatorQaMixin:
                 _it: int = it,
                 _release: asyncio.Event = release,
                 _total: int = total_tasks,
-            ) -> dict[str, Any]:
+            ) -> dict[str, object]:
                 nonlocal ready_count
                 cid = cids[idx % len(cids)]
                 spec = targets[idx % len(targets)]
@@ -473,8 +474,8 @@ class CoordinatorQaMixin:
                 if scenario == "simultaneous_click":
                     return await self.click(
                         cid,
-                        x=float(spec["x"]) if spec.get("x") is not None else None,
-                        y=float(spec["y"]) if spec.get("y") is not None else None,
+                        x=as_float(spec["x"]) if spec.get("x") is not None else None,
+                        y=as_float(spec["y"]) if spec.get("y") is not None else None,
                         element_token=spec.get("element_token"),
                         ref=spec.get("ref"),
                         target=resolved,
@@ -483,8 +484,8 @@ class CoordinatorQaMixin:
                 if spec.get("click"):
                     return await self.click(
                         cid,
-                        x=float(spec["x"]) if spec.get("x") is not None else None,
-                        y=float(spec["y"]) if spec.get("y") is not None else None,
+                        x=as_float(spec["x"]) if spec.get("x") is not None else None,
+                        y=as_float(spec["y"]) if spec.get("y") is not None else None,
                         element_token=spec.get("element_token"),
                         ref=spec.get("ref"),
                         target=resolved,
@@ -494,8 +495,8 @@ class CoordinatorQaMixin:
                     text=str(spec.get("value", spec.get("text", f"race-{_it}-{idx}"))),
                     element_token=spec.get("element_token"),
                     ref=spec.get("ref"),
-                    x=float(spec["x"]) if spec.get("x") is not None else None,
-                    y=float(spec["y"]) if spec.get("y") is not None else None,
+                    x=as_float(spec["x"]) if spec.get("x") is not None else None,
+                    y=as_float(spec["y"]) if spec.get("y") is not None else None,
                     target=resolved,
                 )
 
@@ -503,7 +504,7 @@ class CoordinatorQaMixin:
                 *(_worker(i) for i in range(total_tasks)),
                 return_exceptions=True,
             )
-            iter_items: list[dict[str, Any]] = []
+            iter_items: list[dict[str, object]] = []
             for item in batch_res:
                 if isinstance(item, BaseException):
                     error_count += 1
@@ -537,13 +538,13 @@ class CoordinatorQaMixin:
     async def qa_chaos_swarm(
         self,
         url: str | None = None,
-        targets: list[dict[str, Any]] | None = None,
+        targets: list[dict[str, object]] | None = None,
         cursor_count: int = 6,
         duration_ms: int = 800,
         network_chaos: bool = False,
         layout_audit: bool = True,
         target: TargetWindow | None = None,
-    ) -> dict[str, Any]:
+    ) -> dict[str, object]:
         """Unleash concurrent chaos agents, audit layout + telemetry, and emit a pytest reproducer."""
         resolved = self._resolve_target(target)
         if len(self.slots) < max(2, int(cursor_count)):
@@ -567,7 +568,7 @@ class CoordinatorQaMixin:
             await self.cdp_backend.emulate_network(offline=False, latency_ms=0)
 
         audit = await self.cdp_layout_audit(highlight=True) if layout_audit else {"overlap_count": 0, "clipped_count": 0}
-        findings: dict[str, Any] = {
+        findings: dict[str, object] = {
             "url": url or resolved.cdp_url,
             "cursors_used": len(self.slots),
             "duration_ms": duration_ms,
@@ -578,12 +579,14 @@ class CoordinatorQaMixin:
             "layout_audit": audit,
         }
         findings["reproducer_code"] = build_chaos_reproducer(url or resolved.cdp_url, findings)
+        verdict_obj = opt_dict(findings["jev_verdict"])
+        verdict_val = verdict_obj.get("verdict") if verdict_obj else None
         self.tracer.record(
             "qa_chaos_swarm",
             {
                 "error_count": findings["error_count"],
                 "overlap_count": audit.get("overlap_count", 0),
-                "verdict": (findings["jev_verdict"] or {}).get("verdict"),
+                "verdict": verdict_val,
             },
         )
         self.event_bus.publish(
@@ -591,18 +594,18 @@ class CoordinatorQaMixin:
             {
                 "error_count": findings["error_count"],
                 "overlap_count": audit.get("overlap_count", 0),
-                "verdict": (findings["jev_verdict"] or {}).get("verdict"),
+                "verdict": verdict_val,
             },
         )
         return findings
 
     async def swarm_matrix(
         self,
-        realities: list[dict[str, Any]],
-        actions: list[dict[str, Any]] | None = None,
+        realities: list[dict[str, object]],
+        actions: list[dict[str, object]] | None = None,
         target: TargetWindow | None = None,
         capture_ssim: bool = True,
-    ) -> dict[str, Any]:
+    ) -> dict[str, object]:
         """Run the same flow across parallel realities (viewports/themes/URLs) and diff divergences."""
         if not realities:
             raise ValueError("swarm_matrix requires at least one reality definition")
@@ -610,14 +613,14 @@ class CoordinatorQaMixin:
 
         resolved = self._resolve_target(target)
         cdp = self._active_cdp(target=resolved)
-        per_reality: list[dict[str, Any]] = []
+        per_reality: list[dict[str, object]] = []
         base_frame: tuple[bytes, int, int] | None = None
 
         for idx, real in enumerate(realities):
             t0 = time.monotonic()
             label = str(real.get("label") or f"reality-{idx + 1}")
-            width = int(real.get("width", 1440))
-            height = int(real.get("height", 900))
+            width = as_int(real.get("width", 1440))
+            height = as_int(real.get("height", 900))
             mobile = bool(real.get("mobile", width < 640))
             color_scheme = real.get("color_scheme")
             url = real.get("url")
@@ -655,17 +658,17 @@ class CoordinatorQaMixin:
                     ok = False
             else:
                 # Deterministic dry-run/mock mode honoring optional injected test expectations
-                layout_overlaps = int(real.get("simulated_overlaps", 0) or 0)
-                a11y_issues = int(real.get("simulated_a11y_issues", 0) or 0)
-                net_errs = int(real.get("simulated_network_errors", 0) or 0)
-                con_errs = int(real.get("simulated_console_errors", 0) or 0)
+                layout_overlaps = as_int(real.get("simulated_overlaps", 0) or 0)
+                a11y_issues = as_int(real.get("simulated_a11y_issues", 0) or 0)
+                net_errs = as_int(real.get("simulated_network_errors", 0) or 0)
+                con_errs = as_int(real.get("simulated_console_errors", 0) or 0)
                 ok = bool(real.get("simulated_ok", True))
                 if real.get("simulated_text") is not None:
                     extract_hash = hashlib.sha256(str(real["simulated_text"]).encode("utf-8")).hexdigest()[:12]
                 if capture_ssim and real.get("simulated_image_b64"):
                     frame_data = load_image_rgb(b64_png=str(real["simulated_image_b64"]))
 
-            entry: dict[str, Any] = {
+            entry: dict[str, object] = {
                 "label": label,
                 "url": str(url or resolved.cdp_url or "mock://local"),
                 "viewport": f"{width}x{height}",
@@ -686,8 +689,8 @@ class CoordinatorQaMixin:
                     entry["dhash_dist"] = 0
                 elif base_frame is not None and (base_frame[1], base_frame[2]) == (frame_data[1], frame_data[2]):
                     sres = native_ssim_diff(base_frame[0], frame_data[0], frame_data[1], frame_data[2])
-                    entry["ssim"] = round(float(sres["ssim"]), 4)
-                    entry["dhash_dist"] = int(sres.get("dhash_dist", 0))
+                    entry["ssim"] = round(as_float(sres["ssim"]), 4)
+                    entry["dhash_dist"] = as_int(sres.get("dhash_dist", 0))
                     entry["changed_bbox"] = sres.get("changed_bbox")
                     entry["ssim_engine"] = sres.get("engine")
 
@@ -724,12 +727,12 @@ class CoordinatorQaMixin:
         self,
         action: str = "list",
         name: str | None = None,
-        steps: list[dict[str, Any]] | None = None,
-        params: dict[str, Any] | None = None,
+        steps: list[dict[str, object]] | None = None,
+        params: dict[str, object] | None = None,
         description: str = "",
         fallback_to_jev: bool = True,
         target: TargetWindow | None = None,
-    ) -> dict[str, Any]:
+    ) -> dict[str, object]:
         """Save, list, load, delete, or run persistent parameterized JSON swarm playbooks."""
         if action == "list":
             items = self.playbooks.list_playbooks()
@@ -777,7 +780,7 @@ class CoordinatorQaMixin:
             f"Unsupported playbook_manage action: {action!r} (expected save|list|load|run|delete)"
         )
 
-    def mission_control_status(self) -> dict[str, Any]:
+    def mission_control_status(self) -> dict[str, object]:
         """Return live Swarmsight telemetry summary."""
         return {
             "sse_subscribers": self.event_bus.subscriber_count,
@@ -793,9 +796,9 @@ class CoordinatorQaMixin:
     async def trace_compile_playbook(
         self,
         name: str,
-        events: list[dict[str, Any]] | None = None,
+        events: list[dict[str, object]] | None = None,
         parameterize: bool = True,
-    ) -> dict[str, Any]:
+    ) -> dict[str, object]:
         src_events = list(events) if events is not None else list(self.tracer.events)
         compiled = compile_trace_to_playbook(
             src_events,
@@ -814,10 +817,10 @@ class CoordinatorQaMixin:
         self,
         action: str = "draw",
         title: str | None = None,
-        nodes: list[dict[str, Any]] | None = None,
-        edges: list[dict[str, Any]] | None = None,
-        callouts: list[dict[str, Any]] | None = None,
-    ) -> dict[str, Any]:
+        nodes: list[dict[str, object]] | None = None,
+        edges: list[dict[str, object]] | None = None,
+        callouts: list[dict[str, object]] | None = None,
+    ) -> dict[str, object]:
         """Draw, read, or clear a live architecture/thinking diagram on the AI Blackboard."""
         if action == "get":
             return self.sketch_board.snapshot()
@@ -843,10 +846,10 @@ class CoordinatorQaMixin:
     def ghost_compare(
         self,
         baseline_name: str,
-        current_events: list[dict[str, Any]] | None = None,
+        current_events: list[dict[str, object]] | None = None,
         tolerance_px: float = 24.0,
         tolerance_ms: float = 50.0,
-    ) -> dict[str, Any]:
+    ) -> dict[str, object]:
         """Diff a compiled baseline reflex against live trace events for drift/regressions."""
         reflex = self.reflexes.get(baseline_name)
         if reflex is None:
@@ -873,7 +876,7 @@ class CoordinatorQaMixin:
         include_lcp_breakdown: bool = False,
         include_network_waterfall: bool = False,
         include_findings: bool = False,
-    ) -> dict[str, Any]:
+    ) -> dict[str, object]:
         """Measure parallel multi-tab Core Web Vitals and runtime perf metrics via CDP."""
         resolved = self._resolve_target(target)
         targets: list[tuple[str, Any]] = []
@@ -903,7 +906,7 @@ class CoordinatorQaMixin:
                 targets.append(("default", self.cdp_backend))
 
         if not targets:
-            summary: dict[str, Any] = {
+            summary: dict[str, object] = {
                 "max_lcp_ms": 0.0,
                 "max_cls": 0.0,
                 "total_long_tasks": 0,
@@ -911,7 +914,7 @@ class CoordinatorQaMixin:
                 "total_js_heap_mb": 0.0,
                 "grade": "A",
             }
-            out: dict[str, Any] = {
+            out: dict[str, object] = {
                 "ok": True,
                 "cdp_attached": False,
                 "tab_count": 0,
@@ -982,13 +985,13 @@ class CoordinatorQaMixin:
                 return "needs-improvement"
             return "poor"
 
-        async def _audit_one(label: str, cdp: Any) -> dict[str, Any]:
+        async def _audit_one(label: str, cdp: Any) -> dict[str, object]:
             resp = await cdp.send("Runtime.evaluate", {"expression": js_expr, "returnByValue": True})
             raw = ((resp or {}).get("result") or {}).get("value")
             data = raw if isinstance(raw, dict) else {}
             lcp_ms = float(data.get("lcp_ms") or 0.0)
             cls_val = float(data.get("cls") or 0.0)
-            tab: dict[str, Any] = {
+            tab: dict[str, object] = {
                 "cursor_id": label,
                 "url": str(data.get("url") or ""),
                 "title": str(data.get("title") or ""),
@@ -1033,11 +1036,11 @@ class CoordinatorQaMixin:
             return tab
 
         tabs = list(await asyncio.gather(*(_audit_one(lbl, cdp) for lbl, cdp in targets)))
-        max_lcp = round(max((t["lcp_ms"] for t in tabs), default=0.0), 2)
-        max_cls = round(max((t["cls"] for t in tabs), default=0.0), 4)
-        total_long_tasks = sum(int(t["long_task_count"]) for t in tabs)
-        max_dom_nodes = max((int(t["dom_node_count"]) for t in tabs), default=0)
-        total_js_heap = round(sum(float(t["js_heap_used_mb"]) for t in tabs), 2)
+        max_lcp = round(max((as_float(t["lcp_ms"]) for t in tabs), default=0.0), 2)
+        max_cls = round(max((as_float(t["cls"]) for t in tabs), default=0.0), 4)
+        total_long_tasks = sum(as_int(t["long_task_count"]) for t in tabs)
+        max_dom_nodes = max((as_int(t["dom_node_count"]) for t in tabs), default=0)
+        total_js_heap = round(sum(as_float(t["js_heap_used_mb"]) for t in tabs), 2)
 
         if max_lcp <= 2500.0 and max_cls <= 0.1 and total_long_tasks <= 3:
             grade = "A"
@@ -1075,13 +1078,15 @@ class CoordinatorQaMixin:
                 if include_findings and tabs:
                     tabs[0]["findings"] = build_diagnostic_findings(
                         tabs[0],
-                        css_info=tabs[0].get("css_cascade"),
-                        lcp_cls=tabs[0].get("cwv_breakdown"),
-                        waterfall=tabs[0].get("network_waterfall"),
+                        css_info=opt_dict(tabs[0].get("css_cascade")),
+                        lcp_cls=opt_dict(tabs[0].get("cwv_breakdown")),
+                        waterfall=opt_dict(tabs[0].get("network_waterfall")),
                         heap=heap_res,
                     )
         if include_findings:
-            all_findings = [f for t in tabs for f in (t.get("findings") or [])]
+            all_findings = [
+                f for t in tabs if isinstance((fs := t.get("findings")), list) for f in fs if isinstance(f, dict)
+            ]
             summary["total_findings"] = len(all_findings)
             summary["critical_findings"] = sum(1 for f in all_findings if f.get("severity") == "critical")
         self.tracer.record(
