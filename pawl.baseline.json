@@ -1,6 +1,6 @@
 {
   "pawl_baseline": 1,
-  "updated": "2026-12-25",
+  "updated": "2026-12-26",
   "suites": {
     "overlay-browser-e2e": {
       "failures": 0,
@@ -24,7 +24,7 @@
     "python-unit": {
       "failures": 0,
       "failing_ids": [],
-      "collected": 611,
+      "collected": 617,
       "identity": "ids",
       "confirmed_orders": 2,
       "collected_ids": [
@@ -357,6 +357,12 @@
         "tests/test_multitouch_and_mpx.py::test_linux_mpx_allocate_list_and_cleanup",
         "tests/test_multitouch_and_mpx.py::test_linux_uinput_mt_protocol_b_frames",
         "tests/test_multitouch_and_mpx.py::test_windows_synthetic_touch_frame_struct_layout",
+        "tests/test_nematic_settles.py::test_coincident_points_spread_to_min_spread_and_stop[False]",
+        "tests/test_nematic_settles.py::test_coincident_points_spread_to_min_spread_and_stop[True]",
+        "tests/test_nematic_settles.py::test_plan_stays_inside_the_page_and_the_lease",
+        "tests/test_nematic_settles.py::test_repeated_applied_plans_keep_the_swarm_in_place",
+        "tests/test_nematic_settles.py::test_repeated_steps_widen_the_short_axis_and_stop[False]",
+        "tests/test_nematic_settles.py::test_repeated_steps_widen_the_short_axis_and_stop[True]",
         "tests/test_noca_lite_backend.py::test_adopts_final_successor_state_and_inline_png",
         "tests/test_noca_lite_backend.py::test_batch_actions_chunking_and_homogeneous_validation",
         "tests/test_noca_lite_backend.py::test_cli_harness_and_capabilities_integration",

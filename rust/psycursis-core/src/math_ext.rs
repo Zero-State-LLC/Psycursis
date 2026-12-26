@@ -478,6 +478,8 @@ fn nematic_energy_centered(zx: &[f64], zy: &[f64], gamma_n: f64, c_target: f64) 
 /// Convex nematic dispersion and double-angle heading alignment step.
 /// Keeps centroid strictly invariant and uses backtracking line search so the
 /// convex Gram-matrix nematic energy never increases.
+/// Widens the short axis until it matches the long one; the long axis itself only
+/// grows while it is below `strength` (RMS), so repeated steps settle.
 /// Returns `(updated_positions, updated_headings, final_energy)`.
 pub fn nematic_dispersion_step(
     positions: &[(f64, f64)],
@@ -545,17 +547,21 @@ pub fn nematic_dispersion_step(
     }
 
     let gamma_n = 1.0_f64;
-    let r_rms = (tr_init / n_f).sqrt();
-    let spread = if s > 0.0 {
-        r_rms.max(s)
-    } else {
-        r_rms.max(1e-6)
-    };
-    let s2 = spread * spread;
+    let (mut g00, mut g11, mut g01) = (0.0_f64, 0.0_f64, 0.0_f64);
+    for i in 0..n {
+        g00 += zx[i] * zx[i];
+        g11 += zy[i] * zy[i];
+        g01 += zx[i] * zy[i];
+    }
+    // Aim both axes at the current long axis. Aiming at the total spread instead would
+    // move the target outwards on every step and push the swarm away without limit.
+    let long_axis = 0.5 * (g00 + g11 + (g00 - g11).hypot(2.0 * g01));
+    let floor = s.max(1e-6);
+    let s2 = (long_axis / n_f).max(floor * floor);
     let c_target = (n_f / gamma_n) * s2;
 
-    if tr_init < COHERENCE_EPS && s2 > 0.0 {
-        let seed_r = spread * 1e-3;
+    if tr_init < COHERENCE_EPS {
+        let seed_r = s2.sqrt() * 1e-3;
         for i in 0..n {
             let ang = (i as f64) * GOLDEN_ANGLE;
             zx[i] = ang.cos() * seed_r;

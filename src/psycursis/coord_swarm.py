@@ -19,7 +19,7 @@ from .conformal_observability import (
 )
 from .jev import build_legal_action_table
 from .models import CursorSlot, RegionBounds, TargetWindow
-from .native_bridge import evaluate_swarm_coherence, nematic_dispersion_step
+from .native_bridge import evaluate_swarm_coherence
 from .parcel_sightlines import (
     ClearanceTier,
     MitosisShard,
@@ -410,25 +410,17 @@ class CoordinatorSwarmMixin:
             if alert:
                 self.interference_mode = InterferenceMode.SPATIAL.value
                 if coherence_dispersion and len(results) >= 2:
-                    positions = [
-                        (float(self.slots[str(r["cursor_id"])].x), float(self.slots[str(r["cursor_id"])].y))
-                        for r in results
-                    ]
                     headings = [math.atan2(vy, vx) for vx, vy in ordered_vels]
-                    disp = nematic_dispersion_step(positions, headings, strength=1.0, dt=0.1)
+                    disp_slots = [self.slots[str(r["cursor_id"])] for r in results]
+                    path, _, disp_energy, disp_backend = await self._disperse_cursors(disp_slots, headings, resolved)
                     disp_positions: list[dict[str, object]] = []
-                    disp_pos_raw = disp["positions"]
-                    disp_pos_list = disp_pos_raw if isinstance(disp_pos_raw, list) else []
-                    for r, pt in zip(results, disp_pos_list, strict=False):
-                        nx, ny = (float(pt[0]), float(pt[1]))
-                        slot_obj = self.slots[str(r["cursor_id"])]
+                    for slot_obj, (nx, ny) in zip(disp_slots, path[-1], strict=True):
                         slot_obj.x = nx
                         slot_obj.y = ny
-                        disp_positions.append({"cursor_id": r["cursor_id"], "x": nx, "y": ny})
-                    disp_energy = as_float(disp["energy"])
+                        disp_positions.append({"cursor_id": slot_obj.cursor_id, "x": nx, "y": ny})
                     dispersion_info = {
                         "dispersion_applied": True,
-                        "backend": str(disp["backend"]),
+                        "backend": disp_backend,
                         "energy": disp_energy,
                         "positions": disp_positions,
                     }
@@ -442,7 +434,7 @@ class CoordinatorSwarmMixin:
                             "order_param": float(order_param),
                             "coherence_pr": float(coherence_pr),
                             "energy": disp_energy,
-                            "backend": str(disp["backend"]),
+                            "backend": disp_backend,
                         },
                     )
             elif all(r["status"] != "escalated" for r in results):

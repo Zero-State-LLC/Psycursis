@@ -16,6 +16,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - **Matt Pocock setup & verification:** Added `GLOSSARY.md`, `CODING_STANDARDS.md`, `docs/adr/0001..0005-*.md`, `docs/specs/01..06-*.md`, `.claude/hooks/block-dangerous-git.sh` + `.claude/settings.json`, and `.githooks/pre-commit`. Tightened Pawl baseline (`python-unit: 548 → 611`, `rust-core: 23 → 30`, `ast_any_count: 181 → 180`).
 
 ### Fixed
+- **Nematic dispersion no longer pushes cursors away without limit:** `swarm_physics_plan(mode="nematic", apply=True)` aimed at a bigger spread on every step, so 12 cursors in a 300 px ring were 1.4 million px away after 12 calls, and `energy` grew with them. `swarm_step(coherence_dispersion=True)` used the same step.
+  - The swarm's short axis now widens until it matches the long one, and then it stops (`nematic_dispersion_step`, Rust and Python).
+  - A tight cluster spreads to about `repulsion_radius` between cursors.
+  - Positions stay inside the page and each cursor's lease. Without a page the window size is unknown, so only the top and left edges are kept.
+  - Added 6 tests in `tests/test_nematic_settles.py`.
 - **The live picture on `/watch` stays smooth on a busy computer:** With other programs using 12 of 32 processor cores and 12 cursors moving, the console showed about 17 pictures a second. Now it shows about 24. On a quiet computer it still shows about 28.
   - The console decodes pictures off the main thread and asks for the next one at once.
   - A page that stands still is no longer photographed several times a second. The console adds `unchanged=204` to `GET /stream/<cursor_id>?after=<n>`, which then answers `204` when the page has not changed. Requests without it work as before.

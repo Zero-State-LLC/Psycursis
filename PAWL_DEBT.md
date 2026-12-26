@@ -100,3 +100,8 @@ file. A human reviews every entry marked LOOSENED.
 - tightened python-unit: collected 548 -> 611
 - tightened rust-core: collected 23 -> 30
 - tightened ast_any_count: 181 -> 180
+
+## 2026-12-26 06:06 PST: update (tightened)
+
+- Reason: Add 6 nematic settling tests
+- tightened python-unit: collected 611 -> 617
