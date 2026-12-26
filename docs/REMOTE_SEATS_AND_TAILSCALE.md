@@ -82,3 +82,13 @@ Safety rules enforced by `is_tailscale_host(...)`:
 - `trust_tailscale_wireguard=True` permits plaintext `http://` Bearer tokens **only** for Tailscale WireGuard IPv4 (`100.64.0.0/10`) and IPv6 (`fd7a:115c:a1e0::/48`).
 - Plaintext `http://` to `*.ts.net` MagicDNS names, RFC 1918 LAN IPs, `100.63.x.y`/`100.128.x.y`, or public hosts remains **rejected**.
 - For Blood Edition (`Psycursis-blood`), `psy_domain.is_tailscale_host` and `psy_net.check_host_allowed_with_origins` provide the same `tailscale serve` + `allowed_origins` guard while keeping `std.sys.Net` TLS tracking under [Psycursis-blood#8](https://github.com/Zero-State-LLC/Psycursis-blood/issues/8).
+
+## 4. Testing Real `/dev/kvm` Without Local KVM Hardware
+
+Standard GitHub-hosted `ubuntu-latest` runners expose `/dev/kvm`. Trigger the manual-only smoke workflow (zero PR CI overhead) to verify live Firecracker boot/snapshot/load, Cloud Hypervisor API ping, and `bwrap-overlay` Seat lifecycle:
+
+```bash
+gh workflow run kvm-smoke.yml -R Zero-State-LLC/Psycursis
+```
+
+See [`.github/workflows/kvm-smoke.yml`](../.github/workflows/kvm-smoke.yml) and [`scripts/verify_kvm_smoke.py`](../scripts/verify_kvm_smoke.py).
