@@ -6,18 +6,17 @@ import asyncio
 import json
 import sys
 from collections.abc import Awaitable, Callable
-from typing import Any
 
 from ._version import __version__
 from .mcp_catalog import _PROMPT_DEFINITIONS, _RESOURCE_DEFINITIONS, _SUPPORTED_PROTOCOLS, _render_prompt
 from .mcp_schemas import validate_tool_arguments
 
 
-def rpc_ok(req_id: Any, result: dict[str, object]) -> dict[str, object]:
+def rpc_ok(req_id: object, result: dict[str, object]) -> dict[str, object]:
     return {"jsonrpc": "2.0", "id": req_id, "result": result}
 
 
-def rpc_err(req_id: Any, code: int, message: str) -> dict[str, object]:
+def rpc_err(req_id: object, code: int, message: str) -> dict[str, object]:
     return {"jsonrpc": "2.0", "id": req_id, "error": {"code": code, "message": message}}
 
 
@@ -25,8 +24,8 @@ def split_off_pictures(payload: dict[str, object]) -> tuple[dict[str, object], l
     """Take desktop pictures out of a result, so that a model gets to see them instead of their base64 text."""
     images: list[dict[str, object]] = []
 
-    def without(part: Any) -> Any:
-        shot = part.get("screenshot") if isinstance(part, dict) else None
+    def without(part: dict[str, object]) -> dict[str, object]:
+        shot = part.get("screenshot")
         if not isinstance(shot, dict) or not isinstance(shot.get("data_base64"), str) or shot.get("format") != "png":
             return part
         images.append({"type": "image", "data": shot["data_base64"], "mimeType": "image/png"})
@@ -34,12 +33,16 @@ def split_off_pictures(payload: dict[str, object]) -> tuple[dict[str, object], l
         return {**part, "screenshot": {**rest, "sent_as": f"image {len(images)} of this result"}}
 
     slim = without(payload)
-    if isinstance(slim.get("results"), list):
-        slim = {**slim, "results": [without(part) for part in slim["results"]]}
+    raw_results = slim.get("results")
+    if isinstance(raw_results, list):
+        slim = {
+            **slim,
+            "results": [without(part) if isinstance(part, dict) else part for part in raw_results],
+        }
     return slim, images
 
 
-def format_tool_response(req_id: Any, payload: dict[str, object], *, is_error: bool) -> dict[str, object]:
+def format_tool_response(req_id: object, payload: dict[str, object], *, is_error: bool) -> dict[str, object]:
     payload, images = split_off_pictures(payload)
     return rpc_ok(
         req_id,

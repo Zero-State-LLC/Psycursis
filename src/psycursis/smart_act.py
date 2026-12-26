@@ -14,7 +14,6 @@ import re
 import time
 import urllib.parse
 from dataclasses import asdict, dataclass
-from typing import Any
 
 from ._types import as_float, as_list
 from .action_cache import ActionCache
@@ -523,7 +522,7 @@ def _origin_from_url(url: str | None) -> str:
     return "default"
 
 
-async def _optional_discover_webmcp(cdp: Any) -> list[dict[str, object]]:
+async def _optional_discover_webmcp(cdp: object) -> list[dict[str, object]]:
     if cdp is None:
         return []
     try:
@@ -544,7 +543,7 @@ async def _optional_discover_webmcp(cdp: Any) -> list[dict[str, object]]:
 
 
 async def execute_smart_act(
-    coord: Any,
+    coord: object,
     cursor_id: str | None,
     intent: str,
     *,
@@ -593,10 +592,11 @@ async def execute_smart_act(
         if isinstance(slots, dict) and slots:
             cid = next(iter(slots.keys()))
 
-    slot: Any = None
-    cdp: Any = None
-    if hasattr(coord, "_require_cdp"):
-        slot, cdp = coord._require_cdp(cid)
+    slot: object = None
+    cdp: object = None
+    req_cdp = getattr(coord, "_require_cdp", None)
+    if callable(req_cdp):
+        slot, cdp = req_cdp(cid)
 
     before_png: bytes | None = None
     if verify_visual and cdp is not None and hasattr(cdp, "screenshot"):
@@ -752,7 +752,9 @@ async def execute_smart_act(
         typed_val = parsed.value
 
         async def _do_type() -> dict[str, object]:
-            return await coord.type_text(cursor_id=cid, text=typed_val, ref=ref, x=wx, y=wy)
+            type_fn = getattr(coord, "type_text")
+            res: dict[str, object] = await type_fn(cursor_id=cid, text=typed_val, ref=ref, x=wx, y=wy)
+            return res
 
         if expect is not None and hasattr(coord, "act_and_check"):
             action_result = await coord.act_and_check(
@@ -781,7 +783,9 @@ async def execute_smart_act(
     else:
 
         async def _do_click() -> dict[str, object]:
-            return await coord.click(cursor_id=cid, x=wx, y=wy, ref=ref)
+            click_fn = getattr(coord, "click")
+            res: dict[str, object] = await click_fn(cursor_id=cid, x=wx, y=wy, ref=ref)
+            return res
 
         if expect is not None and hasattr(coord, "act_and_check"):
             action_result = await coord.act_and_check(

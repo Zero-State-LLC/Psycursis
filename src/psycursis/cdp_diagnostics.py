@@ -5,7 +5,7 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
-from typing import Any
+from typing import Protocol
 
 logger = logging.getLogger(__name__)
 
@@ -27,49 +27,64 @@ _COMPUTED_STYLE_PROPS: tuple[str, ...] = (
 _SEVERITY_ORDER: dict[str, int] = {"critical": 0, "warn": 1, "info": 2}
 
 
-def _safe_float(value: Any, default: float = 0.0) -> float:
+class _CdpSender(Protocol):
+    async def send(
+        self, method: str, params: dict[str, object] | None = None
+    ) -> dict[str, object]: ...
+
+
+def _safe_float(value: object, default: float = 0.0) -> float:
+    if not isinstance(value, (int, float, str, bytes, bytearray)):
+        return default
     try:
         return float(value)
     except (TypeError, ValueError):
         return default
 
 
-def _safe_int(value: Any, default: int = 0) -> int:
+def _safe_int(value: object, default: int = 0) -> int:
+    if not isinstance(value, (int, float, str, bytes, bytearray)):
+        return default
     try:
         return int(value)
     except (TypeError, ValueError):
         return default
 
 
-def _as_dict(value: Any) -> dict[str, object]:
+def _as_dict(value: object) -> dict[str, object]:
     return value if isinstance(value, dict) else {}
 
 
-def _as_list(value: Any) -> list[object]:
+def _as_list(value: object) -> list[object]:
     return value if isinstance(value, list) else []
 
 
-def _metrics_dict(resp: Any) -> dict[str, float]:
+def _metrics_dict(resp: object) -> dict[str, float]:
     items = resp.get("metrics") if isinstance(resp, dict) else None
     if not isinstance(items, list):
         return {}
     out: dict[str, float] = {}
     for entry in items:
         if isinstance(entry, dict) and entry.get("name") is not None:
+            raw_val = entry.get("value") or 0.0
+            if not isinstance(raw_val, (int, float, str, bytes, bytearray)):
+                continue
             try:
-                out[str(entry["name"])] = float(entry.get("value") or 0.0)
+                out[str(entry["name"])] = float(raw_val)
             except (TypeError, ValueError) as exc:
                 logger.debug("Skipping invalid CDP metric %r: %s", entry.get("name"), exc)
                 continue
     return out
 
 
-def _eval_value(resp: Any) -> tuple[Any, str | None]:
+def _eval_value(resp: object) -> tuple[object, str | None]:
     if not isinstance(resp, dict):
         return None, "empty_response"
     exc = resp.get("exceptionDetails")
     if isinstance(exc, dict):
-        text = str(exc.get("text") or exc.get("exception", {}).get("description") or "js_exception")
+        exc_obj = exc.get("exception")
+        exc_desc = exc_obj.get("description") if isinstance(exc_obj, dict) else None
+        text = str(exc.get("text") or exc_desc or "js_exception")
         return None, text
     result = resp.get("result")
     if not isinstance(result, dict):
@@ -77,7 +92,7 @@ def _eval_value(resp: Any) -> tuple[Any, str | None]:
     return result.get("value"), None
 
 
-def _extract_css_props(style_obj: Any) -> dict[str, str]:
+def _extract_css_props(style_obj: object) -> dict[str, str]:
     props: dict[str, str] = {}
     if not isinstance(style_obj, dict):
         return props
@@ -97,7 +112,7 @@ def _extract_css_props(style_obj: Any) -> dict[str, str]:
     return props
 
 
-def _extract_cdp_matched_rules(resp: Any, *, max_rules: int = 40) -> list[dict[str, object]]:
+def _extract_cdp_matched_rules(resp: object, *, max_rules: int = 40) -> list[dict[str, object]]:
     rules: list[dict[str, object]] = []
     if not isinstance(resp, dict):
         return rules
@@ -126,7 +141,7 @@ def _extract_cdp_matched_rules(resp: Any, *, max_rules: int = 40) -> list[dict[s
     return rules
 
 
-async def capture_cdp_heap(cdp: Any, *, collect_gc: bool = False) -> dict[str, object]:
+async def capture_cdp_heap(cdp: _CdpSender, *, collect_gc: bool = False) -> dict[str, object]:
     """Inspect JS heap, DOM node count, event listeners, and documents via CDP."""
     if collect_gc:
         try:
@@ -144,8 +159,8 @@ async def capture_cdp_heap(cdp: Any, *, collect_gc: bool = False) -> dict[str, o
     if heap_used_b <= 0.0:
         try:
             hu = await cdp.send("Runtime.getHeapUsage", {})
-            heap_used_b = float(hu.get("usedSize") or 0.0)
-            heap_total_b = float(hu.get("totalSize") or 0.0)
+            heap_used_b = _safe_float(hu.get("usedSize"), 0.0)
+            heap_total_b = _safe_float(hu.get("totalSize"), 0.0)
         except (OSError, TimeoutError, RuntimeError, ValueError, TypeError, AttributeError) as exc:
             logger.debug("Runtime.getHeapUsage failed: %s", exc)
     dom_nodes = int(metrics.get("Nodes", 0))
@@ -165,7 +180,7 @@ async def capture_cdp_heap(cdp: Any, *, collect_gc: bool = False) -> dict[str, o
     }
 
 
-async def capture_cdp_trace(cdp: Any, *, duration_ms: int = 1200) -> dict[str, object]:
+async def capture_cdp_trace(cdp: _CdpSender, *, duration_ms: int = 1200) -> dict[str, object]:
     """Capture a short CDP Performance trace + metric delta (falls back cleanly when unsupported)."""
     dur = max(100, min(8000, int(duration_ms)))
     tracing_ok = False
@@ -223,7 +238,7 @@ async def capture_cdp_trace(cdp: Any, *, duration_ms: int = 1200) -> dict[str, o
     }
 
 
-async def inspect_css_cascade(cdp: Any, selector: str) -> dict[str, object]:
+async def inspect_css_cascade(cdp: _CdpSender, selector: str) -> dict[str, object]:
     """Inspect computed styles, bounding rect, hit-test occlusion, and matched CSS rules for a selector."""
     sel_js = json.dumps(selector)
     props_js = json.dumps(list(_COMPUTED_STYLE_PROPS))
@@ -328,10 +343,10 @@ async def inspect_css_cascade(cdp: Any, selector: str) -> dict[str, object]:
         await cdp.send("CSS.enable", {})
         doc = await cdp.send("DOM.getDocument", {"depth": 1})
         root = doc.get("root") if isinstance(doc, dict) else None
-        root_id = int(root.get("nodeId") or 0) if isinstance(root, dict) else 0
+        root_id = _safe_int(root.get("nodeId")) if isinstance(root, dict) else 0
         if root_id > 0:
             q_resp = await cdp.send("DOM.querySelector", {"nodeId": root_id, "selector": selector})
-            node_id = int((q_resp or {}).get("nodeId") or 0) if isinstance(q_resp, dict) else 0
+            node_id = _safe_int((q_resp or {}).get("nodeId")) if isinstance(q_resp, dict) else 0
             if node_id > 0:
                 css_resp = await cdp.send("CSS.getMatchedStylesForNode", {"nodeId": node_id})
                 matched_rules = _extract_cdp_matched_rules(css_resp)
@@ -419,7 +434,7 @@ async def inspect_css_cascade(cdp: Any, selector: str) -> dict[str, object]:
     }
 
 
-async def analyze_lcp_and_cls(cdp: Any) -> dict[str, object]:
+async def analyze_lcp_and_cls(cdp: _CdpSender) -> dict[str, object]:
     """Collect LCP, CLS (with top shifted sources), long-task blocking time, and paint timings."""
     empty_result: dict[str, object] = {
         "ok": False,
@@ -524,7 +539,7 @@ async def analyze_lcp_and_cls(cdp: Any) -> dict[str, object]:
                 {
                     "value": round(_safe_float(s.get("value")), 4),
                     "start_time_ms": round(_safe_float(s.get("start_time_ms")), 2),
-                    "sources": [str(src) for src in (s.get("sources") or []) if src],
+                    "sources": [str(src) for src in _as_list(s.get("sources")) if src],
                 }
             )
     return {

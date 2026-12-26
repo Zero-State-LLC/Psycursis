@@ -23,7 +23,7 @@
 
 It works across Chrome, Edge, Chromium, Electron, and native desktop apps on Linux, macOS, and Windows. Every action can verify its own result, risky actions can be blocked before they run, and an optional Rust engine (`abi=800`) accelerates vision diffs and cursor physics.
 
-**Official MCP Registry:** `io.github.Zero-State-LLC/psycursis` (`server.json`) · **Blood Edition (`v9.0.0`):** [`Zero-State-LLC/Psycursis-blood`](https://github.com/Zero-State-LLC/Psycursis-blood) (single pure-Blood native binary, 0 runtime deps, 10/10 verified gates)
+**Official MCP Registry:** `io.github.Zero-State-LLC/psycursis` (`server.json`) · **Blood Edition (`v9.2.4`):** [`Zero-State-LLC/Psycursis-blood`](https://github.com/Zero-State-LLC/Psycursis-blood) (single pure-Blood native binary, `3.81 MiB` `-O3`, 0 runtime deps, `181/181` release tests, `g1..g9` green)
 
 [For Humans](#for-humans) · [Install](#install) · [For AI Agents](#for-ai-agents) · [Features](#features) · [Benchmarks](#benchmarks) · [Docs](#documentation)
 
@@ -121,6 +121,11 @@ psycursis do status
 psycursis do snap -i -c
 psycursis do act "click Approve Release" --verify-visual
 psycursis do webmcp list
+# ADR-0007 Sovereign Visual Reflex CLI (data-only {{var}} interpolation)
+psycursis --tool-profile reflex --mode governed do run "click 'Next'" "wait 1200 | expect Done"
+psycursis do eval "result = 6 * 7"
+psycursis do goal "confirm checkout total"
+psycursis do conformance
 psycursis do stop
 ```
 
@@ -153,6 +158,8 @@ This section is written for agents and tool integrators. Every detail matches th
 | `browser` | **35** | `core` + multi-tab & multi-window CDP, isolated persona contexts, uploads/downloads, wire mocks, self-healing locators. |
 | `qa` | **47** | `browser` + race tests, chaos swarm, layout/WCAG A11y/`cdp_perf_audit`, fault proxy, checkpoints, traces, SSIM diffs. |
 | `full` | **75** | Default. Adds wormhole relay, multi-machine fleets, Jev loops, DAG planner, memory, Rust Boids/vision, watchers. |
+
+Two opt-in lean projections filter the same **75** tools without altering the 4 pinned `TOOL_PROFILES` keys: `cua` (**12** tools, `CUA_PROFILE_TOOLS`) and `reflex` (**5** tools, `REFLEX_PROFILE_TOOLS`: `window_state`, `cursor_batch`, `swarm_command`, `policy_set`, `trace_control`).
 
 Every tool emits MCP `annotations` (`readOnlyHint`, `destructiveHint`, `idempotentHint`, `openWorldHint`).
 
@@ -342,6 +349,16 @@ Recorded live on **NVIDIA GeForce RTX 5060 Ti** (`Edge 159`, `Direct3D11`, `1920
 | **v2 Demo 3 — Singularity 64 + Pawl + 3D Cinema** | `64` cursors · `signals_seen: 5` · `idle_raf_delta: 0` · **`0 px`** leak | **`6.3 ms`** p95 · `2.703 ms` GPU | Tier `3 → 3` (6/6 WebGL2 FX), Pawl cage → emerald pass, 3D orbit |
 | **v4 Moat Widener (`v8.6.0`)** | `2` WebMCP tools · `smart_act` ok + policy block · `occluded=true` caught · `3`-view Swarmsight console (`/watch`) | `30.0 fps` CFR · **`0`** console errs | Midnight-indigo/cyan/violet `2D Map` + `3D Strata` neural beams |
 
+### What's New — Sovereign Visual Reflex Engine & Universal Capture (`ADR-0007` / Spec 07, Unreleased)
+
+Additive vendor-neutral visual reflex layer keeping **exact `75` MCP tools**, the **4 pinned `TOOL_PROFILES` keys**, **zero runtime Python deps**, and **zero external Rust crates (`abi=800`)**:
+
+- **Lean `reflex` profile & CLI:** `--tool-profile reflex` (5-tool projection via `REFLEX_PROFILE_TOOLS` leaving `75` tools and the 4 pinned profiles unchanged), `--mode fast | governed` (fast skips interactive approval pauses only; redaction, fuel/memory bounds, SSRF guards, and loop ring stay enforced), `--grounder auto|llamacpp|onnx_gui_actor|jev`, and `psycursis do run|eval|goal|conformance` (companion Blood binary also exposes `reflex-bench`).
+- **5 Zero-Crate Rust `abi=800` Reflex Kernels & Conformal Grounding:** `psy_tile_dhash_grid`, `psy_loop_ring_check`, `psy_optical_noise_mask`, `psy_roi_verify_stage1`, and `psy_adaptive_path_sample` (`0.0 px` Rust↔Python delta; `3.01×–3.59×` faster across `60/120/144 Hz`), paired with lazy `VisualGrounder` adapters, split-conformal dual-axis gating (`0.00%` absent-target FPR), and Kahn DAG + Relay Bridge bursts (`1–64` cursors).
+- **Sandboxed Cartridges (`Starlark-Core` + `WASM`) & `S1 → S0` Auto-Distillation:** Hermetic fuel-metered `StarlarkVm` and zero-crate `WASM` MVP runtime; repeated verified `S1` bursts auto-compile to `S0` cartridges (**`0.1902 ms`** median / **`0.4304 ms`** p95, `0` model calls, `$0.00`, drift fallback verified).
+- **Swarmsight `/watch` Reflex Observatory:** Additive `AG-UI 1.0` `CUSTOM` (`reflex.*`) overlay gated by `Aperture` `0..3` with `0` unsafe DOM sinks, `0` external CDNs, and `0` forbidden UI labels.
+- **Reproducible Benchmarks:** Run `.venv/bin/python examples/reflex_benchmark.py --markdown` — full Spec 07 results (including Blood `-O3` binary `3,998,704 B` / `3.813 MiB` vs `5 MiB` budget) are recorded in [`docs/BENCHMARKS.md`](./docs/BENCHMARKS.md).
+
 ### What's New — 2027 CUA Platform & Rust-First Native Kernels (`#57`, Unreleased)
 
 Six-pillar upgrade adding headed virtual seats, unified cross-surface control, runtime trust, local-first skill distillation, multiplayer Swarmsight rooms, and Matt Pocock engineering artifacts — with **exact `75` MCP tools**, **zero runtime Python deps**, **zero external Rust crates**, and **`ast_any_count` tightened to `180`**:
@@ -472,10 +489,10 @@ Reproduce with `python examples/overlay_bench.py --compare-old-js <old.js> --rep
 ## Tests
 
 ```bash
-# Python unit, governance & live Chromium E2E suite (611 baselined unit/parity + 9 live overlay E2E)
+# Python unit, governance & live Chromium E2E suite (674 baselined python-unit / 686 total pytest)
 .venv/bin/python -m pytest -v
 
-# Zero-crate Rust native core (abi=800) & overlay compositor tests (30 + 4 passed)
+# Zero-crate Rust native core (abi=800) & overlay compositor tests (45 + 4 passed)
 cargo test --manifest-path rust/psycursis-core/Cargo.toml
 cargo test --manifest-path rust/psycursis-overlay/Cargo.toml
 
@@ -494,6 +511,8 @@ python3 -m venv /tmp/pawl-venv && /tmp/pawl-venv/bin/pip install --quiet pawl-ga
 ## Documentation
 
 - [Domain Glossary (`GLOSSARY.md`)](./GLOSSARY.md)
+- [Architecture Atlas (`docs/ATLAS.md`)](./docs/ATLAS.md)
+- [Measured Benchmarks (`docs/BENCHMARKS.md`)](./docs/BENCHMARKS.md)
 - [Coding Standards & Smell Baseline (`CODING_STANDARDS.md`)](./CODING_STANDARDS.md)
 - [2027 Platform ADRs (`docs/adr/`)](./docs/adr/) · [Feature Specs (`docs/specs/`)](./docs/specs/)
 - [Agent & Contributor Guide (`AGENTS.md`)](./AGENTS.md)

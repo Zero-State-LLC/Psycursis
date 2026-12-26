@@ -19,6 +19,7 @@ from .policy import redact_sensitive_text
 
 _WINDOW_MS = 60_000.0
 _MAX_TRACKED_ACTORS = 4096
+TAINT_UNTRUSTED_VISUAL = "TAINT_UNTRUSTED_VISUAL"
 
 
 class TrustLevel(str, Enum):
@@ -27,6 +28,7 @@ class TrustLevel(str, Enum):
     TRUSTED_LOCAL = "TRUSTED_LOCAL"
     INTERNAL_APP = "INTERNAL_APP"
     UNTRUSTED_WEB = "UNTRUSTED_WEB"
+    UNTRUSTED_VISUAL = "UNTRUSTED_VISUAL"
     EXTERNAL_MSG = "EXTERNAL_MSG"
 
 
@@ -34,11 +36,12 @@ _TRUST_SEVERITY: dict[TrustLevel, int] = {
     TrustLevel.TRUSTED_LOCAL: 0,
     TrustLevel.INTERNAL_APP: 1,
     TrustLevel.UNTRUSTED_WEB: 2,
+    TrustLevel.UNTRUSTED_VISUAL: 2,
     TrustLevel.EXTERNAL_MSG: 3,
 }
 
 _UNTRUSTED_LEVELS: frozenset[TrustLevel] = frozenset(
-    {TrustLevel.UNTRUSTED_WEB, TrustLevel.EXTERNAL_MSG}
+    {TrustLevel.UNTRUSTED_WEB, TrustLevel.UNTRUSTED_VISUAL, TrustLevel.EXTERNAL_MSG}
 )
 
 PRIVILEGED_SINKS: frozenset[str] = frozenset(
@@ -83,6 +86,16 @@ def join_taint(values: Sequence[TaintedValue]) -> TaintedValue:
         origin=worst.origin,
         trust=worst.trust,
         chain=tuple(merged_chain),
+    )
+
+
+def tag_visual_taint(value: str, origin: str = "visual_ocr") -> TaintedValue:
+    """Wrap text read from screenshots/OCR/visual grounders with ``TAINT_UNTRUSTED_VISUAL``."""
+    return TaintedValue(
+        value=value,
+        origin=origin,
+        trust=TrustLevel.UNTRUSTED_VISUAL,
+        chain=(TAINT_UNTRUSTED_VISUAL, origin),
     )
 
 

@@ -5,7 +5,6 @@ from __future__ import annotations
 import math
 import time
 from dataclasses import asdict, dataclass, field
-from typing import Any
 
 from .models import RegionBounds
 from .policy import redact_sensitive_data
@@ -19,7 +18,7 @@ class SwarmBlackboard:
         self._history: list[dict[str, object]] = []
         self._max_history = max(20, int(max_history))
 
-    def publish(self, key: str, value: Any, publisher: str = "system") -> dict[str, object]:
+    def publish(self, key: str, value: object, publisher: str = "system") -> dict[str, object]:
         safe_val = redact_sensitive_data(value)
         entry = {
             "key": str(key),
@@ -33,7 +32,7 @@ class SwarmBlackboard:
             self._history = self._history[-self._max_history :]
         return entry
 
-    def get(self, key: str, default: Any = None) -> Any:
+    def get(self, key: str, default: object = None) -> object:
         entry = self._store.get(str(key))
         return entry["value"] if entry is not None else default
 

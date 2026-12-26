@@ -28,6 +28,7 @@ from .coord_desktop import CoordinatorDesktopMixin
 from .coord_fleet import CoordinatorFleetMixin
 from .coord_platform import CoordinatorPlatformMixin
 from .coord_qa import CoordinatorQaMixin
+from .coord_reflex import CoordinatorReflexMixin
 from .coord_swarm import CoordinatorSwarmMixin
 from .coord_vision import DEFAULT_CURSOR_COLORS, CoordinatorVisionMixin
 from .coord_windows import CoordinatorWindowsMixin
@@ -79,6 +80,7 @@ class MultiCursorCoordinator(
     CoordinatorFleetMixin,
     CoordinatorPlatformMixin,
     CoordinatorQaMixin,
+    CoordinatorReflexMixin,
     CoordinatorVisionMixin,
 ):
     """Coordinates 1-64 virtual cursors against one or more windows or browser tabs."""
@@ -148,6 +150,7 @@ class MultiCursorCoordinator(
         self.interference_mode: str = "NONE"
         self.transfer_status: str = "OK"
         self.bootstrap_ci: dict[str, object] | None = None
+        self._init_reflex_state()
         self._cal_residuals: deque[float] = deque(maxlen=64)
         self._baseline_latencies: deque[float] = deque(maxlen=64)
         self._current_latencies: deque[float] = deque(maxlen=64)

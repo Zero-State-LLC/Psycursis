@@ -6,15 +6,15 @@ import asyncio
 import base64
 import math
 import uuid
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
 from contextlib import suppress
 from pathlib import Path
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
 from ._types import as_dict, as_dict_list, as_float, as_int, as_list, opt_int, opt_str
 from .backends.windows_desktop import WindowsDesktopBackend
 from .coord_desktop import until_escape
-from .desktop_lanes import find_control, parse_lanes, run_lanes
+from .desktop_lanes import Lane, find_control, parse_lanes, run_lanes
 from .models import CursorSlot, TargetWindow
 from .policy import redact_sensitive_text
 from .storage import atomic_write_json, read_json_safe
@@ -41,7 +41,7 @@ _SEARCHED = 2000  # controls to look through when one is wanted by name
 _GAP = 8
 
 
-def choose_windows(wanted: Any, windows: list[dict[str, object]], *, one: bool = False) -> list[dict[str, object]]:
+def choose_windows(wanted: object, windows: list[dict[str, object]], *, one: bool = False) -> list[dict[str, object]]:
     """Turn ids, names, or "all" into open windows, in the order asked for and without repeats."""
     if wanted is None or wanted == []:
         raise ValueError("Say which windows: a list of window_ids or parts of their titles, or 'all'")
@@ -200,9 +200,9 @@ class CoordinatorWindowsMixin:
     event_bus: EventBus
     tracer: TraceRecorder
     primary_backend: CursorBackend
-    _wait_if_paused: Callable[..., Any]
-    _check_lease_access: Callable[..., Any]
-    click: Callable[..., Any]
+    _wait_if_paused: Callable[..., Awaitable[bool]]
+    _check_lease_access: Callable[..., object]
+    click: Callable[..., Awaitable[dict[str, object]]]
 
     async def desktop_windows_action(self, arguments: dict[str, object]) -> dict[str, object]:
         """Run `desktop_windows` with arguments that came from a tool call."""
@@ -228,7 +228,7 @@ class CoordinatorWindowsMixin:
         self,
         mode: str,
         *,
-        windows: Any = None,
+        windows: object = None,
         layout: str = "grid",
         layout_id: str | None = None,
         find: str | None = None,
@@ -419,7 +419,7 @@ class CoordinatorWindowsMixin:
 
     # -- working in many windows --------------------------------------------------------------
 
-    async def _run_lanes(self, plan: list[Any], chosen: list[dict[str, object]], pace_s: float) -> dict[str, object]:
+    async def _run_lanes(self, plan: list[Lane], chosen: list[dict[str, object]], pace_s: float) -> dict[str, object]:
         backend, slots = self._windows_backend(), list(self.slots.values())
         if len(slots) < len(plan):
             raise RuntimeError(f"{len(plan)} windows need {len(plan)} cursors, but there are {len(slots)}. Call pool_init first.")

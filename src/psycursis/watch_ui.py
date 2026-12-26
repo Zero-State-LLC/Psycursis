@@ -184,6 +184,42 @@ _WATCH_HTML_BODY = r"""</style>
     </div>
   </section>
 
+  <section id="panel-reflex" class="reflex-band" aria-label="Reflex observatory">
+    <div class="reflex-head">
+      <h2 class="section-heading">Reflex</h2>
+      <div class="reflex-metrics">
+        <div class="reflex-metric" data-reflex-level="1">
+          <span class="diag-k">Sovereignty</span>
+          <span id="reflex-sovereignty" class="diag-v mono">--</span>
+        </div>
+        <div class="reflex-metric" data-reflex-level="2">
+          <span class="diag-k">Conformal</span>
+          <span id="reflex-conformal" class="diag-v mono">--</span>
+        </div>
+        <div class="reflex-metric" data-reflex-level="2">
+          <span class="diag-k">Noise masks</span>
+          <span id="reflex-masks-count" class="diag-v mono">0</span>
+        </div>
+      </div>
+    </div>
+    <div id="reflex-trace-wrap" class="table-scroll" data-reflex-level="3">
+      <table aria-label="Cartridge trace">
+        <thead>
+          <tr>
+            <th>Cartridge</th>
+            <th>Runtime</th>
+            <th class="num">Fuel</th>
+            <th class="num">Step</th>
+            <th>Receipt</th>
+          </tr>
+        </thead>
+        <tbody id="reflex-trace-body">
+          <tr><td class="empty-cell" colspan="5">No cartridge trace received yet.</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
   <section class="ops-section" aria-label="Operational tables">
     <div id="panel-swarm" class="table-block">
       <div class="table-head-row">

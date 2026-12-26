@@ -8,7 +8,7 @@ import json
 import logging
 import math
 from pathlib import Path
-from typing import Any
+from typing import Protocol
 
 from ._types import as_float, as_int
 from .action_cache import ActionCache
@@ -46,13 +46,23 @@ def render_watch_html_bytes(cursor_ids: tuple[str, ...], *, auth_required: bool 
     return build_watch_html_bytes(cursor_ids, auth_required=auth_required)
 
 
-def _resolve_cdp(coord: Any, cursor_id: str | None = None) -> tuple[Any | None, Any | None]:
+class _HitlCdp(Protocol):
+    def is_available(self) -> bool: ...
+    async def send(
+        self, method: str, params: dict[str, object] | None = None
+    ) -> dict[str, object]: ...
+    async def set_human_bubble(
+        self, x: float, y: float, radius: float = 110.0, active: bool = True
+    ) -> dict[str, object]: ...
+
+
+def _resolve_cdp(coord: object, cursor_id: str | None = None) -> tuple[object | None, _HitlCdp | None]:
     """Resolve `(slot, cdp_backend)` for a cursor ID or first available slot."""
     slots = getattr(coord, "slots", None) or {}
     slot = slots.get(cursor_id) if cursor_id else next(iter(slots.values()), None)
     pool = getattr(coord, "cdp_pool", None)
     pooled = (
-        pool.backend_for_cursor(slot.cursor_id)
+        pool.backend_for_cursor(getattr(slot, "cursor_id", None))
         if slot is not None and pool is not None
         else None
     )
@@ -60,7 +70,7 @@ def _resolve_cdp(coord: Any, cursor_id: str | None = None) -> tuple[Any | None, 
     return slot, cdp
 
 
-def _publish_event(coord: Any, event_type: str, payload: dict[str, object]) -> None:
+def _publish_event(coord: object, event_type: str, payload: dict[str, object]) -> None:
     """Best-effort redacted event emission onto coordinator.event_bus."""
     bus = getattr(coord, "event_bus", None)
     if bus is None:
@@ -71,7 +81,7 @@ def _publish_event(coord: Any, event_type: str, payload: dict[str, object]) -> N
         logger.debug("HITL event publish failed for %s: %s", event_type, exc)
 
 
-async def handle_hitl_input(coord: Any, data: dict[str, object]) -> dict[str, object]:
+async def handle_hitl_input(coord: object, data: dict[str, object]) -> dict[str, object]:
     """Forward a human click/move/scroll/type/key event from /watch into CDP + shield bubble."""
     kind = str(data.get("type") or "click").strip().lower()
     cid = str(data.get("cursor_id") or "") or None
@@ -137,7 +147,7 @@ async def handle_hitl_input(coord: Any, data: dict[str, object]) -> dict[str, ob
     return {"ok": False, "reason": f"unsupported_input_type:{kind}"}
 
 
-async def handle_hitl_act(coord: Any, data: dict[str, object]) -> dict[str, object]:
+async def handle_hitl_act(coord: object, data: dict[str, object]) -> dict[str, object]:
     """Execute a Smart-Act natural-language intent from /watch and emit a redacted event."""
     intent = str(data.get("intent") or "").strip()
     if not intent:
@@ -199,7 +209,7 @@ async def handle_hitl_act(coord: Any, data: dict[str, object]) -> dict[str, obje
 
 
 async def handle_hitl_webmcp(
-    coord: Any,
+    coord: object,
     data: dict[str, object] | None = None,
     *,
     action: str = "list",
@@ -291,7 +301,7 @@ async def handle_hitl_webmcp(
     return {"ok": False, "reason": f"unsupported_webmcp_action:{act}"}
 
 
-async def handle_hitl_view(coord: Any, data: dict[str, object]) -> dict[str, object]:
+async def handle_hitl_view(coord: object, data: dict[str, object]) -> dict[str, object]:
     """Validate and apply progressive layering / dual-polarity view settings."""
     if not isinstance(data, dict):
         return {"ok": False, "reason": "invalid_view_layer", "error": "Expected JSON object"}
@@ -325,7 +335,7 @@ async def handle_hitl_view(coord: Any, data: dict[str, object]) -> dict[str, obj
         return {"ok": False, "reason": "invalid_view_layer", "error": str(exc)}
 
     view_dict = cfg.to_dict()
-    coord.view_layer = view_dict
+    setattr(coord, "view_layer", view_dict)
 
     _slot, cdp = _resolve_cdp(coord)
     if cdp is not None and cdp.is_available():
@@ -349,7 +359,7 @@ async def handle_hitl_view(coord: Any, data: dict[str, object]) -> dict[str, obj
     return {"ok": True, "view_layer": view_dict}
 
 
-async def handle_hitl_telemetry(coord: Any) -> dict[str, object]:
+async def handle_hitl_telemetry(coord: object) -> dict[str, object]:
     """Return honest live JSON telemetry for the /watch 2D Map treemap, 3D Strata, and bars."""
     slots = getattr(coord, "slots", None) or {}
     leases = getattr(coord, "leases", None) or {}
@@ -373,11 +383,12 @@ async def handle_hitl_telemetry(coord: Any) -> dict[str, object]:
     url = ""
     if cdp is not None and cdp.is_available():
         raw_url = getattr(cdp, "current_url", None)
+        get_url = getattr(cdp, "get_url", None)
         if isinstance(raw_url, str):
             url = raw_url
-        elif callable(getattr(cdp, "get_url", None)):
+        elif callable(get_url):
             try:
-                maybe_url = await cdp.get_url()
+                maybe_url = await get_url()
                 if isinstance(maybe_url, str):
                     url = maybe_url
             except Exception:

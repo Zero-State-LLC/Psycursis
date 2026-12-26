@@ -24,6 +24,10 @@ from .tuning import recommend_tuning
 logger = logging.getLogger(__name__)
 
 
+if TYPE_CHECKING:
+    from .backends.cdp import CdpMultiPointerBackend
+
+
 class CoordinatorQaMixin:
     """QA, benchmarks, chaos, matrices, playbooks, and whiteboard ops mixed into MultiCursorCoordinator."""
 
@@ -879,7 +883,7 @@ class CoordinatorQaMixin:
     ) -> dict[str, object]:
         """Measure parallel multi-tab Core Web Vitals and runtime perf metrics via CDP."""
         resolved = self._resolve_target(target)
-        targets: list[tuple[str, Any]] = []
+        targets: list[tuple[str, CdpMultiPointerBackend]] = []
 
         if cursor_ids:
             for cid in cursor_ids:
@@ -985,9 +989,10 @@ class CoordinatorQaMixin:
                 return "needs-improvement"
             return "poor"
 
-        async def _audit_one(label: str, cdp: Any) -> dict[str, object]:
+        async def _audit_one(label: str, cdp: CdpMultiPointerBackend) -> dict[str, object]:
             resp = await cdp.send("Runtime.evaluate", {"expression": js_expr, "returnByValue": True})
-            raw = ((resp or {}).get("result") or {}).get("value")
+            raw_res = resp.get("result") if isinstance(resp, dict) else None
+            raw = raw_res.get("value") if isinstance(raw_res, dict) else None
             data = raw if isinstance(raw, dict) else {}
             lcp_ms = float(data.get("lcp_ms") or 0.0)
             cls_val = float(data.get("cls") or 0.0)

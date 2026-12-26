@@ -12,7 +12,6 @@ import time
 from collections import deque
 from collections.abc import Sequence
 from pathlib import Path
-from typing import Any
 
 from .policy import redact_sensitive_data
 
@@ -146,7 +145,7 @@ def materialize_file_artifact(
     }
 
 
-def _safe_byte_len(value: Any) -> int:
+def _safe_byte_len(value: object) -> int:
     try:
         return len(json.dumps(value, default=str).encode("utf-8"))
     except Exception:
@@ -158,7 +157,7 @@ def _is_sensitive_key(name: str) -> bool:
     return any(tok in low for tok in _SENSITIVE_STORAGE_KEYS)
 
 
-def sanitize_session_summary(session_payload: Any) -> dict[str, object]:
+def sanitize_session_summary(session_payload: object) -> dict[str, object]:
     """Return a redacted summary of a session payload without exposing raw cookie/token values."""
     if not isinstance(session_payload, dict):
         return {"type": type(session_payload).__name__, "cookies": 0, "local_storage_keys": [], "session_storage_keys": []}
@@ -180,7 +179,7 @@ def sanitize_session_summary(session_payload: Any) -> dict[str, object]:
     }
 
 
-def redact_wormhole_preview(value: Any, payload_type: str) -> Any:
+def redact_wormhole_preview(value: object, payload_type: str) -> object:
     """Produce a safe redacted representation for traces, SSE events, and MCP telemetry."""
     if payload_type == "session":
         return sanitize_session_summary(value)
@@ -251,7 +250,7 @@ class WormholeHub:
         self,
         channel_id: str,
         key: str,
-        value: Any,
+        value: object,
         payload_type: str = "auto",
         source: str = "",
         dest: str = "",

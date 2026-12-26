@@ -6,11 +6,11 @@ import asyncio
 import ctypes
 import math
 import os
-from collections.abc import AsyncIterator, Callable
+from collections.abc import AsyncIterator, Awaitable, Callable
 from concurrent.futures import Future
 from contextlib import asynccontextmanager
 from pathlib import Path
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, TypeVar
 
 from ._types import (
     as_dict,
@@ -88,7 +88,10 @@ def _places(view: dict[str, object] | None) -> dict[str, Place]:
     return {str(i["path"]): (as_int(i["x"]), as_int(i["y"])) for i in as_dict_list(view["icons"]) if "x" in i} if view else {}
 
 
-def _shell(root: Path, fn: Callable[..., Any], *args: Any) -> Future[Any]:
+_T = TypeVar("_T")
+
+
+def _shell(root: Path, fn: Callable[..., _T], *args: object) -> Future[_T]:
     """Run shell work for a folder on that folder's own thread, so that two sorts do not queue up."""
     lane = _folder_lanes.setdefault(os.path.normcase(root), _FIRST_LANE + len(_folder_lanes) % 4)
     return submit_com(fn, *args, lane=lane)
@@ -152,7 +155,7 @@ class CoordinatorDesktopMixin:
     slots: dict[str, CursorSlot]
     event_bus: EventBus
     tracer: TraceRecorder
-    _wait_if_paused: Callable[..., Any]
+    _wait_if_paused: Callable[..., Awaitable[bool]]
 
     async def desktop_sort_action(self, arguments: dict[str, object]) -> dict[str, object]:
         """Run `desktop_sort` with arguments that came from a tool call."""

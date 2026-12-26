@@ -13,6 +13,7 @@ from .mcp_catalog import (
 __all__ = [
     "CHECKED_TOOLS",
     "CUA_PROFILE_TOOLS",
+    "REFLEX_PROFILE_TOOLS",
     "TOOL_DEFINITIONS",
     "TOOL_PROFILES",
     "_PROMPT_DEFINITIONS",
@@ -294,6 +295,13 @@ TOOL_DEFINITIONS: list[dict[str, object]] = [
                 "mode": {"type": "string", "enum": ["parallel", "tx"]},
                 "on_fail": {"type": "string", "enum": ["rollback", "delta_snap", "abort"]},
                 "settle": {"type": "boolean", "default": False},
+                "reflex_steps": {"type": "array", "items": {"type": "object"}},
+                "guard": {"type": "object"},
+                "ignore_rects": {"type": "array", "items": {"type": "object"}},
+                "auto_mask_noise": {"type": "boolean"},
+                "path_style": {"type": "string", "enum": ["min_jerk", "beltrami", "linear"]},
+                "hz_override": {"type": "number"},
+                "cartridge": {"type": "string"},
                 "target": _TARGET_SCHEMA,
             },
         },
@@ -362,6 +370,9 @@ TOOL_DEFINITIONS: list[dict[str, object]] = [
                 "since": {"type": "string"},
                 "spatial": {"type": "boolean", "default": False},
                 "vision": {"type": "string", "enum": ["full", "foveated"]},
+                "issue_frame_token": {"type": "boolean"},
+                "include_noise_mask": {"type": "boolean"},
+                "surface_backend": {"type": "string"},
             },
         },
     },
@@ -703,6 +714,8 @@ TOOL_DEFINITIONS: list[dict[str, object]] = [
                 "capability_manifest": {"type": "object"},
                 "taint_enforcement": {"type": "boolean"},
                 "actor_id": {"type": "string"},
+                "execution_mode": {"type": "string", "enum": ["fast", "governed"]},
+                "conformal_alpha": {"type": "number"},
             },
         },
     },
@@ -834,7 +847,13 @@ TOOL_DEFINITIONS: list[dict[str, object]] = [
             "type": "object",
             "required": ["action"],
             "properties": {
-                "action": {"type": "string", "enum": ["compile", "list", "run", "delete"]},
+                "action": {
+                    "type": "string",
+                    "enum": [
+                        "compile", "list", "run", "delete",
+                        "cartridge_register", "cartridge_list", "cartridge_stats", "conformance_run",
+                    ],
+                },
                 "name": {"type": "string"},
                 "steps": {"type": "array", "items": {"type": "object"}},
                 "fallback_to_jev": {"type": "boolean"},
@@ -853,6 +872,9 @@ TOOL_DEFINITIONS: list[dict[str, object]] = [
                 "x": {"type": "number"},
                 "y": {"type": "number"},
                 "cascade_mode": {"type": "boolean", "default": False},
+                "grounder": {"type": "string", "enum": ["auto", "llamacpp", "onnx_gui_actor", "jev"]},
+                "execution_mode": {"type": "string", "enum": ["fast", "governed"]},
+                "distill_reflex": {"type": "boolean"},
                 "target": _TARGET_SCHEMA,
             },
         },
@@ -1652,6 +1674,10 @@ CUA_PROFILE_TOOLS: frozenset[str] = frozenset(
     }
 )
 
+REFLEX_PROFILE_TOOLS: frozenset[str] = frozenset(
+    {"window_state", "cursor_batch", "swarm_command", "policy_set", "trace_control"}
+)
+
 TOOL_PROFILES: dict[str, frozenset[str] | None] = {
     "core": _CORE_TOOLS,
     "browser": _BROWSER_TOOLS,
@@ -1667,8 +1693,10 @@ def filter_tools(
     """Return tools permitted by `profile`, preserving declaration order."""
     if profile == "cua":
         return [tool for tool in tool_definitions if tool.get("name") in CUA_PROFILE_TOOLS]
+    if profile == "reflex":
+        return [tool for tool in tool_definitions if tool.get("name") in REFLEX_PROFILE_TOOLS]
     if profile not in TOOL_PROFILES:
-        valid = ", ".join((*TOOL_PROFILES.keys(), "cua"))
+        valid = ", ".join((*TOOL_PROFILES.keys(), "cua", "reflex"))
         raise ValueError(f"Unknown tool_profile {profile!r}; expected one of: {valid}")
     allow = TOOL_PROFILES[profile]
     if allow is None:

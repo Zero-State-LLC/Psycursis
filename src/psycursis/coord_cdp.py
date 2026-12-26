@@ -178,7 +178,7 @@ class CoordinatorCdpMixin:
         return pooled[0] if pooled else None
 
     def _prepare_check(
-        self, expect: Any, cursor_id: str | None, target: TargetWindow | None
+        self, expect: object, cursor_id: str | None, target: TargetWindow | None
     ) -> tuple[Expectation, CdpMultiPointerBackend]:
         """Validate `expect` and find the page to watch. Raises before anything is done."""
         wanted = parse_expect(expect)
@@ -205,7 +205,7 @@ class CoordinatorCdpMixin:
     async def act_and_check(
         self,
         act: Callable[[], Awaitable[dict[str, object]]],
-        expect: Any,
+        expect: object,
         *,
         kind: str,
         cursor_id: str | None = None,
@@ -835,7 +835,7 @@ class CoordinatorCdpMixin:
                             " return n;"
                             "})()"
                         )
-                        ev: Any = None
+                        ev: object = None
                         if hasattr(cdp, "send"):
                             ev = await cdp.send("Runtime.evaluate", {"expression": restore_js, "returnByValue": True})
                         elif hasattr(cdp, "_eval_runtime"):
@@ -918,7 +918,7 @@ class CoordinatorCdpMixin:
         url_pattern: str | None = None,
         status: int = 200,
         body: str | None = None,
-        json_body: Any = None,
+        json_body: object = None,
         headers: dict[str, str] | None = None,
         cursor_id: str | None = None,
     ) -> dict[str, object]:

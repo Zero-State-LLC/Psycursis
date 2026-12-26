@@ -109,3 +109,29 @@ _Avoid_: audit log, event log
 **Cognitive Cascade**:
 A tiered decision ladder escalating from zero-token local execution (System-0) through local open-weight models (System-1) to frontier models or humans (System-2).
 _Avoid_: model fallback, router
+
+### Sovereign Reflex & Universal Capture
+
+**Visual Grounder**:
+A model-agnostic interface that maps natural-language intents to pixel regions, choices, spans, or visual postconditions over zero-Python native runtimes using conformal acceptance gating.
+_Avoid_: d1 client, coordinate guesser, VLM scraper
+
+**Freshness Guard**:
+An opaque `FrameToken` and region-scoped check verified prior to input dispatch, emitting an honest `FreshnessProof` and short-circuiting zero non-ignored damage to `NoEffect`.
+_Avoid_: race check, screenshot lock
+
+**Perceptual Loop Ring**:
+A bounded ring buffer of perceptual tile hashes (`dHash`) and ROI `SSIM` scores that halts repeated no-effect actions without breaking on 1-LSB antialiasing or dithering noise.
+_Avoid_: hash cache, infinite loop blocker
+
+**Reflex Cartridge**:
+A hermetic, instruction-fuel-metered `Starlark-Core` script or `WASM` MVP module sharing a lazy frame cache and routing host calls through Psycursis governance and receipt bindings.
+_Avoid_: JS macro, script plugin
+
+**Conformal Settle**:
+An adaptive post-action quiet-wait oracle calibrated from rolling frame-settle quantiles rather than fixed sleep durations.
+_Avoid_: sleep timer, fixed wait
+
+**Reflex Profile**:
+The lean 5-tool MCP projection (`REFLEX_PROFILE_TOOLS`) over the locked 75-tool surface tuned for fast visual reflex workflows.
+_Avoid_: mini mode, stripped MCP

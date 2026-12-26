@@ -815,7 +815,7 @@ class CoordinatorSwarmMixin:
             slot = self._resolve_slot(cid)
             bb_keys = self.blackboard.snapshot()["keys"]
 
-            def _interp(val: Any, _bb_keys: dict[str, object] = bb_keys) -> Any:
+            def _interp(val: object, _bb_keys: dict[str, object] = bb_keys) -> object:
                 if not isinstance(val, str):
                     return val
                 out = val
