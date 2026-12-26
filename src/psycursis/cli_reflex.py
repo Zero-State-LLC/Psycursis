@@ -169,8 +169,17 @@ def _handle_do_goal(tail: Sequence[str]) -> int:
     return 0 if payload["ok"] else 1
 
 
+def _handle_do_conformance(tail: Sequence[str]) -> int:
+    from .backends.universal_surface import run_surface_conformance
+
+    fx_path = Path(tail[0]) if tail else None
+    report = run_surface_conformance(fixture_path=fx_path)
+    print(json.dumps(report, indent=2))
+    return 0 if bool(report.get("ok")) else 1
+
+
 def handle_do_reflex_command(verb: str, tail: Sequence[str]) -> int:
-    """Dispatch `psycursis do run|eval|goal` with typed error JSON output."""
+    """Dispatch `psycursis do run|eval|goal|conformance` with typed error JSON output."""
     try:
         if verb == "run":
             return _handle_do_run(tail)
@@ -178,6 +187,8 @@ def handle_do_reflex_command(verb: str, tail: Sequence[str]) -> int:
             return _handle_do_eval(tail)
         if verb == "goal":
             return _handle_do_goal(tail)
+        if verb == "conformance":
+            return _handle_do_conformance(tail)
         print(json.dumps({"ok": False, "error": f"Unknown reflex command {verb!r}"}), file=sys.stderr)
         return 2
     except ReflexVmError as exc:

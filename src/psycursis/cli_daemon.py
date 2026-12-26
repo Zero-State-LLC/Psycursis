@@ -140,7 +140,7 @@ def handle_do_command(args: list[str]) -> int:
         print(json.dumps({"ok": False, "error": "Missing command verb"}))
         return 2
     verb, tail = rest[0].lower(), rest[1:]
-    if verb in {"run", "eval", "goal"}:
+    if verb in {"run", "eval", "goal", "conformance"}:
         from .cli_reflex import handle_do_reflex_command
 
         return handle_do_reflex_command(verb, tail)

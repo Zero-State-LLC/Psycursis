@@ -110,6 +110,12 @@ class CoordinatorReflexMixin:
         all_ok = all(bool(c["passed"]) for c in checks)
         return {"ok": all_ok, "checks": checks, "execution_mode": self.execution_mode}
 
+    def run_surface_conformance_check(self) -> dict[str, object]:
+        """Run cross-OS DesktopSurface replay conformance and live adapter probes."""
+        from .backends.universal_surface import run_surface_conformance
+
+        return run_surface_conformance()
+
     def replay_s0_cartridge(
         self,
         cartridge_id: str,
