@@ -331,7 +331,7 @@ class PipeWireUserspaceAvPipe:
                 "reason": "pipewire_unavailable",
             }
         runtime_dir = self._env.get("XDG_RUNTIME_DIR", "")
-        sock = os.path.join(runtime_dir, "pipewire-0") if runtime_dir else ""
+        sock = f"{runtime_dir.rstrip('/')}/pipewire-0" if runtime_dir else ""
         pw_cli = self._which("pw-cli")
         gst = self._which("gst-launch-1.0")
         sock_ok = bool(sock and self._path_exists(sock))
