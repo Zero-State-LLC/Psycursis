@@ -113,6 +113,7 @@ def _run_firecracker_smoke(
         snap_bytes = snap_path.stat().st_size
         mem_bytes = mem_path.stat().st_size
         _terminate_proc(fc1)
+        vsock1.unlink(missing_ok=True)
 
         fc2 = subprocess.Popen(
             [str(binary), "--api-sock", str(sock2)],
@@ -138,6 +139,7 @@ def _run_firecracker_smoke(
         }
     finally:
         _terminate_proc(fc1)
+        vsock1.unlink(missing_ok=True)
         if fc2 is not None:
             _terminate_proc(fc2)
 
