@@ -13,7 +13,7 @@ import re
 import time
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
-from typing import Any, Protocol
+from typing import Protocol
 
 logger = logging.getLogger(__name__)
 
@@ -63,7 +63,7 @@ def fill(text: str, values: dict[str, str]) -> str:
     return _PLACEHOLDER.sub(lambda match: values[match[1]], text) if values else text
 
 
-def parse_step(raw: Any) -> Step:
+def parse_step(raw: object) -> Step:
     if not isinstance(raw, dict):
         raise ValueError(f"A step must be an object such as {{'press': 'Save'}}, not {raw!r}")
     kinds = [k for k in raw if k in _FIELDS]
@@ -90,7 +90,7 @@ def parse_step(raw: Any) -> Step:
     return Step(kind, text, str(raw.get("into", "")), save_as, float(timeout))
 
 
-def parse_lanes(raw: Any) -> list[Lane]:
+def parse_lanes(raw: object) -> list[Lane]:
     """Read lanes from a tool call. A lane with `windows` stands for the same steps in each of them."""
     if not isinstance(raw, list) or not raw:
         raise ValueError("'lanes' must be a list such as [{'window': 'Notepad', 'steps': [{'press': 'Save'}]}]")

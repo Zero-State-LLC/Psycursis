@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import re
 from dataclasses import asdict, dataclass
-from typing import Any
+from typing import overload
 
 from .jev import is_destructive_label, is_url_allowed
 
@@ -60,15 +60,22 @@ def redact_sensitive_text(text: str) -> str:
     return out
 
 
-def redact_sensitive_data(obj: Any) -> Any:
+@overload
+def redact_sensitive_data(obj: str) -> str: ...
+@overload
+def redact_sensitive_data(obj: dict[str, object]) -> dict[str, object]: ...
+@overload
+def redact_sensitive_data(obj: list[dict[str, object]]) -> list[dict[str, object]]: ...
+@overload
+def redact_sensitive_data(obj: list[object]) -> list[object]: ...
+@overload
+def redact_sensitive_data(obj: object) -> object: ...
+def redact_sensitive_data(obj: object) -> object:
     """Recursively mask sensitive dictionary keys and token-like strings."""
-    t = type(obj)
-    if t is str:
-        return redact_sensitive_text(obj)
-    if obj is None or t is int or t is float or t is bool:
-        return obj
     if isinstance(obj, str):
         return redact_sensitive_text(obj)
+    if obj is None or type(obj) in (int, float, bool):
+        return obj
     if isinstance(obj, dict):
         result: dict[str, object] = {}
         for k, v in obj.items():

@@ -15,7 +15,7 @@ from collections import OrderedDict
 from collections.abc import Callable
 from contextlib import suppress
 from dataclasses import dataclass
-from typing import Any, TypeVar
+from typing import TypeVar
 
 from .._types import as_float, as_int
 from ..models import BackendTier, CursorSlot, TargetWindow
@@ -105,9 +105,9 @@ def control_at(elements: list[dict[str, object]], x: int, y: int) -> int | None:
 def diff_elements(old: list[dict[str, object]], new: list[dict[str, object]]) -> dict[str, object]:
     """Report which controls appeared, disappeared, or changed value or state."""
 
-    def keyed(elements: list[dict[str, object]]) -> dict[tuple[Any, ...], dict[str, object]]:
-        seen: dict[tuple[Any, ...], int] = {}
-        out = {}
+    def keyed(elements: list[dict[str, object]]) -> dict[tuple[object, ...], dict[str, object]]:
+        seen: dict[tuple[object, ...], int] = {}
+        out: dict[tuple[object, ...], dict[str, object]] = {}
         for element in elements:
             role, name, automation_id = element["role"], element["name"], element.get("automation_id")
             count = seen[role, name, automation_id] = seen.get((role, name, automation_id), 0) + 1
@@ -159,7 +159,7 @@ class WindowsDesktopBackend(CursorBackend):
             self._lanes[hwnd] = min(range(1, _WINDOW_LANES + 1), key=lambda n: (self._busy[n], used[n], n))
         return self._lanes[hwnd]
 
-    async def _run(self, fn: Callable[..., T], *args: Any, window: int | None = None) -> T:
+    async def _run(self, fn: Callable[..., T], *args: object, window: int | None = None) -> T:
         """Run blocking work on the window's own thread, and give up on an app that does not answer."""
         if window is not None and is_windows() and is_frozen(window):
             raise TimeoutError("That app is frozen: Windows reports that it does not respond.")

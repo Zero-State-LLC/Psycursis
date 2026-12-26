@@ -8,13 +8,19 @@ import json
 import logging
 import shutil
 import sys
-from typing import Any
+from typing import Protocol
 
 from .._version import __version__
 from ..models import BackendTier, CursorSlot, DragSpec, TargetWindow
 from .base import CursorBackend
 
 logger = logging.getLogger(__name__)
+
+
+class _SdkDriverProto(Protocol):
+    async def list_tools_json(self) -> object: ...
+    async def call_tool(self, name: str, args: str) -> object: ...
+    async def shutdown(self) -> None: ...
 
 
 class CuaDriverBackend(CursorBackend):
@@ -45,7 +51,7 @@ class CuaDriverBackend(CursorBackend):
         self._pending: dict[int, asyncio.Future[dict[str, object]]] = {}
         self._write_lock = asyncio.Lock()
         self._next_id = 1
-        self._sdk_driver: Any = None
+        self._sdk_driver: _SdkDriverProto | None = None
         self._tools: set[str] = set()
 
     def _has_sdk(self) -> bool:
@@ -230,7 +236,7 @@ class CuaDriverBackend(CursorBackend):
         return resp
 
     @staticmethod
-    def _unwrap_sdk_result(tool: str, res: Any) -> dict[str, object]:
+    def _unwrap_sdk_result(tool: str, res: object) -> dict[str, object]:
         text = getattr(res, "text", None)
         if getattr(res, "is_error", False):
             raise RuntimeError(f"cua-driver SDK tool {tool!r} failed: {text or res}")
@@ -246,6 +252,8 @@ class CuaDriverBackend(CursorBackend):
         if self.active_transport is None:
             await self.start()
         if self.active_transport == "sdk":
+            if self._sdk_driver is None:
+                raise RuntimeError("cua-driver SDK handle is not initialized")
             res = await self._sdk_driver.call_tool(tool, json.dumps(args))
             return self._unwrap_sdk_result(tool, res)
         if self.active_transport == "stdio":

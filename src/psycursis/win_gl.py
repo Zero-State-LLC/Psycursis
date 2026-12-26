@@ -319,7 +319,7 @@ class Batch:
             self._uniforms[name] = ctypes.c_int(location).value
         return self._uniforms[name]
 
-    def draw(self, instances: array[float] | None = None, **uniforms: Any) -> None:
+    def draw(self, instances: array[float] | None = None, **uniforms: object) -> None:
         """Draw once, or once per instance. A uniform is an int, a float, or a tuple or array of floats."""
         gl = self._gl
         if instances is not None and not instances:

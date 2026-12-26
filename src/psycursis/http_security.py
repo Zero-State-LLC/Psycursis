@@ -150,8 +150,59 @@ def _extract_host_header_hostname(host_val: str) -> str | None:
     return val.lower().rstrip(".")
 
 
-def is_host_allowed(host_header: str | None, server_host: str) -> bool:
-    """Validate Host header against loopback hosts plus the configured bind ``server_host``."""
+def is_tailscale_host(host: str, *, allow_magic_dns: bool = True) -> bool:
+    """Return True if ``host`` is a Tailscale WireGuard IP (100.64.0.0/10, fd7a:115c:a1e0::/48)
+    or, when ``allow_magic_dns=True``, a ``*.ts.net`` MagicDNS subdomain.
+    """
+    if has_control_or_non_ascii(host):
+        return False
+    cleaned = host.strip().lower().strip("[]").rstrip(".")
+    if not cleaned or any(ch in cleaned for ch in ("/", "\\", "?", "#", "@", " ", "\t")):
+        return False
+    parts = cleaned.split(".")
+    if len(parts) == 4 and all(p.isdigit() and 0 < len(p) <= 3 for p in parts):
+        octets = [int(p) for p in parts]
+        if all(0 <= o <= 255 for o in octets):
+            return octets[0] == 100 and 64 <= octets[1] <= 127
+    if ":" in cleaned:
+        return cleaned.startswith("fd7a:115c:a1e0:")
+    if allow_magic_dns and cleaned.endswith(".ts.net") and len(cleaned) > len(".ts.net"):
+        return True
+    return False
+
+
+def _extract_origin_hostnames(allowed_origins: frozenset[str]) -> set[str]:
+    """Extract normalized hostnames from explicit http/https entries in ``allowed_origins``."""
+    hosts: set[str] = set()
+    for raw in allowed_origins:
+        if has_control_or_non_ascii(raw):
+            continue
+        cleaned = raw.strip().rstrip("/")
+        if not cleaned or "*" in cleaned or "\\" in cleaned:
+            continue
+        try:
+            parsed = urllib.parse.urlparse(cleaned)
+        except ValueError:
+            continue
+        if parsed.scheme.lower() not in {"http", "https"}:
+            continue
+        if parsed.username is not None or parsed.password is not None:
+            continue
+        if parsed.path not in ("", "/") or parsed.query or parsed.fragment:
+            continue
+        hostname = (parsed.hostname or "").lower().rstrip(".")
+        if hostname:
+            hosts.add(hostname)
+    return hosts
+
+
+def is_host_allowed(
+    host_header: str | None,
+    server_host: str,
+    *,
+    allowed_origins: frozenset[str] = frozenset(),
+) -> bool:
+    """Validate Host header against loopback hosts, ``server_host``, and explicit ``allowed_origins`` hosts."""
     if host_header is None:
         return True
     hostname = _extract_host_header_hostname(host_header)
@@ -161,6 +212,8 @@ def is_host_allowed(host_header: str | None, server_host: str) -> bool:
     norm_bind = server_host.strip().lower().strip("[]").rstrip(".")
     if norm_bind:
         allowed.add(norm_bind)
+    if allowed_origins:
+        allowed.update(_extract_origin_hostnames(allowed_origins))
     return hostname in allowed
 
 

@@ -24,7 +24,7 @@
     "python-unit": {
       "failures": 0,
       "failing_ids": [],
-      "collected": 674,
+      "collected": 678,
       "identity": "ids",
       "confirmed_orders": 2,
       "collected_ids": [
@@ -508,6 +508,10 @@
         "tests/test_semantic_visual_feedback.py::test_send_visual_signal_queues_non_blocking",
         "tests/test_semantic_visual_feedback.py::test_signals_can_create_cursors_that_have_not_moved",
         "tests/test_semantic_visual_feedback.py::test_teleport_ink_points_from_one_window_to_the_other",
+        "tests/test_tailscale_and_remote_seats.py::test_fleet_mesh_tailscale_wireguard_policy",
+        "tests/test_tailscale_and_remote_seats.py::test_is_host_allowed_honors_explicit_allowed_origins_for_tailscale_serve",
+        "tests/test_tailscale_and_remote_seats.py::test_is_tailscale_host_ranges_and_spoofing_guards",
+        "tests/test_tailscale_and_remote_seats.py::test_remote_mesh_seat_provider_tailscale_lifecycle",
         "tests/test_takeover_hardening.py::test_ag_ui_watch_url_rejects_oversized_and_invalid_chunks",
         "tests/test_takeover_hardening.py::test_cdp_telemetry_buffers_are_bounded",
         "tests/test_takeover_hardening.py::test_cli_check_capabilities_closes_pool_and_cleans_launched_browser",
@@ -779,7 +783,7 @@
   },
   "metrics": {
     "ast_any_count": {
-      "value": 76.0,
+      "value": 19.0,
       "direction": "down"
     },
     "mcp_tool_count": {

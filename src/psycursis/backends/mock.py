@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import asyncio
 import time
-from typing import Any
 
 from ..models import BackendTier, CursorSlot, DragSpec, TargetWindow
 from .base import CursorBackend
@@ -57,7 +56,7 @@ class MockMultiCursorBackend(CursorBackend):
         if self.latency_ms > 0:
             await asyncio.sleep(self.latency_ms / 1000.0)
 
-    def _record(self, action: str, slot: CursorSlot, target: TargetWindow, **extra: Any) -> dict[str, object]:
+    def _record(self, action: str, slot: CursorSlot, target: TargetWindow, **extra: object) -> dict[str, object]:
         event = {
             "action": action,
             "cursor_id": slot.cursor_id,

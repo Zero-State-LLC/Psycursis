@@ -156,7 +156,7 @@ class DesktopOverlay:
             self._send("quit")
             thread.join(3.0)
 
-    def _send(self, *command: Any) -> None:
+    def _send(self, *command: object) -> None:
         if self.failed:
             return
         self._commands.put(command)

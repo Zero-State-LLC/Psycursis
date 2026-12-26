@@ -28,7 +28,7 @@ class CoordinatorFleetMixin:
         source_cursor_id: str,
         dest_cursor_id: str,
         key: str,
-        value: Any = None,
+        value: object = None,
         payload_type: str = "auto",
         channel: str | None = None,
         dest_node: str | None = None,

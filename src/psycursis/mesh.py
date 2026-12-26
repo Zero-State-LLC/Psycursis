@@ -9,10 +9,10 @@ import os
 import time
 import urllib.parse
 import urllib.request
-from typing import Any
 
 from ._types import as_int, opt_str
 from .backends.cdp_ws import _is_local_host
+from .http_security import is_tailscale_host
 
 _MCP_PROTO_VERSION = "2025-11-25"
 
@@ -87,6 +87,7 @@ def _validate_node_url(
     auth_token: str | None,
     allowed_hosts: set[str] | None,
     allow_insecure_remote_token: bool,
+    trust_tailscale_wireguard: bool = False,
 ) -> str:
     clean = str(url).strip().rstrip("/")
     if "://" in clean:
@@ -109,15 +110,18 @@ def _validate_node_url(
         raise ValueError(f"Fleet node URL missing hostname: {url!r}")
     if allowed_hosts is not None and host not in allowed_hosts:
         raise ValueError(f"Fleet node host {host!r} is not in allowed_fleet_hosts")
+    is_wg_tailscale = trust_tailscale_wireguard and is_tailscale_host(host, allow_magic_dns=False)
     if (
         auth_token
         and parsed.scheme == "http"
         and not _is_loopback_host(host)
+        and not is_wg_tailscale
         and not allow_insecure_remote_token
     ):
         raise ValueError(
             "Refusing to send Bearer auth_token over plaintext http:// to non-loopback host; "
-            "use https:// or pass allow_insecure_remote_token=True"
+            "use https://, enable trust_tailscale_wireguard=True for 100.64.0.0/10 / fd7a:115c:a1e0::/48, "
+            "or pass allow_insecure_remote_token=True"
         )
     return clean
 
@@ -130,6 +134,7 @@ class FleetMesh:
         *,
         allowed_hosts: set[str] | list[str] | None = None,
         allow_insecure_remote_token: bool = False,
+        trust_tailscale_wireguard: bool = False,
     ) -> None:
         self._nodes: dict[str, dict[str, object]] = {}
         if allowed_hosts is not None:
@@ -142,6 +147,7 @@ class FleetMesh:
                 {h.strip().lower() for h in env_hosts.split(",") if h.strip()} if env_hosts else None
             )
         self.allow_insecure_remote_token = bool(allow_insecure_remote_token)
+        self.trust_tailscale_wireguard = bool(trust_tailscale_wireguard)
 
     def register_node(
         self,
@@ -152,6 +158,7 @@ class FleetMesh:
         max_browsers: int = 10,
         tags: list[str] | tuple[str, ...] | None = None,
         allow_insecure_remote_token: bool | None = None,
+        trust_tailscale_wireguard: bool | None = None,
     ) -> dict[str, object]:
         node_name = str(name)
         tok = (auth_token.strip() or None) if isinstance(auth_token, str) else None
@@ -160,11 +167,17 @@ class FleetMesh:
             if allow_insecure_remote_token is None
             else bool(allow_insecure_remote_token)
         )
+        trust_ts = (
+            self.trust_tailscale_wireguard
+            if trust_tailscale_wireguard is None
+            else bool(trust_tailscale_wireguard)
+        )
         clean = _validate_node_url(
             url,
             auth_token=tok,
             allowed_hosts=self.allowed_hosts,
             allow_insecure_remote_token=allow_insecure,
+            trust_tailscale_wireguard=trust_ts,
         )
         cap = max(1, int(max_browsers))
         node: dict[str, object] = {
@@ -395,7 +408,7 @@ class FleetMesh:
         self,
         dest_node: str,
         key: str,
-        value: Any,
+        value: object,
         payload_type: str = "auto",
         source_cursor_id: str = "c1",
         dest_cursor_id: str = "c1",

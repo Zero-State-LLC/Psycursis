@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-from typing import Any
-
 _SUPPORTED_PROTOCOLS = ("2024-11-05", "2025-03-26", "2025-06-18", "2025-11-25")
 
 _PROMPT_DEFINITIONS: list[dict[str, object]] = [
@@ -132,7 +130,7 @@ _RESOURCE_DEFINITIONS: list[dict[str, str]] = [
 ]
 
 
-def _type_matches(value: Any, expected: str) -> bool:
+def _type_matches(value: object, expected: str) -> bool:
     if expected == "string":
         return isinstance(value, str)
     if expected == "boolean":

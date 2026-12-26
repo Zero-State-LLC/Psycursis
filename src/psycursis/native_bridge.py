@@ -11,7 +11,6 @@ import threading
 import time
 from collections import deque
 from pathlib import Path
-from typing import Any
 
 from ._types import as_float, as_int, as_list
 from .native_math_ext import (
@@ -220,7 +219,7 @@ def _load_native_lib() -> tuple[ctypes.CDLL | None, str | None, str | None]:
             ]
             lib.psy_frame_diff_hotspots.restype = ctypes.c_size_t
 
-            _optional_specs: list[tuple[str, list[object], Any]] = [
+            _optional_specs: list[tuple[str, list[object], object]] = [
                 (
                     "psy_frame_diff_hotspots_checked",
                     [

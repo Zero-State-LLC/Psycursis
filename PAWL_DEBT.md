@@ -130,3 +130,9 @@ file. A human reviews every entry marked LOOSENED.
 ## 2026-12-26 10:22 PST: update (tightened)
 
 - tightened ast_any_count: 145 -> 76
+
+## 2026-12-26 11:54 PST: update (tightened)
+
+- Reason: Tighten ast_any_count 76->19 and add Tailscale/remote-seat tests
+- tightened python-unit: collected 674 -> 678
+- tightened ast_any_count: 76 -> 19
