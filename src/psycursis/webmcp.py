@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import json
 import re
-from typing import Any
+from typing import Protocol
 
 from .jev import _DESTRUCTIVE_RE
 from .policy import SecurityPolicy, enforce_destructive_policy, redact_sensitive_data
@@ -558,7 +558,11 @@ WEBMCP_DISCOVER_JS: str = r"""(() => {
 })()"""
 
 
-def _js_literal(value: Any) -> str:
+class _WebMcpCdp(Protocol):
+    async def send(self, method: str, params: dict[str, object] | None = None, *, timeout: float | None = None) -> dict[str, object]: ...
+
+
+def _js_literal(value: object) -> str:
     """Serialize a Python value as an ASCII-safe JS literal."""
     return json.dumps(value, ensure_ascii=True)
 
@@ -573,7 +577,7 @@ def _normalize_policy_label(text: str | None) -> str:
     return " ".join(spaced.split())
 
 
-def _truncate_str(value: Any, limit: int) -> str:
+def _truncate_str(value: object, limit: int) -> str:
     return " ".join(str(value if value is not None else "").split())[:limit]
 
 
@@ -823,7 +827,7 @@ def build_webmcp_call_js(
 }})()"""
 
 
-def _format_param_signature(schema: Any) -> str:
+def _format_param_signature(schema: object) -> str:
     if not isinstance(schema, dict):
         return ""
     props = schema.get("properties")
@@ -899,7 +903,7 @@ def format_webmcp_catalog(discovery: dict[str, object]) -> dict[str, object]:
     }
 
 
-async def discover_webmcp_tools(cdp: Any) -> dict[str, object]:
+async def discover_webmcp_tools(cdp: _WebMcpCdp) -> dict[str, object]:
     """Discover imperative and declarative WebMCP tools in the active CDP page."""
     try:
         resp = await cdp.send(
@@ -914,7 +918,8 @@ async def discover_webmcp_tools(cdp: Any) -> dict[str, object]:
         empty = format_webmcp_catalog({})
         return {"ok": True, "url": "", **empty}
 
-    value = resp.get("result", {}).get("value") if isinstance(resp.get("result"), dict) else None
+    res_obj = resp.get("result")
+    value = res_obj.get("value") if isinstance(res_obj, dict) else None
     if not isinstance(value, dict):
         empty = format_webmcp_catalog({})
         return {"ok": True, "url": "", **empty}
@@ -928,7 +933,7 @@ async def discover_webmcp_tools(cdp: Any) -> dict[str, object]:
 
 
 async def call_webmcp_tool(
-    cdp: Any,
+    cdp: _WebMcpCdp,
     tool_name: str,
     arguments: dict[str, object] | None = None,
     *,
@@ -1018,7 +1023,8 @@ async def call_webmcp_tool(
             "result": None,
         }
 
-    value = resp.get("result", {}).get("value") if isinstance(resp.get("result"), dict) else None
+    res_obj = resp.get("result")
+    value = res_obj.get("value") if isinstance(res_obj, dict) else None
     if not isinstance(value, dict):
         return {
             "ok": False,

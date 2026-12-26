@@ -929,3 +929,43 @@ def test_shadow_frames_foveated_bounds_and_swarm_fork_winner() -> None:
         assert winner_seat.state == "running"
 
     asyncio.run(_run())
+
+
+def test_cli_guest_agent_flag_and_bearer_auth() -> None:
+    from psycursis.cli import build_parser
+
+    parser = build_parser()
+    assert parser.parse_args([]).guest_agent is False
+    parsed = parser.parse_args(["--guest-agent", "--host", "127.0.0.1", "--port", "9891", "--auth-token", "tok-g"])
+    assert parsed.guest_agent is True
+    assert parsed.port == 9891
+    assert parsed.auth_token == "tok-g"
+
+    async def _run() -> None:
+        coord = MultiCursorCoordinator(primary_backend=_DummyBackend())
+        mcp_srv = MultiCursorMcpServer(coord, tool_profile="cua")
+        http_srv = StreamableHttpMcpServer(mcp_srv, host="127.0.0.1", port=0, auth_token="guest-secret")
+        host, port = await http_srv.start()
+        base = f"http://{host}:{port}"
+        try:
+            st_unauth, _ = await asyncio.to_thread(_http_json, f"{base}/guest/delta")
+            assert st_unauth == 401
+            st_ok, delta = await asyncio.to_thread(_http_json, f"{base}/guest/delta", token="guest-secret")
+            assert st_ok == 200
+            assert "nodes" in delta or "graph_hash" in delta or "seat_id" in delta
+            st_act_unauth, _ = await asyncio.to_thread(
+                _http_json, f"{base}/guest/act", method="POST", payload={"action": "status"}
+            )
+            assert st_act_unauth == 401
+            st_act, act = await asyncio.to_thread(
+                _http_json, f"{base}/guest/act", method="POST", payload={"action": "status"}, token="guest-secret"
+            )
+            assert st_act == 200 and act.get("ok") is True
+            st_bad, _ = await asyncio.to_thread(
+                _http_json, f"{base}/guest/act", method="POST", payload={"bad": True}, token="guest-secret"
+            )
+            assert st_bad in {200, 400, 403}
+        finally:
+            await http_srv.stop()
+
+    asyncio.run(_run())

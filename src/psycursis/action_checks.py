@@ -13,7 +13,10 @@ import time
 from collections import Counter
 from collections.abc import Awaitable, Callable, Iterable
 from dataclasses import dataclass
-from typing import Any
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from .backends.cdp import CdpMultiPointerBackend
 
 from .conformal_observability import TransferFailureKind, receipt_from_expect
 from .parcel_sightlines import classify_evidence_tier
@@ -140,7 +143,7 @@ class Expectation:
     timeout_ms: int = DEFAULT_TIMEOUT_MS
 
 
-def parse_expect(raw: Any) -> Expectation:
+def parse_expect(raw: object) -> Expectation:
     """Validate an `expect` argument, so that a mistake in it is reported before anything is done."""
     if not isinstance(raw, dict):
         raise ValueError("expect must be an object")
@@ -162,16 +165,17 @@ def parse_expect(raw: Any) -> Expectation:
     return Expectation(given, timeout_ms)
 
 
-async def _evaluate(cdp: Any, call: str, timeout_s: float) -> Any:
+async def _evaluate(cdp: CdpMultiPointerBackend, call: str, timeout_s: float) -> object:
     """Run a script in the page. None means that it could not answer, for example while it navigates."""
     try:
         resp = await cdp.send("Runtime.evaluate", {"expression": call, "returnByValue": True}, timeout=timeout_s)
     except (asyncio.TimeoutError, OSError, RuntimeError):
         return None
-    return (resp.get("result") or {}).get("value")
+    res = resp.get("result")
+    return res.get("value") if isinstance(res, dict) else None
 
 
-async def check_page_first(cdp: Any, wanted: Iterable[Expectation]) -> None:
+async def check_page_first(cdp: CdpMultiPointerBackend, wanted: Iterable[Expectation]) -> None:
     """Raise unless the page answers and can use every selector.
 
     For several actions at once: one that fails on its own look would be too late to stop the others.
@@ -185,7 +189,7 @@ async def check_page_first(cdp: Any, wanted: Iterable[Expectation]) -> None:
 
 
 async def _look(
-    cdp: Any, wanted: Expectation, ref: str | None, *, full: bool, timeout_s: float = _LOOK_TIMEOUT_S
+    cdp: CdpMultiPointerBackend, wanted: Expectation, ref: str | None, *, full: bool, timeout_s: float = _LOOK_TIMEOUT_S
 ) -> dict[str, object] | None:
     """Read the page once. None means that it could not answer, for example while it navigates."""
     want = {k: v for k, v in wanted.conditions.items() if k != "change"}
@@ -238,7 +242,7 @@ def _describe_changes(before: dict[str, object] | None, after: dict[str, object]
     return changes
 
 
-def _problems(cdp: Any) -> dict[str, list[dict[str, object]]]:
+def _problems(cdp: CdpMultiPointerBackend) -> dict[str, list[dict[str, object]]]:
     return {
         "dialogs": list(cdp.dialog_events),
         "page_errors": list(cdp.console_errors),
@@ -247,7 +251,7 @@ def _problems(cdp: Any) -> dict[str, list[dict[str, object]]]:
 
 
 async def run_checked(
-    cdp: Any,
+    cdp: CdpMultiPointerBackend,
     wanted: Expectation,
     act: Callable[[], Awaitable[dict[str, object]]],
     *,

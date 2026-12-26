@@ -658,6 +658,7 @@ def test_live_chromium_overlay_matrix() -> None:
 
         asyncio.run(_run())
         _check_self_checking_actions(browser["cdp_url"])
+        _check_watch_multiplayer_rooms(browser["cdp_url"])
     finally:
         proc.terminate()
         try:
@@ -785,3 +786,133 @@ def _check_self_checking_actions(cdp_url: str) -> None:
     finally:
         httpd.shutdown()
         httpd.server_close()
+
+
+def _check_watch_multiplayer_rooms(cdp_url: str) -> None:
+    """Exercise /watch rooms bar, verified receipts, thread post, and 5s takeover/hand-back in real Chromium."""
+    from psycursis.http_transport import StreamableHttpMcpServer
+    from psycursis.mcp_server import MultiCursorMcpServer
+    from psycursis.rooms import HumanParticipant
+
+    token = "watch-e2e-secret"
+
+    async def _run() -> None:
+        coord = MultiCursorCoordinator(MockMultiCursorBackend(latency_ms=0.0))
+        await coord.init_pool(count=2)
+        coord.room_manager.create_room("default", title="Design Sync")
+        coord.room_manager.update_presence(
+            "default",
+            HumanParticipant(
+                human_id="ada",
+                display_name="Ada",
+                color="#22d3ee",
+                cursor_x=120.0,
+                cursor_y=160.0,
+                bubble_radius=80.0,
+                active=True,
+                role="operator",
+            ),
+        )
+        coord.receipt_chain.append(
+            actor_id="ada",
+            actor_kind="human",
+            model_id="local",
+            policy_digest="pol-0",
+            pre_state_hash="pre-0",
+            action_kind="click",
+            action_summary="click @w1:eb1",
+            conformal_action="PROCEED",
+            post_state_hash="post-0",
+            ssim_diff_digest="ssim-0",
+            expect_ok=True,
+        )
+        mcp_srv = MultiCursorMcpServer(coord)
+        http_srv = StreamableHttpMcpServer(mcp_srv, host="127.0.0.1", port=0, auth_token=token)
+        host, port = await http_srv.start()
+        watch_url = f"http://{host}:{port}/watch"
+        cdp = CdpMultiPointerBackend(cdp_url, mode="pointer")
+        try:
+            await cdp.start()
+            await cdp.send("Runtime.enable", {})
+            await cdp.send("Network.enable", {})
+            await cdp.send(
+                "Network.setExtraHTTPHeaders",
+                {"headers": {"Authorization": f"Bearer {token}"}},
+            )
+            await cdp.navigate(watch_url)
+
+            async def _eval(expr: str) -> Any:
+                resp = await cdp.send("Runtime.evaluate", {"expression": expr, "returnByValue": True, "awaitPromise": True})
+                if "exceptionDetails" in resp:
+                    raise AssertionError(f"JS error evaluating {expr!r}: {resp['exceptionDetails']}")
+                return resp["result"].get("value")
+
+            dom_ready = False
+            deadline = time.monotonic() + 8.0
+            while time.monotonic() < deadline:
+                if await _eval("Boolean(document.getElementById('token-input') && document.getElementById('connect-btn') && document.getElementById('receipt-badge'))"):
+                    dom_ready = True
+                    break
+                await asyncio.sleep(0.1)
+            if not dom_ready:
+                href = await _eval("location.href")
+                snippet = await _eval("document.body ? document.body.innerText.slice(0,200) : ''")
+                raise AssertionError(f"/watch DOM missing controls; href={href} body={snippet!r}")
+
+            await _eval(
+                f"""(() => {{
+                    const tok = document.getElementById('token-input');
+                    const btn = document.getElementById('connect-btn');
+                    tok.value = '{token}';
+                    btn.click();
+                    return Boolean(tok && btn);
+                }})()"""
+            )
+            deadline = time.monotonic() + 10.0
+            badge_text = ""
+            rooms_text = ""
+            while time.monotonic() < deadline:
+                badge_text = str(await _eval("document.getElementById('receipt-badge').textContent || ''"))
+                rooms_text = str(await _eval("document.getElementById('rooms-bar').textContent || ''"))
+                if "verified" in badge_text and "Ada" in rooms_text:
+                    break
+                await asyncio.sleep(0.15)
+            assert "Receipts 1 verified" in badge_text, f"Unexpected receipt badge: {badge_text!r}"
+            assert "Ada" in rooms_text, f"Presence chip missing from #rooms-bar: {rooms_text!r}"
+
+            await _eval(
+                """(() => {
+                    const inp = document.getElementById('room-thread-input');
+                    inp.value = 'Check spacing here';
+                    document.getElementById('room-thread-btn').click();
+                    document.getElementById('room-takeover-btn').click();
+                    return document.getElementById('room-thread-list').textContent || '';
+                })()"""
+            )
+            deadline = time.monotonic() + 6.0
+            room = coord.room_manager.get_room("default")
+            while time.monotonic() < deadline:
+                if room.messages and "c1" in room.takeovers:
+                    break
+                await asyncio.sleep(0.1)
+            assert any("Check spacing here" in m.text for m in room.messages), room.messages
+            assert "c1" in room.takeovers
+            assert await _eval("document.getElementById('receipt-badge').dataset.control") == "human"
+
+            await _eval("document.getElementById('room-handback-btn').click()")
+            deadline = time.monotonic() + 6.0
+            while time.monotonic() < deadline:
+                if "c1" not in room.takeovers:
+                    break
+                await asyncio.sleep(0.1)
+            assert "c1" not in room.takeovers
+            assert await _eval("document.getElementById('receipt-badge').dataset.control") == "agent"
+
+            tel = cdp.get_telemetry()
+            assert tel["console_errors"] == [], f"Unexpected console errors on /watch: {tel['console_errors']}"
+        finally:
+            await cdp.close()
+            await http_srv.stop()
+            await coord.close_pool()
+
+    asyncio.run(_run())

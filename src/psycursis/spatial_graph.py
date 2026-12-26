@@ -6,9 +6,11 @@ Zero external runtime dependencies, zero ``Any``, and Rust-first compute via
 
 from __future__ import annotations
 
+import json
 import math
 import os
 import shutil
+import subprocess
 import sys
 from collections import OrderedDict
 from collections.abc import Callable, Mapping, Sequence
@@ -305,6 +307,198 @@ class NativeAxProbe:
             "available_backends": available_backends,
             "preferred": available_backends[0] if available_backends else None,
         }
+
+
+AxCommandRunner = Callable[[Sequence[str]], tuple[int, str, str]]
+
+
+def _default_ax_runner(cmd: Sequence[str]) -> tuple[int, str, str]:
+    try:
+        proc = subprocess.run(
+            list(cmd),
+            capture_output=True,
+            text=True,
+            timeout=5.0,
+            check=False,
+        )
+        return proc.returncode, proc.stdout, proc.stderr
+    except (OSError, subprocess.SubprocessError) as exc:
+        return 127, "", str(exc)
+
+
+def _parse_json_windows(raw_output: str, *, source: str) -> list[dict[str, object]]:
+    """Parse JSON window list emitted by an OS accessibility bridge command."""
+    text = raw_output.strip()
+    if not text:
+        return []
+    try:
+        decoded: object = json.loads(text)
+    except json.JSONDecodeError:
+        return []
+    if isinstance(decoded, Mapping):
+        raw_list: object = decoded.get("windows")
+        if raw_list is None:
+            return [dict(decoded)]
+        if not isinstance(raw_list, Sequence) or isinstance(raw_list, (str, bytes)):
+            return []
+        items: Sequence[object] = raw_list
+    elif isinstance(decoded, Sequence) and not isinstance(decoded, (str, bytes)):
+        items = decoded
+    else:
+        return []
+    windows: list[dict[str, object]] = []
+    for idx, entry in enumerate(items):
+        if not isinstance(entry, Mapping):
+            continue
+        win_id = str(entry.get("window_id") or entry.get("id") or f"{source}-{idx + 1}")
+        win_app = str(entry.get("app") or entry.get("application") or source)
+        win_title = str(entry.get("title") or entry.get("name") or win_app)
+        raw_nodes = entry.get("nodes") or entry.get("elements") or []
+        norm_nodes: list[SpatialNode] = []
+        if isinstance(raw_nodes, Sequence) and not isinstance(raw_nodes, (str, bytes)):
+            for n_idx, rn in enumerate(raw_nodes):
+                if not isinstance(rn, Mapping):
+                    continue
+                node_id = str(rn.get("node_id") or rn.get("id") or f"e{n_idx + 1}")
+                norm_nodes.append(
+                    SpatialNode(
+                        ref=spatial_ref(win_id, node_id),
+                        window_id=win_id,
+                        node_id=node_id,
+                        app=win_app,
+                        title=win_title,
+                        role=str(rn.get("role") or "element"),
+                        label=str(rn.get("label") or rn.get("name") or rn.get("title") or ""),
+                        bounds=_coerce_bounds(rn.get("bounds") or rn.get("bbox")),
+                        z_order=as_int(rn.get("z_order", n_idx)),
+                        source=source,
+                        value=str(rn.get("value") or ""),
+                        enabled=bool(rn.get("enabled", True)),
+                        focused=bool(rn.get("focused", False)),
+                    )
+                )
+        windows.append(
+            {
+                "window_id": win_id,
+                "app": win_app,
+                "title": win_title,
+                "source": source,
+                "nodes": norm_nodes,
+            }
+        )
+    return windows
+
+
+class LinuxAtSpiAdapter:
+    """Stdlib-only Linux AT-SPI ``SpatialAdapter`` with honest unavailable fallback."""
+
+    source = "at-spi"
+
+    def __init__(
+        self,
+        *,
+        probe: NativeAxProbe | None = None,
+        runner: AxCommandRunner | None = None,
+    ) -> None:
+        self._probe = probe if probe is not None else NativeAxProbe()
+        self._runner = runner if runner is not None else _default_ax_runner
+        self.last_status: dict[str, object] = {"available": False, "reason": "not_collected"}
+
+    def collect_windows(self) -> list[dict[str, object]]:
+        status = self._probe.probe()["at_spi"]
+        if not isinstance(status, Mapping) or status.get("available") is not True:
+            reason = str(status.get("reason", "at_spi_unavailable")) if isinstance(status, Mapping) else "at_spi_unavailable"
+            self.last_status = {"available": False, "source": self.source, "reason": reason}
+            return []
+        binary = str(status.get("binary") or "gdbus")
+        if binary.endswith("dbus-send"):
+            cmd: tuple[str, ...] = (
+                binary,
+                "--session",
+                "--print-reply",
+                "--dest=org.a11y.atspi.Registry",
+                "/org/a11y/atspi/accessible/root",
+                "org.a11y.atspi.Accessible.GetChildren",
+            )
+        else:
+            cmd = (
+                binary,
+                "call",
+                "--session",
+                "--dest",
+                "org.a11y.atspi.Registry",
+                "--object-path",
+                "/org/a11y/atspi/accessible/root",
+                "--method",
+                "org.a11y.atspi.Accessible.GetChildren",
+            )
+        rc, stdout, stderr = self._runner(cmd)
+        if rc != 0:
+            self.last_status = {
+                "available": False,
+                "source": self.source,
+                "reason": stderr.strip() or f"at_spi_exit_{rc}",
+            }
+            return []
+        windows = _parse_json_windows(stdout, source=self.source)
+        self.last_status = {
+            "available": True,
+            "source": self.source,
+            "window_count": len(windows),
+            "reason": "ok" if windows else "at_spi_no_structured_windows",
+        }
+        return windows
+
+
+class MacOsAxAdapter:
+    """Stdlib-only macOS JXA ``osascript`` Accessibility ``SpatialAdapter``."""
+
+    source = "osascript"
+
+    _JXA_SCRIPT = (
+        "const se = Application('System Events');"
+        "const out = se.processes.whose({backgroundOnly: false})().map((p, pi) => ({"
+        "window_id: 'ax-' + pi,"
+        "app: p.name(),"
+        "title: p.name(),"
+        "nodes: []"
+        "}));"
+        "JSON.stringify(out);"
+    )
+
+    def __init__(
+        self,
+        *,
+        probe: NativeAxProbe | None = None,
+        runner: AxCommandRunner | None = None,
+    ) -> None:
+        self._probe = probe if probe is not None else NativeAxProbe()
+        self._runner = runner if runner is not None else _default_ax_runner
+        self.last_status: dict[str, object] = {"available": False, "reason": "not_collected"}
+
+    def collect_windows(self) -> list[dict[str, object]]:
+        status = self._probe.probe()["osascript"]
+        if not isinstance(status, Mapping) or status.get("available") is not True:
+            reason = str(status.get("reason", "osascript_unavailable")) if isinstance(status, Mapping) else "osascript_unavailable"
+            self.last_status = {"available": False, "source": self.source, "reason": reason}
+            return []
+        binary = str(status.get("binary") or "osascript")
+        rc, stdout, stderr = self._runner((binary, "-l", "JavaScript", "-e", self._JXA_SCRIPT))
+        if rc != 0:
+            self.last_status = {
+                "available": False,
+                "source": self.source,
+                "reason": stderr.strip() or f"osascript_exit_{rc}",
+            }
+            return []
+        windows = _parse_json_windows(stdout, source=self.source)
+        self.last_status = {
+            "available": True,
+            "source": self.source,
+            "window_count": len(windows),
+            "reason": "ok" if windows else "osascript_no_windows",
+        }
+        return windows
 
 
 def _coerce_bounds(raw: object) -> tuple[float, float, float, float]:

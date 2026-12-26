@@ -22,7 +22,6 @@ import time
 import urllib.parse
 import uuid
 from collections.abc import Iterable
-from typing import Any
 
 from .policy import redact_sensitive_data, redact_sensitive_text
 
@@ -116,7 +115,7 @@ def make_run_started(thread_id: str, run_id: str) -> dict[str, object]:
 def make_run_finished(
     thread_id: str,
     run_id: str,
-    result: Any = None,
+    result: object = None,
 ) -> dict[str, object]:
     ev: dict[str, object] = {
         "type": "RUN_FINISHED",
@@ -241,7 +240,7 @@ def make_state_delta(ops: list[dict[str, object]]) -> dict[str, object]:
     }
 
 
-def make_custom_event(name: str, value: Any) -> dict[str, object]:
+def make_custom_event(name: str, value: object) -> dict[str, object]:
     return {
         "type": "CUSTOM",
         "name": str(name),
@@ -255,7 +254,7 @@ def make_custom_event(name: str, value: Any) -> dict[str, object]:
 # ---------------------------------------------------------------------------
 
 
-def build_state_snapshot(coord: Any) -> dict[str, object]:
+def build_state_snapshot(coord: object) -> dict[str, object]:
     """Build a redacted AG-UI ``STATE_SNAPSHOT`` payload from a coordinator."""
     from . import __version__
 
@@ -270,22 +269,25 @@ def build_state_snapshot(coord: Any) -> dict[str, object]:
                 "index": int(getattr(slot, "index", 0)),
             }
         )
-    sketch = {}
-    if getattr(coord, "sketch_board", None) is not None:
+    sketch: dict[str, object] = {}
+    sketch_board = getattr(coord, "sketch_board", None)
+    if sketch_board is not None:
         try:
-            sketch = coord.sketch_board.snapshot()
+            sketch = sketch_board.snapshot()
         except Exception:
             sketch = {}
-    heatmap = {}
-    if getattr(coord, "heatmap", None) is not None:
+    heatmap: dict[str, object] = {}
+    hm = getattr(coord, "heatmap", None)
+    if hm is not None:
         try:
-            heatmap = coord.heatmap.snapshot()
+            heatmap = hm.snapshot()
         except Exception:
             heatmap = {}
-    wormholes = {}
-    if getattr(coord, "wormholes", None) is not None:
+    wormholes: dict[str, object] = {}
+    wh = getattr(coord, "wormholes", None)
+    if wh is not None:
         try:
-            wormholes = coord.wormholes.stats(active_cursors=len(slots))
+            wormholes = wh.stats(active_cursors=len(slots))
         except Exception:
             wormholes = {}
 
@@ -394,14 +396,14 @@ def _validate_ag_ui_url(
     return parsed
 
 
-def _js_json(obj: Any) -> str:
+def _js_json(obj: object) -> str:
     return json.dumps(obj, separators=(",", ":"), ensure_ascii=False)
 
 
 class AgUiVisualBridge:
     """Consumes an inbound AG-UI 1.0 SSE stream and drives Psycursis visuals."""
 
-    def __init__(self, coordinator: Any, *, center_x: float = 640.0, center_y: float = 360.0) -> None:
+    def __init__(self, coordinator: object, *, center_x: float = 640.0, center_y: float = 360.0) -> None:
         self.coordinator = coordinator
         self.center_x = float(center_x)
         self.center_y = float(center_y)

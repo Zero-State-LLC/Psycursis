@@ -261,6 +261,11 @@ def build_parser() -> argparse.ArgumentParser:
         help="Run as a Streamable HTTP worker node serving a local isolated browser fleet.",
     )
     parser.add_argument(
+        "--guest-agent",
+        action="store_true",
+        help="Run in-guest HTTP mode exposing /guest/delta and /guest/act alongside MCP.",
+    )
+    parser.add_argument(
         "--browsers",
         type=int,
         default=None,
@@ -755,7 +760,12 @@ async def _run_async(args: argparse.Namespace) -> int:
                 f"  • Trace Cinema:  {base}/trace_cinema.html\n"
             )
         bg_tasks = _start_background_watchers(args, coordinator, bg_stop)
-        if args.transport == "http":
+        if getattr(args, "guest_agent", False):
+            sys.stderr.write(
+                f"[psycursis] guest-agent mode active on http://{args.host}:{args.port} (/guest/delta, /guest/act)\n"
+            )
+            await _serve_http_mode(args, server)
+        elif args.transport == "http":
             await _serve_http_mode(args, server)
         else:
             await server.run_stdio()

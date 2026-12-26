@@ -15,15 +15,20 @@ import subprocess
 import tempfile
 import time
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING
 
 from .backends.cdp_ws import AsyncWebSocketClient
 from .storage import atomic_write_json
 
+if TYPE_CHECKING:
+    from .backends.cdp import CdpMultiPointerBackend
+
 logger = logging.getLogger(__name__)
 
 
-def _valid_dim_pair(width: Any, height: Any) -> tuple[int, int] | None:
+def _valid_dim_pair(width: object, height: object) -> tuple[int, int] | None:
+    if not isinstance(width, (int, float, str)) or not isinstance(height, (int, float, str)):
+        return None
     try:
         w_f = float(width)
         h_f = float(height)
@@ -78,7 +83,7 @@ def parse_image_dimensions(data: bytes) -> tuple[int, int] | None:
     return None
 
 
-def extract_viewport_from_metadata(meta: Any) -> tuple[int, int] | None:
+def extract_viewport_from_metadata(meta: object) -> tuple[int, int] | None:
     """Extract `(width, height)` from CDP screencastFrame metadata or a viewport dict/tuple."""
     if isinstance(meta, dict):
         if "deviceWidth" in meta and "deviceHeight" in meta:
@@ -91,7 +96,7 @@ def extract_viewport_from_metadata(meta: Any) -> tuple[int, int] | None:
 
 
 def resolve_viewport(
-    cdp: Any = None,
+    cdp: object = None,
     live: LiveFrames | None = None,
     raw: bytes = b"",
     *,
@@ -109,12 +114,12 @@ def resolve_viewport(
         vp = parse_image_dimensions(raw)
     if vp is not None and cache and cdp is not None:
         with contextlib.suppress(AttributeError, TypeError):
-            cdp._viewport = vp
+            setattr(cdp, "_viewport", vp)
     return vp
 
 
 def viewport_header(
-    cdp: Any = None,
+    cdp: object = None,
     live: LiveFrames | None = None,
     raw: bytes = b"",
 ) -> dict[str, str]:
@@ -242,7 +247,7 @@ class CdpScreencastSession:
 
     def __init__(
         self,
-        cdp: Any,
+        cdp: CdpMultiPointerBackend,
         *,
         fps: float = 30.0,
         max_width: int = 1920,
@@ -272,7 +277,7 @@ class CdpScreencastSession:
         try:
             seed = await self.cdp.screenshot(fmt="jpeg", quality=self.quality, hide_overlay=False)
             b64 = seed.get("data_base64")
-            if b64:
+            if isinstance(b64, str) and b64:
                 self.frames.append((self.t_start, base64.b64decode(b64)))
         except (OSError, TimeoutError, RuntimeError, AttributeError, ValueError, KeyError, TypeError) as exc:
             logger.debug("Screencast seed screenshot skipped: %s", exc)
@@ -368,7 +373,7 @@ class LiveFrames:
 
     _numbers = itertools.count(1)
 
-    def __init__(self, cdp: Any, *, fps: float = 30.0, quality: int = 72, linger_s: float = 2.0) -> None:
+    def __init__(self, cdp: CdpMultiPointerBackend, *, fps: float = 30.0, quality: int = 72, linger_s: float = 2.0) -> None:
         self._number = 0
         self._jpeg = b""
         self._viewport: tuple[int, int] | None = None
@@ -409,11 +414,13 @@ class LiveFrames:
         self._task.cancel()
         await asyncio.wait({self._task})
 
-    async def _run(self, cdp: Any, interval: float, quality: int, linger_s: float) -> None:
+    async def _run(self, cdp: CdpMultiPointerBackend, interval: float, quality: int, linger_s: float) -> None:
         ws: AsyncWebSocketClient | None = None
         # One read spans several waits, because a read cancelled halfway loses its place in the data.
         recv: asyncio.Task[str] | None = None
         try:
+            if cdp._ws is None:
+                return
             ws = AsyncWebSocketClient(cdp._ws.url)
             await ws.connect()
             start = {"format": "jpeg", "quality": quality, "everyNthFrame": 1}
