@@ -513,15 +513,17 @@ pub fn roi_verify_stage1_safe(
                 let p_gx = (-luma_prev[r0 + x - 1] + luma_prev[r0 + x + 1])
                     + (-2.0 * luma_prev[r1 + x - 1] + 2.0 * luma_prev[r1 + x + 1])
                     + (-luma_prev[r2 + x - 1] + luma_prev[r2 + x + 1]);
-                let p_gy = (-luma_prev[r0 + x - 1] - 2.0 * luma_prev[r0 + x] - luma_prev[r0 + x + 1])
-                    + (luma_prev[r2 + x - 1] + 2.0 * luma_prev[r2 + x] + luma_prev[r2 + x + 1]);
+                let p_gy =
+                    (-luma_prev[r0 + x - 1] - 2.0 * luma_prev[r0 + x] - luma_prev[r0 + x + 1])
+                        + (luma_prev[r2 + x - 1] + 2.0 * luma_prev[r2 + x] + luma_prev[r2 + x + 1]);
                 let p_mag = (p_gx.abs() + p_gy.abs()) / 8.0;
 
                 let c_gx = (-luma_curr[r0 + x - 1] + luma_curr[r0 + x + 1])
                     + (-2.0 * luma_curr[r1 + x - 1] + 2.0 * luma_curr[r1 + x + 1])
                     + (-luma_curr[r2 + x - 1] + luma_curr[r2 + x + 1]);
-                let c_gy = (-luma_curr[r0 + x - 1] - 2.0 * luma_curr[r0 + x] - luma_curr[r0 + x + 1])
-                    + (luma_curr[r2 + x - 1] + 2.0 * luma_curr[r2 + x] + luma_curr[r2 + x + 1]);
+                let c_gy =
+                    (-luma_curr[r0 + x - 1] - 2.0 * luma_curr[r0 + x] - luma_curr[r0 + x + 1])
+                        + (luma_curr[r2 + x - 1] + 2.0 * luma_curr[r2 + x] + luma_curr[r2 + x + 1]);
                 let c_mag = (c_gx.abs() + c_gy.abs()) / 8.0;
 
                 delta_sum += (c_mag - p_mag).abs();
@@ -762,8 +764,14 @@ pub unsafe extern "C" fn psy_adaptive_path_sample(
     let Some(out_slice) = slice_from_raw_mut(out_samples, max_samples) else {
         return -1;
     };
-    match adaptive_path_sample_safe(pts_slice, pt_count, refresh_hz, style, bubbles_slice, out_slice)
-    {
+    match adaptive_path_sample_safe(
+        pts_slice,
+        pt_count,
+        refresh_hz,
+        style,
+        bubbles_slice,
+        out_slice,
+    ) {
         Some(n) => n as i32,
         None => -1,
     }
@@ -786,7 +794,15 @@ mod tests {
         buf
     }
 
-    fn fill_rect_rgb(buf: &mut [u8], w: usize, x0: usize, y0: usize, x1: usize, y1: usize, c: [u8; 3]) {
+    fn fill_rect_rgb(
+        buf: &mut [u8],
+        w: usize,
+        x0: usize,
+        y0: usize,
+        x1: usize,
+        y1: usize,
+        c: [u8; 3],
+    ) {
         for y in y0..y1 {
             for x in x0..x1 {
                 let idx = (y * w + x) * 3;
@@ -803,7 +819,13 @@ mod tests {
         let aa: Vec<u8> = base
             .iter()
             .enumerate()
-            .map(|(i, &v)| if i % 2 == 0 { v.saturating_add(1) } else { v.saturating_sub(1) })
+            .map(|(i, &v)| {
+                if i % 2 == 0 {
+                    v.saturating_add(1)
+                } else {
+                    v.saturating_sub(1)
+                }
+            })
             .collect();
 
         let mut h_base = [0u64; TILE_COUNT];
@@ -813,11 +835,27 @@ mod tests {
 
         unsafe {
             assert_eq!(
-                psy_tile_dhash_grid(base.as_ptr(), w, h, std::ptr::null(), 0, h_base.as_mut_ptr(), &mut mask_base),
+                psy_tile_dhash_grid(
+                    base.as_ptr(),
+                    w,
+                    h,
+                    std::ptr::null(),
+                    0,
+                    h_base.as_mut_ptr(),
+                    &mut mask_base
+                ),
                 0
             );
             assert_eq!(
-                psy_tile_dhash_grid(aa.as_ptr(), w, h, std::ptr::null(), 0, h_aa.as_mut_ptr(), &mut mask_aa),
+                psy_tile_dhash_grid(
+                    aa.as_ptr(),
+                    w,
+                    h,
+                    std::ptr::null(),
+                    0,
+                    h_aa.as_mut_ptr(),
+                    &mut mask_aa
+                ),
                 0
             );
         }
@@ -866,15 +904,45 @@ mod tests {
         let img = make_gradient_rgb(w, h, 0);
         let ignores = [
             // Covers 50% of tile (0,0) -> k=0 MUST be set
-            PsyRect { x: 0.0, y: 0.0, w: 5.0, h: 10.0 },
+            PsyRect {
+                x: 0.0,
+                y: 0.0,
+                w: 5.0,
+                h: 10.0,
+            },
             // Covers 49% of tile (1,0) -> k=1 MUST NOT be set
-            PsyRect { x: 10.0, y: 0.0, w: 4.9, h: 10.0 },
+            PsyRect {
+                x: 10.0,
+                y: 0.0,
+                w: 4.9,
+                h: 10.0,
+            },
             // Two rects totaling 60% of tile (2,0) -> k=2 MUST be set
-            PsyRect { x: 20.0, y: 0.0, w: 3.0, h: 10.0 },
-            PsyRect { x: 23.0, y: 0.0, w: 3.0, h: 10.0 },
+            PsyRect {
+                x: 20.0,
+                y: 0.0,
+                w: 3.0,
+                h: 10.0,
+            },
+            PsyRect {
+                x: 23.0,
+                y: 0.0,
+                w: 3.0,
+                h: 10.0,
+            },
             // Invalid rects ignored safely
-            PsyRect { x: 30.0, y: 0.0, w: -5.0, h: 10.0 },
-            PsyRect { x: f64::NAN, y: 0.0, w: 10.0, h: 10.0 },
+            PsyRect {
+                x: 30.0,
+                y: 0.0,
+                w: -5.0,
+                h: 10.0,
+            },
+            PsyRect {
+                x: f64::NAN,
+                y: 0.0,
+                w: 10.0,
+                h: 10.0,
+            },
         ];
         let mut hashes = [0u64; TILE_COUNT];
         let mut mask = 0u64;
@@ -927,7 +995,12 @@ mod tests {
             }
         }
 
-        let mut rects = [PsyRect { x: 0.0, y: 0.0, w: 0.0, h: 0.0 }; 16];
+        let mut rects = [PsyRect {
+            x: 0.0,
+            y: 0.0,
+            w: 0.0,
+            h: 0.0,
+        }; 16];
         let n = unsafe {
             psy_optical_noise_mask(
                 frames.as_ptr(),
@@ -970,10 +1043,24 @@ mod tests {
         let mut curr = prev.clone();
 
         // Identical ROI yields SSIM ~ 1.0, MAD 0, edge_delta 0.
-        let roi = PsyRect { x: 8.0, y: 8.0, w: 32.0, h: 32.0 };
+        let roi = PsyRect {
+            x: 8.0,
+            y: 8.0,
+            w: 32.0,
+            h: 32.0,
+        };
         let (mut ssim, mut mad, mut edge) = (0.0, 0.0, 0.0);
         let rc_same = unsafe {
-            psy_roi_verify_stage1(prev.as_ptr(), curr.as_ptr(), w, h, roi, &mut ssim, &mut mad, &mut edge)
+            psy_roi_verify_stage1(
+                prev.as_ptr(),
+                curr.as_ptr(),
+                w,
+                h,
+                roi,
+                &mut ssim,
+                &mut mad,
+                &mut edge,
+            )
         };
         assert_eq!(rc_same, 0);
         assert!((ssim - 1.0).abs() < 1e-6);
@@ -986,7 +1073,16 @@ mod tests {
         fill_rect_rgb(&mut curr, w as usize, 16, 22, 28, 25, [15, 15, 15]);
 
         let rc_diff = unsafe {
-            psy_roi_verify_stage1(prev.as_ptr(), curr.as_ptr(), w, h, roi, &mut ssim, &mut mad, &mut edge)
+            psy_roi_verify_stage1(
+                prev.as_ptr(),
+                curr.as_ptr(),
+                w,
+                h,
+                roi,
+                &mut ssim,
+                &mut mad,
+                &mut edge,
+            )
         };
         assert_eq!(rc_diff, 0);
         assert!(ssim < 0.99);
@@ -1028,9 +1124,36 @@ mod tests {
         let mut p_beltrami = vec![PsyPathSample::default(); 128];
         let mut p_linear = vec![PsyPathSample::default(); 128];
         unsafe {
-            let n0 = psy_adaptive_path_sample(straight.as_ptr(), 2, 60.0, 0, std::ptr::null(), 0, p_min_jerk.as_mut_ptr(), 128);
-            let n1 = psy_adaptive_path_sample(straight.as_ptr(), 2, 60.0, 1, std::ptr::null(), 0, p_beltrami.as_mut_ptr(), 128);
-            let n2 = psy_adaptive_path_sample(straight.as_ptr(), 2, 60.0, 2, std::ptr::null(), 0, p_linear.as_mut_ptr(), 128);
+            let n0 = psy_adaptive_path_sample(
+                straight.as_ptr(),
+                2,
+                60.0,
+                0,
+                std::ptr::null(),
+                0,
+                p_min_jerk.as_mut_ptr(),
+                128,
+            );
+            let n1 = psy_adaptive_path_sample(
+                straight.as_ptr(),
+                2,
+                60.0,
+                1,
+                std::ptr::null(),
+                0,
+                p_beltrami.as_mut_ptr(),
+                128,
+            );
+            let n2 = psy_adaptive_path_sample(
+                straight.as_ptr(),
+                2,
+                60.0,
+                2,
+                std::ptr::null(),
+                0,
+                p_linear.as_mut_ptr(),
+                128,
+            );
             assert_eq!(n0, n1);
             assert_eq!(n1, n2);
             // Style 2 (linear) midpoints lie strictly on y == 0.
@@ -1044,21 +1167,61 @@ mod tests {
         let hairpin = [0.0f64, 0.0, 120.0, 0.0, 0.0, 0.0];
         let mut out_a = vec![PsyPathSample::default(); 256];
         let mut out_b = vec![PsyPathSample::default(); 256];
-        let na = unsafe { psy_adaptive_path_sample(colinear.as_ptr(), 3, 60.0, 0, std::ptr::null(), 0, out_a.as_mut_ptr(), 256) };
-        let nb = unsafe { psy_adaptive_path_sample(hairpin.as_ptr(), 3, 60.0, 0, std::ptr::null(), 0, out_b.as_mut_ptr(), 256) };
+        let na = unsafe {
+            psy_adaptive_path_sample(
+                colinear.as_ptr(),
+                3,
+                60.0,
+                0,
+                std::ptr::null(),
+                0,
+                out_a.as_mut_ptr(),
+                256,
+            )
+        };
+        let nb = unsafe {
+            psy_adaptive_path_sample(
+                hairpin.as_ptr(),
+                3,
+                60.0,
+                0,
+                std::ptr::null(),
+                0,
+                out_b.as_mut_ptr(),
+                256,
+            )
+        };
         assert!(nb > na);
 
         // Kerr bubble keep-out: no interior sample enters radius + 16.0.
-        let bubble = PsyBubble { x: 240.0, y: 0.0, radius: 40.0, active: 1, _pad: 0 };
+        let bubble = PsyBubble {
+            x: 240.0,
+            y: 0.0,
+            radius: 40.0,
+            active: 1,
+            _pad: 0,
+        };
         let mut out_bub = vec![PsyPathSample::default(); 256];
         let n_bub = unsafe {
-            psy_adaptive_path_sample(straight.as_ptr(), 2, 120.0, 0, &bubble, 1, out_bub.as_mut_ptr(), 256)
+            psy_adaptive_path_sample(
+                straight.as_ptr(),
+                2,
+                120.0,
+                0,
+                &bubble,
+                1,
+                out_bub.as_mut_ptr(),
+                256,
+            )
         };
         assert!(n_bub > 2);
         let safe_r = bubble.radius + BUBBLE_MARGIN_PX;
         for s in &out_bub[..(n_bub as usize)] {
             let d = (s.x - bubble.x).hypot(s.y - bubble.y);
-            assert!(d >= safe_r - 1e-9, "sample entered bubble keep-out: d={d} < {safe_r}");
+            assert!(
+                d >= safe_r - 1e-9,
+                "sample entered bubble keep-out: d={d} < {safe_r}"
+            );
         }
     }
 
@@ -1067,52 +1230,313 @@ mod tests {
         let mut buf = vec![0u8; 64 * 64 * 3];
         let mut hashes = [0u64; TILE_COUNT];
         let mut mask = 0u64;
-        let mut rects = [PsyRect { x: 0.0, y: 0.0, w: 0.0, h: 0.0 }; 4];
+        let mut rects = [PsyRect {
+            x: 0.0,
+            y: 0.0,
+            w: 0.0,
+            h: 0.0,
+        }; 4];
         let (mut ssim, mut mad, mut edge) = (0.0, 0.0, 0.0);
         let mut samples = [PsyPathSample::default(); 16];
         let pts = [0.0f64, 0.0, 100.0, 100.0];
-        let roi = PsyRect { x: 0.0, y: 0.0, w: 16.0, h: 16.0 };
+        let roi = PsyRect {
+            x: 0.0,
+            y: 0.0,
+            w: 16.0,
+            h: 16.0,
+        };
 
         unsafe {
             // psy_tile_dhash_grid
-            assert_eq!(psy_tile_dhash_grid(std::ptr::null(), 64, 64, std::ptr::null(), 0, hashes.as_mut_ptr(), &mut mask), -1);
-            assert_eq!(psy_tile_dhash_grid(buf.as_ptr(), 0, 64, std::ptr::null(), 0, hashes.as_mut_ptr(), &mut mask), -1);
-            assert_eq!(psy_tile_dhash_grid(buf.as_ptr(), u32::MAX, u32::MAX, std::ptr::null(), 0, hashes.as_mut_ptr(), &mut mask), -1);
-            assert_eq!(psy_tile_dhash_grid(buf.as_ptr(), 64, 64, std::ptr::null(), 1, hashes.as_mut_ptr(), &mut mask), -1);
+            assert_eq!(
+                psy_tile_dhash_grid(
+                    std::ptr::null(),
+                    64,
+                    64,
+                    std::ptr::null(),
+                    0,
+                    hashes.as_mut_ptr(),
+                    &mut mask
+                ),
+                -1
+            );
+            assert_eq!(
+                psy_tile_dhash_grid(
+                    buf.as_ptr(),
+                    0,
+                    64,
+                    std::ptr::null(),
+                    0,
+                    hashes.as_mut_ptr(),
+                    &mut mask
+                ),
+                -1
+            );
+            assert_eq!(
+                psy_tile_dhash_grid(
+                    buf.as_ptr(),
+                    u32::MAX,
+                    u32::MAX,
+                    std::ptr::null(),
+                    0,
+                    hashes.as_mut_ptr(),
+                    &mut mask
+                ),
+                -1
+            );
+            assert_eq!(
+                psy_tile_dhash_grid(
+                    buf.as_ptr(),
+                    64,
+                    64,
+                    std::ptr::null(),
+                    1,
+                    hashes.as_mut_ptr(),
+                    &mut mask
+                ),
+                -1
+            );
             // Overlapping out_hashes and out_mask
-            assert_eq!(psy_tile_dhash_grid(buf.as_ptr(), 64, 64, std::ptr::null(), 0, hashes.as_mut_ptr(), hashes.as_mut_ptr()), -1);
+            assert_eq!(
+                psy_tile_dhash_grid(
+                    buf.as_ptr(),
+                    64,
+                    64,
+                    std::ptr::null(),
+                    0,
+                    hashes.as_mut_ptr(),
+                    hashes.as_mut_ptr()
+                ),
+                -1
+            );
             // Overlapping rgb and out_hashes
-            assert_eq!(psy_tile_dhash_grid(buf.as_ptr(), 64, 64, std::ptr::null(), 0, buf.as_mut_ptr() as *mut u64, &mut mask), -1);
+            assert_eq!(
+                psy_tile_dhash_grid(
+                    buf.as_ptr(),
+                    64,
+                    64,
+                    std::ptr::null(),
+                    0,
+                    buf.as_mut_ptr() as *mut u64,
+                    &mut mask
+                ),
+                -1
+            );
 
             // psy_loop_ring_check
-            let entry = PsyLoopEntry { pre_dhash: hashes, post_dhash: hashes, step_hash: 1, qbox: [0; 4] };
+            let entry = PsyLoopEntry {
+                pre_dhash: hashes,
+                post_dhash: hashes,
+                step_hash: 1,
+                qbox: [0; 4],
+            };
             assert_eq!(psy_loop_ring_check(&entry, 1, std::ptr::null(), 0, 4), -2);
             assert_eq!(psy_loop_ring_check(std::ptr::null(), 1, &entry, 0, 4), -2);
             assert_eq!(psy_loop_ring_check(std::ptr::null(), 0, &entry, 0, 4), -1);
             assert_eq!(psy_loop_ring_check(&entry, usize::MAX, &entry, 0, 4), -2);
 
             // psy_optical_noise_mask
-            assert_eq!(psy_optical_noise_mask(std::ptr::null(), 3, 8, 8, 0.5, rects.as_mut_ptr(), 4), -1);
-            assert_eq!(psy_optical_noise_mask(buf.as_ptr(), 2, 8, 8, 0.5, rects.as_mut_ptr(), 4), -1);
-            assert_eq!(psy_optical_noise_mask(buf.as_ptr(), 3, u32::MAX, u32::MAX, 0.5, rects.as_mut_ptr(), 4), -1);
-            assert_eq!(psy_optical_noise_mask(buf.as_ptr(), 3, 8, 8, f64::NAN, rects.as_mut_ptr(), 4), -1);
-            assert_eq!(psy_optical_noise_mask(buf.as_ptr(), 3, 8, 8, 0.5, buf.as_mut_ptr() as *mut PsyRect, 4), -1);
+            assert_eq!(
+                psy_optical_noise_mask(std::ptr::null(), 3, 8, 8, 0.5, rects.as_mut_ptr(), 4),
+                -1
+            );
+            assert_eq!(
+                psy_optical_noise_mask(buf.as_ptr(), 2, 8, 8, 0.5, rects.as_mut_ptr(), 4),
+                -1
+            );
+            assert_eq!(
+                psy_optical_noise_mask(
+                    buf.as_ptr(),
+                    3,
+                    u32::MAX,
+                    u32::MAX,
+                    0.5,
+                    rects.as_mut_ptr(),
+                    4
+                ),
+                -1
+            );
+            assert_eq!(
+                psy_optical_noise_mask(buf.as_ptr(), 3, 8, 8, f64::NAN, rects.as_mut_ptr(), 4),
+                -1
+            );
+            assert_eq!(
+                psy_optical_noise_mask(
+                    buf.as_ptr(),
+                    3,
+                    8,
+                    8,
+                    0.5,
+                    buf.as_mut_ptr() as *mut PsyRect,
+                    4
+                ),
+                -1
+            );
 
             // psy_roi_verify_stage1
-            assert_eq!(psy_roi_verify_stage1(std::ptr::null(), buf.as_ptr(), 64, 64, roi, &mut ssim, &mut mad, &mut edge), -1);
-            assert_eq!(psy_roi_verify_stage1(buf.as_ptr(), buf.as_ptr(), u32::MAX, u32::MAX, roi, &mut ssim, &mut mad, &mut edge), -1);
-            assert_eq!(psy_roi_verify_stage1(buf.as_ptr(), buf.as_ptr(), 64, 64, PsyRect { x: 100.0, y: 100.0, w: 10.0, h: 10.0 }, &mut ssim, &mut mad, &mut edge), -1);
-            assert_eq!(psy_roi_verify_stage1(buf.as_ptr(), buf.as_ptr(), 64, 64, roi, &mut ssim, &mut ssim, &mut edge), -1);
-            assert_eq!(psy_roi_verify_stage1(buf.as_ptr(), buf.as_ptr(), 64, 64, roi, buf.as_mut_ptr() as *mut f64, &mut mad, &mut edge), -1);
+            assert_eq!(
+                psy_roi_verify_stage1(
+                    std::ptr::null(),
+                    buf.as_ptr(),
+                    64,
+                    64,
+                    roi,
+                    &mut ssim,
+                    &mut mad,
+                    &mut edge
+                ),
+                -1
+            );
+            assert_eq!(
+                psy_roi_verify_stage1(
+                    buf.as_ptr(),
+                    buf.as_ptr(),
+                    u32::MAX,
+                    u32::MAX,
+                    roi,
+                    &mut ssim,
+                    &mut mad,
+                    &mut edge
+                ),
+                -1
+            );
+            assert_eq!(
+                psy_roi_verify_stage1(
+                    buf.as_ptr(),
+                    buf.as_ptr(),
+                    64,
+                    64,
+                    PsyRect {
+                        x: 100.0,
+                        y: 100.0,
+                        w: 10.0,
+                        h: 10.0
+                    },
+                    &mut ssim,
+                    &mut mad,
+                    &mut edge
+                ),
+                -1
+            );
+            assert_eq!(
+                psy_roi_verify_stage1(
+                    buf.as_ptr(),
+                    buf.as_ptr(),
+                    64,
+                    64,
+                    roi,
+                    &mut ssim,
+                    &mut ssim,
+                    &mut edge
+                ),
+                -1
+            );
+            assert_eq!(
+                psy_roi_verify_stage1(
+                    buf.as_ptr(),
+                    buf.as_ptr(),
+                    64,
+                    64,
+                    roi,
+                    buf.as_mut_ptr() as *mut f64,
+                    &mut mad,
+                    &mut edge
+                ),
+                -1
+            );
 
             // psy_adaptive_path_sample
-            assert_eq!(psy_adaptive_path_sample(std::ptr::null(), 2, 60.0, 0, std::ptr::null(), 0, samples.as_mut_ptr(), 16), -1);
-            assert_eq!(psy_adaptive_path_sample(pts.as_ptr(), 1, 60.0, 0, std::ptr::null(), 0, samples.as_mut_ptr(), 16), -1);
-            assert_eq!(psy_adaptive_path_sample(pts.as_ptr(), usize::MAX, 60.0, 0, std::ptr::null(), 0, samples.as_mut_ptr(), 16), -1);
-            assert_eq!(psy_adaptive_path_sample(pts.as_ptr(), 2, f64::INFINITY, 0, std::ptr::null(), 0, samples.as_mut_ptr(), 16), -1);
-            assert_eq!(psy_adaptive_path_sample(pts.as_ptr(), 2, 60.0, 3, std::ptr::null(), 0, samples.as_mut_ptr(), 16), -1);
-            assert_eq!(psy_adaptive_path_sample(pts.as_ptr(), 2, 60.0, 0, std::ptr::null(), 1, samples.as_mut_ptr(), 16), -1);
-            assert_eq!(psy_adaptive_path_sample(pts.as_ptr(), 2, 60.0, 0, std::ptr::null(), 0, pts.as_ptr() as *mut PsyPathSample, 2), -1);
+            assert_eq!(
+                psy_adaptive_path_sample(
+                    std::ptr::null(),
+                    2,
+                    60.0,
+                    0,
+                    std::ptr::null(),
+                    0,
+                    samples.as_mut_ptr(),
+                    16
+                ),
+                -1
+            );
+            assert_eq!(
+                psy_adaptive_path_sample(
+                    pts.as_ptr(),
+                    1,
+                    60.0,
+                    0,
+                    std::ptr::null(),
+                    0,
+                    samples.as_mut_ptr(),
+                    16
+                ),
+                -1
+            );
+            assert_eq!(
+                psy_adaptive_path_sample(
+                    pts.as_ptr(),
+                    usize::MAX,
+                    60.0,
+                    0,
+                    std::ptr::null(),
+                    0,
+                    samples.as_mut_ptr(),
+                    16
+                ),
+                -1
+            );
+            assert_eq!(
+                psy_adaptive_path_sample(
+                    pts.as_ptr(),
+                    2,
+                    f64::INFINITY,
+                    0,
+                    std::ptr::null(),
+                    0,
+                    samples.as_mut_ptr(),
+                    16
+                ),
+                -1
+            );
+            assert_eq!(
+                psy_adaptive_path_sample(
+                    pts.as_ptr(),
+                    2,
+                    60.0,
+                    3,
+                    std::ptr::null(),
+                    0,
+                    samples.as_mut_ptr(),
+                    16
+                ),
+                -1
+            );
+            assert_eq!(
+                psy_adaptive_path_sample(
+                    pts.as_ptr(),
+                    2,
+                    60.0,
+                    0,
+                    std::ptr::null(),
+                    1,
+                    samples.as_mut_ptr(),
+                    16
+                ),
+                -1
+            );
+            assert_eq!(
+                psy_adaptive_path_sample(
+                    pts.as_ptr(),
+                    2,
+                    60.0,
+                    0,
+                    std::ptr::null(),
+                    0,
+                    pts.as_ptr() as *mut PsyPathSample,
+                    2
+                ),
+                -1
+            );
         }
     }
 }

@@ -257,6 +257,7 @@ class BwrapHeadlessWaylandSeatAdapter:
         ]
         if not self.unshare_net:
             cmd.append("--share-net")
+        xdg = self.xdg_runtime_dir.as_posix()
         cmd.extend(
             [
                 "--die-with-parent",
@@ -266,10 +267,10 @@ class BwrapHeadlessWaylandSeatAdapter:
                 "--proc", "/proc",
                 "--dev", "/dev",
                 "--tmpfs", "/tmp",
-                "--bind", str(self.xdg_runtime_dir), str(self.xdg_runtime_dir),
-                "--setenv", "XDG_RUNTIME_DIR", str(self.xdg_runtime_dir),
+                "--bind", xdg, xdg,
+                "--setenv", "XDG_RUNTIME_DIR", xdg,
                 "--setenv", "WAYLAND_DISPLAY", self.wayland_display,
-                "--setenv", "PIPEWIRE_RUNTIME_DIR", str(self.xdg_runtime_dir),
+                "--setenv", "PIPEWIRE_RUNTIME_DIR", xdg,
             ]
         )
         if self.http_proxy is not None:

@@ -933,7 +933,10 @@ impl WasmModule {
                 }
                 7 => {
                     // Export section
-                    let total_funcs = imports.len().checked_add(func_type_indices.len()).ok_or(WasmError::Validation)?;
+                    let total_funcs = imports
+                        .len()
+                        .checked_add(func_type_indices.len())
+                        .ok_or(WasmError::Validation)?;
                     let count = sr.read_u32_leb()? as usize;
                     for _ in 0..count {
                         let name = sr.read_name()?;
@@ -1190,7 +1193,11 @@ impl WasmCartridgeVm {
         args: &[WasmVal],
         base_stack_height: usize,
     ) -> Result<CallFrame, WasmError> {
-        let body = self.module.funcs.get(local_func_idx).ok_or(WasmError::Trap)?;
+        let body = self
+            .module
+            .funcs
+            .get(local_func_idx)
+            .ok_or(WasmError::Trap)?;
         let ftype = self
             .module
             .types
@@ -1462,7 +1469,8 @@ impl WasmCartridgeVm {
                                 return Err(WasmError::Trap);
                             }
                         }
-                        let res = host.call(imp.kind, &call_args, &ftype.results, &mut self.memory)?;
+                        let res =
+                            host.call(imp.kind, &call_args, &ftype.results, &mut self.memory)?;
                         if res.len() != ftype.results.len() {
                             return Err(WasmError::Trap);
                         }
@@ -1535,7 +1543,10 @@ impl WasmCartridgeVm {
                     let base = Self::pop(&mut stack)?.as_i32()?;
                     let a = Self::mem_addr(base, off, 4, self.memory.len())?;
                     let b = &self.memory[a..a + 4];
-                    Self::push(&mut stack, WasmVal::I32(i32::from_le_bytes([b[0], b[1], b[2], b[3]])))?;
+                    Self::push(
+                        &mut stack,
+                        WasmVal::I32(i32::from_le_bytes([b[0], b[1], b[2], b[3]])),
+                    )?;
                 }
                 Instr::I64Load(off) => {
                     let base = Self::pop(&mut stack)?.as_i32()?;
@@ -1543,7 +1554,9 @@ impl WasmCartridgeVm {
                     let b = &self.memory[a..a + 8];
                     Self::push(
                         &mut stack,
-                        WasmVal::I64(i64::from_le_bytes([b[0], b[1], b[2], b[3], b[4], b[5], b[6], b[7]])),
+                        WasmVal::I64(i64::from_le_bytes([
+                            b[0], b[1], b[2], b[3], b[4], b[5], b[6], b[7],
+                        ])),
                     )?;
                 }
                 Instr::F32Load(off) => {
@@ -1710,7 +1723,9 @@ impl WasmCartridgeVm {
                 Instr::I32Xor => bin_i32(&mut stack, |a, b| a ^ b)?,
                 Instr::I32Shl => bin_i32(&mut stack, |a, b| a.wrapping_shl(b as u32))?,
                 Instr::I32ShrS => bin_i32(&mut stack, |a, b| a.wrapping_shr(b as u32))?,
-                Instr::I32ShrU => bin_i32(&mut stack, |a, b| ((a as u32).wrapping_shr(b as u32)) as i32)?,
+                Instr::I32ShrU => bin_i32(&mut stack, |a, b| {
+                    ((a as u32).wrapping_shr(b as u32)) as i32
+                })?,
                 Instr::I64Add => bin_i64(&mut stack, i64::wrapping_add)?,
                 Instr::I64Sub => bin_i64(&mut stack, i64::wrapping_sub)?,
                 Instr::I64Mul => bin_i64(&mut stack, i64::wrapping_mul)?,
@@ -1756,7 +1771,9 @@ impl WasmCartridgeVm {
                 Instr::I64Xor => bin_i64(&mut stack, |a, b| a ^ b)?,
                 Instr::I64Shl => bin_i64(&mut stack, |a, b| a.wrapping_shl(b as u32))?,
                 Instr::I64ShrS => bin_i64(&mut stack, |a, b| a.wrapping_shr(b as u32))?,
-                Instr::I64ShrU => bin_i64(&mut stack, |a, b| ((a as u64).wrapping_shr(b as u32)) as i64)?,
+                Instr::I64ShrU => bin_i64(&mut stack, |a, b| {
+                    ((a as u64).wrapping_shr(b as u32)) as i64
+                })?,
                 Instr::F32Abs => {
                     let a = Self::pop(&mut stack)?.as_f32()?;
                     Self::push(&mut stack, WasmVal::F32(canon_f32_bits(a.abs().to_bits())))?;
@@ -2087,7 +2104,14 @@ mod tests {
         b"\0asm\x01\x00\x00\x00".to_vec()
     }
 
-    fn build_single_func_module(params: &[u8], results: &[u8], locals: &[(u32, u8)], code: &[u8], mem_pages: Option<(u32, Option<u32>)>, globals: &[(u8, u8, &[u8])]) -> Vec<u8> {
+    fn build_single_func_module(
+        params: &[u8],
+        results: &[u8],
+        locals: &[(u32, u8)],
+        code: &[u8],
+        mem_pages: Option<(u32, Option<u32>)>,
+        globals: &[(u8, u8, &[u8])],
+    ) -> Vec<u8> {
         let mut m = wasm_header();
 
         // Type section (1)
@@ -2154,7 +2178,12 @@ mod tests {
         m
     }
 
-    fn run_cabi(wasm: &[u8], export: &str, args: &[i64], fuel: u64) -> (i32, i64, u64, [u8; 32], u32) {
+    fn run_cabi(
+        wasm: &[u8],
+        export: &str,
+        args: &[i64],
+        fuel: u64,
+    ) -> (i32, i64, u64, [u8; 32], u32) {
         let mut res = 0i64;
         let mut fuel_used = 0u64;
         let mut sha = [0u8; 32];
@@ -2165,7 +2194,11 @@ mod tests {
                 wasm.len(),
                 export.as_ptr(),
                 export.len(),
-                if args.is_empty() { std::ptr::null() } else { args.as_ptr() },
+                if args.is_empty() {
+                    std::ptr::null()
+                } else {
+                    args.as_ptr()
+                },
                 args.len(),
                 fuel,
                 &mut res,
@@ -2180,7 +2213,14 @@ mod tests {
     #[test]
     fn test_add_and_sha256_attestation() {
         // (func (export "run") (param i32 i32) (result i32) local.get 0 local.get 1 i32.add)
-        let wasm = build_single_func_module(&[0x7F, 0x7F], &[0x7F], &[], &[0x20, 0, 0x20, 1, 0x6A], None, &[]);
+        let wasm = build_single_func_module(
+            &[0x7F, 0x7F],
+            &[0x7F],
+            &[],
+            &[0x20, 0, 0x20, 1, 0x6A],
+            None,
+            &[],
+        );
         let expected_sha = sha256_bytes_safe(&wasm);
         let (rc, res, fuel_used, sha, calls) = run_cabi(&wasm, "run", &[19, 23], 1000);
         assert_eq!(rc, WASM_OK);
@@ -2208,7 +2248,14 @@ mod tests {
             0x0B, 0x0B, // end loop, end block
             0x23, 0x00, // return acc
         ];
-        let wasm = build_single_func_module(&[0x7F], &[0x7F], &[], &code, None, &[(0x7F, 1, &[0x41, 0x01])]);
+        let wasm = build_single_func_module(
+            &[0x7F],
+            &[0x7F],
+            &[],
+            &code,
+            None,
+            &[(0x7F, 1, &[0x41, 0x01])],
+        );
         let (rc, res, fuel_used, _, _) = run_cabi(&wasm, "run", &[6], 10_000);
         assert_eq!(rc, WASM_OK);
         assert_eq!(res, 720);
@@ -2225,7 +2272,8 @@ mod tests {
             0x20, 0x01, // local.get 1 (read addr)
             0x28, 0x02, 0x00, // i32.load align=2 off=0
         ];
-        let wasm = build_single_func_module(&[0x7F, 0x7F], &[0x7F], &[], &code, Some((1, Some(2))), &[]);
+        let wasm =
+            build_single_func_module(&[0x7F, 0x7F], &[0x7F], &[], &code, Some((1, Some(2))), &[]);
         let (rc, res, _, _, _) = run_cabi(&wasm, "run", &[0x12345678, 0], 1000);
         assert_eq!(rc, WASM_OK);
         assert_eq!(res, 0x12345678);
@@ -2235,7 +2283,8 @@ mod tests {
         assert_eq!(rc_oob, WASM_ERR_MEMORY_OOB);
 
         // Memory declaration > 256 pages -> -5
-        let big_mem = build_single_func_module(&[], &[0x7F], &[], &[0x41, 0], Some((257, None)), &[]);
+        let big_mem =
+            build_single_func_module(&[], &[0x7F], &[], &[0x41, 0], Some((257, None)), &[]);
         let (rc_big, _, _, _, _) = run_cabi(&big_mem, "run", &[], 1000);
         assert_eq!(rc_big, WASM_ERR_MEMORY_OOB);
     }
@@ -2314,7 +2363,8 @@ mod tests {
     #[test]
     fn test_fuel_exhaustion_and_stack_overflow_and_max_size() {
         // Infinite loop: (loop (br 0))
-        let inf = build_single_func_module(&[], &[], &[], &[0x03, 0x40, 0x0C, 0x00, 0x0B], None, &[]);
+        let inf =
+            build_single_func_module(&[], &[], &[], &[0x03, 0x40, 0x0C, 0x00, 0x0B], None, &[]);
         let (rc_fuel, _, _, _, _) = run_cabi(&inf, "run", &[], 500);
         assert_eq!(rc_fuel, WASM_ERR_FUEL_EXHAUSTED);
 
@@ -2330,7 +2380,8 @@ mod tests {
         assert_eq!(rc_sz, WASM_ERR_VALIDATION);
 
         // Division by zero -> -7
-        let div0 = build_single_func_module(&[], &[0x7F], &[], &[0x41, 1, 0x41, 0, 0x6D], None, &[]);
+        let div0 =
+            build_single_func_module(&[], &[0x7F], &[], &[0x41, 1, 0x41, 0, 0x6D], None, &[]);
         let (rc_div, _, _, _, _) = run_cabi(&div0, "run", &[], 1000);
         assert_eq!(rc_div, WASM_ERR_TRAP);
     }
@@ -2340,11 +2391,35 @@ mod tests {
         let wasm = build_single_func_module(&[], &[0x7F], &[], &[0x41, 7], None, &[]);
         let mut sha = [0u8; 32];
         unsafe {
-            assert_eq!(psy_wasm_validate(wasm.as_ptr(), wasm.len(), sha.as_mut_ptr()), WASM_OK);
+            assert_eq!(
+                psy_wasm_validate(wasm.as_ptr(), wasm.len(), sha.as_mut_ptr()),
+                WASM_OK
+            );
             assert_eq!(sha, sha256_bytes_safe(&wasm));
-            assert_eq!(psy_wasm_validate(std::ptr::null(), 8, std::ptr::null_mut()), WASM_ERR_INVALID_ARGS);
-            assert_eq!(psy_wasm_validate(wasm.as_ptr(), wasm.len(), wasm.as_ptr() as *mut u8), WASM_ERR_INVALID_ARGS);
-            assert_eq!(psy_wasm_run_i64(std::ptr::null(), 8, b"run".as_ptr(), 3, std::ptr::null(), 0, 100, std::ptr::null_mut(), std::ptr::null_mut(), std::ptr::null_mut(), std::ptr::null_mut()), WASM_ERR_INVALID_ARGS);
+            assert_eq!(
+                psy_wasm_validate(std::ptr::null(), 8, std::ptr::null_mut()),
+                WASM_ERR_INVALID_ARGS
+            );
+            assert_eq!(
+                psy_wasm_validate(wasm.as_ptr(), wasm.len(), wasm.as_ptr() as *mut u8),
+                WASM_ERR_INVALID_ARGS
+            );
+            assert_eq!(
+                psy_wasm_run_i64(
+                    std::ptr::null(),
+                    8,
+                    b"run".as_ptr(),
+                    3,
+                    std::ptr::null(),
+                    0,
+                    100,
+                    std::ptr::null_mut(),
+                    std::ptr::null_mut(),
+                    std::ptr::null_mut(),
+                    std::ptr::null_mut()
+                ),
+                WASM_ERR_INVALID_ARGS
+            );
         }
         // Negative literal test (-1) via LEB128
         let mut neg = vec![0x41];
