@@ -154,7 +154,7 @@ def build_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument(
         "--tool-profile",
-        choices=["full", "core", "browser", "qa", "cua"],
+        choices=["full", "core", "browser", "qa", "cua", "reflex"],
         default="full",
         help="Restrict exposed MCP tools to reduce prompt tokens (default: full).",
     )
@@ -335,6 +335,9 @@ def build_parser() -> argparse.ArgumentParser:
         default=None,
         help="Optional directory to watch for Pawl JSON reports (.pawl/last-report.json, pawl-check.json).",
     )
+    from .cli_reflex import register_reflex_cli_flags
+
+    register_reflex_cli_flags(parser)
     return parser
 
 
@@ -729,6 +732,7 @@ async def _run_async(args: argparse.Namespace) -> int:
         args.cdp_url = str(info["cdp_url"])
 
     coordinator = _create_coordinator(args)
+    coordinator.set_reflex_policy(execution_mode=args.mode, grounder_mode=args.grounder)
     decks_httpd = None
     bg_stop = asyncio.Event()
     bg_tasks: list[asyncio.Task[object]] = []
