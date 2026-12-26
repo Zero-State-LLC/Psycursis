@@ -116,3 +116,8 @@ file. A human reviews every entry marked LOOSENED.
 
 - Reason: Add zero-Docker Seat Fabric (bwrap overlay, Firecracker/Cloud Hypervisor API) and userspace A/V
 - tightened python-unit: collected 619 -> 625
+
+## 2026-12-26 08:45 PST: update (tightened)
+
+- tightened python-unit: collected 625 -> 642
+- tightened rust-core: collected 30 -> 32
