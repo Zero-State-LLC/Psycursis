@@ -8,6 +8,8 @@ import socket
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 
+_MAX_RESPONSE_BYTES = 1_048_576
+
 
 @dataclass(frozen=True)
 class ApiResponse:
@@ -32,8 +34,12 @@ class _UnixHTTPConnection(http.client.HTTPConnection):
         if af_unix is None:
             raise OSError("AF_UNIX sockets are not supported on this platform")
         sock = socket.socket(af_unix, socket.SOCK_STREAM)
-        sock.settimeout(self.timeout)
-        sock.connect(self._socket_path)
+        try:
+            sock.settimeout(self.timeout)
+            sock.connect(self._socket_path)
+        except OSError:
+            sock.close()
+            raise
         self.sock = sock
 
 
@@ -73,9 +79,14 @@ class UnixSocketHttpClient:
                     headers["Content-Length"] = str(len(body_bytes))
                 conn.request(method, path, body=body_bytes, headers=headers)
                 http_resp = conn.getresponse()
+                raw_body = http_resp.read(_MAX_RESPONSE_BYTES + 1)
+                if len(raw_body) > _MAX_RESPONSE_BYTES:
+                    raise RuntimeError(
+                        f"MicroVM API {method} {path} response exceeded {_MAX_RESPONSE_BYTES} bytes"
+                    )
                 resp = ApiResponse(
                     status=int(http_resp.status),
-                    body=http_resp.read().decode("utf-8", errors="replace"),
+                    body=raw_body.decode("utf-8", errors="replace"),
                 )
             finally:
                 conn.close()
@@ -159,19 +170,32 @@ class FirecrackerApiClient:
         *,
         diff: bool = False,
     ) -> list[ApiResponse]:
-        return [
-            self._http.request("PATCH", "/vm", {"state": "Paused"}),
-            self._http.request(
-                "PUT",
-                "/snapshot/create",
-                {
-                    "snapshot_type": "Diff" if diff else "Full",
-                    "snapshot_path": snapshot_path,
-                    "mem_file_path": mem_file_path,
-                },
-            ),
-            self._http.request("PATCH", "/vm", {"state": "Resumed"}),
-        ]
+        responses = [self._http.request("PATCH", "/vm", {"state": "Paused"})]
+        snap_err: BaseException | None = None
+        try:
+            responses.append(
+                self._http.request(
+                    "PUT",
+                    "/snapshot/create",
+                    {
+                        "snapshot_type": "Diff" if diff else "Full",
+                        "snapshot_path": snapshot_path,
+                        "mem_file_path": mem_file_path,
+                    },
+                )
+            )
+        except BaseException as exc:
+            snap_err = exc
+            raise
+        finally:
+            try:
+                resumed = self._http.request("PATCH", "/vm", {"state": "Resumed"})
+                if snap_err is None:
+                    responses.append(resumed)
+            except Exception:
+                if snap_err is None:
+                    raise
+        return responses
 
     def load_snapshot(
         self,
@@ -222,15 +246,28 @@ class CloudHypervisorApiClient:
         ]
 
     def create_snapshot(self, destination_url: str) -> list[ApiResponse]:
-        return [
-            self._http.request("PUT", "/api/v1/vm.pause", None),
-            self._http.request(
-                "PUT",
-                "/api/v1/vm.snapshot",
-                {"destination_url": destination_url},
-            ),
-            self._http.request("PUT", "/api/v1/vm.resume", None),
-        ]
+        responses = [self._http.request("PUT", "/api/v1/vm.pause", None)]
+        snap_err: BaseException | None = None
+        try:
+            responses.append(
+                self._http.request(
+                    "PUT",
+                    "/api/v1/vm.snapshot",
+                    {"destination_url": destination_url},
+                )
+            )
+        except BaseException as exc:
+            snap_err = exc
+            raise
+        finally:
+            try:
+                resumed = self._http.request("PUT", "/api/v1/vm.resume", None)
+                if snap_err is None:
+                    responses.append(resumed)
+            except Exception:
+                if snap_err is None:
+                    raise
+        return responses
 
     def restore_snapshot(self, source_url: str) -> list[ApiResponse]:
         return [

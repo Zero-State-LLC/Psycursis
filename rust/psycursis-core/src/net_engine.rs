@@ -44,32 +44,103 @@ fn read_line_bounded<R: BufRead>(
     Ok(Some(line))
 }
 
-/// Allow missing/empty/`null` Origin and `http(s)` loopback origins only.
+/// Parse an HTTP Origin or Host authority into lowercase host and validate port/syntax.
+fn parse_authority_host(authority: &str) -> Option<String> {
+    if authority.is_empty()
+        || !authority.is_ascii()
+        || authority
+            .bytes()
+            .any(|b| b < 0x21 || b == 0x7f || matches!(b, b'@' | b'/' | b'?' | b'#' | b'\\'))
+    {
+        return None;
+    }
+    let (host, port_part) = if let Some(after_open) = authority.strip_prefix('[') {
+        let close = after_open.find(']')?;
+        let inner = &after_open[..close];
+        let rest = &after_open[close + 1..];
+        if rest.is_empty() {
+            (inner, None)
+        } else {
+            let p = rest.strip_prefix(':')?;
+            (inner, Some(p))
+        }
+    } else if let Some((h, p)) = authority.split_once(':') {
+        if p.contains(':') {
+            return None;
+        }
+        (h, Some(p))
+    } else {
+        (authority, None)
+    };
+    if host.is_empty() {
+        return None;
+    }
+    if let Some(p) = port_part {
+        if p.is_empty() || !p.bytes().all(|b| b.is_ascii_digit()) {
+            return None;
+        }
+        let port_num: u16 = p.parse().ok()?;
+        if port_num == 0 {
+            return None;
+        }
+    }
+    Some(host.to_ascii_lowercase())
+}
+
+/// Allow missing Origin (non-browser) and strict `http(s)` loopback origins only.
+/// Rejects `Origin: null`, empty Origin, control/non-ASCII chars, userinfo, paths/queries/fragments,
+/// malformed IPv6 brackets, and non-numeric ports.
 fn is_origin_allowed(origin: Option<&str>) -> bool {
     let Some(raw) = origin else {
         return true;
     };
+    if !raw.is_ascii() || raw.bytes().any(|b| b < 0x20 || b == 0x7f) {
+        return false;
+    }
     let trimmed = raw.trim();
     if trimmed.is_empty() || trimmed.eq_ignore_ascii_case("null") {
-        return true;
+        return false;
     }
-    let rest = if let Some(s) = trimmed.strip_prefix("http://") {
-        s
-    } else if let Some(s) = trimmed.strip_prefix("https://") {
-        s
+    let lower = trimmed.to_ascii_lowercase();
+    let rest = if lower.starts_with("http://") {
+        &trimmed[7..]
+    } else if lower.starts_with("https://") {
+        &trimmed[8..]
     } else {
         return false;
     };
-    let authority = rest.split(['/', '?', '#']).next().unwrap_or("");
-    let host = if let Some(after_open) = authority.strip_prefix('[') {
-        after_open.split(']').next().unwrap_or("")
-    } else {
-        authority.split(':').next().unwrap_or("")
+    let Some(host) = parse_authority_host(rest) else {
+        return false;
     };
-    matches!(
-        host.to_ascii_lowercase().as_str(),
-        "127.0.0.1" | "localhost" | "::1"
-    )
+    matches!(host.as_str(), "127.0.0.1" | "localhost" | "::1")
+}
+
+/// Validate the HTTP `Host` header against loopback addresses plus optional configured bind host.
+fn is_host_allowed(host_hdr: Option<&str>, bind_host: Option<&str>) -> bool {
+    let Some(raw) = host_hdr else {
+        return false;
+    };
+    if !raw.is_ascii() || raw.bytes().any(|b| b < 0x20 || b == 0x7f) {
+        return false;
+    }
+    let trimmed = raw.trim();
+    let Some(host) = parse_authority_host(trimmed) else {
+        return false;
+    };
+    if matches!(host.as_str(), "127.0.0.1" | "localhost" | "::1") {
+        return true;
+    }
+    if let Some(bh) = bind_host {
+        let norm = bh
+            .trim()
+            .trim_start_matches('[')
+            .trim_end_matches(']')
+            .to_ascii_lowercase();
+        if !norm.is_empty() && host == norm {
+            return true;
+        }
+    }
+    false
 }
 
 /// Pure-Rust SHA-1 (FIPS 180-4) used exclusively for RFC 6455 WebSocket handshakes.
@@ -234,10 +305,11 @@ pub fn cdp_ws_ping(host: &str, port: usize, path: &str) -> Result<String, String
         .write_all(req.as_bytes())
         .map_err(|e| e.to_string())?;
     let mut reader = BufReader::new(stream.try_clone().map_err(|e| e.to_string())?);
-    let mut status_line = String::new();
-    reader
-        .read_line(&mut status_line)
-        .map_err(|e| e.to_string())?;
+    let status_line = match read_line_bounded(&mut reader, MAX_HEADER_LINE_BYTES) {
+        Ok(Some(line)) => line,
+        Ok(None) => return Err("unexpected EOF reading WebSocket upgrade status".to_string()),
+        Err(e) => return Err(e.to_string()),
+    };
     if !status_line.contains("101") {
         return Err(format!(
             "expected 101 Switching Protocols, got {status_line:?}"
@@ -459,13 +531,38 @@ impl ConnectionLimiter {
     }
 }
 
-fn handle_client(mut stream: TcpStream) {
+#[cfg(test)]
+fn handle_client(stream: TcpStream) {
+    handle_client_with_bind_host(stream, None);
+}
+
+fn handle_client_with_bind_host(mut stream: TcpStream, bind_host: Option<&str>) {
+    let deadline = Instant::now() + Duration::from_secs(DEFAULT_READ_TIMEOUT_SECS);
     let _ = stream.set_read_timeout(Some(Duration::from_secs(DEFAULT_READ_TIMEOUT_SECS)));
     let _ = stream.set_write_timeout(Some(Duration::from_secs(DEFAULT_WRITE_TIMEOUT_SECS)));
     let mut reader = match stream.try_clone() {
         Ok(s) => BufReader::new(s),
         Err(_) => return,
     };
+    let apply_deadline = |s: &TcpStream| -> bool {
+        let Some(remaining) = deadline.checked_duration_since(Instant::now()) else {
+            return false;
+        };
+        if remaining.is_zero() {
+            return false;
+        }
+        let _ = s.set_read_timeout(Some(remaining));
+        true
+    };
+    if !apply_deadline(&stream) {
+        write_http(
+            &mut stream,
+            "408 Request Timeout",
+            "application/json",
+            "{\"error\":\"Request Timeout\"}",
+        );
+        return;
+    }
     let req_line = match read_line_bounded(&mut reader, MAX_HEADER_LINE_BYTES) {
         Ok(Some(line)) => line,
         Ok(None) => return,
@@ -489,8 +586,18 @@ fn handle_client(mut stream: TcpStream) {
     let path = parts[1].split('?').next().unwrap_or("/");
     let mut content_len: Option<usize> = None;
     let mut origin: Option<String> = None;
+    let mut host_hdr: Option<String> = None;
     let mut header_count = 0usize;
     loop {
+        if !apply_deadline(&stream) {
+            write_http(
+                &mut stream,
+                "408 Request Timeout",
+                "application/json",
+                "{\"error\":\"Request Timeout\"}",
+            );
+            return;
+        }
         let line = match read_line_bounded(&mut reader, MAX_HEADER_LINE_BYTES) {
             Ok(Some(l)) => l,
             Ok(None) => break,
@@ -558,8 +665,20 @@ fn handle_client(mut stream: TcpStream) {
                 return;
             } else if key.eq_ignore_ascii_case("origin") {
                 origin = Some(val_s.to_string());
+            } else if key.eq_ignore_ascii_case("host") {
+                host_hdr = Some(val_s.to_string());
             }
         }
+    }
+    if !is_host_allowed(host_hdr.as_deref(), bind_host) {
+        write_http_cors(
+            &mut stream,
+            "403 Forbidden",
+            "application/json",
+            "{\"error\":\"Forbidden host\"}",
+            None,
+        );
+        return;
     }
     if !is_origin_allowed(origin.as_deref()) {
         write_http_cors(
@@ -578,6 +697,15 @@ fn handle_client(mut stream: TcpStream) {
             "413 Payload Too Large",
             "application/json",
             "{\"error\":\"Payload Too Large\"}",
+        );
+        return;
+    }
+    if !apply_deadline(&stream) {
+        write_http(
+            &mut stream,
+            "408 Request Timeout",
+            "application/json",
+            "{\"error\":\"Request Timeout\"}",
         );
         return;
     }
@@ -659,11 +787,13 @@ pub fn serve_native_mcp(host: &str, port: usize) -> Result<(), String> {
         PKG_VERSION, bound, DEFAULT_MAX_CONCURRENT_CONNS
     );
     let _ = std::io::stdout().flush();
+    let bind_host = host.to_string();
     for mut stream in listener.incoming().flatten() {
         if let Some(permit) = limiter.try_acquire() {
+            let bh = bind_host.clone();
             let spawn_res = thread::Builder::new().spawn(move || {
                 let _permit = permit;
-                handle_client(stream);
+                handle_client_with_bind_host(stream, Some(bh.as_str()));
             });
             if spawn_res.is_err() {
                 // Re-acquire stream not possible after move; OS exhaustion logged cleanly
@@ -879,5 +1009,47 @@ mod tests {
         let _p3 = limiter.try_acquire().expect("permit after release");
         assert_eq!(limiter.active_count(), 2);
         drop(p2);
+    }
+
+    #[test]
+    fn test_strict_origin_and_host_validation() {
+        assert!(is_origin_allowed(None));
+        assert!(is_origin_allowed(Some("http://127.0.0.1:8080")));
+        assert!(is_origin_allowed(Some("https://localhost")));
+        assert!(is_origin_allowed(Some("http://[::1]:3000")));
+
+        for bad in [
+            "",
+            "   ",
+            "null",
+            "NULL",
+            "http://127.0.0.1\r\nX-Evil: 1",
+            "http://127.0.0.1/path",
+            "http://127.0.0.1?q=1",
+            "http://127.0.0.1#frag",
+            "http://user@127.0.0.1",
+            "http://[::1]evil.com",
+            "http://127.0.0.1:abc",
+            "http://127.0.0.1:0",
+            "http://127.0.0.1:99999",
+            "http://evil.example.com",
+            "http://127.0.0.1/\u{00e9}",
+            "ftp://127.0.0.1",
+        ] {
+            assert!(
+                !is_origin_allowed(Some(bad)),
+                "expected rejected origin: {bad:?}"
+            );
+        }
+
+        assert!(is_host_allowed(Some("127.0.0.1:8080"), None));
+        assert!(is_host_allowed(Some("localhost"), None));
+        assert!(is_host_allowed(Some("[::1]:8080"), None));
+        assert!(is_host_allowed(Some("10.0.0.5:8080"), Some("10.0.0.5")));
+        assert!(!is_host_allowed(None, None));
+        assert!(!is_host_allowed(Some("evil.com"), None));
+        assert!(!is_host_allowed(Some("[::1]evil.com"), None));
+        assert!(!is_host_allowed(Some("127.0.0.1:notaport"), None));
+        assert!(!is_host_allowed(Some("user@127.0.0.1"), None));
     }
 }

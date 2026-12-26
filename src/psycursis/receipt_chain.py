@@ -6,6 +6,7 @@ Zero external runtime dependencies and strictly typed without untyped escape hat
 from __future__ import annotations
 
 import json
+import math
 import time
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
@@ -15,6 +16,7 @@ from . import native_bridge, native_platform_ext, policy, storage
 
 GENESIS_HASH = "0" * 64
 _BUNDLE_SCHEMA_VERSION = 1
+_DEFAULT_MAX_RECORDS = 10_000
 _EXPECTED_ABI = native_bridge.EXPECTED_ABI_VERSION
 
 
@@ -60,7 +62,10 @@ def _req_int(data: Mapping[str, object], key: str) -> int:
 def _req_float(data: Mapping[str, object], key: str) -> float:
     val = data.get(key)
     if isinstance(val, (int, float)) and not isinstance(val, bool):
-        return float(val)
+        fval = float(val)
+        if not math.isfinite(fval):
+            raise ValueError(f"Expected finite float for field {key!r}")
+        return fval
     raise ValueError(f"Expected float for field {key!r}")
 
 
@@ -190,7 +195,10 @@ def _verify_records(records: Sequence[ActionReceiptRecord], backend: str) -> Ver
 class ReceiptChain:
     """Append-only hash-linked ledger binding actor identity, policy, and verified state."""
 
-    def __init__(self) -> None:
+    def __init__(self, *, max_records: int = _DEFAULT_MAX_RECORDS) -> None:
+        if max_records <= 0:
+            raise ValueError("max_records must be positive")
+        self._max_records = int(max_records)
         self._records: list[ActionReceiptRecord] = []
 
     @property
@@ -217,22 +225,32 @@ class ReceiptChain:
         human_approval_id: str | None = None,
         ts: float | None = None,
     ) -> ActionReceiptRecord:
-        """Redact identity/action fields, link `prev_hash`, compute Rust SHA-256 hash, and append."""
+        """Redact identity/action fields, link `prev_hash`, compute SHA-256 hash, and append."""
+        if len(self._records) >= self._max_records:
+            raise ValueError(f"ReceiptChain reached max_records limit ({self._max_records})")
         seq = len(self._records)
         prev_hash = self._records[-1].receipt_hash if self._records else GENESIS_HASH
         ts_val = float(ts) if ts is not None else time.time()
+        if not math.isfinite(ts_val):
+            raise ValueError("ts must be a finite float")
         safe_actor_id = policy.redact_sensitive_text(actor_id)
+        safe_actor_kind = policy.redact_sensitive_text(actor_kind)
         safe_model_id = policy.redact_sensitive_text(model_id)
         safe_action_kind = policy.redact_sensitive_text(action_kind)
         safe_summary = policy.redact_sensitive_text(action_summary)
         safe_conformal = policy.redact_sensitive_text(conformal_action)
+        safe_human_approval = (
+            policy.redact_sensitive_text(human_approval_id)
+            if human_approval_id is not None
+            else None
+        )
 
         payload: dict[str, object] = {
             "seq": seq,
             "ts": ts_val,
             "prev_hash": prev_hash,
             "actor_id": safe_actor_id,
-            "actor_kind": actor_kind,
+            "actor_kind": safe_actor_kind,
             "model_id": safe_model_id,
             "policy_digest": policy_digest,
             "pre_state_hash": pre_state_hash,
@@ -242,7 +260,7 @@ class ReceiptChain:
             "post_state_hash": post_state_hash,
             "ssim_diff_digest": ssim_diff_digest,
             "expect_ok": expect_ok,
-            "human_approval_id": human_approval_id,
+            "human_approval_id": safe_human_approval,
         }
         receipt_hash = _sha256_json(payload)
         record = ActionReceiptRecord(
@@ -250,7 +268,7 @@ class ReceiptChain:
             ts=ts_val,
             prev_hash=prev_hash,
             actor_id=safe_actor_id,
-            actor_kind=actor_kind,
+            actor_kind=safe_actor_kind,
             model_id=safe_model_id,
             policy_digest=policy_digest,
             pre_state_hash=pre_state_hash,
@@ -260,7 +278,7 @@ class ReceiptChain:
             post_state_hash=post_state_hash,
             ssim_diff_digest=ssim_diff_digest,
             expect_ok=expect_ok,
-            human_approval_id=human_approval_id,
+            human_approval_id=safe_human_approval,
             receipt_hash=receipt_hash,
         )
         self._records.append(record)
@@ -270,7 +288,12 @@ class ReceiptChain:
         """Re-verify every sequence index, `prev_hash` link, and canonical SHA-256 digest."""
         return _verify_records(self._records, _active_backend())
 
-    def export_proof_bundle(self, path: Path | None = None) -> dict[str, object]:
+    def export_proof_bundle(
+        self,
+        path: Path | None = None,
+        *,
+        allowed_root: Path | None = None,
+    ) -> dict[str, object]:
         """Serialize a self-verifying proof bundle, optionally writing atomically to `path`."""
         receipts_payload = [rec.to_dict() for rec in self._records]
         head_hash = self._records[-1].receipt_hash if self._records else GENESIS_HASH
@@ -286,7 +309,27 @@ class ReceiptChain:
         bundle: dict[str, object] = dict(digest_payload)
         bundle["bundle_digest"] = bundle_digest
         if path is not None:
-            storage.atomic_write_json(path, bundle)
+            out_path = Path(path)
+            if allowed_root is not None:
+                root_resolved = Path(allowed_root).resolve()
+                if out_path.is_symlink():
+                    raise ValueError(f"Refusing to export proof bundle to symlink: {out_path}")
+                # Check any existing ancestor component inside allowed_root for symlinks too.
+                check = out_path if out_path.is_absolute() else (Path.cwd() / out_path)
+                for candidate in (check, *check.parents):
+                    if candidate.is_symlink():
+                        raise ValueError(
+                            f"Refusing to export proof bundle through symlink path: {candidate}"
+                        )
+                    if candidate == root_resolved:
+                        break
+                resolved = out_path.resolve()
+                if not resolved.is_relative_to(root_resolved):
+                    raise ValueError(
+                        f"Export path {out_path} escapes allowed_root {allowed_root}"
+                    )
+                out_path = resolved
+            storage.atomic_write_json(out_path, bundle)
         return bundle
 
     @staticmethod

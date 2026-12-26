@@ -14,12 +14,15 @@ from urllib.parse import parse_qs
 
 from ._types import as_float, as_int, opt_str
 from .policy import redact_sensitive_text
-from .rooms import HumanParticipant, RoomManager, RoomState
+from .receipt_chain import ReceiptChain
+from .rooms import HumanParticipant, RoomAccessDeniedError, RoomManager, RoomState
 from .seat_fabric import SeatFabric
 from .taint_firewall import TaintFirewall
 
 
 class _PlatformCoordinator(Protocol):
+    paused: bool
+
     @property
     def room_manager(self) -> RoomManager: ...
 
@@ -28,6 +31,9 @@ class _PlatformCoordinator(Protocol):
 
     @property
     def taint_firewall(self) -> TaintFirewall: ...
+
+    @property
+    def receipt_chain(self) -> ReceiptChain: ...
 
     def handle_seat_action(self, action: str, params: Mapping[str, object]) -> dict[str, object]: ...
 
@@ -172,13 +178,19 @@ def _handle_room_subroute(
 ) -> tuple[int, str, dict[str, object]]:
     try:
         if action == "presence":
+            hid = (opt_str(data.get("human_id")) or "").strip()
+            if not hid:
+                return 400, "Bad Request", {"error": "human_id must be non-empty"}
+            raw_cx = data["cursor_x"] if "cursor_x" in data else data.get("x", 0.0)
+            raw_cy = data["cursor_y"] if "cursor_y" in data else data.get("y", 0.0)
+            raw_br = data["bubble_radius"] if "bubble_radius" in data else data.get("radius", 90.0)
             participant = HumanParticipant(
-                human_id=opt_str(data.get("human_id")) or "operator",
-                display_name=opt_str(data.get("display_name")) or opt_str(data.get("human_id")) or "operator",
+                human_id=hid,
+                display_name=opt_str(data.get("display_name")) or hid,
                 color=opt_str(data.get("color")) or "#22d3ee",
-                cursor_x=as_float(data.get("cursor_x", 0.0)),
-                cursor_y=as_float(data.get("cursor_y", 0.0)),
-                bubble_radius=as_float(data.get("bubble_radius", 90.0)),
+                cursor_x=as_float(raw_cx),
+                cursor_y=as_float(raw_cy),
+                bubble_radius=as_float(raw_br),
                 active=bool(data.get("active", True)),
                 role=opt_str(data.get("role")) or "operator",
             )
@@ -187,11 +199,13 @@ def _handle_room_subroute(
                 "ok": True,
                 "room_id": room_id,
                 "human_id": updated.human_id,
+                "role": updated.role,
                 "active_bubbles": len(mgr.active_bubbles(room_id)),
             }
         if action == "thread":
             raw_x = data.get("x")
             raw_y = data.get("y")
+            ref_val = opt_str(data.get("ref")) or opt_str(data.get("ref_id"))
             msg = mgr.post_message(
                 room_id,
                 author_id=opt_str(data.get("author_id")) or "operator",
@@ -199,7 +213,7 @@ def _handle_room_subroute(
                 text=opt_str(data.get("text")) or "",
                 x=as_float(raw_x) if raw_x is not None else None,
                 y=as_float(raw_y) if raw_y is not None else None,
-                ref=opt_str(data.get("ref")),
+                ref=ref_val,
                 cursor_id=opt_str(data.get("cursor_id")),
             )
             return 200, "OK", {
@@ -210,17 +224,24 @@ def _handle_room_subroute(
                     "text": msg.text,
                     "x": msg.x,
                     "y": msg.y,
+                    "ref": msg.ref,
                     "ts": msg.ts,
                 },
             }
         if action == "takeover":
             cursor_id = opt_str(data.get("cursor_id")) or "c1"
-            human_id = opt_str(data.get("human_id")) or "operator"
-            if bool(data.get("release", False)):
-                released = mgr.hand_back(room_id, cursor_id, human_id)
+            hid = (opt_str(data.get("human_id")) or "").strip()
+            if not hid:
+                return 400, "Bad Request", {"error": "human_id must be non-empty"}
+            is_release = bool(data.get("release", False)) or (opt_str(data.get("op")) or "").lower() == "release"
+            if is_release:
+                released = mgr.hand_back(room_id, cursor_id, hid)
                 return 200, "OK", {"ok": True, "released": released, "cursor_id": cursor_id}
-            ttl_s = as_float(data.get("ttl_s", 5.0))
-            lease = mgr.request_takeover(room_id, cursor_id, human_id, ttl_s=ttl_s)
+            if "ttl_ms" in data and data.get("ttl_ms") is not None:
+                ttl_s = as_float(data.get("ttl_ms")) / 1000.0
+            else:
+                ttl_s = as_float(data.get("ttl_s", 5.0))
+            lease = mgr.request_takeover(room_id, cursor_id, hid, ttl_s=ttl_s)
             return 200, "OK", {
                 "ok": True,
                 "lease": {
@@ -230,13 +251,16 @@ def _handle_room_subroute(
                 },
             }
         if action == "approve":
-            esc_id = opt_str(data.get("esc_id")) or ""
+            esc_id = (opt_str(data.get("esc_id")) or "").strip()
             if (opt_str(data.get("action")) or "").lower() == "create":
+                req_k = as_int(data.get("required_k", 2))
+                if req_k < 1:
+                    return 400, "Bad Request", {"error": "required_k must be >= 1"}
                 esc = mgr.create_escalation(
                     room_id,
                     esc_id=esc_id,
                     summary=opt_str(data.get("summary")) or esc_id,
-                    required_k=max(1, as_int(data.get("required_k", 2))),
+                    required_k=req_k,
                 )
                 return 200, "OK", {
                     "ok": True,
@@ -248,9 +272,11 @@ def _handle_room_subroute(
                         "status": esc.status,
                     },
                 }
-            human_id = opt_str(data.get("human_id")) or ""
-            role = opt_str(data.get("role"))
-            esc = mgr.approve_escalation(room_id, esc_id, human_id, role=role)
+            hid = (opt_str(data.get("human_id")) or "").strip()
+            if not hid:
+                return 400, "Bad Request", {"error": "human_id must be non-empty"}
+            # Ignore any caller-supplied role; RoomManager enforces stored participant role.
+            esc = mgr.approve_escalation(room_id, esc_id, hid, role=None)
             return 200, "OK", {
                 "ok": True,
                 "escalation": {
@@ -264,6 +290,8 @@ def _handle_room_subroute(
         return 404, "Not Found", {"error": f"Unknown room action: {action}"}
     except KeyError as exc:
         return 404, "Not Found", {"error": redact_sensitive_text(str(exc))}
+    except RoomAccessDeniedError as exc:
+        return 403, "Forbidden", {"error": redact_sensitive_text(str(exc))}
     except PermissionError as exc:
         return 409, "Conflict", {"error": redact_sensitive_text(str(exc))}
     except ValueError as exc:
@@ -372,20 +400,50 @@ def dispatch_platform_http(
                 return 400, "Bad Request", {"error": redact_sensitive_text(str(exc))}
 
     if path_only == "/guest/delta" and method == "GET":
-        return 200, "OK", coord.build_guest_delta()
+        denied = _require_tool(tool_allowed, "window_state")
+        if denied is not None:
+            return denied
+        qs = parse_qs(query_str)
+        raw_sid = qs.get("seat_id", ["guest-local"])[0]
+        seat_id = raw_sid.strip() or "guest-local"
+        return 200, "OK", coord.build_guest_delta(seat_id=seat_id)
 
     if path_only == "/guest/act" and method == "POST":
+        denied = _require_tool(tool_allowed, "cursor_click")
+        if denied is not None:
+            return denied
         data, err = _parse_json_object(body)
         if err is not None or data is None:
             return err
-        guest_act = opt_str(data.get("action")) or "status"
+        # Ignore any untrusted client-supplied input_trust label.
+        safe_data = {k: v for k, v in data.items() if k != "input_trust"}
+        actor_id = opt_str(safe_data.get("actor_id")) or "default"
+        guest_act = opt_str(safe_data.get("action")) or "status"
+        target_origin = opt_str(safe_data.get("target_origin")) or opt_str(safe_data.get("origin"))
+        target_app = opt_str(safe_data.get("target_app")) or opt_str(safe_data.get("app"))
         decision = coord.taint_firewall.evaluate(
-            actor_id=opt_str(data.get("actor_id")) or "default",
+            actor_id=actor_id,
             action_class=guest_act,
-            target_origin=opt_str(data.get("target_origin")) or opt_str(data.get("origin")),
-            target_app=opt_str(data.get("target_app")) or opt_str(data.get("app")),
+            target_origin=target_origin,
+            target_app=target_app,
         )
+        policy_digest = coord.taint_firewall.policy_digest(actor_id)
         if not decision.allowed:
+            if decision.trigger_pawl_catch:
+                coord.paused = True
+            coord.receipt_chain.append(
+                actor_id=actor_id,
+                actor_kind="guest",
+                model_id="guest_http",
+                policy_digest=policy_digest,
+                pre_state_hash="",
+                action_kind=guest_act,
+                action_summary=f"guest_act blocked: {decision.reason}",
+                conformal_action="pawl_catch" if decision.trigger_pawl_catch else "blocked",
+                post_state_hash="",
+                ssim_diff_digest="",
+                expect_ok=False,
+            )
             return 403, "Forbidden", {
                 "ok": False,
                 "error": decision.reason,
@@ -394,10 +452,25 @@ def dispatch_platform_http(
                 "required_clearance": decision.required_clearance,
                 "backend": decision.backend,
             }
+        cascade = coord.handle_cascade_status({**safe_data, "cascade_mode": True})
+        rec = coord.receipt_chain.append(
+            actor_id=actor_id,
+            actor_kind="guest",
+            model_id="guest_http",
+            policy_digest=policy_digest,
+            pre_state_hash="",
+            action_kind=guest_act,
+            action_summary=f"guest_act {guest_act}",
+            conformal_action=decision.required_clearance,
+            post_state_hash="",
+            ssim_diff_digest="",
+            expect_ok=True,
+        )
         return 200, "OK", {
             "ok": True,
             "guest_action": guest_act,
-            "cascade": coord.handle_cascade_status({"cascade_mode": True, **data}),
+            "receipt_hash": rec.receipt_hash,
+            "cascade": cascade,
         }
 
     return None

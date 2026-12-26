@@ -6,6 +6,7 @@ Zero external runtime dependencies and strictly typed without untyped escape hat
 from __future__ import annotations
 
 import os
+import re
 import shutil
 import sys
 import time
@@ -24,6 +25,9 @@ from .colleague_av import (
 )
 from .policy import redact_sensitive_data, redact_sensitive_text
 from .storage import atomic_write_json, read_json_safe
+
+_COLLEAGUE_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$")
+_DEFAULT_MAX_INBOX_ITEMS = 500
 
 
 def _default_dir_nonempty(path: str) -> bool:
@@ -363,12 +367,46 @@ class ColleagueRegistry:
         av_pipe: AvPipeAdapter | None = None,
         *,
         clock: Callable[[], float] | None = None,
+        max_inbox_items: int = _DEFAULT_MAX_INBOX_ITEMS,
     ) -> None:
+        if max_inbox_items <= 0:
+            raise ValueError("max_inbox_items must be positive")
         self._store_path = Path(store_path) if store_path is not None else None
         self._av_pipe: AvPipeAdapter = av_pipe if av_pipe is not None else HostAvPipe()
+        self._av_pipes: dict[str, AvPipeAdapter] = {}
         self._clock: Callable[[], float] = clock if clock is not None else time.time
+        self._max_inbox_items = int(max_inbox_items)
         self._colleagues: dict[str, ColleagueSeat] = {}
         self._load()
+
+    def resolve_av_pipe(self, av_pipe: str | None = None) -> AvPipeAdapter:
+        """Resolve, cache, and return a persistent A/V pipe adapter for `av_pipe`."""
+        if av_pipe is None:
+            return self._av_pipe
+        key = av_pipe.strip().lower()
+        canonical = "in_memory" if key == "" else key
+        cached = self._av_pipes.get(canonical)
+        if cached is not None:
+            return cached
+        adapter: AvPipeAdapter
+        if canonical == "in_memory":
+            adapter = InMemoryAvPipe()
+        elif canonical == "webrtc_browser":
+            adapter = WebRtcBrowserAvPipe()
+        elif canonical == "pipewire":
+            adapter = PipeWireUserspaceAvPipe()
+        elif canonical == "host":
+            adapter = HostAvPipe()
+        else:
+            raise ValueError(f"Unsupported av_pipe: {av_pipe!r}")
+        self._av_pipes[canonical] = adapter
+        return adapter
+
+    def _append_inbox_item(self, col: ColleagueSeat, item: ColleagueInboxItem) -> None:
+        while len(col.inbox) >= self._max_inbox_items:
+            drop_idx = next((i for i, existing in enumerate(col.inbox) if existing.resolved), 0)
+            del col.inbox[drop_idx]
+        col.inbox.append(item)
 
     def _load(self) -> None:
         if self._store_path is None:
@@ -404,8 +442,8 @@ class ColleagueRegistry:
         colleague_id: str | None = None,
     ) -> ColleagueSeat:
         cid = (colleague_id or f"col-{uuid.uuid4().hex[:8]}").strip()
-        if not cid:
-            raise ValueError("colleague_id must be non-empty")
+        if not cid or not _COLLEAGUE_ID_RE.match(cid):
+            raise ValueError(f"Invalid colleague_id: {colleague_id!r}")
         if cid in self._colleagues:
             raise ValueError(f"Colleague {cid!r} already exists")
         now = self._clock()
@@ -455,7 +493,7 @@ class ColleagueRegistry:
             created_at=now,
             resolved=False,
         )
-        col.inbox.append(item)
+        self._append_inbox_item(col, item)
         if col.active_call_id is None:
             col.status = "working"
         col.updated_at = now
@@ -479,7 +517,7 @@ class ColleagueRegistry:
             created_at=now,
             resolved=False,
         )
-        col.inbox.append(item)
+        self._append_inbox_item(col, item)
         col.updated_at = now
         self._persist()
         return item
@@ -497,9 +535,16 @@ class ColleagueRegistry:
                 return item
         raise KeyError(f"Unknown inbox item {item_id!r} for colleague {colleague_id!r}")
 
-    def join_call(self, colleague_id: str, call_id: str) -> dict[str, object]:
+    def join_call(
+        self,
+        colleague_id: str,
+        call_id: str,
+        *,
+        av_pipe: str | None = None,
+    ) -> dict[str, object]:
         col = self.get_colleague(colleague_id)
-        res = self._av_pipe.join_call(col.colleague_id, call_id)
+        pipe = self.resolve_av_pipe(av_pipe)
+        res = pipe.join_call(col.colleague_id, call_id)
         if bool(res.get("ok", False)) and bool(res.get("available", False)):
             col.active_call_id = call_id
             col.status = "in_call"
@@ -511,21 +556,36 @@ class ColleagueRegistry:
         self,
         colleague_id: str,
         frame_meta: Mapping[str, object],
+        *,
+        av_pipe: str | None = None,
     ) -> dict[str, object]:
         col = self.get_colleague(colleague_id)
         if col.active_call_id is None:
             raise ValueError(f"Colleague {colleague_id!r} is not currently in a call")
         clean_meta = _redact_mapping(frame_meta)
-        return self._av_pipe.share_seat_frame(col.colleague_id, col.active_call_id, clean_meta)
+        pipe = self.resolve_av_pipe(av_pipe)
+        return pipe.share_seat_frame(col.colleague_id, col.active_call_id, clean_meta)
 
-    def push_audio_transcript(self, colleague_id: str, text: str) -> dict[str, object]:
+    def push_audio_transcript(
+        self,
+        colleague_id: str,
+        text: str,
+        *,
+        av_pipe: str | None = None,
+    ) -> dict[str, object]:
         col = self.get_colleague(colleague_id)
         if col.active_call_id is None:
             raise ValueError(f"Colleague {colleague_id!r} is not currently in a call")
         clean_text = redact_sensitive_text(text)
-        return self._av_pipe.push_audio_transcript(col.colleague_id, col.active_call_id, clean_text)
+        pipe = self.resolve_av_pipe(av_pipe)
+        return pipe.push_audio_transcript(col.colleague_id, col.active_call_id, clean_text)
 
-    def leave_call(self, colleague_id: str) -> dict[str, object]:
+    def leave_call(
+        self,
+        colleague_id: str,
+        *,
+        av_pipe: str | None = None,
+    ) -> dict[str, object]:
         col = self.get_colleague(colleague_id)
         if col.active_call_id is None:
             return {
@@ -535,7 +595,8 @@ class ColleagueRegistry:
                 "left": False,
             }
         call_id = col.active_call_id
-        res = self._av_pipe.leave_call(col.colleague_id, call_id)
+        pipe = self.resolve_av_pipe(av_pipe)
+        res = pipe.leave_call(col.colleague_id, call_id)
         col.active_call_id = None
         has_open_task = any(i.kind == "task" and not i.resolved for i in col.inbox)
         col.status = "working" if has_open_task else "idle"

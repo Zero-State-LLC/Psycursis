@@ -4,7 +4,7 @@
 
 ### Let AI agents use browsers and apps in parallel — with up to 64 labeled cursors
 
-[![Version](https://img.shields.io/badge/version-9.2.1-ec4899?style=for-the-badge)](./VERSION)
+[![Version](https://img.shields.io/badge/version-9.2.4-ec4899?style=for-the-badge)](./VERSION)
 [![CI](https://img.shields.io/github/actions/workflow/status/Zero-State-LLC/Psycursis/ci.yml?branch=main&label=CI&style=for-the-badge)](./.github/workflows/ci.yml)
 [![Pawl Ratchet](https://img.shields.io/github/actions/workflow/status/Zero-State-LLC/Psycursis/pawl.yml?branch=main&label=Pawl%20Ratchet&style=for-the-badge)](./.github/workflows/pawl.yml)
 [![AG-UI 1.0](https://img.shields.io/badge/AG--UI-1.0%20SSE-6366f1?style=for-the-badge)](./docs/AG_UI_AND_PAWL.md)
@@ -81,8 +81,8 @@ cargo build --release --manifest-path rust/psycursis-overlay/Cargo.toml
 #### Option 3 — Docker
 
 ```bash
-docker build -t psycursis:9.2.1 .
-docker run --rm -p 8790:8790 psycursis:9.2.1
+docker build -t psycursis:9.2.4 .
+docker run --rm -p 8790:8790 psycursis:9.2.4
 ```
 
 #### Check That Everything Works
@@ -251,7 +251,7 @@ Run the benchmark suite or obstacle course directly:
 
 An honest look at how Psycursis compares with other browser and computer-use tools:
 
-| Capability | **Psycursis v9.2.1** | Playwright MCP | Chrome DevTools MCP | Browser-Use | Single-Cursor CUA |
+| Capability | **Psycursis v9.2.4** | Playwright MCP | Chrome DevTools MCP | Browser-Use | Single-Cursor CUA |
 |---|:---:|:---:|:---:|:---:|:---:|
 | True Multi-Cursor Swarm (`AI-01`..`AI-64`) | **Yes** (1–64) | No (1) | No (1) | No (1) | No (1) |
 | 1-Turn Parallel Form Fill / Multi-Drag | **Yes** (`fill_form_parallel` / `cursor_parallel_drag`) | Sequential | Sequential | Agent loop | Sequential |
@@ -353,6 +353,18 @@ Six-pillar upgrade adding headed virtual seats, unified cross-surface control, r
 - **Shadow Capture & Cognitive Cascade (`src/psycursis/shadow_learn.py`, `src/psycursis/cascade.py`):** Pre-disk excluded-app/host filtering and secret redaction, Rust SSIM idle-frame gating, parameterized reflex distillation, DAgger SFT/DPO JSONL export, and 3-tier `System-0 → local System-1 → System-2` routing with `local_sovereignty_ratio`.
 - **Multiplayer Swarmsight Rooms & Colleague Seats (`src/psycursis/rooms.py`, `src/psycursis/colleague_seat.py`, `src/psycursis/http_rooms.py`, `src/psycursis/watch_ui.py`):** N-human Rust `Yield Field` deflection, spatial screen-pinned thread, 5s takeover/hand-back, `K-of-N` multi-sig escalations (`404` on unknown escalation — no single-signer bypass), durable Colleagues (`InMemoryAvPipe` + honest `HostAvPipe`), Bearer-only `tool_profile`-gated `/rooms/*`, `/control/{receipts,colleagues,seats}`, `/guest/{delta,act}` routes (`http_transport.py` trimmed `997 → 974` LOC), and safe `#rooms-bar` / `#receipt-badge` chrome (`0` unsafe DOM sinks, `0` forbidden UI labels).
 - **Matt Pocock Engineering Setup:** Added [`GLOSSARY.md`](./GLOSSARY.md), [`CODING_STANDARDS.md`](./CODING_STANDARDS.md), [`docs/adr/0001..0005`](./docs/adr/), [`docs/specs/01..06`](./docs/specs/), `.claude/hooks/block-dangerous-git.sh` + `.claude/settings.json`, and opt-in `.githooks/pre-commit`.
+
+### What's New in v9.2.4 ("P0/P1/P2 Security Hardening, FFI Policy & Modular Watch UI")
+
+Audit hardening pass across Python, Rust, and Blood (`Psycursis` **`653 passed, 1 skipped`**, Rust **`36 passed`** [`32` core + `4` overlay], `ast_any_count = 145`, `0` bare `except:`, `100` Python files / `49,378` LOC; companion `Psycursis-blood` **`165 passed`**, `74` files / `39,988` LOC):
+
+- **P0 Security Hardening:**
+  - **Seat, MicroVM & artifact confinement:** Strict ID/display/screen/argument validation, `lower_dirs` confinement, `O_NOFOLLOW` copy guards, and `Xvfb` cleanup in `BwrapOverlaySeatProvider`; strict segment/comma/control-char confinement and snapshot resume `finally` in `MicroVmSeatProvider`; `mkstemp`/`O_NOFOLLOW`/`fchmod` in `atomic_write_bytes`; `export_proof_bundle(..., allowed_root=...)` symlink/escape rejection; JS quote-escape truncation + redaction in `WebRtcBrowserAvPipe`.
+  - **Canonical Room RBAC & `/guest/*` wire contract:** Registered non-observer `human_id` required for takeover/approve (`403` RBAC vs `409` lease conflict, no role escalation on `/presence`, `ttl_s <= 300.0` / `ttl_ms <= 300_000`, explicit `action == "create"` escalation with no auto-create on approve); tool-profile gates on `/guest/delta` (`window_state`) and `/guest/act` (`cursor_click`), untrusted `input_trust` ignored, and `cascade_mode=True` enforced.
+  - **Strict HTTP/Origin/Host/CSP & smuggling defense:** Extracted `src/psycursis/http_security.py` (`261` LOC; `http_transport.py` **`947` LOC**); rejects `Origin: null`/empty/CTL/userinfo and non-loopback `Host`; no wildcard CORS on mutating routes; `X-Frame-Options: DENY` + `Content-Security-Policy: frame-ancestors 'none'` on `/watch`; connection/subscriber caps; `POST /ag-ui` command profile gate; Rust `net_engine.rs` `Origin`/`Host` + total request deadline enforcement.
+  - **`taint_firewall` & Rust FFI soundness:** Fail-closed when allowlists are non-empty and `target_origin`/`target_app` is missing; strict URL normalization (`\\`, userinfo, non-`http(s)`, default ports, trailing dot, `*.` & `.` wildcards); auto-enabled taint enforcement with `capability_manifest`; `u32`/`i32` FFI clamping (`1 << 32` -> `fanout_breach=True`); shared Rust null/align/overflow/disjointness checks, `*_checked` pixel kernels (`src_len`/`dst_len`), non-finite coordinate guards, and `8 MiB` TLS buffer cap.
+- **Rust FFI Threshold Policy (`src/psycursis/native_platform_ext.py`):** `sha256_bytes` defaults to OpenSSL `hashlib.sha256` (`force_rust=True` runs `psy_sha256_bytes`). Small-N `spatial_hit_test` (`<256`), `spatial_nearest` (`<256`), `taint_rate_check` (`<512`), and `multi_bubble_deflect` (`<64`) gate to pure Python unless `force_rust=True`. `foveated_plan_tiles`, `rgb_crop_and_downscale`, `settle_frame_eval`, and `shadow_ssim_gate` execute on Rust by default.
+- **Real Wiring & Modular `/watch` UI:** Wired `create_seat_provider(...)` and persistent `ColleagueRegistry.resolve_av_pipe(...)` across `coord_platform.py` (**`943` LOC**); split `watch_ui.py` (**`306` LOC**) into `watch_styles.py` (**`1,173` LOC**) and `watch_script.py` (**`2,120` LOC**, tracking active non-observer `human_id` for Room RBAC).
 
 ### What's New in v9.2.1 ("Performance & Cross-Stack Parity Pass")
 

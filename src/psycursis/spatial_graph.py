@@ -9,9 +9,11 @@ from __future__ import annotations
 import json
 import math
 import os
+import re
 import shutil
 import subprocess
 import sys
+import threading
 from collections import OrderedDict
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
@@ -369,7 +371,7 @@ def _parse_json_windows(raw_output: str, *, source: str) -> list[dict[str, objec
                         title=win_title,
                         role=str(rn.get("role") or "element"),
                         label=str(rn.get("label") or rn.get("name") or rn.get("title") or ""),
-                        bounds=_coerce_bounds(rn.get("bounds") or rn.get("bbox")),
+                        bounds=_coerce_bounds(rn.get("bounds") or rn.get("bbox") or (0.0, 0.0, 0.0, 0.0)),
                         z_order=as_int(rn.get("z_order", n_idx)),
                         source=source,
                         value=str(rn.get("value") or ""),
@@ -384,6 +386,43 @@ def _parse_json_windows(raw_output: str, *, source: str) -> list[dict[str, objec
                 "title": win_title,
                 "source": source,
                 "nodes": norm_nodes,
+            }
+        )
+    return windows
+
+
+_GVARIANT_OBJ_RE = re.compile(r"\(\s*'([^']+)'\s*,\s*objectpath\s+'([^']+)'\s*\)")
+
+
+def _parse_at_spi_gvariant_windows(raw_output: str, *, source: str) -> list[dict[str, object]]:
+    """Parse ``gdbus`` GVariant ``GetChildren`` output into normalized window entries."""
+    matches = _GVARIANT_OBJ_RE.findall(raw_output)
+    if not matches:
+        return []
+    windows: list[dict[str, object]] = []
+    for idx, (bus_name, obj_path) in enumerate(matches):
+        tail = obj_path.rstrip("/").rsplit("/", 1)[-1] or str(idx + 1)
+        win_id = f"{source}-{tail}"
+        node = SpatialNode(
+            ref=spatial_ref(win_id, "root"),
+            window_id=win_id,
+            node_id="root",
+            app=bus_name,
+            title=bus_name,
+            role="window",
+            label=bus_name,
+            bounds=(0.0, 0.0, 0.0, 0.0),
+            z_order=idx,
+            source=source,
+            value=obj_path,
+        )
+        windows.append(
+            {
+                "window_id": win_id,
+                "app": bus_name,
+                "title": bus_name,
+                "source": source,
+                "nodes": [node],
             }
         )
     return windows
@@ -441,6 +480,8 @@ class LinuxAtSpiAdapter:
             }
             return []
         windows = _parse_json_windows(stdout, source=self.source)
+        if not windows:
+            windows = _parse_at_spi_gvariant_windows(stdout, source=self.source)
         self.last_status = {
             "available": True,
             "source": self.source,
@@ -562,6 +603,7 @@ class SpatialGraph:
 
     def __init__(self, *, force_python: bool = False) -> None:
         self._force_python = force_python
+        self._lock = threading.RLock()
         self._windows: dict[str, list[SpatialNode]] = {}
         self._snapshots: OrderedDict[str, dict[str, dict[str, object]]] = OrderedDict()
         self._seq = 0
@@ -579,33 +621,37 @@ class SpatialGraph:
         normalized = [
             _normalize_node(window_id, app, title, source, raw, idx) for idx, raw in enumerate(nodes)
         ]
-        self._windows[window_id] = normalized
+        with self._lock:
+            self._windows[window_id] = normalized
         return len(normalized)
 
     def ingest_adapter(self, adapter: SpatialAdapter) -> int:
         """Collect all windows from ``adapter`` and register them into the graph."""
         total = 0
-        for win in adapter.collect_windows():
-            win_id = str(win["window_id"])
-            app = str(win.get("app") or "")
-            title = str(win.get("title") or "")
-            src = str(win.get("source") or adapter.source)
-            raw_nodes = win.get("nodes")
-            if isinstance(raw_nodes, Sequence) and not isinstance(raw_nodes, (str, bytes)):
-                typed_nodes: list[SpatialNode | Mapping[str, object]] = []
-                for item in raw_nodes:
-                    if isinstance(item, (SpatialNode, Mapping)):
-                        typed_nodes.append(item)
-                total += self.register_window(win_id, app, title, src, typed_nodes)
+        collected = adapter.collect_windows()
+        with self._lock:
+            for win in collected:
+                win_id = str(win["window_id"])
+                app = str(win.get("app") or "")
+                title = str(win.get("title") or "")
+                src = str(win.get("source") or adapter.source)
+                raw_nodes = win.get("nodes")
+                if isinstance(raw_nodes, Sequence) and not isinstance(raw_nodes, (str, bytes)):
+                    typed_nodes: list[SpatialNode | Mapping[str, object]] = []
+                    for item in raw_nodes:
+                        if isinstance(item, (SpatialNode, Mapping)):
+                            typed_nodes.append(item)
+                    total += self.register_window(win_id, app, title, src, typed_nodes)
         return total
 
     def _iter_nodes(self, window_id: str | None = None) -> list[SpatialNode]:
-        if window_id is not None:
-            return list(self._windows.get(window_id, ()))
-        out: list[SpatialNode] = []
-        for nodes in self._windows.values():
-            out.extend(nodes)
-        return out
+        with self._lock:
+            if window_id is not None:
+                return list(self._windows.get(window_id, ()))
+            out: list[SpatialNode] = []
+            for nodes in self._windows.values():
+                out.extend(nodes)
+            return out
 
     def snapshot(
         self,
@@ -615,48 +661,49 @@ class SpatialGraph:
     ) -> dict[str, object]:
         """Emit a snapshot with unified ``@w:e`` refs and optional diff against ``since_id``."""
         app_needle = filter_app.strip().lower() if filter_app else None
-        filtered: list[SpatialNode] = []
-        for node in self._iter_nodes():
-            if app_needle is not None and node.app.lower() != app_needle:
-                continue
-            if interactive_only and node.role.strip().lower() not in _INTERACTIVE_ROLES:
-                continue
-            filtered.append(node)
+        with self._lock:
+            filtered: list[SpatialNode] = []
+            for node in self._iter_nodes():
+                if app_needle is not None and node.app.lower() != app_needle:
+                    continue
+                if interactive_only and node.role.strip().lower() not in _INTERACTIVE_ROLES:
+                    continue
+                filtered.append(node)
 
-        curr_map = {n.ref: n.to_dict() for n in filtered}
-        serialized = list(curr_map.values())
+            curr_map = {n.ref: n.to_dict() for n in filtered}
+            serialized = list(curr_map.values())
 
-        self._seq += 1
-        digest_input = "|".join(sorted(curr_map.keys())).encode("utf-8")
-        snap_id = f"snap-{self._seq}-{sha256_hex(digest_input, force_python=self._force_python)[:8]}"
+            self._seq += 1
+            digest_input = "|".join(sorted(curr_map.keys())).encode("utf-8")
+            snap_id = f"snap-{self._seq}-{sha256_hex(digest_input, force_python=self._force_python)[:8]}"
 
-        self._snapshots[snap_id] = curr_map
-        while len(self._snapshots) > _MAX_SNAPSHOT_HISTORY:
-            self._snapshots.popitem(last=False)
+            self._snapshots[snap_id] = curr_map
+            while len(self._snapshots) > _MAX_SNAPSHOT_HISTORY:
+                self._snapshots.popitem(last=False)
 
-        payload: dict[str, object] = {
-            "snapshot_id": snap_id,
-            "node_count": len(serialized),
-            "windows": sorted({n.window_id for n in filtered}),
-            "nodes": serialized,
-        }
-        if since_id is not None:
-            prev_map = self._snapshots.get(since_id)
-            if prev_map is None:
-                payload["diff_base_found"] = False
-                payload["added"] = list(serialized)
-                payload["removed"] = []
-                payload["changed"] = []
-            else:
-                payload["diff_base_found"] = True
-                payload["added"] = [curr_map[ref] for ref in curr_map if ref not in prev_map]
-                payload["removed"] = [ref for ref in prev_map if ref not in curr_map]
-                payload["changed"] = [
-                    curr_map[ref]
-                    for ref in curr_map
-                    if ref in prev_map and curr_map[ref] != prev_map[ref]
-                ]
-        return payload
+            payload: dict[str, object] = {
+                "snapshot_id": snap_id,
+                "node_count": len(serialized),
+                "windows": sorted({n.window_id for n in filtered}),
+                "nodes": serialized,
+            }
+            if since_id is not None:
+                prev_map = self._snapshots.get(since_id)
+                if prev_map is None:
+                    payload["diff_base_found"] = False
+                    payload["added"] = list(serialized)
+                    payload["removed"] = []
+                    payload["changed"] = []
+                else:
+                    payload["diff_base_found"] = True
+                    payload["added"] = [curr_map[ref] for ref in curr_map if ref not in prev_map]
+                    payload["removed"] = [ref for ref in prev_map if ref not in curr_map]
+                    payload["changed"] = [
+                        curr_map[ref]
+                        for ref in curr_map
+                        if ref in prev_map and curr_map[ref] != prev_map[ref]
+                    ]
+            return payload
 
     def find(
         self,

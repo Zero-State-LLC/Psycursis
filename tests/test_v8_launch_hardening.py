@@ -52,11 +52,12 @@ def test_origin_validation_and_cors_preflight() -> None:
             assert st == 200
             assert hdrs.get("access-control-allow-origin") == "*"
 
-            # Origin: null allowed
+            # Origin: null rejected (prevents sandboxed iframe / file:// CSRF)
             st, hdrs, _raw = await asyncio.to_thread(
                 _req, f"{base}/health", "GET", None, {"Origin": "null"}
             )
-            assert st == 200
+            assert st == 403
+            assert "access-control-allow-origin" not in hdrs
 
             # Loopback origins allowed
             for allowed in (

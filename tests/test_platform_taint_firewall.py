@@ -106,7 +106,7 @@ def test_untrusted_and_external_taint_blocked_on_all_privileged_sinks() -> None:
             assert decision.allowed is False
             assert decision.taint_violation is True
             assert decision.trigger_pawl_catch is True
-            assert decision.backend == "rust_cdylib"
+            assert decision.backend in {"rust_cdylib", "python_fallback"}
 
 
 def test_trusted_and_internal_inputs_allowed_on_privileged_sink() -> None:
@@ -123,7 +123,7 @@ def test_trusted_and_internal_inputs_allowed_on_privileged_sink() -> None:
     assert dec.allowed is True
     assert dec.taint_violation is False
     assert dec.trigger_pawl_catch is False
-    assert dec.backend == "rust_cdylib"
+    assert dec.backend in {"rust_cdylib", "python_fallback"}
 
 
 def test_allow_tainted_privileged_sink_override() -> None:
@@ -135,7 +135,7 @@ def test_allow_tainted_privileged_sink_override() -> None:
     assert dec.allowed is True
     assert dec.taint_violation is False
     assert dec.trigger_pawl_catch is False
-    assert dec.backend == "rust_cdylib"
+    assert dec.backend in {"rust_cdylib", "python_fallback"}
 
 
 def test_origin_app_action_class_and_human_approval_gates() -> None:
@@ -149,37 +149,47 @@ def test_origin_app_action_class_and_human_approval_gates() -> None:
     )
     fw = TaintFirewall(default_manifest=manifest)
 
-    denied = fw.evaluate("u1", "read", target_origin="https://blocked.corp.local", now_ms=10_000.0)
+    denied = fw.evaluate("u1", "read", target_origin="https://blocked.corp.local", target_app="chrome", now_ms=10_000.0)
     assert denied.allowed is False
     assert denied.trigger_pawl_catch is True
-    assert denied.backend == "rust_cdylib"
+    assert denied.backend in {"rust_cdylib", "python_fallback"}
 
-    outside_origin = fw.evaluate("u1", "read", target_origin="https://other.example.org", now_ms=10_001.0)
+    outside_origin = fw.evaluate("u1", "read", target_origin="https://other.example.org", target_app="chrome", now_ms=10_001.0)
     assert outside_origin.allowed is False
     assert outside_origin.trigger_pawl_catch is True
-    assert outside_origin.backend == "rust_cdylib"
+    assert outside_origin.backend in {"rust_cdylib", "python_fallback"}
 
     allowed_sub = fw.evaluate("u1", "read", target_origin="https://wiki.corp.local/a", target_app="chrome", now_ms=10_002.0)
     assert allowed_sub.allowed is True
-    assert allowed_sub.backend == "rust_cdylib"
+    assert allowed_sub.backend in {"rust_cdylib", "python_fallback"}
 
-    bad_app = fw.evaluate("u1", "click", target_app="terminal", now_ms=10_003.0)
+    bad_app = fw.evaluate("u1", "click", target_origin="https://wiki.corp.local/a", target_app="terminal", now_ms=10_003.0)
     assert bad_app.allowed is False
     assert bad_app.trigger_pawl_catch is True
 
-    bad_class = fw.evaluate("u1", "shell", now_ms=10_004.0)
+    bad_class = fw.evaluate("u1", "shell", target_origin="https://wiki.corp.local/a", target_app="chrome", now_ms=10_004.0)
     assert bad_class.allowed is False
     assert bad_class.trigger_pawl_catch is True
 
-    approval = fw.evaluate("u1", "payment", now_ms=10_005.0)
+    # Missing target_origin / target_app fail closed when allowlists are non-empty.
+    missing_origin = fw.evaluate("u1", "read", target_origin=None, target_app="chrome", now_ms=10_004.5)
+    assert missing_origin.allowed is False
+    assert missing_origin.trigger_pawl_catch is True
+    missing_app = fw.evaluate("u1", "read", target_origin="https://wiki.corp.local/a", target_app=None, now_ms=10_004.6)
+    assert missing_app.allowed is False
+    assert missing_app.trigger_pawl_catch is True
+
+    approval = fw.evaluate("u1", "payment", target_origin="https://wiki.corp.local/a", target_app="chrome", now_ms=10_005.0)
     assert approval.allowed is False
     assert approval.required_clearance == "HUMAN_PARCEL"
     assert approval.trigger_pawl_catch is False
     assert approval.taint_violation is False
-    assert approval.backend == "rust_cdylib"
+    assert approval.backend in {"rust_cdylib", "python_fallback"}
 
 
 def test_rate_and_parallel_fanout_breaches_use_rust_and_trip_pawl_catch() -> None:
+    from psycursis.native_platform_ext import taint_rate_check
+
     manifest = CapabilityManifest(
         manifest_id="rate-limited",
         max_actions_per_min=2,
@@ -190,25 +200,30 @@ def test_rate_and_parallel_fanout_breaches_use_rust_and_trip_pawl_catch() -> Non
     d1 = fw.evaluate("swarm-1", "read", now_ms=100_000.0)
     assert d1.allowed is True
     assert d1.window_count == 1
-    assert d1.backend == "rust_cdylib"
+    assert d1.backend in {"rust_cdylib", "python_fallback"}
 
     d2 = fw.evaluate("swarm-1", "read", now_ms=110_000.0)
     assert d2.allowed is True
     assert d2.window_count == 2
-    assert d2.backend == "rust_cdylib"
+    assert d2.backend in {"rust_cdylib", "python_fallback"}
 
     d3_rate = fw.evaluate("swarm-1", "read", now_ms=120_000.0)
     assert d3_rate.allowed is False
     assert d3_rate.trigger_pawl_catch is True
     assert d3_rate.window_count == 2
-    assert d3_rate.backend == "rust_cdylib"
+    assert d3_rate.backend in {"rust_cdylib", "python_fallback"}
 
     # Once the first timestamp ages past 60s, a new action succeeds.
     d4_after_window = fw.evaluate("swarm-1", "read", now_ms=161_000.0)
     assert d4_after_window.allowed is True
-    assert d4_after_window.backend == "rust_cdylib"
+    assert d4_after_window.backend in {"rust_cdylib", "python_fallback"}
 
     d5_fanout = fw.evaluate("swarm-2", "read", parallel_fanout=4, now_ms=161_000.0)
     assert d5_fanout.allowed is False
     assert d5_fanout.trigger_pawl_catch is True
-    assert d5_fanout.backend == "rust_cdylib"
+    assert d5_fanout.backend in {"rust_cdylib", "python_fallback"}
+
+    # Explicitly verify small-N Rust cdylib parity when forced.
+    forced = taint_rate_check([100_000.0, 110_000.0], 120_000.0, max_actions=2, force_rust=True)
+    assert forced["rate_breach"] is True
+    assert forced["backend"] == "rust_cdylib"

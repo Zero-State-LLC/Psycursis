@@ -5,7 +5,9 @@ from __future__ import annotations
 import importlib
 import json
 import os
+import re
 import shutil
+import stat
 import subprocess
 import time
 import uuid
@@ -17,6 +19,10 @@ from typing import Protocol
 from ._types import opt_str
 from .native_platform_ext import sha256_hex
 from .policy import redact_sensitive_text
+
+_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,62}$")
+_DISPLAY_RE = re.compile(r"^:\d+(\.\d+)?$")
+_SCREEN_RE = re.compile(r"^\d{2,5}x\d{2,5}x(8|15|16|24|32)$")
 
 
 @dataclass(frozen=True)
@@ -65,21 +71,37 @@ def _default_process_launcher(cmd: Sequence[str]) -> subprocess.Popen[str]:
 
 def _validate_id(value: str, field_name: str) -> str:
     clean = value.strip()
-    if not clean:
-        raise ValueError(f"{field_name} must be a non-empty string")
-    if clean.startswith("-"):
+    if not clean or clean in {".", ".."} or ".." in clean or not _ID_RE.match(clean):
+        raise ValueError(f"{field_name} must match ^[A-Za-z0-9][A-Za-z0-9._-]{{0,62}}$ without '..'")
+    return clean
+
+
+def _validate_arg_token(value: str, field_name: str, *, forbid_leading_dash: bool = True) -> str:
+    if not value:
+        raise ValueError(f"{field_name} must be non-empty")
+    if "\x00" in value or "\r" in value or "\n" in value:
+        raise ValueError(f"{field_name} must not contain NUL or newline characters")
+    if forbid_leading_dash and value.startswith("-"):
         raise ValueError(f"{field_name} must not start with '-'")
-    if any(ch.isspace() or ord(ch) < 32 for ch in clean):
-        raise ValueError(f"{field_name} must not contain whitespace or control characters")
-    if "/" in clean or "\\" in clean or ".." in clean:
-        raise ValueError(f"{field_name} must be a single path segment")
+    return value
+
+
+def _validate_display(display: str) -> str:
+    clean = display.strip()
+    if "\x00" in display or "\r" in display or "\n" in display or not _DISPLAY_RE.match(clean):
+        raise ValueError(f"Invalid X11 display: {display!r}")
+    return clean
+
+
+def _validate_screen(screen: str) -> str:
+    clean = screen.strip()
+    if "\x00" in screen or "\r" in screen or "\n" in screen or not _SCREEN_RE.match(clean):
+        raise ValueError(f"Invalid Xvfb screen spec: {screen!r}")
     return clean
 
 
 def _parse_display_num(display: str) -> str | None:
-    clean = display.strip()
-    if not clean.startswith(":"):
-        return None
+    clean = _validate_display(display)
     num = clean[1:].split(".", 1)[0]
     return num if num.isdigit() else None
 
@@ -92,27 +114,69 @@ def _safe_labels(raw: object) -> dict[str, str]:
     raise TypeError(f"Expected labels mapping, got {type(raw).__name__}")
 
 
+def _copy_regular_file_nofollow(src_file: Path, dst_file: Path, mode: int) -> None:
+    rflags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0)
+    wflags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0)
+    src_fd = os.open(src_file, rflags)
+    try:
+        st_fd = os.fstat(src_fd)
+        if not stat.S_ISREG(st_fd.st_mode):
+            raise ValueError(f"Refusing to copy non-regular file: {src_file}")
+        dst_fd = os.open(dst_file, wflags, mode & 0o777)
+        try:
+            with os.fdopen(src_fd, "rb", closefd=False) as rf, os.fdopen(dst_fd, "wb", closefd=False) as wf:
+                shutil.copyfileobj(rf, wf)
+            try:
+                os.fchmod(dst_fd, mode & 0o777)
+            except (OSError, AttributeError):
+                pass
+        finally:
+            os.close(dst_fd)
+    finally:
+        os.close(src_fd)
+
+
 def _copy_layer_tree(src: Path, dst: Path) -> int:
     """Copy an upper overlay directory into an immutable snapshot layer directory."""
     if dst.exists():
-        shutil.rmtree(dst)
-    dst.mkdir(parents=True, exist_ok=True)
+        raise ValueError(f"Snapshot layer directory already exists: {dst}")
+    dst.mkdir(parents=True, exist_ok=False)
     if not src.exists():
         return 0
+    src_resolved = src.resolve()
     count = 0
-    for root, dirs, files in os.walk(src):
-        rel = Path(root).relative_to(src)
+    for root, dirs, files in os.walk(src, followlinks=False):
+        root_path = Path(root)
+        rel = root_path.relative_to(src)
         target_dir = dst / rel
         target_dir.mkdir(parents=True, exist_ok=True)
-        for d in dirs:
-            (target_dir / d).mkdir(parents=True, exist_ok=True)
+        for d in list(dirs):
+            src_dir = root_path / d
+            st = os.lstat(src_dir)
+            if stat.S_ISLNK(st.st_mode):
+                dirs.remove(d)
+                link_target = os.readlink(src_dir)
+                resolved_target = (src_dir.parent / link_target).resolve()
+                if not resolved_target.is_relative_to(src_resolved):
+                    raise ValueError(f"Symlink directory {src_dir} escapes snapshot source {src}")
+                os.symlink(link_target, target_dir / d)
+            elif stat.S_ISDIR(st.st_mode):
+                (target_dir / d).mkdir(parents=True, exist_ok=True)
+            else:
+                dirs.remove(d)
         for f in files:
-            src_file = Path(root) / f
-            if src_file.is_symlink():
-                os.symlink(os.readlink(src_file), target_dir / f)
-            elif src_file.is_file():
-                shutil.copy2(src_file, target_dir / f)
-            count += 1
+            src_file = root_path / f
+            st = os.lstat(src_file)
+            if stat.S_ISLNK(st.st_mode):
+                link_target = os.readlink(src_file)
+                resolved_target = (src_file.parent / link_target).resolve()
+                if not resolved_target.is_relative_to(src_resolved):
+                    raise ValueError(f"Symlink {src_file} escapes snapshot source {src}")
+                os.symlink(link_target, target_dir / f)
+                count += 1
+            elif stat.S_ISREG(st.st_mode):
+                _copy_regular_file_nofollow(src_file, target_dir / f, st.st_mode)
+                count += 1
     return count
 
 
@@ -142,8 +206,33 @@ def build_bwrap_cmd(
         raise ValueError("argv must contain at least one command token")
     if not lower_dirs:
         raise ValueError("lower_dirs must contain at least one read-only base layer")
+    clean_binary = _validate_arg_token(binary, "binary", forbid_leading_dash=True)
+    clean_target = _validate_arg_token(mount_target, "mount_target", forbid_leading_dash=True)
+    if not clean_target.startswith("/"):
+        raise ValueError("mount_target must be an absolute path starting with '/'")
+    clean_upper = _validate_arg_token(str(upper_dir), "upper_dir", forbid_leading_dash=True)
+    clean_work = _validate_arg_token(str(work_dir), "work_dir", forbid_leading_dash=True)
+    clean_lowers = [
+        _validate_arg_token(str(layer), "lower_dir", forbid_leading_dash=True)
+        for layer in lower_dirs
+    ]
+    clean_binds: list[tuple[str, str]] = []
+    for host_src, guest_dst in extra_ro_binds:
+        hs = _validate_arg_token(str(host_src), "extra_ro_binds.host_src", forbid_leading_dash=True)
+        gd = _validate_arg_token(str(guest_dst), "extra_ro_binds.guest_dst", forbid_leading_dash=True)
+        if not gd.startswith("/"):
+            raise ValueError("extra_ro_binds guest destination must start with '/'")
+        clean_binds.append((hs, gd))
+    clean_display: str | None = None
+    if display is not None:
+        clean_display = _validate_display(display)
+    clean_proxy: str | None = None
+    if egress_proxy_url is not None:
+        clean_proxy = _validate_arg_token(
+            egress_proxy_url, "egress_proxy_url", forbid_leading_dash=True
+        )
     cmd: list[str] = [
-        binary,
+        clean_binary,
         "--unshare-user",
         "--unshare-pid",
         "--unshare-ipc",
@@ -166,28 +255,28 @@ def build_bwrap_cmd(
     if use_lib64:
         cmd.extend(["--ro-bind", "/lib64", "/lib64"])
     cmd.extend(["--proc", "/proc", "--dev", "/dev", "--tmpfs", "/tmp"])
-    for host_src, guest_dst in extra_ro_binds:
-        cmd.extend(["--ro-bind", str(host_src), str(guest_dst)])
-    if display:
-        num = _parse_display_num(display)
+    for host_src, guest_dst in clean_binds:
+        cmd.extend(["--ro-bind", host_src, guest_dst])
+    if clean_display is not None:
+        num = _parse_display_num(clean_display)
         if num is not None:
             sock_path = f"/tmp/.X11-unix/X{num}"
             cmd.extend(["--ro-bind-try", sock_path, sock_path])
-        cmd.extend(["--setenv", "DISPLAY", display])
-    if egress_proxy_url:
+        cmd.extend(["--setenv", "DISPLAY", clean_display])
+    if clean_proxy is not None:
         cmd.extend(
             [
                 "--setenv",
                 "HTTP_PROXY",
-                egress_proxy_url,
+                clean_proxy,
                 "--setenv",
                 "HTTPS_PROXY",
-                egress_proxy_url,
+                clean_proxy,
             ]
         )
-    for layer in lower_dirs:
-        cmd.extend(["--overlay-src", str(layer)])
-    cmd.extend(["--overlay", str(upper_dir), str(work_dir), mount_target])
+    for layer in clean_lowers:
+        cmd.extend(["--overlay-src", layer])
+    cmd.extend(["--overlay", clean_upper, clean_work, clean_target])
     cmd.append("--")
     cmd.extend(str(part) for part in argv)
     return cmd
@@ -312,13 +401,27 @@ class BwrapOverlaySeatProvider:
     def base_dir(self) -> Path:
         return self._base_dir
 
+    def _confine_lower_dir(self, candidate: Path) -> Path:
+        root_resolved = self._state_dir.resolve()
+        resolved = candidate.resolve()
+        if not resolved.is_relative_to(root_resolved):
+            raise ValueError(f"lower_dir {candidate} escapes state_dir {self._state_dir}")
+        return resolved
+
     def _next_display(self) -> str:
-        num = self._display_seq
-        self._display_seq += 1
-        return f":{num}"
+        for _ in range(1024):
+            num = self._display_seq
+            self._display_seq += 1
+            if not os.path.exists(f"/tmp/.X11-unix/X{num}"):
+                return f":{num}"
+        raise RuntimeError("No free X11 display slot found")
 
     def _start_xvfb(self, display: str, screen: str = "1280x720x24") -> object:
-        return self._launcher([self._xvfb_binary, display, "-screen", "0", screen, "-nolisten", "tcp"])
+        clean_display = _validate_display(display)
+        clean_screen = _validate_screen(screen)
+        return self._launcher(
+            [self._xvfb_binary, clean_display, "-screen", "0", clean_screen, "-nolisten", "tcp"]
+        )
 
     def _stop_proc(self, proc: object | None) -> None:
         if proc is None:
@@ -335,13 +438,18 @@ class BwrapOverlaySeatProvider:
             try:
                 wait(timeout=3.0)
                 return
-            except Exception:
+            except (subprocess.TimeoutExpired, OSError):
                 pass
         if callable(kill):
             try:
                 kill()
             except OSError:
-                pass
+                return
+            if callable(wait):
+                try:
+                    wait(timeout=3.0)
+                except (subprocess.TimeoutExpired, OSError):
+                    pass
 
     def provision(self, spec: Mapping[str, object]) -> object:
         sf = importlib.import_module("psycursis.seat_fabric")
@@ -351,46 +459,64 @@ class BwrapOverlaySeatProvider:
         seat_id = _validate_id(raw_id, "seat_id")
         if seat_id in self._records and self._records[seat_id].state != "retired":
             raise ValueError(f"Seat {seat_id!r} already exists")
+
+        raw_lowers = spec.get("lower_dirs")
+        if isinstance(raw_lowers, Sequence) and not isinstance(raw_lowers, (str, bytes)):
+            lower_dirs = [self._confine_lower_dir(Path(str(p))) for p in raw_lowers]
+            if not lower_dirs:
+                raise ValueError("lower_dirs must not be empty")
+        else:
+            lower_dirs = [self._base_dir.resolve()]
+
+        raw_display = opt_str(spec.get("display"))
+        display = _validate_display(raw_display) if raw_display is not None else self._next_display()
+        raw_screen = opt_str(spec.get("screen")) or "1280x720x24"
+        screen = _validate_screen(raw_screen)
+        labels = _safe_labels(spec.get("labels"))
+        raw_created = spec.get("created_at", 0.0)
+        created_at = float(raw_created) if isinstance(raw_created, (int, float)) else time.time()
+        cdp_url = opt_str(spec.get("cdp_url")) or f"http://127.0.0.1:0/seat/{seat_id}/cdp"
+        guest_agent_url = (
+            opt_str(spec.get("guest_agent_url")) or f"http://127.0.0.1:0/seat/{seat_id}/guest"
+        )
+        snapshot_id = opt_str(spec.get("snapshot_id"))
+        parent_seat_id = opt_str(spec.get("parent_seat_id"))
+        start_xvfb = bool(spec.get("start_xvfb", False))
+
         seat_dir = self._seats_root / seat_id
         upper_dir = seat_dir / "upper"
         work_dir = seat_dir / "work"
         upper_dir.mkdir(parents=True, exist_ok=True)
         work_dir.mkdir(parents=True, exist_ok=True)
 
-        raw_lowers = spec.get("lower_dirs")
-        if isinstance(raw_lowers, Sequence) and not isinstance(raw_lowers, (str, bytes)):
-            lower_dirs = [Path(str(p)) for p in raw_lowers]
-        else:
-            lower_dirs = [self._base_dir]
-
-        display = opt_str(spec.get("display")) or self._next_display()
         xvfb_proc: object | None = None
-        if bool(spec.get("start_xvfb", False)):
-            xvfb_proc = self._start_xvfb(display, opt_str(spec.get("screen")) or "1280x720x24")
-
-        self._records[seat_id] = _BwrapSeatRecord(
-            lower_dirs=lower_dirs,
-            upper_dir=upper_dir,
-            work_dir=work_dir,
-            display=display,
-            state="running",
-            xvfb_proc=xvfb_proc,
-        )
-        raw_created = spec.get("created_at", 0.0)
-        created_at = float(raw_created) if isinstance(raw_created, (int, float)) else time.time()
-        return virtual_seat_cls(
-            seat_id=seat_id,
-            provider=self.name,
-            state="running",
-            display=display,
-            cdp_url=opt_str(spec.get("cdp_url")) or f"http://127.0.0.1:0/seat/{seat_id}/cdp",
-            guest_agent_url=opt_str(spec.get("guest_agent_url"))
-            or f"http://127.0.0.1:0/seat/{seat_id}/guest",
-            snapshot_id=opt_str(spec.get("snapshot_id")),
-            parent_seat_id=opt_str(spec.get("parent_seat_id")),
-            labels=_safe_labels(spec.get("labels")),
-            created_at=created_at,
-        )
+        try:
+            if start_xvfb:
+                xvfb_proc = self._start_xvfb(display, screen)
+            seat = virtual_seat_cls(
+                seat_id=seat_id,
+                provider=self.name,
+                state="running",
+                display=display,
+                cdp_url=cdp_url,
+                guest_agent_url=guest_agent_url,
+                snapshot_id=snapshot_id,
+                parent_seat_id=parent_seat_id,
+                labels=labels,
+                created_at=created_at,
+            )
+            self._records[seat_id] = _BwrapSeatRecord(
+                lower_dirs=lower_dirs,
+                upper_dir=upper_dir,
+                work_dir=work_dir,
+                display=display,
+                state="running",
+                xvfb_proc=xvfb_proc,
+            )
+            return seat
+        except Exception:
+            self._stop_proc(xvfb_proc)
+            raise
 
     def seat_command(self, seat_id: str, argv: Sequence[str], *, isolate_net: bool | None = None) -> list[str]:
         rec = self._records.get(seat_id)
@@ -435,6 +561,10 @@ class BwrapOverlaySeatProvider:
         if rec is None:
             raise KeyError(f"Unknown bwrap seat: {seat.seat_id!r}")
         layer_dir = self._snaps_root / sid / "layer"
+        if not layer_dir.resolve().is_relative_to(self._snaps_root.resolve()):
+            raise ValueError(f"Snapshot layer path escapes snapshots root: {sid!r}")
+        if layer_dir.exists():
+            raise ValueError(f"Snapshot {sid!r} already exists on disk")
         copied = _copy_layer_tree(rec.upper_dir, layer_dir)
         # Stack snapshot layer on top of parent lower_dirs (first --overlay-src is highest priority in bwrap).
         stacked_lowers = [str(layer_dir), *[str(p) for p in rec.lower_dirs]]

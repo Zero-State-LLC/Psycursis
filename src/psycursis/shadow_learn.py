@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import json
 import time
+from collections import deque
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from urllib.parse import urlparse
@@ -16,6 +17,9 @@ from urllib.parse import urlparse
 from ._types import as_float
 from .native_platform_ext import shadow_ssim_gate
 from .policy import redact_sensitive_data, redact_sensitive_text
+
+DEFAULT_MAX_SHADOW_EVENTS = 10_000
+DEFAULT_MAX_DAGGER_ENTRIES = 10_000
 
 
 def _extract_host(origin: str) -> str:
@@ -93,10 +97,15 @@ class DistilledReflex:
 class ShadowCapture:
     """Passively records redacted human actions with Rust SSIM idle suppression."""
 
-    def __init__(self, config: ShadowConfig | None = None) -> None:
+    def __init__(
+        self,
+        config: ShadowConfig | None = None,
+        *,
+        max_events: int = DEFAULT_MAX_SHADOW_EVENTS,
+    ) -> None:
         self.config: ShadowConfig = config if config is not None else ShadowConfig()
         self._active: bool = False
-        self._events: list[ShadowEvent] = []
+        self._events: deque[ShadowEvent] = deque(maxlen=max(1, int(max_events)))
         self._seq: int = 0
         self._excluded_apps: frozenset[str] = frozenset(
             app.strip().lower() for app in self.config.excluded_apps if app.strip()
@@ -232,9 +241,14 @@ class ShadowCapture:
 class DaggerCorrectionLog:
     """Stores redacted human corrections over agent proposals and exports SFT/DPO JSONL."""
 
-    def __init__(self, *, redact_secrets: bool = True) -> None:
+    def __init__(
+        self,
+        *,
+        redact_secrets: bool = True,
+        max_entries: int = DEFAULT_MAX_DAGGER_ENTRIES,
+    ) -> None:
         self._redact_secrets: bool = redact_secrets
-        self._entries: list[dict[str, object]] = []
+        self._entries: deque[dict[str, object]] = deque(maxlen=max(1, int(max_entries)))
 
     @property
     def entries(self) -> list[dict[str, object]]:

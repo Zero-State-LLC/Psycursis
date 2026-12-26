@@ -266,6 +266,9 @@ def test_module_loc_budgets() -> None:
     cdp_loc = len((SRC_ROOT / "backends" / "cdp.py").read_text(encoding="utf-8").splitlines())
     native_loc = len((SRC_ROOT / "native_bridge.py").read_text(encoding="utf-8").splitlines())
     http_loc = len((SRC_ROOT / "http_transport.py").read_text(encoding="utf-8").splitlines())
+    http_rooms_loc = len((SRC_ROOT / "http_rooms.py").read_text(encoding="utf-8").splitlines())
+    coord_platform_loc = len((SRC_ROOT / "coord_platform.py").read_text(encoding="utf-8").splitlines())
+    watch_ui_loc = len((SRC_ROOT / "watch_ui.py").read_text(encoding="utf-8").splitlines())
     cli_loc = len((SRC_ROOT / "cli.py").read_text(encoding="utf-8").splitlines())
     assert coord_loc < 1200, f"coordinator.py exceeded LOC budget: {coord_loc} >= 1200"
     assert mcp_loc < 1000, f"mcp_server.py exceeded LOC budget: {mcp_loc} >= 1000"
@@ -276,6 +279,9 @@ def test_module_loc_budgets() -> None:
     assert cdp_loc < 1800, f"backends/cdp.py exceeded LOC budget: {cdp_loc} >= 1800"
     assert native_loc < 1600, f"native_bridge.py exceeded LOC budget: {native_loc} >= 1600"
     assert http_loc < 1000, f"http_transport.py exceeded LOC budget: {http_loc} >= 1000"
+    assert http_rooms_loc < 600, f"http_rooms.py exceeded LOC budget: {http_rooms_loc} >= 600"
+    assert coord_platform_loc < 1000, f"coord_platform.py exceeded LOC budget: {coord_platform_loc} >= 1000"
+    assert watch_ui_loc < 1000, f"watch_ui.py exceeded LOC budget: {watch_ui_loc} >= 1000"
     assert cli_loc < 800, f"cli.py exceeded LOC budget: {cli_loc} >= 800"
 
 

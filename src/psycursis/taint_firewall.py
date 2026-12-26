@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import json
 import time
+from collections import OrderedDict
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from enum import Enum
@@ -17,6 +18,7 @@ from ._types import as_int
 from .policy import redact_sensitive_text
 
 _WINDOW_MS = 60_000.0
+_MAX_TRACKED_ACTORS = 4096
 
 
 class TrustLevel(str, Enum):
@@ -172,33 +174,72 @@ class FirewallDecision:
     backend: str = "rust_cdylib"
 
 
-def _normalize_origin_key(value: str) -> str:
-    stripped = value.strip().lower().rstrip("/")
-    parsed = urlsplit(stripped)
-    if parsed.scheme and parsed.netloc:
-        return f"{parsed.scheme}://{parsed.netloc}"
-    return stripped
+def _normalize_origin_strict(value: str) -> tuple[str, str] | None:
+    """Strictly normalize an ``http(s)`` origin, returning ``(origin_key, hostname)`` or ``None``.
+
+    Rejects empty values, backslashes, control characters, userinfo (``@`` in authority),
+    non-http(s) schemes, and invalid ports. Strips trailing dots on hostnames and normalizes
+    default ports (``:80`` for http, ``:443`` for https).
+    """
+    if not value:
+        return None
+    stripped = value.strip()
+    if not stripped or "\\" in stripped:
+        return None
+    if any(ord(ch) < 0x20 or ord(ch) == 0x7F for ch in stripped):
+        return None
+    try:
+        parsed = urlsplit(stripped)
+    except ValueError:
+        return None
+    scheme = parsed.scheme.lower()
+    if scheme not in {"http", "https"}:
+        return None
+    if "@" in parsed.netloc or parsed.username is not None or parsed.password is not None:
+        return None
+    try:
+        port = parsed.port
+    except ValueError:
+        return None
+    host = (parsed.hostname or "").lower().rstrip(".")
+    if not host:
+        return None
+    formatted_host = f"[{host}]" if ":" in host else host
+    default_port = 80 if scheme == "http" else 443
+    if port is None or port == default_port:
+        origin_key = f"{scheme}://{formatted_host}"
+    else:
+        origin_key = f"{scheme}://{formatted_host}:{port}"
+    return origin_key, host
 
 
-def _extract_host(value: str) -> str:
-    stripped = value.strip().lower()
-    parsed = urlsplit(stripped)
-    if parsed.hostname:
-        return parsed.hostname
-    if "://" not in stripped:
-        return stripped.split("/", 1)[0].split(":", 1)[0]
+def _normalize_subdomain_suffix(pattern: str) -> str:
+    """Normalize ``*.example.com`` or ``.example.com`` to ``.example.com``."""
+    pat = pattern.strip().lower().rstrip("/")
+    if pat.startswith("*."):
+        rest = pat[2:].rstrip(".")
+        return f".{rest}" if rest else ""
+    if pat.startswith("."):
+        rest = pat[1:].rstrip(".")
+        return f".{rest}" if rest else ""
     return ""
 
 
 def _origin_matches(target_origin: str, pattern: str) -> bool:
+    norm = _normalize_origin_strict(target_origin)
+    if norm is None:
+        return False
+    origin_key, host = norm
     pat = pattern.strip().lower().rstrip("/")
     if not pat:
         return False
-    if pat.startswith("*."):
-        suffix = pat[1:]
-        host = _extract_host(target_origin)
+    suffix = _normalize_subdomain_suffix(pat)
+    if suffix:
         return bool(host) and host.endswith(suffix) and len(host) > len(suffix)
-    return _normalize_origin_key(target_origin) == _normalize_origin_key(pat)
+    pat_norm = _normalize_origin_strict(pat)
+    if pat_norm is None:
+        return False
+    return origin_key == pat_norm[0]
 
 
 def _allowed_clearance(target_origin: str | None, target_app: str | None) -> str:
@@ -219,7 +260,7 @@ class TaintFirewall:
             else CapabilityManifest(manifest_id="default")
         )
         self._manifests: dict[str, CapabilityManifest] = {}
-        self._timestamps_ms: dict[str, list[float]] = {}
+        self._timestamps_ms: OrderedDict[str, list[float]] = OrderedDict()
 
     def set_manifest(self, actor_id: str, manifest: CapabilityManifest) -> None:
         """Bind a CapabilityManifest to a specific actor."""
@@ -250,7 +291,7 @@ class TaintFirewall:
         """Evaluate whether an actor may execute an action under its manifest and taint rules."""
         manifest = self.get_manifest(actor_id)
         ts_ms = float(now_ms) if now_ms is not None else time.time() * 1000.0
-        history = self._timestamps_ms.setdefault(actor_id, [])
+        history = self._timestamps_ms.get(actor_id, [])
 
         rate_info = native_platform_ext.taint_rate_check(
             history,
@@ -269,20 +310,39 @@ class TaintFirewall:
         safe_app = redact_sensitive_text(target_app) if target_app is not None else ""
         safe_action_class = redact_sensitive_text(action_class)
 
-        if target_origin is not None and any(
-            _origin_matches(target_origin, pat) for pat in manifest.denied_origins
-        ):
-            return FirewallDecision(
-                allowed=False,
-                reason=f"origin {safe_origin!r} is explicitly denied by manifest {manifest.manifest_id!r}",
-                taint_violation=False,
-                trigger_pawl_catch=True,
-                required_clearance="BLOCKED",
-                window_count=window_count,
-                backend=backend,
-            )
+        if target_origin is not None and target_origin.strip():
+            if _normalize_origin_strict(target_origin) is None:
+                return FirewallDecision(
+                    allowed=False,
+                    reason=f"origin {safe_origin!r} failed strict URL normalization",
+                    taint_violation=False,
+                    trigger_pawl_catch=True,
+                    required_clearance="BLOCKED",
+                    window_count=window_count,
+                    backend=backend,
+                )
+            if any(_origin_matches(target_origin, pat) for pat in manifest.denied_origins):
+                return FirewallDecision(
+                    allowed=False,
+                    reason=f"origin {safe_origin!r} is explicitly denied by manifest {manifest.manifest_id!r}",
+                    taint_violation=False,
+                    trigger_pawl_catch=True,
+                    required_clearance="BLOCKED",
+                    window_count=window_count,
+                    backend=backend,
+                )
 
-        if manifest.allowed_origins and target_origin is not None:
+        if manifest.allowed_origins:
+            if not target_origin or not target_origin.strip():
+                return FirewallDecision(
+                    allowed=False,
+                    reason=f"missing target_origin denied by manifest {manifest.manifest_id!r} allowed_origins",
+                    taint_violation=False,
+                    trigger_pawl_catch=True,
+                    required_clearance="BLOCKED",
+                    window_count=window_count,
+                    backend=backend,
+                )
             if not any(_origin_matches(target_origin, pat) for pat in manifest.allowed_origins):
                 return FirewallDecision(
                     allowed=False,
@@ -294,7 +354,17 @@ class TaintFirewall:
                     backend=backend,
                 )
 
-        if manifest.allowed_apps and target_app is not None:
+        if manifest.allowed_apps:
+            if not target_app or not target_app.strip():
+                return FirewallDecision(
+                    allowed=False,
+                    reason=f"missing target_app denied by manifest {manifest.manifest_id!r} allowed_apps",
+                    taint_violation=False,
+                    trigger_pawl_catch=True,
+                    required_clearance="BLOCKED",
+                    window_count=window_count,
+                    backend=backend,
+                )
             allowed_apps = {app.strip().lower() for app in manifest.allowed_apps}
             if target_app.strip().lower() not in allowed_apps:
                 return FirewallDecision(
@@ -382,10 +452,15 @@ class TaintFirewall:
                 backend=backend,
             )
 
-        history.append(ts_ms)
-        if len(history) > max(manifest.max_actions_per_min, 1) * 4:
-            cutoff = max(history) - _WINDOW_MS
-            self._timestamps_ms[actor_id] = [t for t in history if t >= cutoff]
+        updated = list(history)
+        updated.append(ts_ms)
+        if len(updated) > max(manifest.max_actions_per_min, 1) * 4:
+            cutoff = max(updated) - _WINDOW_MS
+            updated = [t for t in updated if t >= cutoff]
+        self._timestamps_ms[actor_id] = updated
+        self._timestamps_ms.move_to_end(actor_id)
+        while len(self._timestamps_ms) > _MAX_TRACKED_ACTORS:
+            self._timestamps_ms.popitem(last=False)
 
         return FirewallDecision(
             allowed=True,

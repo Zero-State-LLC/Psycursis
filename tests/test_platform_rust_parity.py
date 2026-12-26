@@ -130,17 +130,21 @@ def test_spatial_hit_test_and_nearest_parity() -> None:
         (140.0, 10.0, 30.0, 30.0, 2, 1),
     ]
     for px, py in [(40.0, 40.0), (500.0, 500.0), (150.0, 20.0), (12.0, 90.0), (45.0, 45.0)]:
-        rh, rb = spatial_hit_test(nodes, px, py)
+        rh, rb = spatial_hit_test(nodes, px, py, force_rust=True)
         ph, pb = spatial_hit_test(nodes, px, py, force_python=True)
+        dh, db = spatial_hit_test(nodes, px, py)
         assert rb == "rust_cdylib"
         assert pb == "python_fallback"
-        assert rh == ph
+        assert db == "python_fallback"
+        assert rh == ph == dh
 
-        rn, rnb = spatial_nearest(nodes, px, py)
+        rn, rnb = spatial_nearest(nodes, px, py, force_rust=True)
         pn, pnb = spatial_nearest(nodes, px, py, force_python=True)
+        dn, dnb = spatial_nearest(nodes, px, py)
         assert rnb == "rust_cdylib"
         assert pnb == "python_fallback"
-        assert rn == pn
+        assert dnb == "python_fallback"
+        assert rn == pn == dn
 
     assert spatial_hit_test(nodes, 40.0, 40.0)[0] == 2
     assert spatial_hit_test(nodes, 500.0, 500.0)[0] == -1
@@ -183,10 +187,13 @@ def test_multi_bubble_deflect_parity() -> None:
         (140.0, 100.0, 20.0, 1),
         (300.0, 300.0, 90.0, 0),
     ]
-    r_pts, r_backend = multi_bubble_deflect(cursors, bubbles)
+    r_pts, r_backend = multi_bubble_deflect(cursors, bubbles, force_rust=True)
     p_pts, p_backend = multi_bubble_deflect(cursors, bubbles, force_python=True)
+    d_pts, d_backend = multi_bubble_deflect(cursors, bubbles)
     assert r_backend == "rust_cdylib"
     assert p_backend == "python_fallback"
+    assert d_backend == "python_fallback"
+    assert d_pts == p_pts
     assert len(r_pts) == len(p_pts) == 3
     for (rx, ry), (px, py) in zip(r_pts, p_pts, strict=True):
         assert math.isclose(rx, px, abs_tol=1e-9)
@@ -209,11 +216,13 @@ def test_taint_rate_check_parity() -> None:
         ([], 10_000.0, 5_000.0, 1, 1, 1, 0, 0),
     ]
     for timestamps, now_ms, win_ms, max_act, fan, max_fan, exp_code, exp_cnt in cases:
-        rc = taint_rate_check(timestamps, now_ms, win_ms, max_act, fan, max_fan)
+        rc = taint_rate_check(timestamps, now_ms, win_ms, max_act, fan, max_fan, force_rust=True)
         pc = taint_rate_check(timestamps, now_ms, win_ms, max_act, fan, max_fan, force_python=True)
+        dc = taint_rate_check(timestamps, now_ms, win_ms, max_act, fan, max_fan)
         assert rc["backend"] == "rust_cdylib"
         assert pc["backend"] == "python_fallback"
-        assert rc["code"] == pc["code"] == exp_code
+        assert dc["backend"] == "python_fallback"
+        assert rc["code"] == pc["code"] == dc["code"] == exp_code
         assert rc["window_count"] == pc["window_count"] == exp_cnt
         assert rc["rate_breach"] == pc["rate_breach"] == bool(exp_code & 1)
         assert rc["fanout_breach"] == pc["fanout_breach"] == bool(exp_code & 2)

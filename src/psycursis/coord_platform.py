@@ -8,6 +8,7 @@ through the Wave 1 domain modules and ``native_platform_ext``.
 from __future__ import annotations
 
 import asyncio
+import sys
 import time
 from collections.abc import Mapping, Sequence
 from pathlib import Path
@@ -15,34 +16,30 @@ from typing import TYPE_CHECKING
 
 from ._types import as_dict_list, as_float, as_int, opt_dict, opt_str
 from .cascade import CognitiveCascade, InMemorySystem1Oracle
-from .colleague_seat import (
-    ColleagueRegistry,
-    HostAvPipe,
-    InMemoryAvPipe,
-    PipeWireUserspaceAvPipe,
-    WebRtcBrowserAvPipe,
-)
+from .colleague_seat import ColleagueRegistry, InMemoryAvPipe
 from .models import CursorSlot, TargetWindow
 from .native_platform_ext import RectTuple, platform_rust_status
 from .policy import redact_sensitive_text
 from .receipt_chain import ReceiptChain
 from .rooms import HumanParticipant, RoomManager
 from .seat_fabric import (
-    InMemorySeatProvider,
     SeatFabric,
     build_guest_delta_payload,
+    create_seat_provider,
     probe_zero_docker_host,
 )
 from .shadow_learn import DaggerCorrectionLog, ShadowCapture
 from .singularity import dag_to_sketch, plan_dag_waves
 from .spatial_graph import (
+    LinuxAtSpiAdapter,
+    MacOsAxAdapter,
     SpatialGraph,
     SpatialNode,
     WaitSettledOracle,
     build_foveated_observation,
     execute_tx_batch,
 )
-from .taint_firewall import CapabilityManifest, TaintFirewall
+from .taint_firewall import CapabilityManifest, TaintedValue, TaintFirewall, TrustLevel
 
 
 def _as_str_list(raw: object) -> list[str]:
@@ -92,6 +89,36 @@ def _to_spatial_nodes(window_id: str, app: str, title: str, elements: object) ->
             )
         )
     return nodes
+
+
+def _parse_tainted_inputs(raw: object) -> tuple[TaintedValue, ...]:
+    if not isinstance(raw, Sequence) or isinstance(raw, (str, bytes)):
+        return ()
+    out: list[TaintedValue] = []
+    for item in raw:
+        if isinstance(item, TaintedValue):
+            out.append(item)
+        elif isinstance(item, Mapping):
+            trust_raw = str(item.get("trust") or TrustLevel.UNTRUSTED_WEB.value)
+            try:
+                trust = TrustLevel(trust_raw)
+            except ValueError:
+                trust = TrustLevel.UNTRUSTED_WEB
+            raw_chain = item.get("chain")
+            chain = (
+                tuple(str(c) for c in raw_chain)
+                if isinstance(raw_chain, Sequence) and not isinstance(raw_chain, (str, bytes))
+                else ()
+            )
+            out.append(
+                TaintedValue(
+                    value=str(item.get("value") or ""),
+                    origin=str(item.get("origin") or "unknown"),
+                    trust=trust,
+                    chain=chain,
+                )
+            )
+    return tuple(out)
 
 
 def _default_system0_router(context: dict[str, object]) -> dict[str, object] | None:
@@ -176,9 +203,71 @@ class CoordinatorPlatformMixin:
     def seat_fabric(self) -> SeatFabric:
         inst: object = getattr(self, "_seat_fabric", None)
         if not isinstance(inst, SeatFabric):
-            inst = SeatFabric(InMemorySeatProvider())
+            inst = SeatFabric(create_seat_provider("in-memory"))
             self._seat_fabric = inst
+            cache = self._seat_fabric_cache()
+            cache["in-memory"] = inst
         return inst
+
+    def _seat_fabric_cache(self) -> dict[str, SeatFabric]:
+        raw: object = getattr(self, "_seat_fabrics", None)
+        if not isinstance(raw, dict):
+            created: dict[str, SeatFabric] = {}
+            self._seat_fabrics: dict[str, SeatFabric] = created
+            return created
+        return raw
+
+    def _seat_fabric_for_provider(self, provider: str | None) -> SeatFabric:
+        if not provider or not provider.strip():
+            return self.seat_fabric
+        key = provider.strip().lower().replace("_", "-")
+        if key in {"memory", "in-memory"}:
+            return self.seat_fabric
+        cache = self._seat_fabric_cache()
+        existing = cache.get(key)
+        if existing is not None:
+            return existing
+        state_dir = getattr(self, "_seat_state_dir", None)
+        overlay_dir = getattr(self, "_seat_overlay_dir", None)
+        created = SeatFabric(
+            create_seat_provider(
+                provider,
+                state_dir=state_dir if isinstance(state_dir, Path) else None,
+                overlay_dir=overlay_dir if isinstance(overlay_dir, Path) else None,
+            )
+        )
+        cache[key] = created
+        return created
+
+    def _find_fabric_for_seat(self, seat_id: str, provider: str | None = None) -> SeatFabric:
+        if provider:
+            return self._seat_fabric_for_provider(provider)
+        default_fab = self.seat_fabric
+        try:
+            default_fab.get_seat(seat_id)
+            return default_fab
+        except KeyError:
+            pass
+        for fab in self._seat_fabric_cache().values():
+            if fab is default_fab:
+                continue
+            try:
+                fab.get_seat(seat_id)
+                return fab
+            except KeyError:
+                continue
+        return default_fab
+
+    def _find_fabric_for_snapshot(self, snapshot_id: str, provider: str | None = None) -> SeatFabric:
+        if provider:
+            return self._seat_fabric_for_provider(provider)
+        default_fab = self.seat_fabric
+        if snapshot_id in getattr(default_fab, "_snapshots", {}):
+            return default_fab
+        for fab in self._seat_fabric_cache().values():
+            if snapshot_id in getattr(fab, "_snapshots", {}):
+                return fab
+        return default_fab
 
     @property
     def spatial_graph(self) -> SpatialGraph:
@@ -251,27 +340,45 @@ class CoordinatorPlatformMixin:
     def handle_seat_action(self, action: str, params: Mapping[str, object]) -> dict[str, object]:
         """Dispatch Seat Fabric lifecycle actions (``seat_*``)."""
         act = action.strip().lower()
-        fabric = self.seat_fabric
+        provider_hint = opt_str(params.get("provider"))
         if act == "seat_probe":
             return {"ok": True, "action": act, **probe_zero_docker_host()}
+        if act == "seat_list":
+            include_retired = bool(params.get("include_retired", False))
+            if provider_hint:
+                seats = [s.to_dict() for s in self._seat_fabric_for_provider(provider_hint).list_seats(include_retired=include_retired)]
+            else:
+                seen: set[str] = set()
+                seats = []
+                for fab in (self.seat_fabric, *self._seat_fabric_cache().values()):
+                    for s in fab.list_seats(include_retired=include_retired):
+                        if s.seat_id not in seen:
+                            seen.add(s.seat_id)
+                            seats.append(s.to_dict())
+            return {"ok": True, "action": act, "count": len(seats), "seats": seats}
+        blocked = self._check_taint(act, params)
+        if blocked is not None:
+            return {"action": act, **blocked}
         if act == "seat_provision":
+            fabric = self._seat_fabric_for_provider(provider_hint)
             sid = opt_str(params.get("seat_id")) or opt_str(params.get("name")) or f"seat-{len(fabric.list_seats(include_retired=True)) + 1}"
             raw_spec = opt_dict(params.get("spec"))
             raw_labels = opt_dict(params.get("labels"))
             labels = {str(k): str(v) for k, v in raw_labels.items()} if raw_labels else None
-            provider_hint = opt_str(params.get("provider"))
             if provider_hint:
                 labels = {**(labels or {}), "provider_hint": provider_hint}
             seat = fabric.provision_seat(sid, labels=labels, spec=raw_spec)
             return {"ok": True, "action": act, "seat": seat.to_dict()}
         if act == "seat_snapshot":
             sid = opt_str(params.get("seat_id")) or opt_str(params.get("name")) or ""
+            fabric = self._find_fabric_for_seat(sid, provider_hint)
             snap_id = opt_str(params.get("snapshot_id"))
             snap = fabric.snapshot_seat(sid, snapshot_id=snap_id, metadata=opt_dict(params.get("metadata")))
             return {"ok": True, "action": act, "snapshot": snap.to_dict()}
         if act == "seat_fork":
             source_id = opt_str(params.get("snapshot_id")) or opt_str(params.get("source_id")) or opt_str(params.get("name")) or ""
             new_sid = opt_str(params.get("seat_id")) or opt_str(params.get("new_seat_id")) or ""
+            fabric = self._find_fabric_for_snapshot(source_id, provider_hint)
             raw_labels = opt_dict(params.get("labels"))
             labels = {str(k): str(v) for k, v in raw_labels.items()} if raw_labels else None
             seat = fabric.fork_seat(source_id, new_sid, labels=labels)
@@ -279,16 +386,14 @@ class CoordinatorPlatformMixin:
         if act == "seat_collapse":
             winner = opt_str(params.get("winner_seat_id")) or opt_str(params.get("seat_id")) or opt_str(params.get("name")) or ""
             siblings = _as_str_list(params.get("sibling_seat_ids") or params.get("siblings"))
+            fabric = self._find_fabric_for_seat(winner, provider_hint)
             res = fabric.collapse_fork(winner, siblings)
             return {"ok": True, "action": act, **res}
         if act == "seat_retire":
             sid = opt_str(params.get("seat_id")) or opt_str(params.get("name")) or ""
+            fabric = self._find_fabric_for_seat(sid, provider_hint)
             seat = fabric.retire_seat(sid)
             return {"ok": True, "action": act, "seat": seat.to_dict()}
-        if act == "seat_list":
-            include_retired = bool(params.get("include_retired", False))
-            seats = [s.to_dict() for s in fabric.list_seats(include_retired=include_retired)]
-            return {"ok": True, "action": act, "count": len(seats), "seats": seats}
         raise ValueError(f"Unsupported seat action: {action!r}")
 
     def _check_taint(
@@ -297,14 +402,24 @@ class CoordinatorPlatformMixin:
         params: Mapping[str, object],
         *,
         parallel_fanout: int = 1,
+        tainted_inputs: Sequence[TaintedValue] = (),
     ) -> dict[str, object] | None:
         if not bool(getattr(self, "_taint_enforcement", False)):
             return None
+        actor_id = (
+            opt_str(params.get("actor_id"))
+            or opt_str(params.get("cursor_id"))
+            or opt_str(params.get("colleague_id"))
+            or opt_str(params.get("seat_id"))
+            or "default"
+        )
+        effective_taint = tainted_inputs if tainted_inputs else _parse_tainted_inputs(params.get("tainted_inputs"))
         decision = self.taint_firewall.evaluate(
-            actor_id=opt_str(params.get("actor_id")) or "default",
+            actor_id=actor_id,
             action_class=action_class,
             target_origin=opt_str(params.get("target_origin")) or opt_str(params.get("origin")),
             target_app=opt_str(params.get("target_app")) or opt_str(params.get("app")),
+            tainted_inputs=effective_taint,
             parallel_fanout=parallel_fanout,
         )
         if decision.allowed:
@@ -371,39 +486,22 @@ class CoordinatorPlatformMixin:
         if act == "colleague_call":
             cid = opt_str(params.get("colleague_id")) or opt_str(params.get("name")) or ""
             call_act = (opt_str(params.get("call_action")) or "join").strip().lower()
-            pipe_choice = (opt_str(params.get("av_pipe")) or "").strip().lower()
-            if pipe_choice == "webrtc_browser":
-                selected_pipe = WebRtcBrowserAvPipe()
-                call_id = opt_str(params.get("call_id")) or "call-default"
-                if call_act == "join":
-                    return {"ok": True, "action": act, "call": selected_pipe.join_call(cid, call_id), "av_pipe": selected_pipe.probe()}
-                if call_act == "share":
-                    meta = opt_dict(params.get("frame_meta")) or {}
-                    return {"ok": True, "action": act, "call": selected_pipe.share_seat_frame(cid, call_id, meta), "av_pipe": selected_pipe.probe()}
-                if call_act == "leave":
-                    return {"ok": True, "action": act, "call": selected_pipe.leave_call(cid, call_id), "av_pipe": selected_pipe.probe()}
-            elif pipe_choice == "pipewire":
-                pw_pipe = PipeWireUserspaceAvPipe()
-                call_id = opt_str(params.get("call_id")) or "call-default"
-                pw_res = pw_pipe.join_call(cid, call_id) if call_act == "join" else pw_pipe.leave_call(cid, call_id)
-                return {"ok": bool(pw_res.get("ok", False)), "action": act, "call": pw_res, "av_pipe": pw_pipe.probe()}
-            elif pipe_choice == "host":
-                h_pipe = HostAvPipe()
-                call_id = opt_str(params.get("call_id")) or "call-default"
-                h_res = h_pipe.join_call(cid, call_id) if call_act == "join" else h_pipe.leave_call(cid, call_id)
-                return {"ok": bool(h_res.get("ok", False)), "action": act, "call": h_res, "av_pipe": h_pipe.probe()}
+            pipe_choice = (opt_str(params.get("av_pipe")) or "").strip() or None
+            selected_pipe = reg.resolve_av_pipe(pipe_choice)
             if call_act == "join":
                 call_id = opt_str(params.get("call_id")) or "call-default"
-                res = reg.join_call(cid, call_id)
-                return {"ok": bool(res.get("ok", True)), "action": act, "call": res}
-            if call_act == "share":
+                res = reg.join_call(cid, call_id, av_pipe=pipe_choice)
+            elif call_act == "share":
                 meta = opt_dict(params.get("frame_meta")) or {}
-                res = reg.share_seat_frame(cid, meta)
-                return {"ok": bool(res.get("ok", True)), "action": act, "call": res}
-            if call_act == "leave":
-                res = reg.leave_call(cid)
-                return {"ok": bool(res.get("ok", True)), "action": act, "call": res}
-            raise ValueError(f"Unsupported colleague_call call_action: {call_act!r}")
+                res = reg.share_seat_frame(cid, meta, av_pipe=pipe_choice)
+            elif call_act == "leave":
+                res = reg.leave_call(cid, av_pipe=pipe_choice)
+            else:
+                raise ValueError(f"Unsupported colleague_call call_action: {call_act!r}")
+            out_call: dict[str, object] = {"ok": bool(res.get("ok", False)), "action": act, "call": res}
+            if pipe_choice is not None:
+                out_call["av_pipe"] = selected_pipe.probe()
+            return out_call
         raise ValueError(f"Unsupported colleague action: {action!r}")
 
     def handle_receipt_action(self, action: str, params: Mapping[str, object]) -> dict[str, object]:
@@ -428,7 +526,9 @@ class CoordinatorPlatformMixin:
             path_str = opt_str(params.get("path"))
             if not path_str:
                 raise ValueError("trace_control export_proof requires 'path'")
-            bundle = chain.export_proof_bundle(Path(path_str))
+            allowed_root_obj: object = getattr(self, "_proof_export_root", None)
+            root = allowed_root_obj if isinstance(allowed_root_obj, Path) else (Path.home() / ".psycursis" / "proofs")
+            bundle = chain.export_proof_bundle(Path(path_str), allowed_root=root)
             backend = str(bundle.get("backend") or platform_rust_status()["backend"])
             return {
                 "ok": True,
@@ -513,11 +613,15 @@ class CoordinatorPlatformMixin:
             redact_secrets=bool(params["redact_secrets"]) if params.get("redact_secrets") is not None else None,
             default_lease_ttl_s=as_float(params["default_lease_ttl_s"]) if params.get("default_lease_ttl_s") is not None else None,
         )
-        taint_enforced = getattr(self, "_taint_enforcement", False)
-        if params.get("taint_enforcement") is not None:
-            taint_enforced = bool(params["taint_enforcement"])
-            self._taint_enforcement = taint_enforced
+        taint_enforced = bool(getattr(self, "_taint_enforcement", False))
         raw_manifest = opt_dict(params.get("capability_manifest"))
+        raw_te = params.get("taint_enforcement")
+        if raw_te is not None:
+            taint_enforced = bool(raw_te)
+            self._taint_enforcement = taint_enforced
+        elif raw_manifest is not None:
+            taint_enforced = True
+            self._taint_enforcement = True
         actor_id = opt_str(params.get("actor_id")) or "default"
         if raw_manifest is not None:
             manifest = CapabilityManifest.from_dict(raw_manifest)
@@ -537,13 +641,22 @@ class CoordinatorPlatformMixin:
         steps: list[dict[str, object]] = [
             dict(item) for item in raw_actions if isinstance(item, Mapping)
         ] if isinstance(raw_actions, list) else []
+        active_taint = _parse_tainted_inputs(params.get("tainted_inputs"))
         blocked = self._check_taint(
             opt_str(params.get("action_class")) or "tx_batch",
             params,
             parallel_fanout=max(1, len(steps)),
+            tainted_inputs=active_taint,
         )
         if blocked is not None:
             return {"mode": "tx", **blocked}
+        for step_idx, step in enumerate(steps):
+            step_taint = _parse_tainted_inputs(step.get("tainted_inputs")) or active_taint
+            step_act = opt_str(step.get("action_class")) or opt_str(step.get("action")) or "tx_step"
+            step_params: dict[str, object] = {**params, **step}
+            step_blocked = self._check_taint(step_act, step_params, tainted_inputs=step_taint)
+            if step_blocked is not None:
+                return {"mode": "tx", "failed_index": step_idx, **step_blocked}
         on_fail = opt_str(params.get("on_fail")) or "delta_snap"
         do_settle = bool(params.get("settle", False))
         target_obj = params.get("target")
@@ -557,6 +670,7 @@ class CoordinatorPlatformMixin:
         def _snap_fn() -> dict[str, object]:
             return self.spatial_graph.snapshot()
 
+        res = await asyncio.to_thread(execute_tx_batch, steps, _sync_exec, on_fail=on_fail, snapshot_fn=_snap_fn)
         settle_result: dict[str, object] | None = None
         if do_settle:
             raw_prev = params.get("prev_rgb")
@@ -569,7 +683,7 @@ class CoordinatorPlatformMixin:
                 and sw > 0
                 and sh > 0
             ):
-                oracle = WaitSettledOracle()
+                oracle = WaitSettledOracle(quiet_ms=0.0)
                 st = oracle.observe(
                     time.monotonic() * 1000.0,
                     0,
@@ -588,7 +702,6 @@ class CoordinatorPlatformMixin:
                 }
             else:
                 settle_result = {"settled": True, "skipped": "no_frame"}
-        res = await asyncio.to_thread(execute_tx_batch, steps, _sync_exec, on_fail=on_fail, snapshot_fn=_snap_fn)
         return {
             "mode": "tx",
             "ok": res.ok,
@@ -673,6 +786,17 @@ class CoordinatorPlatformMixin:
             elements = raw_state.get("elements") or raw_state.get("nodes") or []
             nodes = _to_spatial_nodes(win_id, app, title, elements)
             self.spatial_graph.register_window(win_id, app, title, "window_state", nodes)
+            if bool(params.get("include_os_ax", False)):
+                if sys.platform == "darwin":
+                    ax_adapter: LinuxAtSpiAdapter | MacOsAxAdapter = MacOsAxAdapter()
+                    self.spatial_graph.ingest_adapter(ax_adapter)
+                    out["os_ax_status"] = dict(ax_adapter.last_status)
+                elif sys.platform.startswith("linux"):
+                    ax_adapter = LinuxAtSpiAdapter()
+                    self.spatial_graph.ingest_adapter(ax_adapter)
+                    out["os_ax_status"] = dict(ax_adapter.last_status)
+                else:
+                    out["os_ax_status"] = {"available": False, "reason": f"unsupported_platform:{sys.platform}"}
             out["spatial_graph"] = self.spatial_graph.snapshot(since_id=since_id)
         if vision_mode == "foveated":
             out["vision"] = "foveated"
