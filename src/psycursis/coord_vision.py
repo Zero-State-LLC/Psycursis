@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import base64
+import contextlib
 import logging
 import math
 import time
@@ -24,6 +25,7 @@ from .native_bridge import plan_swarm_step as native_plan_step
 from .native_bridge import render_overlay_rgba as native_render_overlay
 from .native_bridge import smooth_trajectory as native_smooth_trajectory
 from .native_bridge import ssim_diff as native_ssim_diff
+from .screencast import extract_viewport_from_metadata, resolve_viewport
 
 logger = logging.getLogger(__name__)
 
@@ -71,6 +73,60 @@ class CoordinatorVisionMixin:
             return res
         return native_status()
 
+    async def _disperse_cursors(
+        self,
+        slots: list[CursorSlot],
+        headings: list[float],
+        target: TargetWindow,
+        *,
+        steps: int = 1,
+        spacing: float = 44.0,
+        strength: float = 1.0,
+        dt: float = 0.1,
+    ) -> tuple[list[list[tuple[float, float]]], list[float], float, str]:
+        """Run nematic dispersion steps, keeping each cursor inside its page and lease.
+
+        Returns `(positions_per_step, headings, energy, backend)`.
+        """
+        pages = [self._cdp_for_cursor(s, target) for s in slots]
+        sizes: dict[int, tuple[int, int] | None] = {}
+        for cdp in pages:
+            if cdp is None or id(cdp) in sizes:
+                continue
+            size: object = None
+            with contextlib.suppress(Exception):
+                resp = await cdp.send("Runtime.evaluate", {"expression": "[innerWidth, innerHeight]", "returnByValue": True})
+                size = cdp._extract_eval_value(resp)
+            sizes[id(cdp)] = extract_viewport_from_metadata(size) or resolve_viewport(cdp)
+        boxes: list[tuple[float, float, float, float]] = []
+        for s, cdp in zip(slots, pages, strict=True):
+            vp = sizes.get(id(cdp))
+            # Without a page the window size is unknown, so only the top and left edges are certain.
+            x0, y0, x1, y1 = 0.0, 0.0, vp[0] - 1.0 if vp else math.inf, vp[1] - 1.0 if vp else math.inf
+            lease = self.leases.get(s.cursor_id)
+            if lease is not None and lease.bounds is not None and not lease.is_expired():
+                b = lease.bounds
+                x0, y0, x1, y1 = b.x, b.y, b.x + b.width, b.y + b.height
+            boxes.append((x0, y0, x1, y1))
+
+        positions = [(float(s.x), float(s.y)) for s in slots]
+        # Even spacing over a disc of n cursors has this RMS spread along each axis.
+        min_spread = max(1.0, spacing * math.sqrt(len(slots)) / 4.0)
+        path: list[list[tuple[float, float]]] = []
+        energy, backend = 0.0, "python_fallback"
+        for _ in range(steps):
+            res = nematic_dispersion_step(positions, headings, strength=strength, dt=dt, min_spread=min_spread)
+            raw_pos, raw_hd = res["positions"], res["headings"]
+            if isinstance(raw_pos, list) and isinstance(raw_hd, list):
+                positions = [
+                    (min(max(float(px), x0), x1), min(max(float(py), y0), y1))
+                    for (px, py), (x0, y0, x1, y1) in zip(raw_pos, boxes, strict=True)
+                ]
+                headings = [float(h) for h in raw_hd]
+            energy, backend = as_float(res["energy"]), str(res["backend"])
+            path.append(positions)
+        return path, headings, energy, backend
+
     async def swarm_physics_plan(
         self,
         targets: list[dict[str, object]],
@@ -117,21 +173,18 @@ class CoordinatorVisionMixin:
                 else 0.0
                 for i in range(len(positions))
             ]
-            strength = max(1.0, float(repulsion_radius) * 0.05)
-            dt = max(0.05, min(0.5, float(step_fraction)))
-            for _ in range(total_steps):
-                step_res = nematic_dispersion_step(positions, nematic_headings, strength=strength, dt=dt)
-                backend = str(step_res["backend"])
-                raw_pos = step_res["positions"]
-                positions = [(float(px), float(py)) for px, py in raw_pos] if isinstance(raw_pos, list) else positions
-                raw_hd = step_res["headings"]
-                nematic_headings = [float(h) for h in raw_hd] if isinstance(raw_hd, list) else nematic_headings
-                nematic_energy = as_float(step_res["energy"])
-                pos = [{"x": float(px), "y": float(py)} for px, py in positions]
-                trajectory.append(pos)
-                for i, p in enumerate(pos):
-                    cur_state[i]["x"] = p["x"]
-                    cur_state[i]["y"] = p["y"]
+            path, nematic_headings, nematic_energy, backend = await self._disperse_cursors(
+                slots,
+                nematic_headings,
+                resolved,
+                steps=total_steps,
+                spacing=float(repulsion_radius),
+                strength=max(1.0, float(repulsion_radius) * 0.05),
+                dt=max(0.05, min(0.5, float(step_fraction))),
+            )
+            trajectory = [[{"x": px, "y": py} for px, py in points] for points in path]
+            for state, (px, py) in zip(cur_state, path[-1], strict=True):
+                state["x"], state["y"] = px, py
         else:
             for _ in range(total_steps):
                 step_res = native_plan_step(

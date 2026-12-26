@@ -11,6 +11,8 @@ import math
 import threading
 from typing import Any
 
+from ._types import as_float
+
 _GOLDEN_ANGLE = 2.399_963_229_7
 _COHERENCE_EPS = 1e-12
 _COHERENCE_MIN_WEIGHT = 1e-9
@@ -588,9 +590,24 @@ def nematic_dispersion_step(
     strength: float = 1.0,
     dt: float = 0.1,
     *,
+    min_spread: float | None = None,
     force_python: bool = False,
 ) -> dict[str, object]:
-    """Run one convex nematic spatial dispersion and heading alignment step."""
+    """Run one convex nematic spatial dispersion and heading alignment step.
+
+    The short axis widens until it matches the long one. The long axis grows only while its
+    RMS spread is below `min_spread` (default: `strength`), so repeated steps settle.
+    """
+    if min_spread is not None and strength > 0.0 and math.isfinite(min_spread) and min_spread > 0.0:
+        # The kernel's smallest spread is `strength`, so pick the length unit that makes them equal.
+        unit = min_spread / min(float(strength), 10.0)
+        scaled = nematic_dispersion_step(
+            [(float(x) / unit, float(y) / unit) for x, y in positions], headings, strength, dt, force_python=force_python
+        )
+        pts = scaled["positions"]
+        scaled["positions"] = [(x * unit, y * unit) for x, y in pts] if isinstance(pts, list) else []
+        scaled["energy"] = as_float(scaled["energy"]) * unit**4
+        return scaled
     n = min(len(positions), len(headings))
     if n == 0:
         return {
@@ -649,13 +666,17 @@ def nematic_dispersion_step(
     tr_init = sum(zx[i] * zx[i] + zy[i] * zy[i] for i in range(n))
 
     gamma_n = 1.0
-    r_rms = math.sqrt(tr_init / n_f)
-    spread = max(r_rms, s) if s > 0.0 else max(r_rms, 1e-6)
-    s2 = spread * spread
+    g00 = sum(x * x for x in zx)
+    g11 = sum(y * y for y in zy)
+    g01 = sum(zx[i] * zy[i] for i in range(n))
+    # Aim both axes at the current long axis. Aiming at the total spread instead would
+    # move the target outwards on every step and push the swarm away without limit.
+    long_axis = 0.5 * (g00 + g11 + math.hypot(g00 - g11, 2.0 * g01))
+    s2 = max(long_axis / n_f, max(s, 1e-6) ** 2)
     c_target = (n_f / gamma_n) * s2
 
-    if tr_init < _COHERENCE_EPS and s2 > 0.0:
-        seed_r = spread * 1e-3
+    if tr_init < _COHERENCE_EPS:
+        seed_r = math.sqrt(s2) * 1e-3
         for i in range(n):
             ang = float(i) * _GOLDEN_ANGLE
             zx[i] = math.cos(ang) * seed_r
