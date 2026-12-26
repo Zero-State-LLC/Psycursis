@@ -1,0 +1,79 @@
+name: KVM Smoke (manual)
+
+on:
+  workflow_dispatch:
+
+jobs:
+  kvm-smoke:
+    name: Firecracker, Cloud Hypervisor & bwrap-overlay (/dev/kvm)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+
+      - name: Install Psycursis
+        run: |
+          python -m pip install --upgrade pip
+          pip install -e .
+
+      - name: Verify /dev/kvm access
+        run: |
+          ls -la /dev/kvm
+          sudo chmod 666 /dev/kvm
+
+      - name: Install bwrap, Xvfb, busybox-static & e2fsprogs
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends bubblewrap xvfb busybox-static e2fsprogs curl ca-certificates
+
+      - name: Download Firecracker, Cloud Hypervisor & CI kernel
+        run: |
+          set -euo pipefail
+          WORK="/tmp/kvm-smoke"
+          mkdir -p "$WORK/rootfs_dir/bin" "$WORK/rootfs_dir/sbin" "$WORK/rootfs_dir/dev" "$WORK/rootfs_dir/proc" "$WORK/rootfs_dir/sys"
+
+          # Build minimal 16 MiB ext4 rootfs without loop mount privileges
+          cp /bin/busybox "$WORK/rootfs_dir/bin/busybox"
+          cat > "$WORK/rootfs_dir/sbin/init" <<'EOF'
+          #!/bin/busybox sh
+          /bin/busybox mount -t proc proc /proc
+          /bin/busybox mount -t sysfs sysfs /sys
+          exec /bin/busybox sleep 60
+          EOF
+          chmod +x "$WORK/rootfs_dir/sbin/init"
+          PATH="$PATH:/sbin:/usr/sbin" mke2fs -d "$WORK/rootfs_dir" -t ext4 -m 0 -F "$WORK/rootfs.ext4" 16M
+
+          # Official Firecracker v1.10.1 static binary
+          FC_VER="v1.10.1"
+          curl -fsSL "https://github.com/firecracker-microvm/firecracker/releases/download/${FC_VER}/firecracker-${FC_VER}-x86_64.tgz" -o "$WORK/fc.tgz"
+          tar -xzf "$WORK/fc.tgz" -C "$WORK"
+          mv "$WORK/release-${FC_VER}-x86_64/firecracker-${FC_VER}-x86_64" "$WORK/firecracker"
+          chmod +x "$WORK/firecracker"
+
+          # Official Cloud Hypervisor v43.0 static binary
+          CH_VER="v43.0"
+          curl -fsSL "https://github.com/cloud-hypervisor/cloud-hypervisor/releases/download/${CH_VER}/cloud-hypervisor-static" -o "$WORK/cloud-hypervisor"
+          chmod +x "$WORK/cloud-hypervisor"
+
+          # Official Firecracker CI vmlinux kernel
+          curl -fsSL "https://s3.amazonaws.com/spec.ccfc.min/firecracker-ci/v1.10/x86_64/vmlinux-5.10.225" -o "$WORK/vmlinux"
+          python3 -c '
+          from pathlib import Path
+          head = Path("/tmp/kvm-smoke/vmlinux").read_bytes()[:4]
+          assert head == b"\x7fELF", f"unexpected kernel header: {head!r}"
+          print("Kernel ELF verified:", head)
+          '
+
+      - name: Run live /dev/kvm smoke test
+        run: |
+          python scripts/verify_kvm_smoke.py \
+            --firecracker /tmp/kvm-smoke/firecracker \
+            --cloud-hypervisor /tmp/kvm-smoke/cloud-hypervisor \
+            --kernel /tmp/kvm-smoke/vmlinux \
+            --rootfs /tmp/kvm-smoke/rootfs.ext4
