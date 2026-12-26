@@ -252,9 +252,14 @@ class CoordinatorFleetMixin:
         urls: list[str] | None = None,
         strategy: str = "capacity",
         retry_failover: bool = True,
+        extra: dict[str, object] | None = None,
     ) -> dict[str, object]:
         """Provision, scale, health-check, and fan out across 20-30+ browsers on 1..N machines."""
         act = str(action or "status").strip().lower()
+        if act.startswith("seat_"):
+            return self.handle_seat_action(act, extra or {"name": name, "url": url})
+        if act.startswith("colleague_"):
+            return self.handle_colleague_action(act, extra or {"name": name, "url": url})
         if act == "status":
             return {
                 "local_fleet": self.local_fleet.status(),

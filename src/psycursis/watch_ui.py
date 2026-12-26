@@ -1404,10 +1404,22 @@ _WATCH_HTML_TEMPLATE = r"""<!doctype html>
           <div class="table-head-group">
             <h2 class="section-heading">Ledger</h2>
             <span class="section-badge">AG-UI 1.0</span>
+            <span id="receipt-badge" class="section-badge" title="SHA-256 Receipt Chain status">Receipts unverified</span>
             <span id="event-count" class="section-count">0</span>
           </div>
-          <button id="log-clear-btn" type="button" class="btn btn--sm">Clear</button>
+          <div class="table-head-group">
+            <button id="room-takeover-btn" type="button" class="btn btn--sm">Take Control</button>
+            <button id="room-handback-btn" type="button" class="btn btn--sm">Hand Back</button>
+            <button id="log-clear-btn" type="button" class="btn btn--sm">Clear</button>
+          </div>
         </div>
+        <div id="rooms-bar" class="table-head-group" role="region" aria-label="Active room presence"></div>
+        <div id="room-thread-row" class="command-row" role="region" aria-label="Spatial thread">
+          <label class="command-label" for="room-thread-input">Note</label>
+          <input id="room-thread-input" class="field" type="text" placeholder="Pin note to room thread" />
+          <button id="room-thread-btn" type="button" class="btn btn--sm">Post</button>
+        </div>
+        <div id="room-thread-list" aria-label="Room thread messages"></div>
         <div class="table-scroll">
           <table aria-label="Event Stream Ledger">
             <thead>
@@ -3163,6 +3175,7 @@ _WATCH_HTML_TEMPLATE = r"""<!doctype html>
     await refreshFrame();
     await fetchWebMcp();
     await fetchRecentEvents();
+    await refreshRoomsAndReceipts();
     connectBtn.disabled = false;
     connectBtn.removeAttribute('aria-busy');
 
@@ -3254,6 +3267,74 @@ _WATCH_HTML_TEMPLATE = r"""<!doctype html>
   document.getElementById('log-clear-btn').addEventListener('click', () => {
     state.events = [];
     renderEvents();
+  });
+  const roomsBar = document.getElementById('rooms-bar');
+  const receiptBadge = document.getElementById('receipt-badge');
+  const threadList = document.getElementById('room-thread-list');
+  const threadInput = document.getElementById('room-thread-input');
+  const renderRoomChip = (label) => {
+    if (!roomsBar) return;
+    const chip = document.createElement('span');
+    chip.className = 'section-badge';
+    chip.textContent = label;
+    roomsBar.appendChild(chip);
+  };
+  const appendThreadLine = (author, text) => {
+    if (!threadList || !text) return;
+    const row = document.createElement('div');
+    row.className = 'status-line';
+    row.textContent = author + ': ' + text;
+    threadList.appendChild(row);
+  };
+  const refreshRoomsAndReceipts = async () => {
+    if (!state.connected) return;
+    try {
+      const rResp = await fetch('/control/receipts?verify=1', { headers: authHdrs() });
+      if (rResp.ok && receiptBadge) {
+        const rData = await rResp.json();
+        const cnt = Number(rData.count || 0);
+        const verifiedOk = rData.verify ? Boolean(rData.verify.ok) : Boolean(rData.ok);
+        receiptBadge.textContent = verifiedOk ? 'Receipts ' + cnt + ' verified' : 'Receipts tamper check';
+        receiptBadge.dataset.verified = verifiedOk ? 'true' : 'false';
+      }
+      const rmResp = await fetch('/rooms', { headers: authHdrs() });
+      if (rmResp.ok && roomsBar) {
+        const rmData = await rmResp.json();
+        while (roomsBar.firstChild) roomsBar.removeChild(roomsBar.firstChild);
+        const rms = Array.isArray(rmData.rooms) ? rmData.rooms : [];
+        rms.forEach((rm) => {
+          const ps = Array.isArray(rm.participants) ? rm.participants : [];
+          ps.forEach((p) => renderRoomChip(String(p.display_name || p.human_id || 'operator')));
+        });
+      }
+    } catch (_) {}
+  };
+  const postRoomControl = async (action, payload) => {
+    if (!state.connected) return;
+    try {
+      await fetch('/rooms/default/' + action, {
+        method: 'POST',
+        headers: { ...authHdrs(), 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
+    } catch (_) {}
+  };
+  document.getElementById('room-takeover-btn').addEventListener('click', () => {
+    const cid = (bootCfg.cursors && bootCfg.cursors[0]) || 'c1';
+    if (receiptBadge) receiptBadge.dataset.control = 'human';
+    postRoomControl('takeover', { cursor_id: cid, human_id: 'operator', ttl_s: 5.0 });
+  });
+  document.getElementById('room-handback-btn').addEventListener('click', () => {
+    const cid = (bootCfg.cursors && bootCfg.cursors[0]) || 'c1';
+    if (receiptBadge) receiptBadge.dataset.control = 'agent';
+    postRoomControl('takeover', { cursor_id: cid, human_id: 'operator', release: true });
+  });
+  document.getElementById('room-thread-btn').addEventListener('click', () => {
+    const txt = threadInput ? threadInput.value.trim() : '';
+    if (!txt) return;
+    appendThreadLine('operator', txt);
+    if (threadInput) threadInput.value = '';
+    postRoomControl('thread', { author_id: 'operator', author_kind: 'human', text: txt });
   });
   smartBtn.addEventListener('click', runSmartAct);
   smartEl.addEventListener('keydown', (e) => { if (e.key === 'Enter') runSmartAct(); });

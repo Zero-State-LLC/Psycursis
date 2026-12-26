@@ -1098,3 +1098,12 @@ class CoordinatorQaMixin:
             {"cdp_attached": True, "tab_count": len(tabs), **summary},
         )
         return payload
+
+    def trace_control(self, action: str, params: dict[str, object]) -> dict[str, object] | None:
+        """Route Wave 2 Receipt Chain and Shadow Capture trace_control actions."""
+        act = action.strip().lower()
+        if act in {"receipts", "verify_receipts", "export_proof"}:
+            return self.handle_receipt_action(act, params)
+        if act in {"shadow_start", "shadow_event", "shadow_stop", "shadow_distill", "export_dagger"}:
+            return self.handle_shadow_action(act, params)
+        return None

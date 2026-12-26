@@ -1,0 +1,14 @@
+#!/bin/sh
+set -eu
+ROOT="$(git rev-parse --show-toplevel)"
+cd "$ROOT"
+
+VENV_BIN="${PSYCURSIS_VENV_BIN:-$ROOT/.venv/bin}"
+if [ ! -x "$VENV_BIN/ruff" ] && [ -x "/home/myslef/.gemini/antigravity/scratch/Psycursis/.venv/bin/ruff" ]; then
+    VENV_BIN="/home/myslef/.gemini/antigravity/scratch/Psycursis/.venv/bin"
+fi
+
+PYTHONPATH="$ROOT/src" "$VENV_BIN/ruff" check src tests
+PYTHONPATH="$ROOT/src" "$VENV_BIN/mypy" src/psycursis
+cargo test --manifest-path rust/psycursis-core/Cargo.toml
+PYTHONPATH="$ROOT/src" "$VENV_BIN/python" -m pytest -q tests/test_architecture_governance.py

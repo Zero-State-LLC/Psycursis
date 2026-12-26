@@ -5,6 +5,8 @@ Concise rules and pointers for AI agents contributing to or operating **Zero-Sta
 ## Hard Invariants
 
 - **Zero required runtime dependencies:** Python `3.10+` stdlib only in `src/psycursis/`, zero external crates in `rust/psycursis-core/` and `rust/psycursis-overlay/` (`abi=800`).
+- **Rust-first execution:** Route compute, vision, cropping/downscaling, SHA-256 hashing, spatial hit-testing, frame stability evaluation, multi-bubble physics deflection, and rate/fanout anomaly checks through zero-crate Rust (`rust/psycursis-core/`, `abi=800`) via `native_bridge.py`, `native_math_ext.py`, and `native_platform_ext.py` with exact-parity pure-Python fallback only when the cdylib is absent.
+- **Zero `Any` in new Python modules:** Keep `ast_any_count` at or below the Pawl ratchet baseline (`181`) using `src/psycursis/_types.py`, `dict[str, object]`, `Mapping`, `Sequence`, `Protocol`, and `TypedDict`.
 - **Exact MCP surface:** Keep `len(TOOL_DEFINITIONS) == 75` (`core: 15`, `browser: 35`, `qa: 47`, `full: 75`). Add new capabilities via optional parameters or acyclic leaf modules, preserving existing tool names and return shapes.
 - **Zero unsafe DOM sinks & URL token leaks:** Keep `innerHTML` hits at `0` in `src/psycursis/overlay/*.js` and `src/psycursis/watch_ui.py` (along with `outerHTML`, `insertAdjacentHTML`, `document.write`, `eval`, `new Function`, and external CDNs). Pass auth tokens via `Authorization: Bearer` headers, never query strings.
 - **Clean stdio framing:** In stdio mode, write only newline-delimited JSON-RPC 2.0 to stdout; send diagnostics to stderr.
@@ -37,6 +39,10 @@ When you add new tests, run `pawl update` in the same change so the tighter base
 
 Read only what your current branch of work needs:
 
+- **Domain vocabulary (read when naming or reviewing concepts):** [`GLOSSARY.md`](./GLOSSARY.md)
+- **Engineering standards & tight feedback loop:** [`CODING_STANDARDS.md`](./CODING_STANDARDS.md)
+- **Architectural decisions (2027 platform ADRs):** [`docs/adr/`](./docs/adr/)
+- **Feature specifications (seam & acceptance contracts):** [`docs/specs/`](./docs/specs/)
 - **Overview, install, and human/agent quickstart:** [`README.md`](./README.md)
 - **Operating Psycursis as an MCP tool user:** [`skills/psycursis/SKILL.md`](./skills/psycursis/SKILL.md) and [`docs/MCP_TOOLS.md`](./docs/MCP_TOOLS.md)
 - **Client configs (`hermes`, `openclaw`, `codex`, `claude`, `cursor`) & HTTP lifecycle:** [`docs/AGENT_HARNESS.md`](./docs/AGENT_HARNESS.md)

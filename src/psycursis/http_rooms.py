@@ -1,0 +1,403 @@
+"""Delegate HTTP routes for Rooms, Receipts, Colleagues, Seats, and In-Guest mode.
+
+Zero external runtime dependencies and zero ``Any`` annotations. All routes are
+invoked by ``StreamableHttpMcpServer._route_request`` *after* header-only Bearer
+authentication succeeds.
+"""
+
+from __future__ import annotations
+
+import json
+from collections.abc import Callable, Mapping
+from typing import Protocol
+from urllib.parse import parse_qs
+
+from ._types import as_float, as_int, opt_str
+from .policy import redact_sensitive_text
+from .rooms import HumanParticipant, RoomManager, RoomState
+from .seat_fabric import SeatFabric
+from .taint_firewall import TaintFirewall
+
+
+class _PlatformCoordinator(Protocol):
+    @property
+    def room_manager(self) -> RoomManager: ...
+
+    @property
+    def seat_fabric(self) -> SeatFabric: ...
+
+    @property
+    def taint_firewall(self) -> TaintFirewall: ...
+
+    def handle_seat_action(self, action: str, params: Mapping[str, object]) -> dict[str, object]: ...
+
+    def handle_colleague_action(self, action: str, params: Mapping[str, object]) -> dict[str, object]: ...
+
+    def handle_receipt_action(self, action: str, params: Mapping[str, object]) -> dict[str, object]: ...
+
+    def handle_cascade_status(self, params: Mapping[str, object]) -> dict[str, object]: ...
+
+    def build_guest_delta(self, seat_id: str = "guest-local") -> dict[str, object]: ...
+
+
+def _prom_escape(val: object) -> str:
+    return str(val).replace("\\", "\\\\").replace('"', '\\"').replace("\n", "\\n")
+
+
+def format_prometheus_metrics(
+    *,
+    version: str,
+    abi_version: str,
+    tool_profile: str,
+    active_cursors: int,
+    paused: bool,
+    pending_escalations: int,
+    sse_subscribers: int,
+    playbooks_total: int,
+    watchers_active: int,
+    contexts_total: int,
+    heatmap_points: int,
+    http_requests_total: int,
+) -> bytes:
+    """Format Prometheus exposition text for ``GET /metrics``."""
+    ver_s = _prom_escape(version)
+    abi_s = _prom_escape(abi_version)
+    prof_s = _prom_escape(tool_profile)
+    lines_out = [
+        "# HELP psycursis_info Build and ABI metadata for this Psycursis server.",
+        "# TYPE psycursis_info gauge",
+        f'psycursis_info{{version="{ver_s}",abi="{abi_s}",profile="{prof_s}"}} 1',
+        "# HELP psycursis_active_cursors Number of active cursor slots in the pool.",
+        "# TYPE psycursis_active_cursors gauge",
+        f"psycursis_active_cursors {active_cursors}",
+        "# HELP psycursis_paused Whether Swarmsight pause gate is engaged (1=paused).",
+        "# TYPE psycursis_paused gauge",
+        f"psycursis_paused {1 if paused else 0}",
+        "# HELP psycursis_pending_escalations Number of pending human escalation requests.",
+        "# TYPE psycursis_pending_escalations gauge",
+        f"psycursis_pending_escalations {pending_escalations}",
+        "# HELP psycursis_sse_subscribers Active SSE /stream subscribers.",
+        "# TYPE psycursis_sse_subscribers gauge",
+        f"psycursis_sse_subscribers {sse_subscribers}",
+        "# HELP psycursis_playbooks_total Saved swarm playbooks available.",
+        "# TYPE psycursis_playbooks_total gauge",
+        f"psycursis_playbooks_total {playbooks_total}",
+        "# HELP psycursis_watchers_active Active System-0 ROI visual watchers.",
+        "# TYPE psycursis_watchers_active gauge",
+        f"psycursis_watchers_active {watchers_active}",
+        "# HELP psycursis_contexts_total Registered isolated CDP browser contexts.",
+        "# TYPE psycursis_contexts_total gauge",
+        f"psycursis_contexts_total {contexts_total}",
+        "# HELP psycursis_heatmap_points Recorded cursor friction heatmap points.",
+        "# TYPE psycursis_heatmap_points gauge",
+        f"psycursis_heatmap_points {heatmap_points}",
+        "# HELP psycursis_http_requests_total Total HTTP requests handled since startup.",
+        "# TYPE psycursis_http_requests_total counter",
+        f"psycursis_http_requests_total {http_requests_total}",
+        "",
+    ]
+    return "\n".join(lines_out).encode("utf-8")
+
+
+def _serialize_room(room: RoomState) -> dict[str, object]:
+    return {
+        "room_id": room.room_id,
+        "title": room.title,
+        "created_at": room.created_at,
+        "participants": [
+            {
+                "human_id": p.human_id,
+                "display_name": p.display_name,
+                "color": p.color,
+                "cursor_x": p.cursor_x,
+                "cursor_y": p.cursor_y,
+                "bubble_radius": p.bubble_radius,
+                "active": p.active,
+                "role": p.role,
+            }
+            for p in room.participants.values()
+        ],
+        "messages": [
+            {
+                "msg_id": m.msg_id,
+                "author_id": m.author_id,
+                "author_kind": m.author_kind,
+                "text": m.text,
+                "x": m.x,
+                "y": m.y,
+                "ref": m.ref,
+                "cursor_id": m.cursor_id,
+                "ts": m.ts,
+            }
+            for m in room.messages
+        ],
+        "takeovers": [
+            {
+                "cursor_id": t.cursor_id,
+                "human_id": t.human_id,
+                "expires_at": t.expires_at,
+            }
+            for t in room.takeovers.values()
+        ],
+        "escalations": [
+            {
+                "esc_id": e.esc_id,
+                "summary": e.summary,
+                "required_k": e.required_k,
+                "approvals": list(e.approvals),
+                "status": e.status,
+            }
+            for e in room.escalations.values()
+        ],
+    }
+
+
+def _parse_json_object(body: bytes) -> tuple[dict[str, object] | None, tuple[int, str, dict[str, object]] | None]:
+    if not body:
+        return {}, None
+    try:
+        decoded: object = json.loads(body.decode("utf-8"))
+    except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+        return None, (400, "Bad Request", {"error": f"Invalid JSON: {redact_sensitive_text(str(exc))}"})
+    if not isinstance(decoded, dict):
+        return None, (400, "Bad Request", {"error": "Expected JSON object"})
+    return decoded, None
+
+
+def _handle_room_subroute(
+    mgr: RoomManager,
+    room_id: str,
+    action: str,
+    data: dict[str, object],
+) -> tuple[int, str, dict[str, object]]:
+    try:
+        if action == "presence":
+            participant = HumanParticipant(
+                human_id=opt_str(data.get("human_id")) or "operator",
+                display_name=opt_str(data.get("display_name")) or opt_str(data.get("human_id")) or "operator",
+                color=opt_str(data.get("color")) or "#22d3ee",
+                cursor_x=as_float(data.get("cursor_x", 0.0)),
+                cursor_y=as_float(data.get("cursor_y", 0.0)),
+                bubble_radius=as_float(data.get("bubble_radius", 90.0)),
+                active=bool(data.get("active", True)),
+                role=opt_str(data.get("role")) or "operator",
+            )
+            updated = mgr.update_presence(room_id, participant)
+            return 200, "OK", {
+                "ok": True,
+                "room_id": room_id,
+                "human_id": updated.human_id,
+                "active_bubbles": len(mgr.active_bubbles(room_id)),
+            }
+        if action == "thread":
+            raw_x = data.get("x")
+            raw_y = data.get("y")
+            msg = mgr.post_message(
+                room_id,
+                author_id=opt_str(data.get("author_id")) or "operator",
+                author_kind=opt_str(data.get("author_kind")) or "human",
+                text=opt_str(data.get("text")) or "",
+                x=as_float(raw_x) if raw_x is not None else None,
+                y=as_float(raw_y) if raw_y is not None else None,
+                ref=opt_str(data.get("ref")),
+                cursor_id=opt_str(data.get("cursor_id")),
+            )
+            return 200, "OK", {
+                "ok": True,
+                "message": {
+                    "msg_id": msg.msg_id,
+                    "author_id": msg.author_id,
+                    "text": msg.text,
+                    "x": msg.x,
+                    "y": msg.y,
+                    "ts": msg.ts,
+                },
+            }
+        if action == "takeover":
+            cursor_id = opt_str(data.get("cursor_id")) or "c1"
+            human_id = opt_str(data.get("human_id")) or "operator"
+            if bool(data.get("release", False)):
+                released = mgr.hand_back(room_id, cursor_id, human_id)
+                return 200, "OK", {"ok": True, "released": released, "cursor_id": cursor_id}
+            ttl_s = as_float(data.get("ttl_s", 5.0))
+            lease = mgr.request_takeover(room_id, cursor_id, human_id, ttl_s=ttl_s)
+            return 200, "OK", {
+                "ok": True,
+                "lease": {
+                    "cursor_id": lease.cursor_id,
+                    "human_id": lease.human_id,
+                    "expires_at": lease.expires_at,
+                },
+            }
+        if action == "approve":
+            esc_id = opt_str(data.get("esc_id")) or ""
+            if (opt_str(data.get("action")) or "").lower() == "create":
+                esc = mgr.create_escalation(
+                    room_id,
+                    esc_id=esc_id,
+                    summary=opt_str(data.get("summary")) or esc_id,
+                    required_k=max(1, as_int(data.get("required_k", 2))),
+                )
+                return 200, "OK", {
+                    "ok": True,
+                    "escalation": {
+                        "esc_id": esc.esc_id,
+                        "summary": esc.summary,
+                        "required_k": esc.required_k,
+                        "approvals": list(esc.approvals),
+                        "status": esc.status,
+                    },
+                }
+            human_id = opt_str(data.get("human_id")) or ""
+            role = opt_str(data.get("role"))
+            esc = mgr.approve_escalation(room_id, esc_id, human_id, role=role)
+            return 200, "OK", {
+                "ok": True,
+                "escalation": {
+                    "esc_id": esc.esc_id,
+                    "summary": esc.summary,
+                    "required_k": esc.required_k,
+                    "approvals": list(esc.approvals),
+                    "status": esc.status,
+                },
+            }
+        return 404, "Not Found", {"error": f"Unknown room action: {action}"}
+    except KeyError as exc:
+        return 404, "Not Found", {"error": redact_sensitive_text(str(exc))}
+    except PermissionError as exc:
+        return 409, "Conflict", {"error": redact_sensitive_text(str(exc))}
+    except ValueError as exc:
+        return 400, "Bad Request", {"error": redact_sensitive_text(str(exc))}
+
+
+def _require_tool(
+    tool_allowed: Callable[[str], bool] | None,
+    tool_name: str,
+) -> tuple[int, str, dict[str, object]] | None:
+    if tool_allowed is not None and not tool_allowed(tool_name):
+        return 403, "Forbidden", {"error": f"Forbidden: tool '{tool_name}' is not enabled in current tool profile"}
+    return None
+
+
+def dispatch_platform_http(
+    coord: _PlatformCoordinator,
+    method: str,
+    path_only: str,
+    body: bytes,
+    *,
+    tool_allowed: Callable[[str], bool] | None = None,
+    query_str: str = "",
+) -> tuple[int, str, dict[str, object]] | None:
+    """Handle Wave 2 HTTP endpoints, returning ``None`` when the path is unhandled."""
+    if path_only == "/rooms":
+        denied = _require_tool(tool_allowed, "coop_set_human_bubble")
+        if denied is not None:
+            return denied
+        mgr = coord.room_manager
+        if method == "GET":
+            rooms = [_serialize_room(r) for r in mgr.list_rooms()]
+            return 200, "OK", {"ok": True, "count": len(rooms), "rooms": rooms}
+        if method == "POST":
+            data, err = _parse_json_object(body)
+            if err is not None or data is None:
+                return err
+            try:
+                room = mgr.create_room(
+                    opt_str(data.get("room_id")) or "",
+                    title=opt_str(data.get("title")) or "",
+                )
+                return 200, "OK", {"ok": True, "room": _serialize_room(room)}
+            except ValueError as exc:
+                return 400, "Bad Request", {"error": redact_sensitive_text(str(exc))}
+
+    if method == "POST" and path_only.startswith("/rooms/"):
+        denied = _require_tool(tool_allowed, "coop_set_human_bubble")
+        if denied is not None:
+            return denied
+        parts = path_only[len("/rooms/") :].strip("/").split("/")
+        if len(parts) == 2:
+            data, err = _parse_json_object(body)
+            if err is not None or data is None:
+                return err
+            return _handle_room_subroute(coord.room_manager, parts[0], parts[1], data)
+
+    if path_only == "/control/receipts" and method == "GET":
+        denied = _require_tool(tool_allowed, "trace_control")
+        if denied is not None:
+            return denied
+        res = coord.handle_receipt_action("receipts", {})
+        qs = parse_qs(query_str)
+        if qs.get("verify", ["0"])[0] in {"1", "true", "yes"}:
+            ver = coord.handle_receipt_action("verify_receipts", {})
+            res["verify"] = ver
+            res["ok"] = bool(ver.get("ok", False))
+        return 200, "OK", res
+
+    if path_only == "/control/colleagues":
+        denied = _require_tool(tool_allowed, "fleet_manage")
+        if denied is not None:
+            return denied
+        if method == "GET":
+            return 200, "OK", coord.handle_colleague_action("colleague_list", {})
+        if method == "POST":
+            data, err = _parse_json_object(body)
+            if err is not None or data is None:
+                return err
+            raw_act = (opt_str(data.get("action")) or "create").lower()
+            mapped = raw_act if raw_act.startswith("colleague_") else f"colleague_{raw_act}"
+            try:
+                return 200, "OK", coord.handle_colleague_action(mapped, data)
+            except KeyError as exc:
+                return 404, "Not Found", {"error": redact_sensitive_text(str(exc))}
+            except ValueError as exc:
+                return 400, "Bad Request", {"error": redact_sensitive_text(str(exc))}
+
+    if path_only == "/control/seats":
+        denied = _require_tool(tool_allowed, "fleet_manage")
+        if denied is not None:
+            return denied
+        if method == "GET":
+            return 200, "OK", coord.handle_seat_action("seat_list", {})
+        if method == "POST":
+            data, err = _parse_json_object(body)
+            if err is not None or data is None:
+                return err
+            raw_act = (opt_str(data.get("action")) or "provision").lower()
+            mapped = raw_act if raw_act.startswith("seat_") else f"seat_{raw_act}"
+            try:
+                return 200, "OK", coord.handle_seat_action(mapped, data)
+            except KeyError as exc:
+                return 404, "Not Found", {"error": redact_sensitive_text(str(exc))}
+            except ValueError as exc:
+                return 400, "Bad Request", {"error": redact_sensitive_text(str(exc))}
+
+    if path_only == "/guest/delta" and method == "GET":
+        return 200, "OK", coord.build_guest_delta()
+
+    if path_only == "/guest/act" and method == "POST":
+        data, err = _parse_json_object(body)
+        if err is not None or data is None:
+            return err
+        guest_act = opt_str(data.get("action")) or "status"
+        decision = coord.taint_firewall.evaluate(
+            actor_id=opt_str(data.get("actor_id")) or "default",
+            action_class=guest_act,
+            target_origin=opt_str(data.get("target_origin")) or opt_str(data.get("origin")),
+            target_app=opt_str(data.get("target_app")) or opt_str(data.get("app")),
+        )
+        if not decision.allowed:
+            return 403, "Forbidden", {
+                "ok": False,
+                "error": decision.reason,
+                "taint_violation": decision.taint_violation,
+                "trigger_pawl_catch": decision.trigger_pawl_catch,
+                "required_clearance": decision.required_clearance,
+                "backend": decision.backend,
+            }
+        return 200, "OK", {
+            "ok": True,
+            "guest_action": guest_act,
+            "cascade": coord.handle_cascade_status({"cascade_mode": True, **data}),
+        }
+
+    return None

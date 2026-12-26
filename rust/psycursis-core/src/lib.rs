@@ -16,8 +16,10 @@
 pub mod json;
 pub mod math_ext;
 pub mod net_engine;
+pub mod platform_ext;
 
 pub use math_ext::*;
+pub use platform_ext::*;
 
 use std::collections::VecDeque;
 
