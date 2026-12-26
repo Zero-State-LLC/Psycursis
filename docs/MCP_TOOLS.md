@@ -313,4 +313,19 @@ All four `v9.2.0` math kernels are wired opt-in through existing MCP tool parame
 - **`cursor_trajectory_plan(style="beltrami")`:** Perturbs interior minimum-jerk waypoints with divergence-free 3D ABC flow (`beltrami_abc_3d`) while preserving exact endpoints.
 - **Live-Frame & `--cdp-url` Parity (`v9.2.1`):** Pure-mock `GET /stream/<cursor_id>?after=N&unchanged=204` answers `204 No Content` (`0 B`) with `X-Psycursis-Viewport: 640x360`, `X-Psycursis-Frame-Seq`, `X-Frame`, and `Cache-Control: no-store` (closed tabs still return `503 no_live_cdp_tab`). `cdp_snapshot` and `cdp_screenshot` lazily auto-connect a configured, never-started `--cdp-url` backend via `_ensure_cdp` without restarting closed or lost tabs.
 
+## 2027 CUA Platform Additions (`#57`, Additive — Still 75 Tools)
+
+- **Lean `--tool-profile cua` (12 tools):** `CUA_PROFILE_TOOLS` exposed via `filter_tools(tools, "cua")` (`pool_init`, `window_state`, `cdp_snapshot`, `cursor_batch`, `cursor_click`, `cursor_type`, `swarm_command`, `portal_teleport`, `fleet_manage`, `policy_set`, `trace_control`, `pool_close`). `TOOL_PROFILES` remains at its 4 pinned keys (`core`/`browser`/`qa`/`full`).
+- **`fleet_manage`:** Additive actions `seat_provision`, `seat_snapshot`, `seat_fork`, `seat_collapse`, `seat_retire`, `seat_list`, `colleague_create`, `colleague_list`, `colleague_assign`, `colleague_inbox`, `colleague_call`.
+- **`trace_control`:** Additive actions `receipts`, `verify_receipts`, `export_proof`, `shadow_start`, `shadow_event` (optional `prev_rgb`/`curr_rgb`/`width`/`height` for Rust SSIM gating), `shadow_stop`, `shadow_distill`, `export_dagger`.
+- **`policy_set`:** Additive `actor_id`, `capability_manifest`, and `taint_enforcement`.
+- **`cursor_batch`:** Additive `mode="tx"`, `on_fail` (`rollback` | `delta_snap` | `abort`), and `settle`.
+- **`window_state` / `cdp_snapshot`:** Additive `spatial=True` (`@w:e` refs) and `vision="foveated"` (Rust tile plan + crop).
+- **`swarm_fork` / `swarm_step` / `swarm_command` / `coop_set_human_bubble`:** Additive `seat_id` + `fork_seats=True` (collapses losing branch seats), `cascade_mode`, and `human_id` / `room_id` / `display_name`.
+- **Bearer-gated HTTP routes (`src/psycursis/http_rooms.py`, `tool_profile`-enforced, `404` on unknown IDs):**
+  - `GET/POST /rooms`, `POST /rooms/<id>/{presence,thread,takeover,approve}` (no auto-create bypass on `/approve`)
+  - `GET /control/receipts` (`?verify=1` runs real chain verification)
+  - `GET/POST /control/colleagues`, `GET/POST /control/seats`
+  - `GET /guest/delta`, `POST /guest/act` (enforces `TaintFirewall.evaluate`)
+
 See [AGENT_HARNESS.md](./AGENT_HARNESS.md) for Hermes, OpenClaw, Codex CLI, Claude, Cursor, Antigravity, Windsurf, and Streamable HTTP (`Mcp-Session-Id` + `DELETE /mcp`) setup.

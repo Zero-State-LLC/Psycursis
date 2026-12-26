@@ -67,6 +67,17 @@ Updated by the entropy-reduction refactor on branch `refactor/entropy-reduction`
 | **Protocol** | `src/psycursis/pawl_bridge.py` | 362 | Zero-dep [Pawl](https://github.com/Zero-State-LLC/pawl) (`pawl-gate`, Apache-2.0) `schema_version: 1` normalizer, `PawlReportWatcher` (`--watch-pawl`), and UI-QA JUnit/metrics exporter. |
 | **Protocol** | `src/psycursis/http_transport.py` | 990 | `StreamableHttpMcpServer` (`GET /`, `/watch`, `/health`, `/metrics`, `/events`, `/events?format=ag-ui`, `/events/recent`, `POST /ag-ui`, `POST /control/*`, `POST/DELETE /mcp`, Bearer-only auth on non-health routes). |
 | **Harness & CLI** | `src/psycursis/cli_daemon.py` | 230 | Persistent local CLI daemon (`psycursis do <serve|status|snap|click|fill|annotate|extract|diff|webmcp|act|stop>`). |
+| **2027 Platform** | `src/psycursis/native_platform_ext.py` | — | 0-`Any` self-binding `ctypes` bridge for the 9 `platform_ext.rs` Rust kernels (`abi=800`) + exact Python fallbacks. |
+| **2027 Platform** | `src/psycursis/spatial_graph.py` | — | `@w:e` Spatial Graph (`InMemorySpatialAdapter`, `CdpWindowAdapter`, `NativeAxProbe`), Foveated Tiles, `WaitSettledOracle`, `execute_tx_batch`. |
+| **2027 Platform** | `src/psycursis/seat_fabric.py` | — | `SeatFabric` + 5 `SeatProvider` adapters + CoW snapshot/fork/collapse + `/guest/delta` builder. |
+| **2027 Platform** | `src/psycursis/colleague_seat.py` | — | `ColleagueRegistry` (atomic persistence via `storage.py`) + `InMemoryAvPipe` / honest `HostAvPipe`. |
+| **2027 Platform** | `src/psycursis/taint_firewall.py` | — | Provenance `TaintFirewall`, `CapabilityManifest`, Rust sliding-window rate/fanout checks → `Pawl Catch`. |
+| **2027 Platform** | `src/psycursis/receipt_chain.py` | — | Rust SHA-256 hash-chained `ReceiptChain` + `.psyproof.json` export & tamper verification. |
+| **2027 Platform** | `src/psycursis/shadow_learn.py` | — | Pre-disk scrubbed `ShadowCapture`, Rust SSIM gate, reflex distillation, `DaggerCorrectionLog` SFT/DPO export. |
+| **2027 Platform** | `src/psycursis/cascade.py` | — | 3-tier `CognitiveCascade` (`System-0 → System-1 → System-2`) + `InMemory`/`LocalOpenAi` oracles. |
+| **2027 Platform** | `src/psycursis/rooms.py` | — | Multiplayer `RoomManager`, Rust multi-human `Yield Field` deflection, 5s takeover, `K-of-N` multi-sig. |
+| **2027 Platform** | `src/psycursis/coord_platform.py` | — | `CoordinatorPlatformMixin` wiring all 2027 actions (`coordinator.py` `1,183/1,200` LOC). |
+| **2027 Platform** | `src/psycursis/http_rooms.py` | — | Bearer-only `tool_profile`-gated `/rooms/*`, `/control/{receipts,colleagues,seats}`, `/guest/{delta,act}` (`http_transport.py` `974/1,000` LOC). |
 | **Harness & CLI** | `src/psycursis/harness.py` | 311 | `build_stdio_server_entry`, `render_client_config` (9 clients incl. `hermes-noca`), `detect_installed_harnesses`, `run_doctor` (imports `TOOL_PROFILES`/`filter_tools` one-way from `mcp_server`). |
 | **Harness & CLI** | `src/psycursis/cli.py` | 695 | `psycursis` CLI entrypoint (`--auto-connect`, `--serve-decks`, `--engine`, `do` subcommand, decomposed startup/cleanup helpers, delegates `build_mcp_config` to `harness.build_stdio_server_entry`). |
 
@@ -91,7 +102,7 @@ Updated by the entropy-reduction refactor on branch `refactor/entropy-reduction`
 
 ## Native Crates & Web Decks
 
-- `rust/psycursis-core/` (`lib.rs`, `math_ext.rs`, `main.rs`, `json.rs`, `net_engine.rs`) — zero external crates, `abi=800` (with additive Kerr/Beltrami/coherence/bootstrap/Nyström exports), PNG scanlines, RFC 8259 JSON parser, bounded HTTP/WS/SSE server, `env!("CARGO_PKG_VERSION")` CLI version.
+- `rust/psycursis-core/` (`lib.rs`, `math_ext.rs`, `platform_ext.rs`, `main.rs`, `json.rs`, `net_engine.rs`) — zero external crates, `abi=800` (Kerr/Beltrami/coherence/bootstrap/Nyström + 9 2027 platform kernels incl. RFC 6234 SHA-256), PNG scanlines, RFC 8259 JSON parser, bounded HTTP/WS/SSE server, `env!("CARGO_PKG_VERSION")` CLI version.
 - `rust/psycursis-overlay/` (`main.rs`) — zero external crates click-through overlay daemon.
 - `server.json` — Official MCP Registry descriptor (`io.github.Zero-State-LLC/psycursis`, synced at `9.0.0`).
 - `.github/workflows/release.yml` — automated v9.0.0 release workflow (Node 24 actions + guarded PyPI OIDC publish job).
