@@ -256,12 +256,7 @@ pub fn foveated_plan_tiles_safe(
             let w = x1 - x0;
             let h = y1 - y0;
             union_area += w * h;
-            PsyRect {
-                x: x0,
-                y: y0,
-                w,
-                h,
-            }
+            PsyRect { x: x0, y: y0, w, h }
         })
         .collect();
     let ratio = (union_area / (wf * hf)).clamp(0.0, 1.0);
@@ -467,7 +462,10 @@ pub fn spatial_hit_test_safe(nodes: &[PsySpatialNode], px: f64, py: f64) -> i32 
         {
             continue;
         }
-        if px >= n.x && px <= n.x + n.w && py >= n.y && py <= n.y + n.h
+        if px >= n.x
+            && px <= n.x + n.w
+            && py >= n.y
+            && py <= n.y + n.h
             && (best_idx < 0 || n.z_order >= best_z)
         {
             best_idx = i as i32;
@@ -805,7 +803,8 @@ pub unsafe extern "C" fn psy_shadow_ssim_gate(
     min_change_ssim: f64,
     out_ssim: *mut f64,
 ) -> i32 {
-    if prev_rgb.is_null() || curr_rgb.is_null() || w == 0 || h == 0 || !min_change_ssim.is_finite() {
+    if prev_rgb.is_null() || curr_rgb.is_null() || w == 0 || h == 0 || !min_change_ssim.is_finite()
+    {
         return -1;
     }
     let need = match (w as usize)
@@ -930,11 +929,21 @@ mod tests {
         };
         assert_eq!(emitted, 2);
         assert_eq!(
-            (out_tiles[0].x, out_tiles[0].y, out_tiles[0].w, out_tiles[0].h),
+            (
+                out_tiles[0].x,
+                out_tiles[0].y,
+                out_tiles[0].w,
+                out_tiles[0].h
+            ),
             (0.0, 175.0, 105.0, 25.0)
         );
         assert_eq!(
-            (out_tiles[1].x, out_tiles[1].y, out_tiles[1].w, out_tiles[1].h),
+            (
+                out_tiles[1].x,
+                out_tiles[1].y,
+                out_tiles[1].w,
+                out_tiles[1].h
+            ),
             (5.0, 5.0, 55.0, 30.0)
         );
         assert!((ratio - (2625.0 + 1650.0) / 40_000.0).abs() < 1e-12);
@@ -1052,7 +1061,10 @@ mod tests {
             unsafe { psy_spatial_nearest(nodes.as_ptr(), nodes.len() as u32, 5.0, 5.0) },
             1
         );
-        assert_eq!(unsafe { psy_spatial_nearest(std::ptr::null(), 0, 0.0, 0.0) }, -1);
+        assert_eq!(
+            unsafe { psy_spatial_nearest(std::ptr::null(), 0, 0.0, 0.0) },
+            -1
+        );
     }
 
     #[test]
@@ -1085,9 +1097,7 @@ mod tests {
         // Shadow gate should return 0 (redundant) for identical frames
         let mut g_ssim = 0.0f64;
         assert_eq!(
-            unsafe {
-                psy_shadow_ssim_gate(prev.as_ptr(), curr.as_ptr(), w, h, 0.985, &mut g_ssim)
-            },
+            unsafe { psy_shadow_ssim_gate(prev.as_ptr(), curr.as_ptr(), w, h, 0.985, &mut g_ssim) },
             0
         );
         assert!((g_ssim - 1.0).abs() < 1e-12);
@@ -1115,9 +1125,7 @@ mod tests {
         assert!(mad > 100.0);
 
         assert_eq!(
-            unsafe {
-                psy_shadow_ssim_gate(prev.as_ptr(), curr.as_ptr(), w, h, 0.985, &mut g_ssim)
-            },
+            unsafe { psy_shadow_ssim_gate(prev.as_ptr(), curr.as_ptr(), w, h, 0.985, &mut g_ssim) },
             1
         );
         assert!(g_ssim < 0.5);
@@ -1202,36 +1210,28 @@ mod tests {
         let ts = [1_000.0, 2_000.0, 5_000.0, 10_000.0];
         let mut cnt = 0u32;
         assert_eq!(
-            unsafe {
-                psy_taint_rate_check(ts.as_ptr(), 4, 10_000.0, 5_000.0, 3, 2, 4, &mut cnt)
-            },
+            unsafe { psy_taint_rate_check(ts.as_ptr(), 4, 10_000.0, 5_000.0, 3, 2, 4, &mut cnt) },
             0
         );
         assert_eq!(cnt, 2); // 5_000 and 10_000
 
         // Rate breach only (1)
         assert_eq!(
-            unsafe {
-                psy_taint_rate_check(ts.as_ptr(), 4, 10_000.0, 9_000.0, 4, 4, 4, &mut cnt)
-            },
+            unsafe { psy_taint_rate_check(ts.as_ptr(), 4, 10_000.0, 9_000.0, 4, 4, 4, &mut cnt) },
             1
         );
         assert_eq!(cnt, 4);
 
         // Fanout breach only (2)
         assert_eq!(
-            unsafe {
-                psy_taint_rate_check(ts.as_ptr(), 4, 10_000.0, 4_000.0, 3, 5, 4, &mut cnt)
-            },
+            unsafe { psy_taint_rate_check(ts.as_ptr(), 4, 10_000.0, 4_000.0, 3, 5, 4, &mut cnt) },
             2
         );
         assert_eq!(cnt, 1);
 
         // Both breaches (3)
         assert_eq!(
-            unsafe {
-                psy_taint_rate_check(ts.as_ptr(), 4, 10_000.0, 9_000.0, 4, 5, 4, &mut cnt)
-            },
+            unsafe { psy_taint_rate_check(ts.as_ptr(), 4, 10_000.0, 9_000.0, 4, 5, 4, &mut cnt) },
             3
         );
         assert_eq!(cnt, 4);
