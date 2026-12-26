@@ -249,6 +249,131 @@ def make_custom_event(name: str, value: object) -> dict[str, object]:
     }
 
 
+def make_reflex_grounding_event(
+    cursor_id: str,
+    query: str,
+    box: dict[str, float] | list[float] | tuple[float, float, float, float] | None,
+    tier: str,
+    presence: float,
+    conf: float,
+    conformal_alpha: float,
+    latency_ms: float,
+) -> dict[str, object]:
+    """Emit AG-UI 1.0 ``reflex.grounding`` CUSTOM event for Swarmsight Aperture 1+."""
+    norm_box: dict[str, float] | None = None
+    if isinstance(box, dict):
+        norm_box = {
+            "x": float(box.get("x", 0.0)),
+            "y": float(box.get("y", 0.0)),
+            "w": float(box.get("w", 0.0)),
+            "h": float(box.get("h", 0.0)),
+        }
+    elif isinstance(box, (list, tuple)) and len(box) >= 4:
+        norm_box = {"x": float(box[0]), "y": float(box[1]), "w": float(box[2]), "h": float(box[3])}
+    return make_custom_event(
+        "reflex.grounding",
+        {
+            "cursor_id": str(cursor_id),
+            "query": redact_sensitive_text(str(query)),
+            "box": norm_box,
+            "tier": str(tier),
+            "presence": round(float(presence), 4),
+            "conf": round(float(conf), 4),
+            "conformal_alpha": round(float(conformal_alpha), 4),
+            "latency_ms": round(float(latency_ms), 3),
+        },
+    )
+
+
+def make_reflex_noise_mask_event(
+    window_id: str,
+    masks: list[dict[str, float]],
+    auto_masked: bool = True,
+) -> dict[str, object]:
+    """Emit AG-UI 1.0 ``reflex.noise_mask`` CUSTOM event for Swarmsight Aperture 2+."""
+    return make_custom_event(
+        "reflex.noise_mask",
+        {
+            "window_id": redact_sensitive_text(str(window_id)),
+            "masks": [
+                {
+                    "x": float(m.get("x", 0.0)),
+                    "y": float(m.get("y", 0.0)),
+                    "w": float(m.get("w", 0.0)),
+                    "h": float(m.get("h", 0.0)),
+                }
+                for m in masks
+            ],
+            "auto_masked": bool(auto_masked),
+        },
+    )
+
+
+def make_reflex_sovereignty_event(
+    s0_hits: int,
+    s1_hits: int,
+    s2_hits: int,
+    window_s: float = 60.0,
+) -> dict[str, object]:
+    """Emit AG-UI 1.0 ``reflex.sovereignty`` CUSTOM event with local sovereignty ratio."""
+    s0 = max(0, int(s0_hits))
+    s1 = max(0, int(s1_hits))
+    s2 = max(0, int(s2_hits))
+    ratio = float(s0 + s1) / float(max(1, s0 + s1 + s2))
+    return make_custom_event(
+        "reflex.sovereignty",
+        {
+            "s0_hits": s0,
+            "s1_hits": s1,
+            "s2_hits": s2,
+            "local_sovereignty_ratio": round(ratio, 4),
+            "window_s": float(window_s),
+        },
+    )
+
+
+def make_reflex_cartridge_trace_event(
+    cartridge_id: str,
+    kind: str,
+    fuel_used: int,
+    fuel_limit: int,
+    step: int,
+    receipt_sha256: str,
+) -> dict[str, object]:
+    """Emit AG-UI 1.0 ``reflex.cartridge_trace`` CUSTOM event for Swarmsight Aperture 3."""
+    return make_custom_event(
+        "reflex.cartridge_trace",
+        {
+            "cartridge_id": redact_sensitive_text(str(cartridge_id)),
+            "kind": str(kind),
+            "fuel_used": max(0, int(fuel_used)),
+            "fuel_limit": max(0, int(fuel_limit)),
+            "step": max(0, int(step)),
+            "receipt_sha256": redact_sensitive_text(str(receipt_sha256)),
+        },
+    )
+
+
+def make_reflex_distilled_event(
+    cartridge_id: str,
+    from_runs: int,
+    params: list[str],
+    ssim_drift_threshold: float,
+    sha256: str,
+) -> dict[str, object]:
+    """Emit AG-UI 1.0 ``reflex.distilled`` CUSTOM event when an S1 workflow promotes to S0."""
+    return make_custom_event(
+        "reflex.distilled",
+        {
+            "cartridge_id": redact_sensitive_text(str(cartridge_id)),
+            "from_runs": max(0, int(from_runs)),
+            "params": [redact_sensitive_text(str(p)) for p in params],
+            "ssim_drift_threshold": round(float(ssim_drift_threshold), 4),
+            "sha256": redact_sensitive_text(str(sha256)),
+        },
+    )
+
+
 # ---------------------------------------------------------------------------
 # Outbound Translator: Psycursis Coordinator / EventBus -> AG-UI 1.0
 # ---------------------------------------------------------------------------
@@ -357,6 +482,63 @@ def translate_bus_event_to_ag_ui(
             rules = raw_rules if isinstance(raw_rules, list) else []
             first_rule = rules[0].get("rule") if rules and isinstance(rules[0], dict) else "PAWL_GATE_FAIL"
             out.append(make_run_error(f"Pawl gate blocked: {first_rule}", code=str(first_rule)))
+    elif ev_type in {"reflex.grounding", "reflex_grounding"}:
+        raw_box = data.get("box")
+        box_val = raw_box if isinstance(raw_box, (dict, list, tuple)) else None
+        out.append(
+            make_reflex_grounding_event(
+                str(data.get("cursor_id", "")),
+                str(data.get("query", "")),
+                box_val,
+                str(data.get("tier", "S1")),
+                float(str(data.get("presence", 0.0))),
+                float(str(data.get("conf", 0.0))),
+                float(str(data.get("conformal_alpha", 0.05))),
+                float(str(data.get("latency_ms", 0.0))),
+            )
+        )
+    elif ev_type in {"reflex.noise_mask", "reflex_noise_mask"}:
+        raw_masks = data.get("masks")
+        mask_list = [m for m in raw_masks if isinstance(m, dict)] if isinstance(raw_masks, list) else []
+        out.append(
+            make_reflex_noise_mask_event(
+                str(data.get("window_id", "")),
+                mask_list,
+                bool(data.get("auto_masked", True)),
+            )
+        )
+    elif ev_type in {"reflex.sovereignty", "reflex_sovereignty"}:
+        out.append(
+            make_reflex_sovereignty_event(
+                int(str(data.get("s0_hits", 0))),
+                int(str(data.get("s1_hits", 0))),
+                int(str(data.get("s2_hits", 0))),
+                float(str(data.get("window_s", 60.0))),
+            )
+        )
+    elif ev_type in {"reflex.cartridge_trace", "reflex_cartridge_trace"}:
+        out.append(
+            make_reflex_cartridge_trace_event(
+                str(data.get("cartridge_id", "")),
+                str(data.get("kind", "starlark")),
+                int(str(data.get("fuel_used", 0))),
+                int(str(data.get("fuel_limit", 0))),
+                int(str(data.get("step", 0))),
+                str(data.get("receipt_sha256", "")),
+            )
+        )
+    elif ev_type in {"reflex.distilled", "reflex_distilled"}:
+        raw_params = data.get("params")
+        p_list = [str(p) for p in raw_params] if isinstance(raw_params, list) else []
+        out.append(
+            make_reflex_distilled_event(
+                str(data.get("cartridge_id", "")),
+                int(str(data.get("from_runs", 0))),
+                p_list,
+                float(str(data.get("ssim_drift_threshold", 0.92))),
+                str(data.get("sha256", "")),
+            )
+        )
     else:
         out.append(make_custom_event(f"psycursis.{ev_type}", {**data, "threadId": thread_id, "runId": run_id}))
 

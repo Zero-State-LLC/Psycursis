@@ -13,6 +13,14 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Literal, Protocol
 
+from .native_reflex_ext import (
+    WASM_MAX_BINARY_BYTES,
+    WASM_MAX_FUEL,
+    WASM_MAX_MEMORY_PAGES,
+    WASM_MAX_STACK_DEPTH,
+    wasm_run_i64,
+    wasm_validate_bytes,
+)
 from .policy import SecurityPolicy, redact_sensitive_text
 from .reflex_core import FrameToken, Rect
 from .taint_firewall import (
@@ -1572,4 +1580,115 @@ class StarlarkVm:
             execution_mode=mode,
             receipts=receipts,
             taint_violations=taint_violations,
+        )
+
+
+# ---- ADR-0007 Slice 4A: WASM Cartridge VM wrapper ----
+
+_WASM_RC_TO_CODE: dict[int, str] = {
+    -1: "invalid_args",
+    -2: "validation_error",
+    -3: "import_rejected",
+    -4: "fuel_exhausted",
+    -5: "memory_oob",
+    -6: "stack_overflow",
+    -7: "trap",
+    -8: "export_missing",
+}
+
+
+@dataclass(frozen=True)
+class WasmRunResult:
+    """Deterministic metered result from executing a fuel-bounded WASM cartridge."""
+
+    rc: int
+    value: int
+    fuel_used: int
+    fuel_limit: int
+    sha256: str
+    host_calls: int
+    backend: str
+    error_code: str = ""
+    elapsed_ms: float = 0.0
+
+    @property
+    def ok(self) -> bool:
+        return self.rc == 0
+
+    def to_receipt(self) -> dict[str, object]:
+        return {
+            "tier": "S0",
+            "runtime": "wasm",
+            "sha256": self.sha256,
+            "fuel_used": self.fuel_used,
+            "fuel_limit": self.fuel_limit,
+            "host_calls": self.host_calls,
+            "backend": self.backend,
+            "ok": self.ok,
+            "error_code": self.error_code,
+        }
+
+
+class WasmCartridgeVm:
+    """Fuel-metered WASM cartridge runner preferring Rust cdylib with pure-Python fallback."""
+
+    def __init__(
+        self,
+        *,
+        max_binary_bytes: int = WASM_MAX_BINARY_BYTES,
+        max_memory_pages: int = WASM_MAX_MEMORY_PAGES,
+        max_stack_depth: int = WASM_MAX_STACK_DEPTH,
+        max_fuel: int = WASM_MAX_FUEL,
+    ) -> None:
+        self.max_binary_bytes = int(max_binary_bytes)
+        self.max_memory_pages = int(max_memory_pages)
+        self.max_stack_depth = int(max_stack_depth)
+        self.max_fuel = int(max_fuel)
+
+    def validate(self, wasm: bytes, *, force_python: bool = False) -> tuple[bool, str, str, str]:
+        if len(wasm) > self.max_binary_bytes:
+            return False, "validation_error", "", "python_fallback"
+        rc, digest, backend = wasm_validate_bytes(wasm, force_python=force_python)
+        return rc == 0, _WASM_RC_TO_CODE.get(rc, ""), digest, backend
+
+    def run_i64(
+        self,
+        wasm: bytes,
+        export_name: str,
+        args: Sequence[int] = (),
+        *,
+        fuel_limit: int | None = None,
+        force_python: bool = False,
+    ) -> WasmRunResult:
+        eff_fuel = min(self.max_fuel, int(fuel_limit) if fuel_limit is not None else self.max_fuel)
+        t0 = time.monotonic()
+        if len(wasm) > self.max_binary_bytes:
+            return WasmRunResult(
+                rc=-2,
+                value=0,
+                fuel_used=0,
+                fuel_limit=eff_fuel,
+                sha256="",
+                host_calls=0,
+                backend="python_fallback",
+                error_code="validation_error",
+                elapsed_ms=round((time.monotonic() - t0) * 1000.0, 3),
+            )
+        rc, value, fuel_used, digest, host_calls, backend = wasm_run_i64(
+            wasm,
+            export_name,
+            args,
+            fuel_limit=eff_fuel,
+            force_python=force_python,
+        )
+        return WasmRunResult(
+            rc=rc,
+            value=value,
+            fuel_used=fuel_used,
+            fuel_limit=eff_fuel,
+            sha256=digest,
+            host_calls=host_calls,
+            backend=backend,
+            error_code=_WASM_RC_TO_CODE.get(rc, ""),
+            elapsed_ms=round((time.monotonic() - t0) * 1000.0, 3),
         )

@@ -121,3 +121,8 @@ file. A human reviews every entry marked LOOSENED.
 
 - tightened python-unit: collected 625 -> 642
 - tightened rust-core: collected 30 -> 32
+
+## 2026-12-26 09:40 PST: update (tightened)
+
+- tightened python-unit: collected 642 -> 674
+- tightened rust-core: collected 32 -> 45

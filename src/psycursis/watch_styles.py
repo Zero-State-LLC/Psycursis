@@ -1132,6 +1132,38 @@ WATCH_CSS: str = r"""
     color: var(--psy-crimson);
   }
 
+  /* Unlock #3 Reflex Observatory (Aperture-gated, Day/Night token parity, no glows/gradients) */
+  .reflex-band {
+    border: var(--rule-hair) solid var(--color-rule);
+    background: var(--color-paper-3);
+    padding: var(--space-sm) var(--space-md);
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-xs);
+  }
+  [data-aperture="0"] .reflex-band { display: none; }
+  [data-aperture="1"] .reflex-band [data-reflex-level="2"],
+  [data-aperture="1"] .reflex-band [data-reflex-level="3"] { display: none; }
+  [data-aperture="2"] .reflex-band [data-reflex-level="3"] { display: none; }
+  .reflex-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: var(--space-xs) var(--space-md);
+  }
+  .reflex-metrics {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: var(--space-md);
+  }
+  .reflex-metric {
+    display: inline-flex;
+    align-items: baseline;
+    gap: var(--space-xs);
+  }
+
   @media (max-width: 60rem) {
     :root { --gutter: var(--space-md); }
     .board-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }

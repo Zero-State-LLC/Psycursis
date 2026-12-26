@@ -342,6 +342,16 @@ Recorded live on **NVIDIA GeForce RTX 5060 Ti** (`Edge 159`, `Direct3D11`, `1920
 | **v2 Demo 3 — Singularity 64 + Pawl + 3D Cinema** | `64` cursors · `signals_seen: 5` · `idle_raf_delta: 0` · **`0 px`** leak | **`6.3 ms`** p95 · `2.703 ms` GPU | Tier `3 → 3` (6/6 WebGL2 FX), Pawl cage → emerald pass, 3D orbit |
 | **v4 Moat Widener (`v8.6.0`)** | `2` WebMCP tools · `smart_act` ok + policy block · `occluded=true` caught · `3`-view Swarmsight console (`/watch`) | `30.0 fps` CFR · **`0`** console errs | Midnight-indigo/cyan/violet `2D Map` + `3D Strata` neural beams |
 
+### What's New — Sovereign Visual Reflex Engine & Universal Capture (`ADR-0007` / Spec 07, Unreleased)
+
+Additive vendor-neutral visual reflex layer keeping **exact `75` MCP tools**, the **4 pinned `TOOL_PROFILES` keys**, **zero runtime Python deps**, and **zero external Rust crates (`abi=800`)**:
+
+- **Lean `reflex` profile & CLI:** `--tool-profile reflex` (5-tool projection via `REFLEX_PROFILE_TOOLS` leaving `75` tools and the 4 pinned profiles unchanged), `--mode fast | governed` (fast skips interactive approval pauses only; redaction, fuel/memory bounds, SSRF guards, and loop ring stay enforced), `--grounder auto|llamacpp|onnx_gui_actor|jev`, and `psycursis do run|eval|goal|conformance` (companion Blood binary also exposes `reflex-bench`).
+- **5 Zero-Crate Rust `abi=800` Reflex Kernels & Conformal Grounding:** `psy_tile_dhash_grid`, `psy_loop_ring_check`, `psy_optical_noise_mask`, `psy_roi_verify_stage1`, and `psy_adaptive_path_sample` (`0.0 px` Rust↔Python delta; `3.01×–3.59×` faster across `60/120/144 Hz`), paired with lazy `VisualGrounder` adapters, split-conformal dual-axis gating (`0.00%` absent-target FPR), and Kahn DAG + Relay Bridge bursts (`1–64` cursors).
+- **Sandboxed Cartridges (`Starlark-Core` + `WASM`) & `S1 → S0` Auto-Distillation:** Hermetic fuel-metered `StarlarkVm` and zero-crate `WASM` MVP runtime; repeated verified `S1` bursts auto-compile to `S0` cartridges (**`0.1902 ms`** median / **`0.4304 ms`** p95, `0` model calls, `$0.00`, drift fallback verified).
+- **Swarmsight `/watch` Reflex Observatory:** Additive `AG-UI 1.0` `CUSTOM` (`reflex.*`) overlay gated by `Aperture` `0..3` with `0` unsafe DOM sinks, `0` external CDNs, and `0` forbidden UI labels.
+- **Reproducible Benchmarks:** Run `.venv/bin/python examples/reflex_benchmark.py --markdown` — full Spec 07 results (including Blood `-O3` binary `3,998,704 B` / `3.813 MiB` vs `5 MiB` budget) are recorded in [`docs/BENCHMARKS.md`](./docs/BENCHMARKS.md).
+
 ### What's New — 2027 CUA Platform & Rust-First Native Kernels (`#57`, Unreleased)
 
 Six-pillar upgrade adding headed virtual seats, unified cross-surface control, runtime trust, local-first skill distillation, multiplayer Swarmsight rooms, and Matt Pocock engineering artifacts — with **exact `75` MCP tools**, **zero runtime Python deps**, **zero external Rust crates**, and **`ast_any_count` tightened to `180`**:

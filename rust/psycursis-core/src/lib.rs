@@ -18,10 +18,12 @@ pub mod math_ext;
 pub mod net_engine;
 pub mod platform_ext;
 pub mod reflex_ext;
+pub mod wasm_vm;
 
 pub use math_ext::*;
 pub use platform_ext::*;
 pub use reflex_ext::*;
+pub use wasm_vm::*;
 
 use std::collections::VecDeque;
 

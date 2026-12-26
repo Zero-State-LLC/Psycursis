@@ -732,7 +732,8 @@ async def _run_async(args: argparse.Namespace) -> int:
         args.cdp_url = str(info["cdp_url"])
 
     coordinator = _create_coordinator(args)
-    coordinator.set_reflex_policy(execution_mode=args.mode, grounder_mode=args.grounder)
+    if callable(getattr(coordinator, "set_reflex_policy", None)):
+        coordinator.set_reflex_policy(execution_mode=args.mode, grounder_mode=args.grounder)
     decks_httpd = None
     bg_stop = asyncio.Event()
     bg_tasks: list[asyncio.Task[object]] = []

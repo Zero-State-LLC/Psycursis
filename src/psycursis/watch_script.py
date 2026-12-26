@@ -85,6 +85,7 @@ WATCH_JS: str = r"""
     frameAbort: null,
     probedCursorId: null,
     probedLocked: false,
+    reflex: { groundings: [], noiseMasks: [], sovereignty: null, traces: [], distilled: [] },
     abort: null,
     pollTimer: null,
     strata: { yaw: 0.58, pitch: 0.42, dragging: false, lastX: 0, lastY: 0, paused: prefersReduced, raf: null },
@@ -1084,6 +1085,49 @@ WATCH_JS: str = r"""
       ctx.restore();
     }
 
+    if (ap >= 1 && state.reflex.groundings.length > 0) {
+      ctx.save();
+      ctx.lineWidth = 1;
+      for (const g of state.reflex.groundings.slice(-8)) {
+        if (!g || !g.box) continue;
+        const bx = ox + Number(g.box.x || 0) * scale;
+        const by = oy + Number(g.box.y || 0) * scale;
+        const bw = Number(g.box.w || 0) * scale;
+        const bh = Number(g.box.h || 0) * scale;
+        ctx.strokeStyle = p.accent;
+        ctx.strokeRect(bx, by, bw, bh);
+        ctx.fillStyle = p.accent;
+        ctx.fillRect(bx - 2, by - 2, 4, 4);
+        ctx.fillRect(bx + bw - 2, by - 2, 4, 4);
+        ctx.fillRect(bx - 2, by + bh - 2, 4, 4);
+        ctx.fillRect(bx + bw - 2, by + bh - 2, 4, 4);
+        if (ap >= 2 && g.conf !== undefined) {
+          ctx.fillStyle = p.tagBg;
+          const rLbl = String(g.tier || 'S1') + ' ' + Math.round(Number(g.conf || 0) * 100) + '%';
+          const rw = ctx.measureText(rLbl).width + 8;
+          ctx.fillRect(bx, Math.max(oy, by - 16), rw, 15);
+          ctx.fillStyle = p.tagInk;
+          ctx.fillText(rLbl, bx + 4, Math.max(oy + 11, by - 5));
+        }
+      }
+      ctx.restore();
+    }
+
+    if (ap >= 2 && state.reflex.noiseMasks.length > 0) {
+      ctx.save();
+      ctx.setLineDash([4, 3]);
+      ctx.strokeStyle = p.accent2;
+      ctx.lineWidth = 1;
+      for (const m of state.reflex.noiseMasks.slice(-16)) {
+        const mx = ox + Number(m.x || 0) * scale;
+        const my = oy + Number(m.y || 0) * scale;
+        const mw = Number(m.w || 0) * scale;
+        const mh = Number(m.h || 0) * scale;
+        ctx.strokeRect(mx, my, mw, mh);
+      }
+      ctx.restore();
+    }
+
     if (ap >= 3 && cursors.length > 0) {
       ctx.fillStyle = p.muted;
       ctx.font = '600 10px ' + p.font;
@@ -1784,6 +1828,8 @@ WATCH_JS: str = r"""
               if (ev.name === 'psycursis.webmcp' && ev.value && Array.isArray(ev.value.tools)) {
                 state.tools = ev.value.tools;
                 renderTools();
+              } else if (typeof ev.name === 'string' && ev.name.startsWith('reflex.')) {
+                handleReflexEvent(ev.name, ev.value || {});
               }
             } catch (_) {}
           }
@@ -1797,6 +1843,79 @@ WATCH_JS: str = r"""
       connectBtn.disabled = false;
       connectBtn.removeAttribute('aria-busy');
     }
+  };
+
+  const renderReflexObservatory = () => {
+    const sovEl = document.getElementById('reflex-sovereignty');
+    const confEl = document.getElementById('reflex-conformal');
+    const maskEl = document.getElementById('reflex-masks-count');
+    const traceBody = document.getElementById('reflex-trace-body');
+    if (sovEl && state.reflex.sovereignty) {
+      const ratio = Number(state.reflex.sovereignty.local_sovereignty_ratio || 0);
+      sovEl.textContent = (ratio * 100).toFixed(1) + '%';
+    }
+    if (confEl && state.reflex.groundings.length > 0) {
+      const latest = state.reflex.groundings[state.reflex.groundings.length - 1];
+      confEl.textContent = Number(latest.conf || 0).toFixed(3);
+    }
+    if (maskEl) {
+      maskEl.textContent = String(state.reflex.noiseMasks.length);
+    }
+    if (traceBody) {
+      traceBody.replaceChildren();
+      if (state.reflex.traces.length === 0) {
+        const tr = document.createElement('tr');
+        const td = document.createElement('td');
+        td.className = 'empty-cell';
+        td.colSpan = 5;
+        td.textContent = 'No cartridge trace received yet.';
+        tr.appendChild(td);
+        traceBody.appendChild(tr);
+      } else {
+        for (const item of state.reflex.traces.slice(-12).reverse()) {
+          const tr = document.createElement('tr');
+          const cId = document.createElement('td');
+          cId.className = 'mono';
+          cId.textContent = String(item.cartridge_id || '');
+          const cKind = document.createElement('td');
+          cKind.textContent = String(item.kind || '');
+          const cFuel = document.createElement('td');
+          cFuel.className = 'num mono';
+          cFuel.textContent = String(item.fuel_used || 0) + '/' + String(item.fuel_limit || 0);
+          const cStep = document.createElement('td');
+          cStep.className = 'num mono';
+          cStep.textContent = String(item.step || 0);
+          const cHash = document.createElement('td');
+          cHash.className = 'mono';
+          cHash.textContent = String(item.receipt_sha256 || '').slice(0, 12);
+          tr.appendChild(cId);
+          tr.appendChild(cKind);
+          tr.appendChild(cFuel);
+          tr.appendChild(cStep);
+          tr.appendChild(cHash);
+          traceBody.appendChild(tr);
+        }
+      }
+    }
+  };
+
+  const handleReflexEvent = (name, val) => {
+    if (name === 'reflex.grounding') {
+      state.reflex.groundings.push(val);
+      if (state.reflex.groundings.length > 32) state.reflex.groundings.shift();
+    } else if (name === 'reflex.noise_mask') {
+      state.reflex.noiseMasks = Array.isArray(val.masks) ? val.masks : [];
+    } else if (name === 'reflex.sovereignty') {
+      state.reflex.sovereignty = val;
+    } else if (name === 'reflex.cartridge_trace') {
+      state.reflex.traces.push(val);
+      if (state.reflex.traces.length > 48) state.reflex.traces.shift();
+    } else if (name === 'reflex.distilled') {
+      state.reflex.distilled.push(val);
+      if (state.reflex.distilled.length > 16) state.reflex.distilled.shift();
+    }
+    renderReflexObservatory();
+    if (state.view === 'viewport' && state.aperture >= 1) drawViewport();
   };
 
   pauseBtn.addEventListener('click', async () => {

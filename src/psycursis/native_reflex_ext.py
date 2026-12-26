@@ -7,8 +7,10 @@ exact-parity pure-Python fallback implementations.
 from __future__ import annotations
 
 import ctypes
+import hashlib
 import importlib
 import math
+import struct
 import threading
 from collections.abc import Sequence
 
@@ -32,6 +34,17 @@ REFLEX_SYMBOL_NAMES: tuple[str, ...] = (
     "psy_roi_verify_stage1",
     "psy_adaptive_path_sample",
 )
+
+WASM_SYMBOL_NAMES: tuple[str, ...] = (
+    "psy_wasm_validate",
+    "psy_wasm_run_i64",
+)
+
+WASM_MAX_BINARY_BYTES = 1_048_576
+WASM_MAX_MEMORY_PAGES = 256
+WASM_MAX_STACK_DEPTH = 256
+WASM_MAX_FUEL = 5_000_000
+_WASM_CANON_NAN_U64 = 0x7FF8_0000_0000_0000
 
 _NATIVE_LIB: ctypes.CDLL | None = None
 _CHECKED_FFI_SYMBOLS: set[str] = set()
@@ -144,6 +157,32 @@ def optional_reflex_ffi_specs() -> list[tuple[str, list[object], object]]:
                 ctypes.c_size_t,
                 ctypes.POINTER(_PsyPathSample),
                 ctypes.c_size_t,
+            ],
+            ctypes.c_int32,
+        ),
+        (
+            "psy_wasm_validate",
+            [
+                ctypes.c_char_p,
+                ctypes.c_size_t,
+                ctypes.POINTER(ctypes.c_ubyte),
+            ],
+            ctypes.c_int32,
+        ),
+        (
+            "psy_wasm_run_i64",
+            [
+                ctypes.c_char_p,
+                ctypes.c_size_t,
+                ctypes.c_char_p,
+                ctypes.c_size_t,
+                ctypes.POINTER(ctypes.c_int64),
+                ctypes.c_size_t,
+                ctypes.c_uint64,
+                ctypes.POINTER(ctypes.c_int64),
+                ctypes.POINTER(ctypes.c_uint64),
+                ctypes.POINTER(ctypes.c_ubyte),
+                ctypes.POINTER(ctypes.c_uint64),
             ],
             ctypes.c_int32,
         ),
@@ -821,3 +860,449 @@ def adaptive_path_sample(
         _py_adaptive_path_sample(points, refresh_hz, style, bubbles, max_samples),
         "python_fallback",
     )
+
+
+# ---- ADR-0007 Slice 4A: Fuel-metered WASM cartridge bindings & pure-Python fallback ----
+
+
+def wasm_rust_status() -> dict[str, object]:
+    """Report availability of optional Rust WASM cartridge C-ABI symbols."""
+    _ensure_bound()
+    present = [s for s in WASM_SYMBOL_NAMES if s in _CHECKED_FFI_SYMBOLS]
+    missing = [s for s in WASM_SYMBOL_NAMES if s not in _CHECKED_FFI_SYMBOLS]
+    available = _NATIVE_LIB is not None and not missing
+    return {
+        "available": available,
+        "backend": "rust_cdylib" if available else "python_fallback",
+        "symbols": present,
+        "missing_symbols": missing,
+    }
+
+
+def _read_uleb128(data: bytes, pos: int) -> tuple[int, int]:
+    result = 0
+    shift = 0
+    while True:
+        if pos >= len(data):
+            raise ValueError("Truncated ULEB128")
+        byte = data[pos]
+        pos += 1
+        result |= (byte & 0x7F) << shift
+        if (byte & 0x80) == 0:
+            return result, pos
+        shift += 7
+        if shift > 64:
+            raise ValueError("ULEB128 overflow")
+
+
+def _read_sleb128(data: bytes, pos: int) -> tuple[int, int]:
+    result = 0
+    shift = 0
+    while True:
+        if pos >= len(data):
+            raise ValueError("Truncated SLEB128")
+        byte = data[pos]
+        pos += 1
+        result |= (byte & 0x7F) << shift
+        shift += 7
+        if (byte & 0x80) == 0:
+            if shift < 64 and (byte & 0x40):
+                result |= -(1 << shift)
+            return result, pos
+        if shift > 70:
+            raise ValueError("SLEB128 overflow")
+
+
+def _read_wasm_name(data: bytes, pos: int) -> tuple[str, int]:
+    n, pos = _read_uleb128(data, pos)
+    if pos + n > len(data):
+        raise ValueError("Truncated name")
+    return data[pos : pos + n].decode("utf-8"), pos + n
+
+
+def _parse_wasm_module(
+    wasm: bytes,
+) -> tuple[int, str, list[tuple[int, int]], list[int], int, dict[str, int], list[tuple[list[int], bytes]]]:
+    """Validate and parse MVP WASM binary; returns (rc, err_msg, types, func_types, mem_pages, exports, codes)."""
+    if len(wasm) > WASM_MAX_BINARY_BYTES:
+        return -2, f"WASM binary exceeds {WASM_MAX_BINARY_BYTES} bytes", [], [], 0, {}, []
+    if len(wasm) < 8 or wasm[:4] != b"\x00asm" or wasm[4:8] != b"\x01\x00\x00\x00":
+        return -2, "Invalid WASM magic or version", [], [], 0, {}, []
+
+    types: list[tuple[int, int]] = []
+    func_types: list[int] = []
+    mem_pages = 0
+    exports: dict[str, int] = {}
+    codes: list[tuple[list[int], bytes]] = []
+    pos = 8
+    try:
+        while pos < len(wasm):
+            sec_id = wasm[pos]
+            pos += 1
+            sec_len, pos = _read_uleb128(wasm, pos)
+            sec_end = pos + sec_len
+            if sec_end > len(wasm):
+                return -2, "Truncated WASM section", [], [], 0, {}, []
+            if sec_id == 1:  # Type section
+                cnt, p = _read_uleb128(wasm, pos)
+                for _ in range(cnt):
+                    if p >= sec_end or wasm[p] != 0x60:
+                        return -2, "Invalid function type tag", [], [], 0, {}, []
+                    p += 1
+                    n_params, p = _read_uleb128(wasm, p)
+                    p += n_params
+                    n_results, p = _read_uleb128(wasm, p)
+                    p += n_results
+                    types.append((n_params, n_results))
+            elif sec_id == 2:  # Import section
+                cnt, p = _read_uleb128(wasm, pos)
+                for _ in range(cnt):
+                    mod_name, p = _read_wasm_name(wasm, p)
+                    _field_name, p = _read_wasm_name(wasm, p)
+                    if p >= sec_end:
+                        return -2, "Truncated import descriptor", [], [], 0, {}, []
+                    kind = wasm[p]
+                    p += 1
+                    if mod_name != "psy":
+                        return -3, f"Rejected import module {mod_name!r} (only 'psy' allowed)", [], [], 0, {}, []
+                    if kind == 0:
+                        _ti, p = _read_uleb128(wasm, p)
+                    elif kind == 1:
+                        p += 1
+                        flags, p = _read_uleb128(wasm, p)
+                        _lo, p = _read_uleb128(wasm, p)
+                        if flags & 1:
+                            _hi, p = _read_uleb128(wasm, p)
+                    elif kind == 2:
+                        flags, p = _read_uleb128(wasm, p)
+                        lo, p = _read_uleb128(wasm, p)
+                        hi = lo
+                        if flags & 1:
+                            hi, p = _read_uleb128(wasm, p)
+                        if lo > WASM_MAX_MEMORY_PAGES or hi > WASM_MAX_MEMORY_PAGES:
+                            return -5, f"Imported memory exceeds {WASM_MAX_MEMORY_PAGES} pages", [], [], 0, {}, []
+                        mem_pages = max(mem_pages, lo)
+                    elif kind == 3:
+                        p += 2
+            elif sec_id == 3:  # Function section
+                cnt, p = _read_uleb128(wasm, pos)
+                for _ in range(cnt):
+                    ti, p = _read_uleb128(wasm, p)
+                    func_types.append(ti)
+            elif sec_id == 5:  # Memory section
+                cnt, p = _read_uleb128(wasm, pos)
+                for _ in range(cnt):
+                    flags, p = _read_uleb128(wasm, p)
+                    lo, p = _read_uleb128(wasm, p)
+                    hi = lo
+                    if flags & 1:
+                        hi, p = _read_uleb128(wasm, p)
+                    if lo > WASM_MAX_MEMORY_PAGES or hi > WASM_MAX_MEMORY_PAGES:
+                        return -5, f"Memory exceeds {WASM_MAX_MEMORY_PAGES} pages", [], [], 0, {}, []
+                    mem_pages = max(mem_pages, lo)
+            elif sec_id == 7:  # Export section
+                cnt, p = _read_uleb128(wasm, pos)
+                for _ in range(cnt):
+                    ename, p = _read_wasm_name(wasm, p)
+                    if p >= sec_end:
+                        return -2, "Truncated export descriptor", [], [], 0, {}, []
+                    kind = wasm[p]
+                    p += 1
+                    idx, p = _read_uleb128(wasm, p)
+                    if kind == 0:
+                        exports[ename] = idx
+            elif sec_id == 10:  # Code section
+                cnt, p = _read_uleb128(wasm, pos)
+                for _ in range(cnt):
+                    body_len, p = _read_uleb128(wasm, p)
+                    body_end = p + body_len
+                    if body_end > sec_end:
+                        return -2, "Truncated code body", [], [], 0, {}, []
+                    decl_cnt, q = _read_uleb128(wasm, p)
+                    extra_locals: list[int] = []
+                    for _ in range(decl_cnt):
+                        l_cnt, q = _read_uleb128(wasm, q)
+                        l_type = wasm[q]
+                        q += 1
+                        extra_locals.extend([l_type] * min(l_cnt, 1024))
+                    codes.append((extra_locals, wasm[q:body_end]))
+                    p = body_end
+            pos = sec_end
+    except (ValueError, UnicodeDecodeError, IndexError) as exc:
+        return -2, f"Malformed WASM binary: {exc}", [], [], 0, {}, []
+    return 0, "", types, func_types, mem_pages, exports, codes
+
+
+def _to_i64(val: int) -> int:
+    v = val & 0xFFFF_FFFF_FFFF_FFFF
+    return v - (1 << 64) if v >= (1 << 63) else v
+
+
+def _to_i32(val: int) -> int:
+    v = val & 0xFFFF_FFFF
+    return v - (1 << 32) if v >= (1 << 31) else v
+
+
+def _canon_f64_bits(bits: int) -> int:
+    u = bits & 0xFFFF_FFFF_FFFF_FFFF
+    fval = struct.unpack("<d", struct.pack("<Q", u))[0]
+    if math.isnan(fval):
+        return _WASM_CANON_NAN_U64
+    return u
+
+
+def _py_wasm_run_i64(
+    wasm: bytes,
+    export_name: str,
+    args: Sequence[int],
+    fuel_limit: int,
+) -> tuple[int, int, int, str, int]:
+    """Return (rc, result_i64, fuel_used, sha256_hex, host_calls)."""
+    digest = hashlib.sha256(wasm).hexdigest()
+    rc, _msg, types, func_types, mem_pages, exports, codes = _parse_wasm_module(wasm)
+    if rc != 0:
+        return rc, 0, 0, digest, 0
+    if export_name not in exports:
+        return -8, 0, 0, digest, 0
+    f_idx = exports[export_name]
+    if f_idx < 0 or f_idx >= len(codes) or f_idx >= len(func_types):
+        return -8, 0, 0, digest, 0
+    n_params, _n_results = types[func_types[f_idx]]
+    if len(args) < n_params:
+        return -1, 0, 0, digest, 0
+
+    eff_fuel = max(0, min(WASM_MAX_FUEL, int(fuel_limit)))
+    fuel_used = 0
+    mem = bytearray(mem_pages * 65536)
+    stack: list[int] = []
+    call_stack_depth = 1
+
+    def _exec_func(fi: int, f_args: list[int]) -> int | None:
+        nonlocal fuel_used, call_stack_depth
+        extra_locals, code = codes[fi]
+        locals_buf: list[int] = [int(a) for a in f_args] + [0] * len(extra_locals)
+        pc = 0
+        code_len = len(code)
+        while pc < code_len:
+            fuel_used += 1
+            if fuel_used > eff_fuel:
+                return -4
+            if len(stack) > WASM_MAX_STACK_DEPTH:
+                return -6
+            op = code[pc]
+            pc += 1
+            if op == 0x00:  # unreachable
+                return -7
+            if op == 0x01:  # nop
+                continue
+            if op == 0x0B or op == 0x0F:  # end / return
+                return 0
+            if op == 0x10:  # call
+                target, pc = _read_uleb128(code, pc)
+                if target >= len(codes) or target >= len(func_types):
+                    return -7
+                call_stack_depth += 1
+                if call_stack_depth > WASM_MAX_STACK_DEPTH:
+                    return -6
+                tp, _tr = types[func_types[target]]
+                if len(stack) < tp:
+                    return -7
+                sub_args = [stack.pop() for _ in range(tp)][::-1]
+                sub_rc = _exec_func(target, sub_args)
+                call_stack_depth -= 1
+                if sub_rc != 0:
+                    return sub_rc
+                continue
+            if op == 0x1A:  # drop
+                if not stack:
+                    return -7
+                stack.pop()
+                continue
+            if op == 0x20:  # local.get
+                li, pc = _read_uleb128(code, pc)
+                if li >= len(locals_buf):
+                    return -7
+                stack.append(locals_buf[li])
+                continue
+            if op == 0x21:  # local.set
+                li, pc = _read_uleb128(code, pc)
+                if li >= len(locals_buf) or not stack:
+                    return -7
+                locals_buf[li] = stack.pop()
+                continue
+            if op == 0x22:  # local.tee
+                li, pc = _read_uleb128(code, pc)
+                if li >= len(locals_buf) or not stack:
+                    return -7
+                locals_buf[li] = stack[-1]
+                continue
+            if op in {0x28, 0x29}:  # i32.load / i64.load
+                _align, pc = _read_uleb128(code, pc)
+                offset, pc = _read_uleb128(code, pc)
+                if not stack:
+                    return -7
+                addr = (stack.pop() & 0xFFFF_FFFF) + offset
+                width = 4 if op == 0x28 else 8
+                if addr < 0 or addr + width > len(mem):
+                    return -5
+                fmt = "<i" if op == 0x28 else "<q"
+                stack.append(int(struct.unpack_from(fmt, mem, addr)[0]))
+                continue
+            if op in {0x36, 0x37}:  # i32.store / i64.store
+                _align, pc = _read_uleb128(code, pc)
+                offset, pc = _read_uleb128(code, pc)
+                if len(stack) < 2:
+                    return -7
+                val = stack.pop()
+                addr = (stack.pop() & 0xFFFF_FFFF) + offset
+                width = 4 if op == 0x36 else 8
+                if addr < 0 or addr + width > len(mem):
+                    return -5
+                if op == 0x36:
+                    struct.pack_into("<I", mem, addr, val & 0xFFFF_FFFF)
+                else:
+                    struct.pack_into("<Q", mem, addr, val & 0xFFFF_FFFF_FFFF_FFFF)
+                continue
+            if op == 0x3F:  # memory.size
+                _reserved, pc = _read_uleb128(code, pc)
+                stack.append(len(mem) // 65536)
+                continue
+            if op == 0x41:  # i32.const
+                iv, pc = _read_sleb128(code, pc)
+                stack.append(_to_i32(iv))
+                continue
+            if op == 0x42:  # i64.const
+                iv, pc = _read_sleb128(code, pc)
+                stack.append(_to_i64(iv))
+                continue
+            if op == 0x44:  # f64.const
+                if pc + 8 > code_len:
+                    return -2
+                raw_bits = int(struct.unpack_from("<Q", code, pc)[0])
+                pc += 8
+                stack.append(_canon_f64_bits(raw_bits))
+                continue
+            if op == 0x6A:  # i32.add
+                b, a = stack.pop(), stack.pop()
+                stack.append(_to_i32(a + b))
+                continue
+            if op == 0x6B:  # i32.sub
+                b, a = stack.pop(), stack.pop()
+                stack.append(_to_i32(a - b))
+                continue
+            if op == 0x6C:  # i32.mul
+                b, a = stack.pop(), stack.pop()
+                stack.append(_to_i32(a * b))
+                continue
+            if op == 0x7C:  # i64.add
+                b, a = stack.pop(), stack.pop()
+                stack.append(_to_i64(a + b))
+                continue
+            if op == 0x7D:  # i64.sub
+                b, a = stack.pop(), stack.pop()
+                stack.append(_to_i64(a - b))
+                continue
+            if op == 0x7E:  # i64.mul
+                b, a = stack.pop(), stack.pop()
+                stack.append(_to_i64(a * b))
+                continue
+            if op == 0x7F:  # i64.div_s
+                b, a = stack.pop(), stack.pop()
+                if b == 0:
+                    return -7
+                if a == -(1 << 63) and b == -1:
+                    return -7
+                q = abs(a) // abs(b)
+                stack.append(_to_i64(-q if (a < 0) ^ (b < 0) else q))
+                continue
+            if op in {0xA0, 0xA1, 0xA2, 0xA3}:  # f64.add/sub/mul/div
+                b_bits, a_bits = stack.pop(), stack.pop()
+                fa = struct.unpack("<d", struct.pack("<Q", a_bits & 0xFFFF_FFFF_FFFF_FFFF))[0]
+                fb = struct.unpack("<d", struct.pack("<Q", b_bits & 0xFFFF_FFFF_FFFF_FFFF))[0]
+                if op == 0xA0:
+                    fr = fa + fb
+                elif op == 0xA1:
+                    fr = fa - fb
+                elif op == 0xA2:
+                    fr = fa * fb
+                else:
+                    fr = fa / fb if fb != 0.0 else float("nan") if fa == 0.0 else math.copysign(math.inf, fa * fb)
+                if math.isnan(fr):
+                    stack.append(_WASM_CANON_NAN_U64)
+                else:
+                    stack.append(int(struct.unpack("<Q", struct.pack("<d", fr))[0]))
+                continue
+            if op == 0xBD:  # i64.reinterpret_f64
+                stack.append(_to_i64(_canon_f64_bits(stack.pop())))
+                continue
+            if op == 0xBF:  # f64.reinterpret_i64
+                stack.append(_canon_f64_bits(stack.pop()))
+                continue
+            return -2
+        return 0
+
+    try:
+        exec_rc = _exec_func(f_idx, list(args[:n_params]))
+    except IndexError:
+        return -7, 0, fuel_used, digest, 0
+    if exec_rc != 0:
+        return exec_rc or -7, 0, fuel_used, digest, 0
+    result = _to_i64(stack[-1]) if stack else 0
+    return 0, result, fuel_used, digest, 0
+
+
+def wasm_validate_bytes(wasm: bytes, *, force_python: bool = False) -> tuple[int, str, str]:
+    """Validate a WASM cartridge binary; returns (rc, sha256_hex, backend)."""
+    if _can_call("psy_wasm_validate", force_python) and _NATIVE_LIB is not None:
+        sha_buf = (ctypes.c_ubyte * 32)()
+        rc = int(_NATIVE_LIB.psy_wasm_validate(wasm, len(wasm), sha_buf))
+        return rc, bytes(sha_buf).hex(), "rust_cdylib"
+    digest = hashlib.sha256(wasm).hexdigest()
+    rc, _msg, _t, _ft, _mp, _exp, _c = _parse_wasm_module(wasm)
+    return rc, digest, "python_fallback"
+
+
+def wasm_run_i64(
+    wasm: bytes,
+    export_name: str,
+    args: Sequence[int] = (),
+    fuel_limit: int = WASM_MAX_FUEL,
+    *,
+    force_python: bool = False,
+) -> tuple[int, int, int, str, int, str]:
+    """Execute an exported WASM function; returns (rc, result_i64, fuel_used, sha256_hex, host_calls, backend)."""
+    if _can_call("psy_wasm_run_i64", force_python) and _NATIVE_LIB is not None:
+        exp_b = export_name.encode("utf-8")
+        arg_n = len(args)
+        args_arr = (ctypes.c_int64 * max(1, arg_n))()
+        for i, a in enumerate(args):
+            args_arr[i] = int(a)
+        out_res = ctypes.c_int64(0)
+        out_fuel = ctypes.c_uint64(0)
+        out_sha = (ctypes.c_ubyte * 32)()
+        out_hc = ctypes.c_uint64(0)
+        rc = int(
+            _NATIVE_LIB.psy_wasm_run_i64(
+                wasm,
+                len(wasm),
+                exp_b,
+                len(exp_b),
+                args_arr if arg_n > 0 else None,
+                arg_n,
+                int(max(0, fuel_limit)),
+                ctypes.byref(out_res),
+                ctypes.byref(out_fuel),
+                out_sha,
+                ctypes.byref(out_hc),
+            )
+        )
+        return (
+            rc,
+            int(out_res.value),
+            int(out_fuel.value),
+            bytes(out_sha).hex(),
+            int(out_hc.value),
+            "rust_cdylib",
+        )
+    rc, result, fuel_used, digest, hc = _py_wasm_run_i64(wasm, export_name, args, fuel_limit)
+    return rc, result, fuel_used, digest, hc, "python_fallback"
