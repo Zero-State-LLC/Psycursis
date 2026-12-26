@@ -146,6 +146,8 @@ class MultiCursorMcpServer:
                 verify_visual=bool(args.get("verify_visual", False)),
             )
         if name == "cursor_batch":
+            if args.get("mode") == "tx":
+                return await self.coordinator.handle_tx_batch({**args, "target": target})
             return await self.coordinator.batch(
                 actions=as_dict_list(args.get("actions", [])),
                 target=target,
@@ -188,15 +190,18 @@ class MultiCursorMcpServer:
 
     async def _call_cdp_core_tool(self, name: str, args: dict[str, object], target: TargetWindow | None) -> dict[str, object] | None:
         if name == "window_state":
-            return await self.coordinator.window_state(
+            wres = await self.coordinator.window_state(
                 cursor_id=opt_str(args.get("cursor_id")),
                 target=target,
                 include_screenshot=bool(args.get("include_screenshot", False)),
                 tree_format=str(args.get("tree_format", "elements")),
                 since=opt_str(args.get("since")),
             )
+            if args.get("spatial") or args.get("vision"):
+                return self.coordinator.handle_spatial_view(wres, args)
+            return wres
         if name == "cdp_snapshot":
-            return await self.coordinator.cdp_snapshot(
+            sres = await self.coordinator.cdp_snapshot(
                 cursor_id=opt_str(args.get("cursor_id")),
                 max_elements=as_int(args.get("max_elements", 120)),
                 all_tabs=bool(args.get("all_tabs", False)),
@@ -208,6 +213,9 @@ class MultiCursorMcpServer:
                 diff_baseline=opt_str(args.get("diff_baseline")),
                 include_webmcp=bool(args.get("include_webmcp", False)),
             )
+            if args.get("spatial") or args.get("vision"):
+                return self.coordinator.handle_spatial_view(sres, args)
+            return sres
         if name == "cdp_list_tabs":
             return await self.coordinator.cdp_list_tabs(cdp_url=opt_str(args.get("cdp_url")))
         if name == "cdp_attach_tabs":
@@ -430,6 +438,7 @@ class MultiCursorMcpServer:
                 target=target,
                 step_index=as_int(args.get("step_index", 0)),
                 coherence_dispersion=bool(args.get("coherence_dispersion", False)),
+                cascade_mode=bool(args.get("cascade_mode", False)),
             )
         if name == "swarm_run":
             return await self.coordinator.swarm_run(
@@ -458,6 +467,8 @@ class MultiCursorMcpServer:
                 target=target,
                 split_lease=bool(args.get("split_lease", False)),
                 mitosis_bounds=mb,
+                seat_id=opt_str(args.get("seat_id")),
+                fork_seats=bool(args.get("fork_seats", False)),
             )
         if name == "swarm_relay":
             return await self.coordinator.swarm_relay(
@@ -470,6 +481,7 @@ class MultiCursorMcpServer:
                 x=opt_float(args.get("x")),
                 y=opt_float(args.get("y")),
                 target=target,
+                cascade_mode=bool(args.get("cascade_mode", False)),
             )
         if name == "swarm_matrix":
             return await self.coordinator.swarm_matrix(
@@ -503,6 +515,9 @@ class MultiCursorMcpServer:
                 radius=as_float(args.get("radius", 110.0)),
                 active=bool(args.get("active", True)),
                 target=target,
+                human_id=opt_str(args.get("human_id")),
+                room_id=opt_str(args.get("room_id")),
+                display_name=opt_str(args.get("display_name")),
             )
         if name == "portal_teleport":
             return await self.coordinator.portal_teleport(
@@ -646,6 +661,8 @@ class MultiCursorMcpServer:
                 overrides=opt_dict(args.get("overrides")),
             )
         if name == "policy_set":
+            if "capability_manifest" in args or "taint_enforcement" in args:
+                return self.coordinator.handle_policy_extension(args)
             raw_bd = args.get("block_destructive")
             raw_rs = args.get("redact_secrets")
             return self.coordinator.set_policy(
@@ -656,6 +673,9 @@ class MultiCursorMcpServer:
             )
         if name == "trace_control":
             action = str(args["action"])
+            ext_trace = self.coordinator.trace_control(action, args)
+            if ext_trace is not None:
+                return ext_trace
             if action == "start":
                 out = self.coordinator.tracer.start(path=opt_str(args.get("path")))
                 if args.get("record_video"):
@@ -722,6 +742,7 @@ class MultiCursorMcpServer:
                 urls=opt_str_list(args.get("urls")),
                 strategy=str(args.get("strategy", "capacity")),
                 retry_failover=bool(args.get("retry_failover", True)),
+                extra=args,
             )
         if name == "playbook_manage":
             return await self.coordinator.playbook_manage(

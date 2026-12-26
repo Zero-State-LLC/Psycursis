@@ -54,6 +54,7 @@ class CoordinatorSwarmMixin:
         target: TargetWindow | None = None,
         step_index: int = 0,
         coherence_dispersion: bool = False,
+        cascade_mode: bool = False,
     ) -> dict[str, object]:
         """Run one parallel System-1 Jev decision + execution cycle across multiple cursors."""
         if not self.slots:
@@ -491,6 +492,8 @@ class CoordinatorSwarmMixin:
         if dispersion_info is not None:
             out_step["dispersion_applied"] = True
             out_step["dispersion"] = dispersion_info
+        if cascade_mode:
+            out_step["cascade"] = self.handle_cascade_status({"cascade_mode": True, "utterance": goals[0]["goal"] if goals else "status"})
         return out_step
 
     async def swarm_run(
@@ -686,6 +689,8 @@ class CoordinatorSwarmMixin:
         target: TargetWindow | None = None,
         split_lease: bool = False,
         mitosis_bounds: dict[str, float] | None = None,
+        seat_id: str | None = None,
+        fork_seats: bool = False,
     ) -> dict[str, object]:
         """Speculatively race N hypothesis branches concurrently and collapse losers on win."""
         if not self.slots:
@@ -778,6 +783,15 @@ class CoordinatorSwarmMixin:
             outcome["merged_seal"] = merged_seal.to_dict()
             ev_payload["split_lease"] = True
             ev_payload["merged_epoch"] = merged_seal.epoch
+        if fork_seats and seat_id:
+            if not any(s.seat_id == seat_id for s in self.seat_fabric.list_seats(include_retired=True)):
+                self.seat_fabric.provision_seat(seat_id)
+            snap = self.seat_fabric.snapshot_seat(seat_id)
+            f_ids = [self.seat_fabric.fork_seat(snap.snapshot_id, f"{seat_id}-b{i}").seat_id for i in range(len(ranked))]
+            outcome["forked_seats"] = f_ids
+            if collapse_on_win and len(f_ids) > 1:
+                win_idx = max(0, min(len(f_ids) - 1, as_int(winner.get("branch_index", 0))))
+                self.seat_fabric.collapse_fork(f_ids[win_idx], [f for i, f in enumerate(f_ids) if i != win_idx])
         self.tracer.record(
             "swarm_fork",
             {
@@ -891,6 +905,9 @@ class CoordinatorSwarmMixin:
         radius: float = 110.0,
         active: bool = True,
         target: TargetWindow | None = None,
+        human_id: str | None = None,
+        room_id: str | None = None,
+        display_name: str | None = None,
     ) -> dict[str, object]:
         """Configure the human operator's moving personal force-field bubble for co-op play."""
         resolved = self._resolve_target(target)
@@ -910,10 +927,8 @@ class CoordinatorSwarmMixin:
                 self.human_bubble.active,
             )
         sample_x, sample_y = deflect_point(self.human_bubble.x, self.human_bubble.y, self.human_bubble)
-        return {
-            **self.human_bubble.to_dict(),
-            "deflected_sample": {"x": sample_x, "y": sample_y},
-        }
+        base_out = {**self.human_bubble.to_dict(), "deflected_sample": {"x": sample_x, "y": sample_y}}
+        return self.handle_room_bubble({"x": x, "y": y, "radius": radius, "active": active, "human_id": human_id, "room_id": room_id, "display_name": display_name}, base_out)
 
     async def reflex_manage(
         self,
@@ -1004,6 +1019,7 @@ class CoordinatorSwarmMixin:
         x: float | None = None,
         y: float | None = None,
         target: TargetWindow | None = None,
+        cascade_mode: bool = False,
     ) -> dict[str, object]:
         """Parse and execute a natural-language voice or text command."""
         parsed = parse_swarm_command(utterance, x=x, y=y)
@@ -1056,7 +1072,11 @@ class CoordinatorSwarmMixin:
         else:
             result = self.status()
         self.tracer.record("swarm_command", {"utterance": utterance, "intent": intent})
-        return {"intent": intent, "parsed": parsed, "result": result}
+        out: dict[str, object] = {"intent": intent, "parsed": parsed, "result": result}
+        if cascade_mode:
+            out["cascade_mode"] = True
+            out["cascade"] = self.handle_cascade_status({"cascade_mode": True, "utterance": utterance})
+        return out
 
     async def swarm_plan_dag(
         self,

@@ -31,6 +31,7 @@ from .hitl_watch import (
     handle_hitl_webmcp,
     render_watch_html_bytes,
 )
+from .http_rooms import dispatch_platform_http, format_prometheus_metrics
 from .mcp_schemas import _PROMPT_DEFINITIONS, _RESOURCE_DEFINITIONS, _SUPPORTED_PROTOCOLS
 from .mcp_server import MultiCursorMcpServer
 from .native_bridge import native_status
@@ -43,10 +44,6 @@ logger = logging.getLogger(__name__)
 # client can cost us, so they are fixed totals per connection, not per read.
 _REJECT_DRAIN_MAX_BYTES = 256 * 1024
 _REJECT_DRAIN_TIMEOUT_S = 1.0
-
-
-def _prom_escape(val: Any) -> str:
-    return str(val).replace("\\", "\\\\").replace('"', '\\"').replace("\n", "\\n")
 
 
 class StreamableHttpMcpServer:
@@ -482,9 +479,6 @@ class StreamableHttpMcpServer:
     async def _handle_metrics(self, writer: asyncio.StreamWriter, cors_origin: str) -> None:
         coord = self.mcp_server.coordinator
         nst = native_status()
-        ver_s = _prom_escape(__version__)
-        abi_s = _prom_escape(nst.get("abi_version") or "none")
-        prof_s = _prom_escape(self.mcp_server.tool_profile)
         try:
             playbooks_total = len(coord.playbooks.list_playbooks())
         except Exception:
@@ -503,43 +497,18 @@ class StreamableHttpMcpServer:
             heatmap_points = int(hp) if isinstance((hp := heatmap_snap.get("total_points")), (int, float, str)) else (len(hc) if isinstance((hc := heatmap_snap.get("cells")), list) else 0)
         except Exception:
             heatmap_points = 0
-        lines_out = [
-            "# HELP psycursis_info Build and ABI metadata for this Psycursis server.",
-            "# TYPE psycursis_info gauge",
-            f'psycursis_info{{version="{ver_s}",abi="{abi_s}",profile="{prof_s}"}} 1',
-            "# HELP psycursis_active_cursors Number of active cursor slots in the pool.",
-            "# TYPE psycursis_active_cursors gauge",
-            f"psycursis_active_cursors {len(coord.slots)}",
-            "# HELP psycursis_paused Whether Swarmsight pause gate is engaged (1=paused).",
-            "# TYPE psycursis_paused gauge",
-            f"psycursis_paused {1 if getattr(coord, 'paused', False) else 0}",
-            "# HELP psycursis_pending_escalations Number of pending human escalation requests.",
-            "# TYPE psycursis_pending_escalations gauge",
-            f"psycursis_pending_escalations {len(getattr(coord, '_escalations', {}))}",
-            "# HELP psycursis_sse_subscribers Active SSE /stream subscribers.",
-            "# TYPE psycursis_sse_subscribers gauge",
-            f"psycursis_sse_subscribers {coord.event_bus.subscriber_count}",
-            "# HELP psycursis_playbooks_total Saved swarm playbooks available.",
-            "# TYPE psycursis_playbooks_total gauge",
-            f"psycursis_playbooks_total {playbooks_total}",
-            "# HELP psycursis_watchers_active Active System-0 ROI visual watchers.",
-            "# TYPE psycursis_watchers_active gauge",
-            f"psycursis_watchers_active {watchers_active}",
-            "# HELP psycursis_contexts_total Registered isolated CDP browser contexts.",
-            "# TYPE psycursis_contexts_total gauge",
-            f"psycursis_contexts_total {contexts_total}",
-            "# HELP psycursis_heatmap_points Recorded cursor friction heatmap points.",
-            "# TYPE psycursis_heatmap_points gauge",
-            f"psycursis_heatmap_points {heatmap_points}",
-            "# HELP psycursis_http_requests_total Total HTTP requests handled since startup.",
-            "# TYPE psycursis_http_requests_total counter",
-            f"psycursis_http_requests_total {self._http_requests_total}",
-            "",
-        ]
+        body = format_prometheus_metrics(
+            version=__version__, abi_version=str(nst.get("abi_version") or "none"),
+            tool_profile=self.mcp_server.tool_profile, active_cursors=len(coord.slots),
+            paused=bool(getattr(coord, "paused", False)),
+            pending_escalations=len(getattr(coord, "_escalations", {})),
+            sse_subscribers=coord.event_bus.subscriber_count, playbooks_total=playbooks_total,
+            watchers_active=watchers_active, contexts_total=contexts_total,
+            heatmap_points=heatmap_points, http_requests_total=self._http_requests_total,
+        )
         await self._write_response(
             writer, 200, "OK", "text/plain; version=0.0.4; charset=utf-8",
-            "\n".join(lines_out).encode("utf-8"),
-            extra_headers={"Cache-Control": "no-store"}, cors_origin=cors_origin,
+            body, extra_headers={"Cache-Control": "no-store"}, cors_origin=cors_origin,
         )
 
     async def _handle_stream_list(self, writer: asyncio.StreamWriter, cors_origin: str) -> None:
@@ -912,6 +881,14 @@ class StreamableHttpMcpServer:
         if method == "GET" and path_only == "/control/webmcp" and not self._tool_allowed("cdp_snapshot"):
             msg = json.dumps({"error": f"Forbidden: tool 'cdp_snapshot' is not enabled in profile '{self.mcp_server.tool_profile}'"}).encode("utf-8")
             await self._write_response(writer, 403, "Forbidden", "application/json", msg, cors_origin=cors_origin)
+            return
+        platform_res = dispatch_platform_http(self.mcp_server.coordinator, method, path_only, body, tool_allowed=self._tool_allowed, query_str=query_str)
+        if platform_res is not None:
+            st_p, rsn_p, payload_p = platform_res
+            await self._write_response(
+                writer, st_p, rsn_p, "application/json", json.dumps(payload_p).encode("utf-8"),
+                extra_headers={"Cache-Control": "no-store"}, cors_origin=cors_origin,
+            )
             return
         handler = exact.get((method, path_only))
         if handler is not None:

@@ -154,7 +154,7 @@ def build_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument(
         "--tool-profile",
-        choices=["full", "core", "browser", "qa"],
+        choices=["full", "core", "browser", "qa", "cua"],
         default="full",
         help="Restrict exposed MCP tools to reduce prompt tokens (default: full).",
     )

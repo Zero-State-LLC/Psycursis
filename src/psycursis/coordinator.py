@@ -26,6 +26,7 @@ from .capabilities import detect_capabilities
 from .coord_cdp import CoordinatorCdpMixin
 from .coord_desktop import CoordinatorDesktopMixin
 from .coord_fleet import CoordinatorFleetMixin
+from .coord_platform import CoordinatorPlatformMixin
 from .coord_qa import CoordinatorQaMixin
 from .coord_swarm import CoordinatorSwarmMixin
 from .coord_vision import DEFAULT_CURSOR_COLORS, CoordinatorVisionMixin
@@ -76,6 +77,7 @@ class MultiCursorCoordinator(
     CoordinatorWindowsMixin,
     CoordinatorSwarmMixin,
     CoordinatorFleetMixin,
+    CoordinatorPlatformMixin,
     CoordinatorQaMixin,
     CoordinatorVisionMixin,
 ):

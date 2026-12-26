@@ -12,6 +12,7 @@ from .mcp_catalog import (
 
 __all__ = [
     "CHECKED_TOOLS",
+    "CUA_PROFILE_TOOLS",
     "TOOL_DEFINITIONS",
     "TOOL_PROFILES",
     "_PROMPT_DEFINITIONS",
@@ -290,6 +291,9 @@ TOOL_DEFINITIONS: list[dict[str, object]] = [
                     },
                 },
                 "observe": {"type": "boolean", "default": False},
+                "mode": {"type": "string", "enum": ["parallel", "tx"]},
+                "on_fail": {"type": "string", "enum": ["rollback", "delta_snap", "abort"]},
+                "settle": {"type": "boolean", "default": False},
                 "target": _TARGET_SCHEMA,
             },
         },
@@ -356,6 +360,8 @@ TOOL_DEFINITIONS: list[dict[str, object]] = [
                     "description": "elements, or icons for every desktop icon with its position (Windows).",
                 },
                 "since": {"type": "string"},
+                "spatial": {"type": "boolean", "default": False},
+                "vision": {"type": "string", "enum": ["full", "foveated"]},
             },
         },
     },
@@ -375,6 +381,7 @@ TOOL_DEFINITIONS: list[dict[str, object]] = [
                 "save_baseline": {"type": "string"},
                 "diff_baseline": {"type": "string"},
                 "include_webmcp": {"type": "boolean", "default": False},
+                "spatial": {"type": "boolean", "default": False},
             },
         },
     },
@@ -515,6 +522,7 @@ TOOL_DEFINITIONS: list[dict[str, object]] = [
                 "allowed_hosts": {"type": "array", "items": {"type": "string"}},
                 "step_index": {"type": "integer", "minimum": 0, "default": 0},
                 "coherence_dispersion": {"type": "boolean", "default": False},
+                "cascade_mode": {"type": "boolean", "default": False},
                 "target": _TARGET_SCHEMA,
             },
         },
@@ -692,6 +700,9 @@ TOOL_DEFINITIONS: list[dict[str, object]] = [
                 "block_destructive": {"type": "boolean"},
                 "redact_secrets": {"type": "boolean"},
                 "default_lease_ttl_s": {"type": "number"},
+                "capability_manifest": {"type": "object"},
+                "taint_enforcement": {"type": "boolean"},
+                "actor_id": {"type": "string"},
             },
         },
     },
@@ -717,8 +728,23 @@ TOOL_DEFINITIONS: list[dict[str, object]] = [
             "type": "object",
             "required": ["action"],
             "properties": {
-                "action": {"type": "string", "enum": ["start", "stop", "status", "export"]},
+                "action": {
+                    "type": "string",
+                    "enum": [
+                        "start", "stop", "status", "export",
+                        "receipts", "verify_receipts", "export_proof",
+                        "shadow_start", "shadow_event", "shadow_stop", "shadow_distill", "export_dagger",
+                    ],
+                },
                 "path": {"type": "string"},
+                "name": {"type": "string"},
+                "format": {"type": "string", "enum": ["sft", "dpo"]},
+                "app": {"type": "string"},
+                "origin": {"type": "string"},
+                "action_kind": {"type": "string"},
+                "target_fingerprint": {"type": "string"},
+                "value": {"type": "string"},
+                "expect_hint": {"type": "string"},
                 "limit": {"type": "integer", "minimum": 1, "maximum": 500},
                 "record_video": {"type": "boolean", "default": False},
                 "video_path": {"type": "string"},
@@ -738,6 +764,8 @@ TOOL_DEFINITIONS: list[dict[str, object]] = [
                 "confidence_threshold": {"type": "number"},
                 "split_lease": {"type": "boolean", "default": False},
                 "mitosis_bounds": {"type": "object"},
+                "seat_id": {"type": "string"},
+                "fork_seats": {"type": "boolean", "default": False},
                 "target": _TARGET_SCHEMA,
             },
         },
@@ -792,6 +820,9 @@ TOOL_DEFINITIONS: list[dict[str, object]] = [
                 "y": {"type": "number"},
                 "radius": {"type": "number"},
                 "active": {"type": "boolean"},
+                "human_id": {"type": "string"},
+                "room_id": {"type": "string"},
+                "display_name": {"type": "string"},
                 "target": _TARGET_SCHEMA,
             },
         },
@@ -821,6 +852,7 @@ TOOL_DEFINITIONS: list[dict[str, object]] = [
                 "utterance": {"type": "string"},
                 "x": {"type": "number"},
                 "y": {"type": "number"},
+                "cascade_mode": {"type": "boolean", "default": False},
                 "target": _TARGET_SCHEMA,
             },
         },
@@ -942,9 +974,26 @@ TOOL_DEFINITIONS: list[dict[str, object]] = [
                         "health",
                         "provision_fleet",
                         "fanout",
+                        "seat_provision",
+                        "seat_snapshot",
+                        "seat_fork",
+                        "seat_collapse",
+                        "seat_retire",
+                        "seat_list",
+                        "colleague_create",
+                        "colleague_list",
+                        "colleague_assign",
+                        "colleague_inbox",
+                        "colleague_call",
                     ],
                     "default": "status",
                 },
+                "seat_id": {"type": "string"},
+                "sibling_seat_ids": {"type": "array", "items": {"type": "string"}},
+                "role": {"type": "string"},
+                "summary": {"type": "string"},
+                "call_action": {"type": "string", "enum": ["join", "share", "leave"]},
+                "call_id": {"type": "string"},
                 "count": {"type": "integer"},
                 "isolation": {"type": "string", "enum": ["context", "process"], "default": "context"},
                 "contexts_per_browser": {"type": "integer", "default": 5},
@@ -1595,6 +1644,14 @@ _QA_TOOLS: frozenset[str] = _BROWSER_TOOLS | frozenset(
     }
 )
 
+CUA_PROFILE_TOOLS: frozenset[str] = frozenset(
+    {
+        "pool_init", "window_state", "cdp_snapshot", "cursor_batch", "cursor_click",
+        "cursor_type", "swarm_command", "portal_teleport", "fleet_manage",
+        "policy_set", "trace_control", "pool_close",
+    }
+)
+
 TOOL_PROFILES: dict[str, frozenset[str] | None] = {
     "core": _CORE_TOOLS,
     "browser": _BROWSER_TOOLS,
@@ -1608,8 +1665,10 @@ def filter_tools(
     profile: str = "full",
 ) -> list[dict[str, object]]:
     """Return tools permitted by `profile`, preserving declaration order."""
+    if profile == "cua":
+        return [tool for tool in tool_definitions if tool.get("name") in CUA_PROFILE_TOOLS]
     if profile not in TOOL_PROFILES:
-        valid = ", ".join(TOOL_PROFILES.keys())
+        valid = ", ".join((*TOOL_PROFILES.keys(), "cua"))
         raise ValueError(f"Unknown tool_profile {profile!r}; expected one of: {valid}")
     allow = TOOL_PROFILES[profile]
     if allow is None:
