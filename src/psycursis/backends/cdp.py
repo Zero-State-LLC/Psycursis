@@ -11,7 +11,6 @@ import weakref
 from collections import deque
 from collections.abc import Callable, Mapping
 from pathlib import Path
-from typing import Any
 
 from .._types import as_float, as_int
 from ..models import BackendTier, CursorSlot, DragSpec, TargetWindow
@@ -118,7 +117,7 @@ class CdpMultiPointerBackend(CdpFaultsStateMixin):
         self._pending: dict[int, asyncio.Future[dict[str, object]]] = {}
         self._next_id = 1
         self._start_lock = asyncio.Lock()
-        self._starting: asyncio.Task[Any] | None = None
+        self._starting: asyncio.Task[object] | None = None
         self._start_error: Exception | None = None  # Why the last failed start failed
         self._lost = ""  # Why the last connection ended
         self._runtime_injected = False
@@ -138,7 +137,7 @@ class CdpMultiPointerBackend(CdpFaultsStateMixin):
         self.console_errors: deque[dict[str, object]] = deque(maxlen=500)
         self.network_errors: deque[dict[str, object]] = deque(maxlen=500)
         self.dialog_events: deque[dict[str, object]] = deque(maxlen=500)
-        self._dialog_tasks: set[asyncio.Task[Any]] = set()
+        self._dialog_tasks: set[asyncio.Task[None]] = set()
         # v4.0 CDP Fetch chaos fault-injection rules
         self._fault_rules: list[dict[str, object]] = []
         self._fault_hits: int = 0
@@ -545,7 +544,7 @@ class CdpMultiPointerBackend(CdpFaultsStateMixin):
         return resp
 
     @staticmethod
-    def _extract_eval_value(resp: dict[str, object]) -> Any:
+    def _extract_eval_value(resp: dict[str, object]) -> object:
         result = resp.get("result")
         if isinstance(result, dict) and "value" in result:
             return result["value"]

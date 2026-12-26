@@ -7,7 +7,6 @@ import logging
 import os
 import tempfile
 from pathlib import Path
-from typing import Any
 
 logger = logging.getLogger(__name__)
 
@@ -58,7 +57,7 @@ def atomic_write_text(
 
 def atomic_write_json(
     path: Path | str,
-    payload: Any,
+    payload: object,
     *,
     indent: int = 2,
     mode: int | None = None,
@@ -67,7 +66,7 @@ def atomic_write_json(
     return atomic_write_text(path, json.dumps(payload, indent=indent), encoding="utf-8", mode=mode)
 
 
-def read_json_safe(path: Path | str, default: Any = None) -> Any:
+def read_json_safe(path: Path | str, default: object = None) -> object:
     """Read and parse a JSON file, returning `default` if missing or invalid."""
     target = Path(path)
     if not target.is_file():

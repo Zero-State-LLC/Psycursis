@@ -7,10 +7,14 @@ import base64
 import fnmatch
 import json
 import logging
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
 from .._types import as_int
 from .cdp_extensions import build_fetch_fulfill_params
+
+if TYPE_CHECKING:
+    from ..models import CursorSlot
+    from .cdp_extensions import NetworkMockRegistry
 
 logger = logging.getLogger(__name__)
 
@@ -19,7 +23,7 @@ class CdpFaultsStateMixin:
     """One-way leaf mixin inherited by CdpMultiPointerBackend."""
 
     if TYPE_CHECKING:
-        mock_registry: Any
+        mock_registry: NetworkMockRegistry
         _fault_rules: list[dict[str, object]]
         _fault_hits: int
         _dialog_tasks: set[asyncio.Task[None]]
@@ -36,9 +40,9 @@ class CdpFaultsStateMixin:
         async def _eval_runtime(self, js_expr: str) -> dict[str, object]: ...
 
         @staticmethod
-        def _extract_eval_value(resp: dict[str, object]) -> Any: ...
+        def _extract_eval_value(resp: dict[str, object]) -> object: ...
 
-        def send_visual_signal(self, slot: Any, signal: dict[str, object]) -> None: ...
+        def send_visual_signal(self, slot: CursorSlot | None, signal: dict[str, object]) -> None: ...
 
     async def get_all_cookies(self) -> list[dict[str, object]]:
         try:

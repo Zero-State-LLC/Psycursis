@@ -16,7 +16,6 @@ import logging
 import re
 import time
 from pathlib import Path
-from typing import Any
 
 from ._types import as_dict, as_float, as_int, as_list
 from .policy import redact_sensitive_data
@@ -28,11 +27,14 @@ _SAFE_NAME_RE = re.compile(r"^[a-zA-Z0-9_-]{1,64}$")
 _PLACEHOLDER_RE = re.compile(r"\{([a-zA-Z0-9_]+)\}")
 
 
-def _clamp01(val: Any, default: float = 0.5) -> float:
-    try:
-        num = float(val)
-    except (TypeError, ValueError):
+def _clamp01(val: object, default: float = 0.5) -> float:
+    if not isinstance(val, (int, float, str, bytes, bytearray)):
         num = default
+    else:
+        try:
+            num = float(val)
+        except (TypeError, ValueError):
+            num = default
     return round(max(0.04, min(0.96, num)), 4)
 
 
@@ -315,7 +317,7 @@ class PlaybookStore:
         return items
 
     @classmethod
-    def _substitute(cls, value: Any, params: dict[str, object]) -> Any:
+    def _substitute(cls, value: object, params: dict[str, object]) -> object:
         if isinstance(value, str):
             def _repl(match: re.Match[str]) -> str:
                 key = match.group(1)
@@ -334,7 +336,7 @@ class PlaybookStore:
     ) -> list[dict[str, object]]:
         if not params:
             return [dict(s) for s in steps]
-        return [cls._substitute(dict(s), params) for s in steps]
+        return [as_dict(cls._substitute(dict(s), params)) for s in steps]
 
 
 class FrictionHeatmap:
