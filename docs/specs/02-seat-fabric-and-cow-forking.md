@@ -16,9 +16,11 @@ Generalize browser fleets into a hypervisor-agnostic **Seat Fabric** managing he
     3. `MicroVmSeatProvider` — descriptor & CoW overlay builder for Firecracker / QEMU-KVM / macOS `lume` / Windows Sandbox.
     4. `NocaSeatProvider` — wraps `noca` CLI via injectable runner.
     5. `RemoteMeshSeatProvider` — delegates lifecycle calls through `FleetMesh`.
+    6. `BwrapOverlaySeatProvider` (`src/psycursis/seat_fabric_bwrap.py`) — rootless Bubblewrap `0.11+` (`--unshare-all`, stacked `--overlay-src`/`--overlay`) + `Xvfb` CoW desktop Seats with zero Docker daemon; includes `probe_zero_docker_host()`.
+    - Upgraded `MicroVmSeatProvider` with `"cloud-hypervisor"` and optional `use_api_socket=True` driving `FirecrackerApiClient` and `CloudHypervisorApiClient` over `AF_UNIX` HTTP (`src/psycursis/seat_fabric_microvm.py`).
   - `SeatFabric`: `provision_seat`, `snapshot_seat`, `fork_seat`, `collapse_fork(winner_seat_id, sibling_seat_ids)`, `retire_seat`, `list_seats`, `get_seat`.
 - **Blood (`pkg/psy_domain/seat_fabric.blood`, `caps: []`):**
-  - Pure `VirtualSeat`, `SeatSnapshot`, `SeatProviderKind`, `SeatFabricState`, CoW snapshot/fork/collapse state transitions, and `/guest/delta` JSON payload builder/validator.
+  - Pure `VirtualSeat`, `SeatSnapshot`, `SeatProviderKind` (incl. `BwrapOverlay`, `CloudHypervisor`), `SeatFabricState`, CoW snapshot/fork/collapse state transitions, Firecracker/Cloud Hypervisor/bwrap JSON builders, and `/guest/delta` JSON payload builder/validator.
   - Native `--guest-agent` flag in `app/psycursis/main.blood` + `/guest/delta` & `/guest/act` handlers in `pkg/psy_mcp/http_server.blood` (Bearer-auth gated).
 
 ## Additive Wiring Contract (`mcp_tool_count == 75`)

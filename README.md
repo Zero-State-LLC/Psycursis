@@ -51,6 +51,7 @@ Psycursis lets you run AI agents against websites and desktop apps **faster, saf
 - **Python 3.10 or newer** (no third-party Python packages are required).
 - **Chrome, Chromium, or Edge** if you want browser automation.
 - *(Optional)* **`cua-driver`** for controlling native desktop windows outside the browser.
+- *(Optional)* **Docker-free Seats & A/V:** Rootless `bwrap 0.11+` + `Xvfb` CoW overlay Seats (`BwrapOverlaySeatProvider`), Firecracker / Cloud Hypervisor `/dev/kvm` Unix-socket microVMs (`MicroVmSeatProvider(use_api_socket=True)`), and pure-userspace `WebRtcBrowserAvPipe` — Docker is never required.
 - *(Optional)* **Rust (`cargo`)** to compile the zero-crate native vision & physics speedup library.
 
 #### Option 1 — Run Immediately (No Clone Needed)

@@ -12,6 +12,8 @@ Promote ephemeral cursors into durable **Colleagues** owning a dedicated **Seat*
   - `AvPipeAdapter` (`Protocol`) with ≥2 adapters:
     1. `InMemoryAvPipe` — deterministic test adapter tracking joined calls, shared frames, and transcripts.
     2. `HostAvPipe` — honest OS device probe (`v4l2loopback`/PipeWire on Linux, CoreMediaIO/CoreAudio on macOS, DirectShow/WASAPI on Windows); returns `av_pipe_unavailable` cleanly when virtual devices are absent.
+    3. `WebRtcBrowserAvPipe` (`src/psycursis/colleague_av.py`) — pure-userspace synthetic `canvas.captureStream()` + WebAudio `MediaStreamDestination` pipe + Chromium fake media flags (no `v4l2loopback`, no Docker).
+    4. `PipeWireUserspaceAvPipe` (`src/psycursis/colleague_av.py`) — userspace Linux PipeWire probe + GStreamer sink command builder (honest `pipewire_unavailable` when absent).
   - `ColleagueRegistry(store_path=None, av_pipe=None)`:
     - `create_colleague`, `get_colleague`, `list_colleagues`, `assign_task`, `post_inbox_item`, `resolve_inbox_item`
     - `join_call(colleague_id, call_id)`, `share_seat_frame(colleague_id, frame_meta)`, `leave_call(colleague_id)`
