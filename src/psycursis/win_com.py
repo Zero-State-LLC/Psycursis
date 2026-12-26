@@ -32,7 +32,7 @@ _executor_lock = threading.Lock()
 _uia_start = threading.Lock()
 _uia_ready: list[bool] = []
 _libs: dict[str, object] = {}
-_protos: dict[tuple[Any, ...], Any] = {}
+_protos: dict[tuple[object, ...], Any] = {}
 
 
 class POINT(ctypes.Structure):
@@ -115,23 +115,23 @@ def com_executor(lane: int = 0) -> ThreadPoolExecutor:
         return _executors[lane]
 
 
-def submit_com(fn: Callable[..., T], *args: Any, lane: int = 0) -> Future[T]:
+def submit_com(fn: Callable[..., T], *args: object, lane: int = 0) -> Future[T]:
     """Run a function on one of the COM threads. Work on the same lane is done in order."""
     if not is_windows():
         raise RuntimeError("Windows desktop control needs Psycursis to run on Windows itself")
     return com_executor(lane).submit(fn, *args)
 
 
-def run_on_com_thread(fn: Callable[..., T], *args: Any, timeout_s: float = 30.0) -> T:
+def run_on_com_thread(fn: Callable[..., T], *args: object, timeout_s: float = 30.0) -> T:
     return submit_com(fn, *args).result(timeout=timeout_s)
 
 
-def com_call(ptr: Any, index: int, argtypes: tuple[Any, ...], *args: Any, what: str = "") -> int:
+def com_call(ptr: object, index: int, argtypes: tuple[object, ...], *args: object, what: str = "") -> int:
     """Call method `index` of a COM object's vtable and raise on a failure HRESULT."""
     proto = _protos.get(argtypes)
     if proto is None:
         proto = _protos[argtypes] = _ct.WINFUNCTYPE(ctypes.c_long, _VP, *argtypes)
-    table = ctypes.cast(ptr, ctypes.POINTER(ctypes.POINTER(_VP))).contents
+    table = ctypes.cast(cast(_VP, ptr), ctypes.POINTER(ctypes.POINTER(_VP))).contents
     result = int(proto(table[index])(ptr, *args))
     if result < 0:
         raise ComError(what or f"COM method {index}", result)
@@ -150,7 +150,7 @@ class ComScope:
     def __exit__(self, *_exc: object) -> None:
         self.close()
 
-    def fetch(self, ptr: Any, index: int, argtypes: tuple[Any, ...], *args: Any, what: str = "") -> Any:
+    def fetch(self, ptr: object, index: int, argtypes: tuple[object, ...], *args: object, what: str = "") -> _VP:
         """Call a method whose last parameter returns an interface pointer."""
         out = _VP()
         com_call(ptr, index, (*argtypes, _VP), *args, ctypes.byref(out), what=what)
@@ -159,10 +159,10 @@ class ComScope:
         self._held.append(out)
         return out
 
-    def query(self, ptr: Any, iid: str) -> Any:
+    def query(self, ptr: object, iid: str) -> _VP:
         return self.fetch(ptr, 0, (_VP,), ctypes.byref(GUID.parse(iid)), what="QueryInterface")
 
-    def create(self, clsid: str, iid: str, context: int) -> Any:
+    def create(self, clsid: str, iid: str, context: int) -> _VP:
         out = _VP()
         hr = lib("ole32").CoCreateInstance(
             ctypes.byref(GUID.parse(clsid)), None, context, ctypes.byref(GUID.parse(iid)), ctypes.byref(out)
@@ -275,7 +275,7 @@ _SFGAO_FOLDER = 0x20000000
 class _IconView:
     """One open shell view, valid only inside the ComScope that opened it."""
 
-    def __init__(self, scope: ComScope, dispatch: Any) -> None:
+    def __init__(self, scope: ComScope, dispatch: object) -> None:
         provider = scope.query(dispatch, _IID_SERVICE_PROVIDER)
         browser = scope.fetch(
             provider, 3, (_VP, _VP),
@@ -306,12 +306,12 @@ class _IconView:
         com_call(self.view, 7, (_UINT, _VP), _SVGIO_ALLVIEW, ctypes.byref(n), what="ItemCount")
         return n.value
 
-    def item(self, index: int) -> Any:
+    def item(self, index: int) -> _VP:
         pidl = _VP()
         com_call(self.view, 6, (_INT, _VP), index, ctypes.byref(pidl), what="Item")
         return pidl
 
-    def name(self, pidl: Any, flags: int = 0) -> str:
+    def name(self, pidl: _VP, flags: int = 0) -> str:
         ret = STRRET()
         com_call(self.folder, 11, (_VP, _UINT, _VP), pidl, flags, ctypes.byref(ret), what="GetDisplayNameOf")
         buf = ctypes.create_unicode_buffer(32768)
@@ -320,12 +320,12 @@ class _IconView:
         to_buf(ctypes.byref(ret), pidl, buf, len(buf))
         return buf.value
 
-    def position(self, pidl: Any) -> tuple[int, int]:
+    def position(self, pidl: _VP) -> tuple[int, int]:
         pt = POINT()
         com_call(self.view, 11, (_VP, _VP), pidl, ctypes.byref(pt), what="GetItemPosition")
         return pt.x, pt.y
 
-    def attributes(self, pidl: Any) -> int:
+    def attributes(self, pidl: _VP) -> int:
         attrs = _UINT(_SFGAO_FILESYSTEM | _SFGAO_FOLDER)
         com_call(self.folder, 9, (_UINT, _VP, _VP), 1, ctypes.byref(pidl), ctypes.byref(attrs))
         return attrs.value
@@ -340,7 +340,7 @@ class _IconView:
         com_call(self.view, 25, (_VP,), ctypes.byref(flags), what="GetCurrentFolderFlags")
         return flags.value
 
-    def place(self, pidl: Any, x: int, y: int) -> None:
+    def place(self, pidl: _VP, x: int, y: int) -> None:
         pt = POINT(x, y)
         com_call(
             self.view, 16, (_UINT, _VP, _VP, ctypes.c_uint32),
@@ -460,7 +460,7 @@ def place_icons(goal: dict[str, tuple[int, int]]) -> int:
 
 
 def _put_icons(view: _IconView, goal: dict[str, tuple[int, int]]) -> int:
-    icons: dict[str, object] = {}
+    icons: dict[str, _VP] = {}
     size = RECT()
     lib("user32").GetClientRect(_VP(view.hwnd), ctypes.byref(size))
     if view.flags() & _FWF_AUTOARRANGE:
@@ -517,7 +517,7 @@ CONTROL_TYPES = {
 }
 
 # (name, pattern id, interface, method index, extra argument types, extra arguments)
-_CLICK_PATTERNS: tuple[tuple[str, int, str, int, tuple[Any, ...], tuple[Any, ...]], ...] = (
+_CLICK_PATTERNS: tuple[tuple[str, int, str, int, tuple[object, ...], tuple[object, ...]], ...] = (
     ("invoke", 10000, "FB377FBE-8EA6-46D5-9C73-6499642D3059", 3, (), ()),
     ("toggle", 10015, "94CF8058-9B8D-4AB9-8BFD-4CD0A33C8C70", 3, (), ()),
     ("select", 10010, "A8EFA66A-0FDA-421A-9194-38021F3578EA", 3, (), ()),
@@ -573,18 +573,18 @@ class UiTree:
             self._pointers.append(element)
 
     @staticmethod
-    def _cached_int(element: Any, index: int) -> int:
+    def _cached_int(element: object, index: int) -> int:
         out = _INT()
         com_call(element, index, (_VP,), ctypes.byref(out))
         return out.value
 
     @staticmethod
-    def _cached_text(element: Any, index: int) -> str:
+    def _cached_text(element: object, index: int) -> str:
         out = _VP()
         com_call(element, index, (_VP,), ctypes.byref(out))
         return take_bstr(out.value)
 
-    def _describe(self, element: Any) -> dict[str, object] | None:
+    def _describe(self, element: object) -> dict[str, object] | None:
         rect = RECT()
         com_call(element, 75, (_VP,), ctypes.byref(rect), what="CachedBoundingRectangle")
         width, height = rect.right - rect.left, rect.bottom - rect.top
@@ -621,7 +621,7 @@ class UiTree:
         return info
 
     @staticmethod
-    def _cached_state(element: Any, prop: int) -> int | None:
+    def _cached_state(element: object, prop: int) -> int | None:
         """A tick or selection state, or None when the control has no such state."""
         var = VARIANT()
         com_call(element, 13, (_INT, _INT, _VP), prop, 1, ctypes.byref(var))
@@ -630,7 +630,7 @@ class UiTree:
         return state
 
     @staticmethod
-    def _cached_value(element: Any) -> str:
+    def _cached_value(element: object) -> str:
         var = VARIANT()
         com_call(element, 12, (_INT, _VP), _PROP_VALUE, ctypes.byref(var))
         if var.vt == 8:
@@ -638,7 +638,7 @@ class UiTree:
         lib("oleaut32").VariantClear(ctypes.byref(var))
         return ""
 
-    def _pattern(self, scope: ComScope, element: Any, pattern_id: int, iid: str) -> Any | None:
+    def _pattern(self, scope: ComScope, element: object, pattern_id: int, iid: str) -> _VP | None:
         try:
             unknown = scope.fetch(element, 16, (_INT,), pattern_id, what="GetCurrentPattern")
             return scope.query(unknown, iid)

@@ -8,7 +8,6 @@ import logging
 import time
 import urllib.parse
 from collections.abc import Mapping
-from typing import Any
 
 from .._types import as_dict, as_int
 from .cdp_ws import AsyncWebSocketClient, _http_get_json, _http_request
@@ -279,7 +278,7 @@ async def list_cdp_windows(cdp_urls: list[str], timeout: float = 5.0) -> list[di
         grouped: dict[str, dict[str, object]] = {}
         for t in page_targets:
             tid = str(t["target_id"])
-            win_id: Any = tid
+            win_id: object = tid
             bounds: dict[str, object] = {}
             try:
                 wi = await get_window_for_target(base, tid, timeout=min(timeout, 2.0))

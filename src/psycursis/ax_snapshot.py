@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Protocol
 
 _INTERACTIVE_ROLES = frozenset(
     {
@@ -127,7 +127,11 @@ def format_ax_snapshot(
     }
 
 
-async def fetch_cdp_ax_tree(cdp: Any, *, max_nodes: int = 250) -> list[dict[str, object]]:
+class _AxCdpProto(Protocol):
+    async def send(self, method: str, params: dict[str, object]) -> object: ...
+
+
+async def fetch_cdp_ax_tree(cdp: _AxCdpProto, *, max_nodes: int = 250) -> list[dict[str, object]]:
     """Best-effort fetch of CDP Accessibility.getFullAXTree normalized to compact dicts."""
     try:
         resp = await cdp.send("Accessibility.getFullAXTree", {})

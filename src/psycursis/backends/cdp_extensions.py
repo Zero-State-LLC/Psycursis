@@ -11,7 +11,6 @@ import time
 import uuid
 from collections import deque
 from pathlib import Path
-from typing import Any
 
 from .._types import as_int, as_list
 from ..policy import redact_sensitive_data
@@ -61,7 +60,11 @@ class SessionVault:
                 }
                 for c in cookie_list
             ]
-            origin_map = redact_sensitive_data(origin_map)
+            origin_map = {
+                ok: ov
+                for ok, ov in redact_sensitive_data(dict(origin_map)).items()
+                if isinstance(ov, dict)
+            }
         entry: dict[str, object] = {
             "name": key,
             "url": url,
@@ -120,7 +123,7 @@ class NetworkMockRegistry:
         url_pattern: str,
         status: int = 200,
         body: str | None = None,
-        json_body: Any = None,
+        json_body: object = None,
         headers: dict[str, str] | None = None,
         rule_id: str | None = None,
     ) -> dict[str, object]:

@@ -9,7 +9,6 @@ from __future__ import annotations
 import ctypes
 import math
 import threading
-from typing import Any
 
 from ._types import as_float
 
@@ -65,7 +64,7 @@ class _PsyBootstrapCi(ctypes.Structure):
     ]
 
 
-def optional_math_ffi_specs() -> list[tuple[str, list[object], Any]]:
+def optional_math_ffi_specs() -> list[tuple[str, list[object], object]]:
     """Return optional additive C-ABI specs for Kerr, Beltrami, and Tier 1+2 coherence symbols."""
     return [
         ("psy_kerr_horizon_radius", [ctypes.c_double, ctypes.c_double], ctypes.c_double),

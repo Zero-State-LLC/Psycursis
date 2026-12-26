@@ -113,11 +113,11 @@ flowchart LR
 
 ## Governance & Ratchet Seals (`OBSERVED`)
 
-| Invariant | Target | Measured (`feat/adr-0007-sovereign-reflex`) | Enforcement |
+| Invariant | Target | Measured (`v9.3.0` + Tailscale/hygiene) | Enforcement |
 |---|---:|---:|---|
 | MCP tool count | `== 75` | `75` (`core:15`, `browser:35`, `qa:47`, `full:75`; projections: `cua:12`, `reflex:5`) | `pawl.toml` + `test_architecture_governance.py` |
 | Runtime dependencies | `0` | `0` Python deps, `0` Rust crates (`abi=800`) | `pyproject.toml`, `Cargo.toml` |
-| `ast_any_count` | `<= 181` | `145` (`0` in all 10 new ADR-0007/audit modules) | `pawl.toml` |
+| `ast_any_count` | `<= 19` | `19` (`-98.5%` from `1,254`; `0` in all ADR-0007/audit/Tailscale modules) | `pawl.toml` |
 | Unsafe DOM sinks (`/watch` + overlay JS) | `0` | `0` | `pawl.toml` + governance tests |
 | Forbidden UI labels (`Mission Control`, `Blood`) | `0` | `0` | `pawl.toml` |
 | Circular imports in `src/psycursis/` | `0` | `0` | `test_architecture_governance.py` |
@@ -129,7 +129,7 @@ flowchart LR
 - **Onboarding:** [`README.md`](../README.md) · [`AGENTS.md`](../AGENTS.md) · [`CONTRIBUTING.md`](../CONTRIBUTING.md)
 - **Domain vocabulary & standards:** [`GLOSSARY.md`](../GLOSSARY.md) · [`CODING_STANDARDS.md`](../CODING_STANDARDS.md)
 - **Detailed architecture & module LOCs:** [`docs/ARCHITECTURE.md`](./ARCHITECTURE.md) · [`docs/architecture/ARCHITECTURE_MAP.md`](./architecture/ARCHITECTURE_MAP.md)
-- **Protocols & tools:** [`docs/MCP_TOOLS.md`](./MCP_TOOLS.md) · [`docs/AG_UI_AND_PAWL.md`](./AG_UI_AND_PAWL.md) · [`docs/AGENT_HARNESS.md`](./AGENT_HARNESS.md)
+- **Protocols & tools:** [`docs/MCP_TOOLS.md`](./MCP_TOOLS.md) · [`docs/AG_UI_AND_PAWL.md`](./AG_UI_AND_PAWL.md) · [`docs/AGENT_HARNESS.md`](./AGENT_HARNESS.md) · [`docs/REMOTE_SEATS_AND_TAILSCALE.md`](./REMOTE_SEATS_AND_TAILSCALE.md)
 - **Measured performance:** [`docs/BENCHMARKS.md`](./BENCHMARKS.md)
 - **Contracts & decisions:** [`docs/adr/`](./adr/) · [`docs/specs/`](./specs/)
 - **Deferred debt & takeover records:** [`PAWL_DEBT.md`](../PAWL_DEBT.md) · [`docs/takeover/deferred.md`](./takeover/deferred.md)

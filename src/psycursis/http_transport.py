@@ -889,7 +889,7 @@ class StreamableHttpMcpServer:
                 return
             unread = content_length_val or 0
 
-            if "host" in headers and not is_host_allowed(headers.get("host"), self.host):
+            if "host" in headers and not is_host_allowed(headers.get("host"), self.host, allowed_origins=self.allowed_origins):
                 err_host = json.dumps({"error": "Forbidden host"}).encode("utf-8")
                 await self._write_response(writer, 400, "Bad Request", "application/json", err_host, cors_origin=None)
                 return

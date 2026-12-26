@@ -10,7 +10,10 @@ import json
 import os
 import re
 import urllib.request
-from typing import Any
+from typing import TYPE_CHECKING, Protocol
+
+if TYPE_CHECKING:
+    from .models import CursorSlot
 
 from ._types import as_float
 from .ax_snapshot import format_ax_snapshot
@@ -436,7 +439,14 @@ def render_annotated_png(
     return encode_rgb_png(bytes(buf), w, h)
 
 
-def push_live_annotations(cdp: Any, slot: Any, annotations: list[dict[str, object]]) -> None:
+class _AnnotatorCdpProto(Protocol):
+    _runtime_injected: bool
+    def _pointer_id(self, slot: CursorSlot) -> int: ...
+    def _enqueue_visual(self, expr: str) -> None: ...
+    def send_visual_signal(self, slot: CursorSlot | None, signal: dict[str, object]) -> None: ...
+
+
+def push_live_annotations(cdp: _AnnotatorCdpProto | None, slot: CursorSlot | None, annotations: list[dict[str, object]]) -> None:
     """Push top reasoned annotations to the live WebGL2 overlay via Visible Futures + Lens."""
     if not annotations or cdp is None or not getattr(cdp, "_runtime_injected", False):
         return

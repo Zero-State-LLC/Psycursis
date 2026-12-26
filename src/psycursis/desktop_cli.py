@@ -11,7 +11,6 @@ import base64
 import json
 import sys
 from pathlib import Path
-from typing import Any
 
 from ._types import as_dict, as_dict_list, as_float, as_list
 from .backends.base import CursorBackend
@@ -120,7 +119,7 @@ async def _run_windows(args: argparse.Namespace, coordinator: MultiCursorCoordin
     if not is_windows():
         raise RuntimeError("Working with app windows needs Psycursis to run on Windows itself")
     names: list[int | str] = [int(n) if n.isdigit() else n for n in args.names]
-    chosen: Any = "all" if names == ["all"] else names
+    chosen: str | list[int | str] = "all" if names == ["all"] else names
     if args.action == "windows":
         return await coordinator.window_state()
     if args.action == "restore":

@@ -6,7 +6,6 @@ import json
 import re
 import time
 from pathlib import Path
-from typing import Any
 
 from .conformal_observability import check_cache_applicability
 from .storage import atomic_write_json
@@ -127,7 +126,7 @@ class ActionCache:
         }
 
 
-def _coerce(value: str, type_spec: str) -> Any:
+def _coerce(value: str, type_spec: str) -> str | int | float | bool | None:
     t = str(type_spec or "string").strip().lower()
     if t in {"number", "float"}:
         m = _NUM_RE.search(value)
@@ -150,7 +149,7 @@ def _match_field_value(
     type_spec: str,
     elements: list[dict[str, object]],
     page_text: str,
-) -> tuple[Any, str | None]:
+) -> tuple[str | int | float | bool | None, str | None]:
     norm = field_name.lower().replace("_", " ").strip()
     tokens = [tok for tok in norm.split() if len(tok) >= 2]
     # 1. Exact/substring match in element labels/testids/values

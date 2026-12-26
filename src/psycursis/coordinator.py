@@ -10,7 +10,6 @@ from collections import deque
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from functools import partial
-from typing import Any
 
 from ._types import as_float, as_int, opt_dict, opt_str
 from .backends.base import CursorBackend
@@ -128,7 +127,7 @@ class MultiCursorCoordinator(
         self.context_registry: CdpContextRegistry = CdpContextRegistry()
         self.watchers: VisionWatcherManager = VisionWatcherManager()
         self.paused: bool = False
-        self._watcher_tasks: dict[str, asyncio.Task[Any]] = {}
+        self._watcher_tasks: dict[str, asyncio.Task[object]] = {}
         self._auto_isolated_contexts: list[tuple[str, str]] = []
         self._escalations: dict[str, dict[str, object]] = {}
         self.tuning: SwarmTuning = TUNING_PRESETS["balanced"]

@@ -10,7 +10,7 @@ import math
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from enum import Enum
-from typing import Any, Literal
+from typing import Literal
 
 ConformalAction = Literal["ACT", "DISAMBIGUATE", "ESCALATE"]
 EffectStatus = Literal["verified", "failed", "not_computable"]
@@ -80,7 +80,7 @@ def conformal_quantile(cal_residuals: Sequence[float], alpha: float = 0.1) -> fl
     return sorted_scores[rank - 1]
 
 
-def _extract_candidate_fields(cand: Any) -> tuple[str, float, str, bool, bool]:
+def _extract_candidate_fields(cand: object) -> tuple[str, float, str, bool, bool]:
     if isinstance(cand, Mapping):
         cid = str(cand.get("id") or cand.get("ref") or cand.get("label") or "")
         prob_raw = cand.get("probability") if "probability" in cand else cand.get("p", 0.0)

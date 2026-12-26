@@ -22,7 +22,7 @@ import logging
 import time
 import xml.etree.ElementTree as ET
 from pathlib import Path
-from typing import Any
+from typing import Protocol
 
 from ._types import as_float, as_int
 from .policy import redact_sensitive_data, redact_sensitive_text
@@ -160,8 +160,12 @@ def normalize_pawl_report(
     return safe
 
 
+class _PawlCoordProto(Protocol):
+    _last_pawl_verdict: dict[str, object]
+
+
 async def publish_pawl_verdict(
-    coord: Any,
+    coord: _PawlCoordProto,
     report: dict[str, object],
     *,
     cursor_id: str | None = None,
@@ -207,7 +211,7 @@ class PawlReportWatcher:
 
     def __init__(
         self,
-        coordinator: Any,
+        coordinator: _PawlCoordProto,
         watch_dir: Path,
         *,
         poll_interval_s: float = 0.5,
