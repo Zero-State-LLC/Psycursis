@@ -111,14 +111,11 @@ pub fn sha256_bytes_safe(data: &[u8]) -> [u8; 32] {
     let mut state = SHA256_H0;
     let bit_len = (data.len() as u64).wrapping_mul(8);
 
-    let mut chunks = data.chunks_exact(64);
-    for chunk in &mut chunks {
-        let mut block = [0u8; 64];
-        block.copy_from_slice(chunk);
-        sha256_compress(&mut state, &block);
+    let (chunks, rem) = data.as_chunks::<64>();
+    for block in chunks {
+        sha256_compress(&mut state, block);
     }
 
-    let rem = chunks.remainder();
     let mut pad_buf = [0u8; 128];
     pad_buf[..rem.len()].copy_from_slice(rem);
     pad_buf[rem.len()] = 0x80;
@@ -952,7 +949,7 @@ mod tests {
     #[test]
     fn rgb_crop_and_downscale_exact_and_box_filter() {
         // 4x4 image with four 2x2 solid quadrants
-        let mut img = vec![0u8; 4 * 4 * 3];
+        let mut img = [0u8; 4 * 4 * 3];
         for y in 0..4usize {
             for x in 0..4usize {
                 let idx = (y * 4 + x) * 3;
