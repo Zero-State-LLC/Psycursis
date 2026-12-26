@@ -462,6 +462,83 @@ def test_execute_tx_batch_if_present_extract_and_on_fail_modes() -> None:
         execute_tx_batch([], lambda _s: {"ok": True}, on_fail="invalid")
 
 
+def test_linux_at_spi_and_macos_ax_adapters() -> None:
+    import json
+
+    from psycursis.spatial_graph import LinuxAtSpiAdapter, MacOsAxAdapter, NativeAxProbe
+
+    # Unavailable paths fail closed honestly with empty window lists.
+    off_probe = NativeAxProbe(platform_name="linux", which_fn=lambda _c: None, env={})
+    at_off = LinuxAtSpiAdapter(probe=off_probe)
+    assert at_off.collect_windows() == []
+    assert at_off.last_status["available"] is False
+
+    mac_off = MacOsAxAdapter(probe=off_probe)
+    assert mac_off.collect_windows() == []
+    assert mac_off.last_status["available"] is False
+
+    # Linux AT-SPI fixture parses normalized @w:e nodes and handles non-zero exit.
+    lin_probe = NativeAxProbe(
+        platform_name="linux",
+        which_fn=lambda c: "/usr/bin/gdbus" if c == "gdbus" else None,
+        env={"DBUS_SESSION_BUS_ADDRESS": "unix:path=/run/user/1000/bus"},
+    )
+    lin_payload = json.dumps(
+        [
+            {
+                "window_id": "lin1",
+                "app": "Files",
+                "title": "Home",
+                "nodes": [
+                    {"id": "n1", "role": "button", "label": "Open", "bounds": [10, 20, 80, 30]},
+                ],
+            }
+        ]
+    )
+    at_ok = LinuxAtSpiAdapter(probe=lin_probe, runner=lambda _cmd: (0, lin_payload, ""))
+    lin_wins = at_ok.collect_windows()
+    assert len(lin_wins) == 1
+    assert lin_wins[0]["source"] == "at-spi"
+    lin_nodes = lin_wins[0]["nodes"]
+    assert isinstance(lin_nodes, list) and len(lin_nodes) == 1
+    assert lin_nodes[0].ref == "@wlin1:en1"
+
+    at_err = LinuxAtSpiAdapter(probe=lin_probe, runner=lambda _cmd: (1, "", "bus denied"))
+    assert at_err.collect_windows() == []
+    assert at_err.last_status["reason"] == "bus denied"
+
+    # macOS JXA osascript fixture parses normalized @w:e nodes and handles permission denied.
+    mac_probe = NativeAxProbe(
+        platform_name="darwin",
+        which_fn=lambda c: "/usr/bin/osascript" if c == "osascript" else None,
+        env={},
+    )
+    mac_payload = json.dumps(
+        {
+            "windows": [
+                {
+                    "window_id": "ax-0",
+                    "app": "Finder",
+                    "title": "Desktop",
+                    "elements": [
+                        {"id": "b1", "role": "button", "name": "New Folder", "bbox": [5, 6, 90, 24]},
+                    ],
+                }
+            ]
+        }
+    )
+    mac_ok = MacOsAxAdapter(probe=mac_probe, runner=lambda _cmd: (0, mac_payload, ""))
+    mac_wins = mac_ok.collect_windows()
+    assert len(mac_wins) == 1
+    assert mac_wins[0]["source"] == "osascript"
+    mac_nodes = mac_wins[0]["nodes"]
+    assert isinstance(mac_nodes, list) and mac_nodes[0].ref == "@wax-0:eb1"
+
+    mac_err = MacOsAxAdapter(probe=mac_probe, runner=lambda _cmd: (1, "", "not allowed assistive access"))
+    assert mac_err.collect_windows() == []
+    assert mac_err.last_status["available"] is False
+
+
 def test_zero_any_in_spatial_graph_modules() -> None:
     assert _ast_any_count(REPO_ROOT / "src" / "psycursis" / "spatial_graph.py") == 0
     assert _ast_any_count(REPO_ROOT / "tests" / "test_platform_spatial_graph.py") == 0

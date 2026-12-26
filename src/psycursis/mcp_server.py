@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-from typing import Any
-
 from ._types import (
     as_dict,
     as_dict_list,
@@ -59,10 +57,10 @@ class MultiCursorMcpServer:
         self.tool_profile = tool_profile
         self._tools = filter_tools(TOOL_DEFINITIONS, tool_profile)
 
-    def _ok(self, req_id: Any, result: dict[str, object]) -> dict[str, object]:
+    def _ok(self, req_id: object, result: dict[str, object]) -> dict[str, object]:
         return rpc_ok(req_id, result)
 
-    def _err(self, req_id: Any, code: int, message: str) -> dict[str, object]:
+    def _err(self, req_id: object, code: int, message: str) -> dict[str, object]:
         return rpc_err(req_id, code, message)
 
     async def _call_pool_cursor_tool(self, name: str, args: dict[str, object], target: TargetWindow | None) -> dict[str, object] | None:
@@ -683,15 +681,15 @@ class MultiCursorMcpServer:
                     if cdp is not None and cdp.is_available():
                         from .screencast import CdpScreencastSession
 
-                        sc: Any = CdpScreencastSession(cdp, fps=as_float(args.get("video_fps", 30.0)))
+                        sc = CdpScreencastSession(cdp, fps=as_float(args.get("video_fps", 30.0)))
                         await sc.start()
-                        self._active_screencast: Any = sc
+                        self._active_screencast: CdpScreencastSession | None = sc
                         self._active_video_path: str = str(args.get("video_path") or "trace_video.mp4")
                         out["recording_video"] = True
                 return out
             if action == "stop":
                 out = self.coordinator.tracer.stop()
-                sc_active: Any = getattr(self, "_active_screencast", None)
+                sc_active = getattr(self, "_active_screencast", None)
                 if sc_active is not None:
                     vpath = getattr(self, "_active_video_path", "trace_video.mp4")
                     out["video"] = await sc_active.stop(vpath, events=self.coordinator.tracer.export_events(limit=200).get("events"))

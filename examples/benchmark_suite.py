@@ -35,7 +35,7 @@ SRC_DIR = REPO_ROOT / "src"
 if str(SRC_DIR) not in sys.path:
     sys.path.insert(0, str(SRC_DIR))
 
-from psycursis import __version__, native_bridge  # noqa: E402
+from psycursis import __version__, native_bridge, native_platform_ext  # noqa: E402
 from psycursis.backends.cdp import CdpMultiPointerBackend  # noqa: E402
 from psycursis.backends.mock import MockMultiCursorBackend  # noqa: E402
 from psycursis.browser_launcher import discover_browsers, launch_browser_cdp  # noqa: E402
@@ -115,6 +115,135 @@ def _bench_smooth_trajectory(steps: int = 32, iterations: int = 50) -> dict[str,
     }
 
 
+def _time_pair(
+    name: str,
+    workload: str,
+    fn_rust: Any,
+    fn_py: Any,
+    *,
+    iterations: int = 100,
+) -> dict[str, Any]:
+    fn_py()
+    py_samples: list[float] = []
+    for _ in range(iterations):
+        t0 = time.perf_counter_ns()
+        fn_py()
+        py_samples.append((time.perf_counter_ns() - t0) / 1000.0)
+    py_sorted = sorted(py_samples)
+    py_med = statistics.median(py_sorted)
+    py_p95 = py_sorted[min(len(py_sorted) - 1, int(len(py_sorted) * 0.95))]
+
+    rust_med: float | None = None
+    rust_p95: float | None = None
+    speedup: float | None = None
+    if native_platform_ext.platform_rust_status().get("available"):
+        fn_rust()
+        r_samples: list[float] = []
+        for _ in range(iterations):
+            t0 = time.perf_counter_ns()
+            fn_rust()
+            r_samples.append((time.perf_counter_ns() - t0) / 1000.0)
+        r_sorted = sorted(r_samples)
+        rust_med = statistics.median(r_sorted)
+        rust_p95 = r_sorted[min(len(r_sorted) - 1, int(len(r_sorted) * 0.95))]
+        if rust_med > 0:
+            speedup = round(py_med / rust_med, 2)
+    return {
+        "name": name,
+        "workload": workload,
+        "iterations": iterations,
+        "rust_cdylib_median_us": round(rust_med, 2) if rust_med is not None else None,
+        "rust_cdylib_p95_us": round(rust_p95, 2) if rust_p95 is not None else None,
+        "python_fallback_median_us": round(py_med, 2),
+        "python_fallback_p95_us": round(py_p95, 2),
+        "speedup_ratio": speedup,
+    }
+
+
+def _bench_platform_ext(iterations: int = 100) -> list[dict[str, Any]]:
+    payload_64k = bytes((i * 31) & 0xFF for i in range(65536))
+    rects = [(float((i * 37) % 1200), float((i * 53) % 700), 64.0, 40.0) for i in range(32)]
+    rgb_w, rgb_h = 320, 180
+    rgb_a = bytes((i * 17) & 0xFF for i in range(rgb_w * rgb_h * 3))
+    rgb_b = bytes(((i * 17) + (3 if i % 97 == 0 else 0)) & 0xFF for i in range(rgb_w * rgb_h * 3))
+    nodes = [
+        (float((i * 41) % 1200), float((i * 29) % 700), 80.0, 32.0, i, 1)
+        for i in range(256)
+    ]
+    cursors = [
+        (float(200 + i * 18), float(240 + (i % 4) * 12), 0.0, 0.0, 0.0, 0.0, 1280.0, 720.0, 1)
+        for i in range(32)
+    ]
+    bubbles = [(260.0 + i * 90.0, 250.0, 70.0, 1) for i in range(4)]
+    events_ts = [float(i) * 0.5 for i in range(64)]
+
+    return [
+        _time_pair(
+            "sha256_bytes",
+            "64 KiB buffer",
+            lambda: native_platform_ext.sha256_bytes(payload_64k, force_python=False),
+            lambda: native_platform_ext.sha256_bytes(payload_64k, force_python=True),
+            iterations=iterations,
+        ),
+        _time_pair(
+            "foveated_plan_tiles",
+            "32 dirty rects (1280×720)",
+            lambda: native_platform_ext.foveated_plan_tiles(rects, 1280, 720, force_python=False),
+            lambda: native_platform_ext.foveated_plan_tiles(rects, 1280, 720, force_python=True),
+            iterations=iterations,
+        ),
+        _time_pair(
+            "rgb_crop_and_downscale",
+            "320×180 → 80×45 crop",
+            lambda: native_platform_ext.rgb_crop_and_downscale(rgb_a, rgb_w, rgb_h, 40, 20, 160, 90, 80, 45, force_python=False),
+            lambda: native_platform_ext.rgb_crop_and_downscale(rgb_a, rgb_w, rgb_h, 40, 20, 160, 90, 80, 45, force_python=True),
+            iterations=iterations,
+        ),
+        _time_pair(
+            "spatial_hit_test",
+            "256 nodes",
+            lambda: native_platform_ext.spatial_hit_test(nodes, 420.0, 295.0, force_python=False),
+            lambda: native_platform_ext.spatial_hit_test(nodes, 420.0, 295.0, force_python=True),
+            iterations=iterations,
+        ),
+        _time_pair(
+            "spatial_nearest",
+            "256 nodes",
+            lambda: native_platform_ext.spatial_nearest(nodes, 420.0, 295.0, force_python=False),
+            lambda: native_platform_ext.spatial_nearest(nodes, 420.0, 295.0, force_python=True),
+            iterations=iterations,
+        ),
+        _time_pair(
+            "settle_frame_eval",
+            "320×180 RGB pair",
+            lambda: native_platform_ext.settle_frame_eval(rgb_a, rgb_b, rgb_w, rgb_h, force_python=False),
+            lambda: native_platform_ext.settle_frame_eval(rgb_a, rgb_b, rgb_w, rgb_h, force_python=True),
+            iterations=max(20, iterations // 4),
+        ),
+        _time_pair(
+            "multi_bubble_deflect",
+            "32 cursors × 4 bubbles",
+            lambda: native_platform_ext.multi_bubble_deflect(cursors, bubbles, force_python=False),
+            lambda: native_platform_ext.multi_bubble_deflect(cursors, bubbles, force_python=True),
+            iterations=iterations,
+        ),
+        _time_pair(
+            "taint_rate_check",
+            "64 sliding-window events",
+            lambda: native_platform_ext.taint_rate_check(events_ts, 32.0, 60.0, 30, 10, force_python=False),
+            lambda: native_platform_ext.taint_rate_check(events_ts, 32.0, 60.0, 30, 10, force_python=True),
+            iterations=iterations,
+        ),
+        _time_pair(
+            "shadow_ssim_gate",
+            "320×180 RGB pair",
+            lambda: native_platform_ext.shadow_ssim_gate(rgb_a, rgb_b, rgb_w, rgb_h, min_change_ssim=0.985, force_python=False),
+            lambda: native_platform_ext.shadow_ssim_gate(rgb_a, rgb_b, rgb_w, rgb_h, min_change_ssim=0.985, force_python=True),
+            iterations=max(20, iterations // 4),
+        ),
+    ]
+
+
 def run_rust_benchmark(cursors: int, frames: int) -> dict[str, Any]:
     status = native_bridge.native_status()
     cli = status.get("cli_binary_path") or shutil.which("psycursis-core")
@@ -154,6 +283,7 @@ def run_rust_benchmark(cursors: int, frames: int) -> dict[str, Any]:
     metrics["native_loaded"] = bool(status.get("native_loaded"))
     metrics["backend"] = status.get("backend")
     metrics["smooth_trajectory"] = _bench_smooth_trajectory(steps=32, iterations=50)
+    metrics["platform_ext"] = _bench_platform_ext(iterations=100)
     return metrics
 
 
@@ -383,6 +513,21 @@ def render_markdown(report: dict[str, Any]) -> str:
         f"| Template locate | `320×180` ← `16×16` SAD | **{_fmt(r.get('template_locate_us'), ' µs')}** | Coarse-to-fine search |",
         f"| Min-jerk kinematics (`rust_cdylib`) | 32 steps (median of {st['iterations']}) | **{_fmt(st['rust_cdylib_median_us'], ' µs')}** | vs {_fmt(st['python_fallback_median_us'], ' µs')} Python (**{_fmt(st['speedup_ratio'], '×')}**) |",
     ]
+    pe = r.get("platform_ext") or []
+    if pe:
+        lines.extend([
+            "",
+            "#### `platform_ext.rs` 9-Kernel Native Microbenchmarks (`rust_cdylib` vs `python_fallback`)",
+            "",
+            "| Kernel | Workload | Rust Median | Rust p95 | Python Median | Speedup |",
+            "|---|---|---:|---:|---:|---:|",
+        ])
+        for row in pe:
+            lines.append(
+                f"| `{row['name']}` | {row['workload']} | **{_fmt(row['rust_cdylib_median_us'], ' µs')}** "
+                f"| {_fmt(row['rust_cdylib_p95_us'], ' µs')} | {_fmt(row['python_fallback_median_us'], ' µs')} "
+                f"| **{_fmt(row['speedup_ratio'], '×')}** |"
+            )
     b = report["browser"]
     if not b.get("skipped"):
         f8 = b["form_fill_8_inputs"]

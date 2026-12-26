@@ -13,16 +13,17 @@ from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from ._types import as_float, as_int, opt_dict, opt_str
+from ._types import as_dict_list, as_float, as_int, opt_dict, opt_str
 from .cascade import CognitiveCascade, InMemorySystem1Oracle
 from .colleague_seat import ColleagueRegistry, InMemoryAvPipe
-from .models import TargetWindow
+from .models import CursorSlot, TargetWindow
 from .native_platform_ext import RectTuple, platform_rust_status
 from .policy import redact_sensitive_text
 from .receipt_chain import ReceiptChain
 from .rooms import HumanParticipant, RoomManager
 from .seat_fabric import InMemorySeatProvider, SeatFabric, build_guest_delta_payload
 from .shadow_learn import DaggerCorrectionLog, ShadowCapture
+from .singularity import dag_to_sketch, plan_dag_waves
 from .spatial_graph import (
     SpatialGraph,
     SpatialNode,
@@ -93,6 +94,38 @@ class CoordinatorPlatformMixin:
     """Additive Wave 2 platform handlers attached to ``MultiCursorCoordinator``."""
 
     if TYPE_CHECKING:
+        slots: dict[str, CursorSlot]
+        paused: bool
+        _last_dag: dict[str, object] | None
+        blackboard: object
+        memory: object
+        event_bus: object
+
+        def _resolve_target(self, target: TargetWindow | None) -> TargetWindow | None: ...
+
+        async def _wait_if_paused(self, timeout_s: float = 15.0) -> bool: ...
+
+        async def swarm_step(
+            self,
+            goals: list[dict[str, object]],
+            confidence_threshold: float = 0.65,
+            allow_destructive: bool = False,
+            allowed_hosts: list[str] | None = None,
+            target: TargetWindow | None = None,
+            step_index: int = 0,
+            coherence_dispersion: bool = False,
+            cascade_mode: bool = False,
+        ) -> dict[str, object]: ...
+
+        def blackboard_sketch(
+            self,
+            action: str = "draw",
+            title: str | None = None,
+            nodes: list[dict[str, object]] | None = None,
+            edges: list[dict[str, object]] | None = None,
+            callouts: list[dict[str, object]] | None = None,
+        ) -> dict[str, object]: ...
+
         async def _dispatch_action(
             self, action: dict[str, object], default_target: TargetWindow | None
         ) -> dict[str, object]: ...
@@ -654,3 +687,97 @@ class CoordinatorPlatformMixin:
         base["ok"] = True
         base["receipt_count"] = len(self.receipt_chain.records)
         return base
+
+    async def swarm_plan_dag(
+        self,
+        nodes: list[dict[str, object]],
+        title: str = "Swarm DAG",
+        execute: bool = True,
+        sketch: bool = True,
+        target: TargetWindow | None = None,
+        pause_wait_s: float = 15.0,
+    ) -> dict[str, object]:
+        """Layer a task DAG into parallel topological waves, execute across cursors, and sketch it."""
+        waves = plan_dag_waves(nodes)
+        resolved = self._resolve_target(target)
+        cursor_ids = list(self.slots.keys())
+        node_results: dict[str, dict[str, object]] = {}
+        paused_stopped = False
+
+        if execute:
+            if not cursor_ids:
+                raise RuntimeError("Cursor pool is empty — call pool_init first")
+            for wi, wave in enumerate(waves):
+                if self.paused:
+                    resumed = await self._wait_if_paused(timeout_s=float(pause_wait_s))
+                    if not resumed:
+                        paused_stopped = True
+                        break
+
+                async def _run_node(
+                    idx: int,
+                    node: dict[str, object],
+                    _wi: int = wi,
+                ) -> tuple[str, dict[str, object]]:
+                    nid = str(node["id"])
+                    cid = str(node.get("cursor_id") or cursor_ids[idx % len(cursor_ids)])
+                    t0 = time.monotonic()
+                    try:
+                        if isinstance((raw_act := node.get("action")), dict):
+                            act = {**raw_act, "cursor_id": cid}
+                            out = await self._dispatch_action(act, resolved)
+                        else:
+                            step = await self.swarm_step(
+                                goals=[{"cursor_id": cid, "goal": str(node.get("goal") or node.get("label") or nid)}],
+                                target=resolved,
+                                step_index=_wi,
+                            )
+                            out = as_dict_list(step["results"])[0]
+                        dt = round((time.monotonic() - t0) * 1000.0, 2)
+                        bb_pub = getattr(self.blackboard, "publish", None)
+                        if callable(bb_pub):
+                            bb_pub(f"dag:{nid}", out.get("status", "ok"), publisher=cid)
+                        mem_rec = getattr(self.memory, "record", None)
+                        if callable(mem_rec):
+                            mem_rec("dag", nid, success=True, latency_ms=dt, note=title)
+                        return nid, {"ok": True, "cursor_id": cid, "wave": _wi + 1, "elapsed_ms": dt, "output": out}
+                    except Exception as exc:
+                        dt = round((time.monotonic() - t0) * 1000.0, 2)
+                        mem_rec = getattr(self.memory, "record", None)
+                        if callable(mem_rec):
+                            mem_rec("dag", nid, success=False, latency_ms=dt, note=str(exc))
+                        return nid, {"ok": False, "cursor_id": cid, "wave": _wi + 1, "elapsed_ms": dt, "error": str(exc)}
+
+                wave_out = await asyncio.gather(*(_run_node(i, n) for i, n in enumerate(wave)))
+                for nid, nres in wave_out:
+                    node_results[nid] = nres
+
+        sketch_snap: dict[str, object] | None = None
+        if sketch:
+            sk = dag_to_sketch(title, waves, node_results)
+            sketch_snap = self.blackboard_sketch(
+                action="draw",
+                title=str(sk["title"]),
+                nodes=as_dict_list(sk["nodes"]),
+                edges=as_dict_list(sk["edges"]),
+                callouts=as_dict_list(sk["callouts"]),
+            )
+
+        summary: dict[str, object] = {
+            "title": title,
+            "node_count": sum(len(w) for w in waves),
+            "wave_count": len(waves),
+            "executed": bool(execute),
+            "paused_stopped": paused_stopped,
+            "waves": [[n["id"] for n in w] for w in waves],
+            "results": node_results,
+            "sketch": sketch_snap,
+        }
+        self._last_dag = summary
+        ev_pub = getattr(self.event_bus, "publish", None)
+        if callable(ev_pub):
+            ev_pub(
+                "swarm_dag",
+                {"title": title, "wave_count": len(waves), "node_count": summary["node_count"]},
+            )
+        return summary

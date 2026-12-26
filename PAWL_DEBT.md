@@ -105,3 +105,9 @@ file. A human reviews every entry marked LOOSENED.
 
 - Reason: Add 6 nematic settling tests
 - tightened python-unit: collected 611 -> 617
+
+## 2026-12-26 06:21 PST: update (tightened)
+
+- Reason: 2027 CLI/AX parity, live /watch E2E, benchmarks, and Any paydown
+- tightened python-unit: collected 617 -> 619
+- tightened ast_any_count: 180 -> 145

@@ -10,7 +10,7 @@ import logging
 import urllib.parse
 import uuid
 from collections import OrderedDict
-from typing import Any
+from collections.abc import Awaitable
 
 from . import __version__
 from .ag_ui import (
@@ -78,7 +78,7 @@ class StreamableHttpMcpServer:
         self.bound_port: int | None = None
         self._sse_stop = asyncio.Event()
         self._sse_writers: set[asyncio.StreamWriter] = set()
-        self._live: dict[Any, LiveFrames] = {}  # By CDP backend, so by page.
+        self._live: dict[object, LiveFrames] = {}  # By CDP backend, so by page.
         self._sessions: OrderedDict[str, None] = OrderedDict()
         self._session_protocols: dict[str, str] = {}
         self._http_requests_total: int = 0
@@ -533,7 +533,7 @@ class StreamableHttpMcpServer:
         payload = json.dumps({"ok": True, "version": __version__, "count": len(cursors), "cursors": cursors}).encode("utf-8")
         await self._write_response(writer, 200, "OK", "application/json", payload, cors_origin=cors_origin)
 
-    async def _evict_live(self, cdp: Any) -> None:
+    async def _evict_live(self, cdp: object) -> None:
         live = self._live.pop(cdp, None)
         if live is not None:
             await live.close()
@@ -602,7 +602,7 @@ class StreamableHttpMcpServer:
         )
 
     async def _handle_control_json(
-        self, writer: asyncio.StreamWriter, coro: Any, cors_origin: str
+        self, writer: asyncio.StreamWriter, coro: Awaitable[object], cors_origin: str
     ) -> None:
         res = await coro
         await self._write_response(
@@ -630,7 +630,7 @@ class StreamableHttpMcpServer:
             await self._write_response(writer, 403, "Forbidden", "application/json", msg, cors_origin=cors_origin)
             return
         if sub == "pause":
-            res: Any = coord.set_paused(True)
+            res: object = coord.set_paused(True)
         elif sub == "resume":
             res = coord.set_paused(False)
         elif sub == "approve-esc":
@@ -734,7 +734,7 @@ class StreamableHttpMcpServer:
         if await self._reject_bad_protocol(writer, req_proto, cors_origin):
             return
         try:
-            msg_raw: Any = json.loads(body.decode("utf-8"))
+            msg_raw: object = json.loads(body.decode("utf-8"))
         except (UnicodeDecodeError, json.JSONDecodeError) as exc:
             err = json.dumps(
                 {"jsonrpc": "2.0", "id": None, "error": {"code": -32700, "message": f"Parse error: {exc}"}}

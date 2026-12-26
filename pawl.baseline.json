@@ -24,7 +24,7 @@
     "python-unit": {
       "failures": 0,
       "failing_ids": [],
-      "collected": 617,
+      "collected": 619,
       "identity": "ids",
       "confirmed_orders": 2,
       "collected_ids": [
@@ -385,6 +385,7 @@
         "tests/test_platform_colleagues.py::test_colleague_av_call_lifecycle_in_memory",
         "tests/test_platform_colleagues.py::test_colleague_registry_persistence_redaction_and_lifecycle",
         "tests/test_platform_colleagues.py::test_host_av_pipe_honest_unavailable_probe",
+        "tests/test_platform_integration.py::test_cli_guest_agent_flag_and_bearer_auth",
         "tests/test_platform_integration.py::test_cua_profile_and_exact_75_tool_count",
         "tests/test_platform_integration.py::test_http_keyerror_404_guest_taint_and_core_profile_403",
         "tests/test_platform_integration.py::test_http_rooms_control_and_guest_endpoints_bearer_only",
@@ -428,6 +429,7 @@
         "tests/test_platform_shadow_learn.py::test_shadow_module_has_zero_any",
         "tests/test_platform_spatial_graph.py::test_build_foveated_observation_sparse_merge_png_and_ratio",
         "tests/test_platform_spatial_graph.py::test_execute_tx_batch_if_present_extract_and_on_fail_modes",
+        "tests/test_platform_spatial_graph.py::test_linux_at_spi_and_macos_ax_adapters",
         "tests/test_platform_spatial_graph.py::test_native_ax_probe_honest_reporting",
         "tests/test_platform_spatial_graph.py::test_spatial_graph_cross_surface_refs_diff_find_and_rust_queries",
         "tests/test_platform_spatial_graph.py::test_spatial_ref_and_node_to_dict",
@@ -707,7 +709,7 @@
   },
   "metrics": {
     "ast_any_count": {
-      "value": 180.0,
+      "value": 145.0,
       "direction": "down"
     },
     "mcp_tool_count": {
