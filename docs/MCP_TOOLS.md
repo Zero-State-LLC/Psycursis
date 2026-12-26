@@ -1,6 +1,6 @@
-# MCP Tools, Resources & Prompts Reference (v9.0.0)
+# MCP Tools, Resources & Prompts Reference (v9.2.4)
 
-Psycursis exposes **75 tools**, **14 live MCP resources**, and **5 workflow prompts** over both newline-delimited JSON-RPC 2.0 (`stdio`) and Streamable HTTP/SSE (`--transport http`). All tool arguments are validated against `TOOL_DEFINITIONS` schemas before execution, and every tool carries MCP `annotations` (`readOnlyHint`, `destructiveHint`, `idempotentHint`, `openWorldHint`). Use `--tool-profile core|browser|qa|full` (**15 / 35 / 47 / 75** tools) to trim prompt tokens.
+Psycursis exposes **75 tools**, **14 live MCP resources**, and **5 workflow prompts** over both newline-delimited JSON-RPC 2.0 (`stdio`) and Streamable HTTP/SSE (`--transport http`). All tool arguments are validated against `TOOL_DEFINITIONS` schemas before execution, and every tool carries MCP `annotations` (`readOnlyHint`, `destructiveHint`, `idempotentHint`, `openWorldHint`). Use `--tool-profile core|browser|qa|full` (**15 / 35 / 47 / 75** tools) or the lean additive projections `cua` (**12**) and `reflex` (**5**) to trim prompt tokens.
 
 ## Which Tool Should I Pick? (Plain English)
 
@@ -327,5 +327,16 @@ All four `v9.2.0` math kernels are wired opt-in through existing MCP tool parame
   - `GET /control/receipts` (`?verify=1` runs real chain verification)
   - `GET/POST /control/colleagues`, `GET/POST /control/seats`
   - `GET /guest/delta`, `POST /guest/act` (enforces `TaintFirewall.evaluate`)
+
+## ADR-0007 Sovereign Visual Reflex Additions (`feat/adr-0007-sovereign-reflex`, Still 75 Tools)
+
+- **Lean `--tool-profile reflex` (5 tools):** `REFLEX_PROFILE_TOOLS` exposed via `filter_tools(tools, "reflex")` (`window_state`, `cursor_batch`, `swarm_command`, `policy_set`, `trace_control`). `TOOL_PROFILES` remains at its 4 pinned keys (`core`/`browser`/`qa`/`full`).
+- **Additive optional parameters:**
+  - `cursor_batch`: `reflex_steps`, `guard` (`"region" | "whole" | "none"`), `ignore_rects`, `auto_mask_noise`, `path_style` (`"min_jerk" | "beltrami" | "linear"`), `hz_override`, `cartridge` (`{kind, source_or_digest, fuel}`).
+  - `window_state`: `issue_frame_token`, `include_noise_mask`, `surface_backend`.
+  - `swarm_command`: `grounder` (`"auto" | "llamacpp" | "onnx_gui_actor" | "jev"`), `execution_mode` (`"fast" | "governed"`), `distill_reflex`.
+  - `reflex_manage`: `action` extended with `cartridge_register`, `cartridge_list`, `cartridge_stats`, `conformance_run`.
+  - `policy_set`: `execution_mode` (`"fast" | "governed"`), `conformal_alpha`.
+- **CLI DX:** `--mode fast|governed`, `--grounder auto|llamacpp|onnx_gui_actor|jev`, and `psycursis do run|eval|goal|conformance` (data-only `{{var}}` interpolation). See [`docs/ATLAS.md`](./ATLAS.md).
 
 See [AGENT_HARNESS.md](./AGENT_HARNESS.md) for Hermes, OpenClaw, Codex CLI, Claude, Cursor, Antigravity, Windsurf, and Streamable HTTP (`Mcp-Session-Id` + `DELETE /mcp`) setup.

@@ -15,6 +15,7 @@ Use Psycursis to control **1–64 labeled virtual cursors (`AI-01`..`AI-64`)** a
 - `browser` (35 tools): `core` + multi-tab & multi-window CDP (`cdp_windows`), isolated contexts, session vault, uploads/downloads, wire mocks, self-healing locators.
 - `qa` (47 tools): `browser` + race tests, chaos swarm, layout/WCAG A11y/`cdp_perf_audit`, HTTP fault proxy, checkpoints, hotfix preview, matrix diffs, traces, playbook compiler, SSIM/dHash diff.
 - `full` (75 tools): Default. Adds wormhole relay (`portal_teleport`), multi-machine fleets (`fleet_manage`), Jev System-1 loops, Cognitive Whiteboard, DAG planner, swarm memory, Rust Boids/vision & ROI watchers, overlay renderer. All 75 tools emit MCP `annotations`.
+- Lean projections (same 75 tools, 4 pinned `TOOL_PROFILES` keys unchanged): `cua` (`12` tools, `CUA_PROFILE_TOOLS`) and `reflex` (`5` tools, `REFLEX_PROFILE_TOOLS`: `window_state`, `cursor_batch`, `swarm_command`, `policy_set`, `trace_control`).
 
 ## Standard Parallel Workflow
 
@@ -38,7 +39,7 @@ Use Psycursis to control **1–64 labeled virtual cursors (`AI-01`..`AI-64`)** a
 - **Sort a desktop (Windows):** `cursor_batch` with `action="desktop_sort"`, `arguments={"mode": "plan"}`. Use `assign` (`{name: folder}`) to group by meaning, not just file type. Show the person the plan and wait for their yes, then `{"mode": "apply", "plan_id": ...}`; `{"mode": "undo"}` reverses it.
 - **Several Windows apps at once:** `cursor_batch` with `action="desktop_windows"`. `{"mode": "run", "lanes": [{"window": "Shop", "steps": [{"read": "Total", "as": "total"}]}, {"window": "Ledger", "steps": [{"write": "{{total}}", "into": "Amount"}, {"press": "Save"}]}]}` works them in parallel, one cursor each (`pool_init` first). Also `wall` (one picture of many windows), `read`, `watch`, `arrange`, `restore`. Restore a layout you changed.
 - **Use Windows apps:** `window_state` (no target lists windows) → `cursor_click`/`cursor_type` with `element_token` → `window_state(since=...)`. On `background_unavailable`, tell the person; do not retry blindly.
-- **HITL `/watch` & CLI Daemon:** `psycursis do <serve|status|snap|click|fill|annotate|extract|diff|webmcp|act|stop>` and `GET /watch` (`Viewport`, `2D Map`, `3D Strata`).
+- **HITL `/watch` & CLI Daemon:** `psycursis do <serve|status|snap|click|fill|annotate|extract|diff|webmcp|act|run|eval|goal|conformance|stop>`, `--mode fast|governed`, `--grounder auto|llamacpp|onnx_gui_actor|jev`, and `GET /watch` (`Viewport`, `2D Map`, `3D Strata`, Reflex Observatory gated by `Aperture 0..3`).
 
 ## Safety Rules
 
@@ -50,6 +51,7 @@ Use Psycursis to control **1–64 labeled virtual cursors (`AI-01`..`AI-64`)** a
 ## Context Pointers
 
 - Full 75-tool reference: `docs/MCP_TOOLS.md`
+- Architecture & parity atlas: `docs/ATLAS.md`
 - Client configs & HTTP lifecycle: `docs/AGENT_HARNESS.md`
 - NOCA Lite + Hermes VM: `docs/NOCA_HERMES.md`
 - Architecture & OS tiers: `docs/ARCHITECTURE.md`

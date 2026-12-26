@@ -5,7 +5,7 @@ Concise rules and pointers for AI agents contributing to or operating **Zero-Sta
 ## Hard Invariants
 
 - **Zero required runtime dependencies:** Python `3.10+` stdlib only in `src/psycursis/`, zero external crates in `rust/psycursis-core/` and `rust/psycursis-overlay/` (`abi=800`).
-- **Rust-first execution:** Route compute, vision, cropping/downscaling, SHA-256 hashing, spatial hit-testing, frame stability evaluation, multi-bubble physics deflection, and rate/fanout anomaly checks through zero-crate Rust (`rust/psycursis-core/`, `abi=800`) via `native_bridge.py`, `native_math_ext.py`, and `native_platform_ext.py` with exact-parity pure-Python fallback only when the cdylib is absent.
+- **Rust-first execution:** Route compute, vision, cropping/downscaling, SHA-256 hashing, spatial hit-testing, frame stability evaluation, multi-bubble physics deflection, rate/fanout anomaly checks, perceptual dHash/loop-ring/optical-noise/ROI-verify/adaptive-path kernels, and WASM MVP cartridge execution through zero-crate Rust (`rust/psycursis-core/`, `abi=800`) via `native_bridge.py`, `native_math_ext.py`, `native_platform_ext.py`, and `native_reflex_ext.py` with exact-parity pure-Python fallback only when the cdylib is absent.
 - **Zero `Any` in new Python modules:** Keep `ast_any_count` at or below the Pawl ratchet baseline (`181`) using `src/psycursis/_types.py`, `dict[str, object]`, `Mapping`, `Sequence`, `Protocol`, and `TypedDict`.
 - **Exact MCP surface:** Keep `len(TOOL_DEFINITIONS) == 75` (`core: 15`, `browser: 35`, `qa: 47`, `full: 75`). Add new capabilities via optional parameters or acyclic leaf modules, preserving existing tool names and return shapes.
 - **Zero unsafe DOM sinks & URL token leaks:** Keep `innerHTML` hits at `0` in `src/psycursis/overlay/*.js` and `src/psycursis/watch_ui.py` (along with `outerHTML`, `insertAdjacentHTML`, `document.write`, `eval`, `new Function`, and external CDNs). Pass auth tokens via `Authorization: Bearer` headers, never query strings.
@@ -40,6 +40,7 @@ When you add new tests, run `pawl update` in the same change so the tighter base
 Read only what your current branch of work needs:
 
 - **Domain vocabulary (read when naming or reviewing concepts):** [`GLOSSARY.md`](./GLOSSARY.md)
+- **Architecture & parity atlas (read for topology and cross-repo map):** [`docs/ATLAS.md`](./docs/ATLAS.md)
 - **Engineering standards & tight feedback loop:** [`CODING_STANDARDS.md`](./CODING_STANDARDS.md)
 - **Architectural decisions (2027 platform ADRs):** [`docs/adr/`](./docs/adr/)
 - **Feature specifications (seam & acceptance contracts):** [`docs/specs/`](./docs/specs/)

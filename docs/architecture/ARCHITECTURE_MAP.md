@@ -1,6 +1,6 @@
 # Psycursis Architecture Map
 
-Updated by the entropy-reduction refactor on branch `refactor/entropy-reduction` (from `main` @ `c6dfee5`).
+Updated through `ADR-0007` / Spec 07 on branch `feat/adr-0007-sovereign-reflex`. See also [`docs/ATLAS.md`](../ATLAS.md) for the topology diagram and cross-repo parity matrix.
 
 ## Module Ownership & Dependency DAG (0 Circular Imports)
 
@@ -50,7 +50,7 @@ Updated by the entropy-reduction refactor on branch `refactor/entropy-reduction`
 | **Browser-Beast (v8.4)** | `src/psycursis/auth_profiles.py` | 176 | Pure-stdlib `PBKDF2-HMAC-SHA256` + CTR + HMAC encrypted `AuthProfileStore` (redacted summaries). |
 | **Moat Widener (v8.6.0)** | `src/psycursis/webmcp.py` | 999 | W3C WebMCP bridge (`WEBMCP_BOOTSTRAP_JS`, discovery, invocation, in-page & normalized destructive policy gating, secret redaction). |
 | **Moat Widener (v8.6.0)** | `src/psycursis/smart_act.py` | 743 | Deterministic intent parser, DOM/WebMCP/`ActionCache` scorer, drift auto-heal, Visible Futures, and clean Rust SSIM visual critic. |
-| **Moat Widener (v8.6–v9.0)** | `src/psycursis/watch_ui.py` | 3,257 | Zero-`innerHTML`, zero-CDN Dual-Polarity 2035 Swarmsight (`/watch`) HTML/JS (`Day`/`Night`/`Auto`, `Aperture 0–3` × `Finish`, `#pr-cell` coherence alert, coupled cursor probe, `EXACT`/`MODEL`/`OPEN` pills, `LiveFrames` `?after=`/`X-Frame` + `"No live picture"` tab-loss recovery). |
+| **Moat Widener (v8.6–v9.2.4)** | `src/psycursis/watch_ui.py` (+ `watch_styles.py`, `watch_script.py`) | 342 | Modular zero-unsafe-sink Dual-Polarity Swarmsight (`/watch`) + `Aperture 0–3` Reflex Observatory (`watch_styles.py`: `1,173+` LOC, `watch_script.py`: `2,120+` LOC). |
 | **v9.0.0 Parity** | `src/psycursis/parcel_sightlines.py` | 524 | Pure leaf module: `ViewLayerConfig`, single-release `ParcelSeal`, `MitosisShard`, exhaustive `TrueingFailure` → `OverlayDirective`, `classify_evidence_tier`, seeded Sightlines scoring. |
 | **v9.0.0 Parity** | `src/psycursis/conformal_observability.py` | 290+ | Pure leaf module: split-conformal Sightlines, Loghub-3.0 `ActionReceipt` (`not_computable`), RAMP `check_cache_applicability`, AnchorOpt `should_intervene`, 3-way `TransferFailureKind`, 4-mode `InterferenceMode`, neutral-tap ripple. |
 | **v9.0.0 Parity** | `src/psycursis/native_math_ext.py` | 881 | Optional additive C-ABI bindings (`hasattr`-probed, ABI `800`) + pure-Python fallbacks for Kerr, Beltrami, `ReachabilityCone`, Coherence Ascent/PR, nematic dispersion, paired bootstrap CI, and Nyström `diag=0`. |
@@ -78,8 +78,16 @@ Updated by the entropy-reduction refactor on branch `refactor/entropy-reduction`
 | **2027 Platform** | `src/psycursis/rooms.py` | — | Multiplayer `RoomManager`, Rust multi-human `Yield Field` deflection, 5s takeover, `K-of-N` multi-sig. |
 | **2027 Platform** | `src/psycursis/coord_platform.py` | — | `CoordinatorPlatformMixin` wiring all 2027 actions (`coordinator.py` `1,183/1,200` LOC). |
 | **2027 Platform** | `src/psycursis/http_rooms.py` | — | Bearer-only `tool_profile`-gated `/rooms/*`, `/control/{receipts,colleagues,seats}`, `/guest/{delta,act}` (`http_transport.py` `974/1,000` LOC). |
+| **ADR-0007 Reflex** | `src/psycursis/native_reflex_ext.py` | — | 0-`Any` self-binding `ctypes` bridge for `reflex_ext.rs` (5 kernels) & `wasm_vm.rs` (2 exports) + exact Python fallbacks. |
+| **ADR-0007 Reflex** | `src/psycursis/reflex_core.py` | — | 0-`Any` `FrameToken`, `FreshnessProof`, `InputGuard.Region`, `PerceptualLoopRing`, `OpticalFlowNoiseMasker`, `ConformalSettleOracle`, `AdaptivePathEvent`, EBNF parser. |
+| **ADR-0007 Reflex** | `src/psycursis/visual_grounder.py` | — | 0-`Any` lazy `VisualGrounder` (`InMemory`, `LlamaCppGrammar`, `OnnxGuiActor`, `JevTriage`), conformal dual-axis gate, 3-stage `expect` ladder, DAG + Relay burst executor. |
+| **ADR-0007 Reflex** | `src/psycursis/reflex_vm.py` | — | 0-`Any` hermetic `StarlarkVm` + `WasmCartridgeVm` wrapper with lazy RGBA frame cache & `TAINT_UNTRUSTED_VISUAL` enforcement. |
+| **ADR-0007 Reflex** | `src/psycursis/coord_reflex.py` | — | 0-`Any` `CoordinatorReflexMixin` (`coordinator.py` `1,186/1,200` LOC). |
+| **ADR-0007 Reflex** | `src/psycursis/cli_reflex.py` | — | 0-`Any` `psycursis do run|eval|goal|conformance` dispatcher (`cli.py` `796/800` LOC). |
+| **ADR-0007 Reflex** | `src/psycursis/backends/universal_surface.py` | — | 0-`Any` `WaylandPortalPipeWireAdapter`, `BwrapHeadlessWaylandSeatAdapter`, `WindowsWgcUiaAdapter`, `MacOsScreenCaptureKitAdapter`, `DesktopReplayAdapter`, and CDP/MPX/uinput wrappers. |
+| **ADR-0007 Bench** | `examples/reflex_benchmark.py` | — | 0-`Any` reproducible 7-metric Spec 07 benchmark suite (JSON / `--markdown`). |
 | **Harness & CLI** | `src/psycursis/harness.py` | 311 | `build_stdio_server_entry`, `render_client_config` (9 clients incl. `hermes-noca`), `detect_installed_harnesses`, `run_doctor` (imports `TOOL_PROFILES`/`filter_tools` one-way from `mcp_server`). |
-| **Harness & CLI** | `src/psycursis/cli.py` | 695 | `psycursis` CLI entrypoint (`--auto-connect`, `--serve-decks`, `--engine`, `do` subcommand, decomposed startup/cleanup helpers, delegates `build_mcp_config` to `harness.build_stdio_server_entry`). |
+| **Harness & CLI** | `src/psycursis/cli.py` | 796 | `psycursis` CLI entrypoint (`--auto-connect`, `--serve-decks`, `--engine`, `--tool-profile reflex`, `--mode fast|governed`, `--grounder`, `do` subcommand). |
 
 ## State Ownership Map
 
@@ -102,7 +110,7 @@ Updated by the entropy-reduction refactor on branch `refactor/entropy-reduction`
 
 ## Native Crates & Web Decks
 
-- `rust/psycursis-core/` (`lib.rs`, `math_ext.rs`, `platform_ext.rs`, `main.rs`, `json.rs`, `net_engine.rs`) — zero external crates, `abi=800` (Kerr/Beltrami/coherence/bootstrap/Nyström + 9 2027 platform kernels incl. RFC 6234 SHA-256), PNG scanlines, RFC 8259 JSON parser, bounded HTTP/WS/SSE server, `env!("CARGO_PKG_VERSION")` CLI version.
+- `rust/psycursis-core/` (`lib.rs`, `math_ext.rs`, `platform_ext.rs`, `reflex_ext.rs`, `wasm_vm.rs`, `main.rs`, `json.rs`, `net_engine.rs`) — zero external crates, `abi=800` (Kerr/Beltrami/coherence/bootstrap/Nyström + 9 2027 platform kernels + 5 ADR-0007 reflex kernels + fuel-metered `WASM` MVP VM), PNG scanlines, RFC 8259 JSON parser, bounded HTTP/WS/SSE server, `env!("CARGO_PKG_VERSION")` CLI version.
 - `rust/psycursis-overlay/` (`main.rs`) — zero external crates click-through overlay daemon.
 - `server.json` — Official MCP Registry descriptor (`io.github.Zero-State-LLC/psycursis`, synced at `9.0.0`).
 - `.github/workflows/release.yml` — automated v9.0.0 release workflow (Node 24 actions + guarded PyPI OIDC publish job).
