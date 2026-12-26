@@ -341,6 +341,18 @@ Recorded live on **NVIDIA GeForce RTX 5060 Ti** (`Edge 159`, `Direct3D11`, `1920
 | **v2 Demo 3 — Singularity 64 + Pawl + 3D Cinema** | `64` cursors · `signals_seen: 5` · `idle_raf_delta: 0` · **`0 px`** leak | **`6.3 ms`** p95 · `2.703 ms` GPU | Tier `3 → 3` (6/6 WebGL2 FX), Pawl cage → emerald pass, 3D orbit |
 | **v4 Moat Widener (`v8.6.0`)** | `2` WebMCP tools · `smart_act` ok + policy block · `occluded=true` caught · `3`-view Swarmsight console (`/watch`) | `30.0 fps` CFR · **`0`** console errs | Midnight-indigo/cyan/violet `2D Map` + `3D Strata` neural beams |
 
+### What's New — 2027 CUA Platform & Rust-First Native Kernels (`#57`, Unreleased)
+
+Six-pillar upgrade adding headed virtual seats, unified cross-surface control, runtime trust, local-first skill distillation, multiplayer Swarmsight rooms, and Matt Pocock engineering artifacts — with **exact `75` MCP tools**, **zero runtime Python deps**, **zero external Rust crates**, and **`ast_any_count` tightened to `180`**:
+
+- **9 Zero-Crate Rust `abi=800` Kernels (`rust/psycursis-core/src/platform_ext.rs` + 0-`Any` `src/psycursis/native_platform_ext.py`):** Self-binding `ctypes` bridge (`native_bridge.py` `+3` LOC, `1,582/1,600`) with thread-local buffer reuse and exact pure-Python fallback parity for `psy_sha256_bytes` (RFC 6234 NIST-tested), `psy_foveated_plan_tiles`, `psy_rgb_crop_and_downscale`, `psy_spatial_hit_test`, `psy_spatial_nearest`, `psy_settle_frame_eval`, `psy_multi_bubble_deflect`, `psy_taint_rate_check`, and `psy_shadow_ssim_gate`.
+- **Spatial Graph & Lean `cua` Profile (`src/psycursis/spatial_graph.py`, `src/psycursis/mcp_schemas.py`):** Unified `@w<win_id>:e<node_id>` graph (`InMemorySpatialAdapter`, `CdpWindowAdapter`, honest `NativeAxProbe`), Foveated Tiles (`build_foveated_observation`), `WaitSettledOracle`, transactional `cursor_batch(mode="tx", on_fail=...)`, and lean 12-tool `--tool-profile cua` (`CUA_PROFILE_TOOLS` / `filter_tools(..., "cua")`; `TOOL_PROFILES` stays at its 4 pinned keys).
+- **Seat Fabric & CoW Forking (`src/psycursis/seat_fabric.py`):** Hypervisor-agnostic `SeatProvider` port (`InMemory`, `DockerHeaded`, `MicroVm`, `Noca`, `RemoteMesh`) wired into `fleet_manage(action="seat_*")` and `swarm_fork(seat_id=..., fork_seats=True)`.
+- **Taint Firewall & Receipt Chain (`src/psycursis/taint_firewall.py`, `src/psycursis/receipt_chain.py`):** Provenance taint tracking (`TRUSTED_LOCAL`, `INTERNAL_APP`, `UNTRUSTED_WEB`, `EXTERNAL_MSG`), `CapabilityManifest` + Rust sliding-window rate/fanout checks tripping `Pawl Catch`, runtime blocking on `handle_tx_batch`/`handle_colleague_action`/`POST /guest/act`, and Rust SHA-256 hash-chained `.psyproof.json` bundles with tamper verification.
+- **Shadow Capture & Cognitive Cascade (`src/psycursis/shadow_learn.py`, `src/psycursis/cascade.py`):** Pre-disk excluded-app/host filtering and secret redaction, Rust SSIM idle-frame gating, parameterized reflex distillation, DAgger SFT/DPO JSONL export, and 3-tier `System-0 → local System-1 → System-2` routing with `local_sovereignty_ratio`.
+- **Multiplayer Swarmsight Rooms & Colleague Seats (`src/psycursis/rooms.py`, `src/psycursis/colleague_seat.py`, `src/psycursis/http_rooms.py`, `src/psycursis/watch_ui.py`):** N-human Rust `Yield Field` deflection, spatial screen-pinned thread, 5s takeover/hand-back, `K-of-N` multi-sig escalations (`404` on unknown escalation — no single-signer bypass), durable Colleagues (`InMemoryAvPipe` + honest `HostAvPipe`), Bearer-only `tool_profile`-gated `/rooms/*`, `/control/{receipts,colleagues,seats}`, `/guest/{delta,act}` routes (`http_transport.py` trimmed `997 → 974` LOC), and safe `#rooms-bar` / `#receipt-badge` chrome (`0` unsafe DOM sinks, `0` forbidden UI labels).
+- **Matt Pocock Engineering Setup:** Added [`GLOSSARY.md`](./GLOSSARY.md), [`CODING_STANDARDS.md`](./CODING_STANDARDS.md), [`docs/adr/0001..0005`](./docs/adr/), [`docs/specs/01..06`](./docs/specs/), `.claude/hooks/block-dangerous-git.sh` + `.claude/settings.json`, and opt-in `.githooks/pre-commit`.
+
 ### What's New in v9.2.1 ("Performance & Cross-Stack Parity Pass")
 
 Benchmark-driven optimization and parity pass following the `v9.2.0` head-to-head suite (`#55`, `python-unit` baselined at **`548`** tests, `ast_any_count = 181`, `ruff = 0`):
@@ -447,10 +459,10 @@ Reproduce with `python examples/overlay_bench.py --compare-old-js <old.js> --rep
 ## Tests
 
 ```bash
-# Python unit, governance & live Chromium E2E suite (516 baselined unit/parity + 9 live overlay E2E)
+# Python unit, governance & live Chromium E2E suite (611 baselined unit/parity + 9 live overlay E2E)
 .venv/bin/python -m pytest -v
 
-# Zero-crate Rust native core (abi=800) & overlay compositor tests (23 + 4 passed)
+# Zero-crate Rust native core (abi=800) & overlay compositor tests (30 + 4 passed)
 cargo test --manifest-path rust/psycursis-core/Cargo.toml
 cargo test --manifest-path rust/psycursis-overlay/Cargo.toml
 
@@ -468,6 +480,9 @@ python3 -m venv /tmp/pawl-venv && /tmp/pawl-venv/bin/pip install --quiet pawl-ga
 
 ## Documentation
 
+- [Domain Glossary (`GLOSSARY.md`)](./GLOSSARY.md)
+- [Coding Standards & Smell Baseline (`CODING_STANDARDS.md`)](./CODING_STANDARDS.md)
+- [2027 Platform ADRs (`docs/adr/`)](./docs/adr/) · [Feature Specs (`docs/specs/`)](./docs/specs/)
 - [Agent & Contributor Guide (`AGENTS.md`)](./AGENTS.md)
 - [Portable Agent Skill (`SKILL.md`)](./skills/psycursis/SKILL.md)
 - [MCP Tools, Resources & Prompts Reference](./docs/MCP_TOOLS.md)
