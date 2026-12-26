@@ -49,8 +49,8 @@ jobs:
           chmod +x "$WORK/rootfs_dir/sbin/init"
           PATH="$PATH:/sbin:/usr/sbin" mke2fs -d "$WORK/rootfs_dir" -t ext4 -m 0 -F "$WORK/rootfs.ext4" 16M
 
-          # Official Firecracker v1.10.1 static binary
-          FC_VER="v1.10.1"
+          # Official Firecracker v1.15.0 static binary
+          FC_VER="v1.15.0"
           curl -fsSL "https://github.com/firecracker-microvm/firecracker/releases/download/${FC_VER}/firecracker-${FC_VER}-x86_64.tgz" -o "$WORK/fc.tgz"
           tar -xzf "$WORK/fc.tgz" -C "$WORK"
           mv "$WORK/release-${FC_VER}-x86_64/firecracker-${FC_VER}-x86_64" "$WORK/firecracker"
@@ -62,7 +62,7 @@ jobs:
           chmod +x "$WORK/cloud-hypervisor"
 
           # Official Firecracker CI vmlinux kernel
-          curl -fsSL "https://s3.amazonaws.com/spec.ccfc.min/firecracker-ci/v1.10/x86_64/vmlinux-5.10.225" -o "$WORK/vmlinux"
+          curl -fsSL "https://s3.amazonaws.com/spec.ccfc.min/firecracker-ci/v1.15/x86_64/vmlinux-5.10.245" -o "$WORK/vmlinux"
           python3 -c '
           from pathlib import Path
           head = Path("/tmp/kvm-smoke/vmlinux").read_bytes()[:4]
