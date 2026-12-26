@@ -60,10 +60,9 @@ fn parse_authority_host(authority: &str) -> Option<String> {
         let rest = &after_open[close + 1..];
         if rest.is_empty() {
             (inner, None)
-        } else if let Some(p) = rest.strip_prefix(':') {
-            (inner, Some(p))
         } else {
-            return None;
+            let p = rest.strip_prefix(':')?;
+            (inner, Some(p))
         }
     } else if let Some((h, p)) = authority.split_once(':') {
         if p.contains(':') {
