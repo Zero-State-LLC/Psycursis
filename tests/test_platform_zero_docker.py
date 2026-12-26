@@ -193,7 +193,10 @@ def test_firecracker_and_cloud_hypervisor_unix_socket_apis() -> None:
         ch.shutdown()
 
         fc_fab = SeatFabric(fc_provider)
-        s1 = fc_fab.provision_seat("fc-1", spec={"vsock_uds_path": "/tmp/fc1.vsock", "guest_cid": 5})
+        s1 = fc_fab.provision_seat(
+            "fc-1",
+            spec={"vsock_uds_path": str(Path("seats/overlays/fc1.vsock")), "guest_cid": 5},
+        )
         snap = fc_fab.snapshot_seat(s1.seat_id, "fc-snap")
         assert snap.metadata["mem_file_path"] == str(Path("seats/overlays/fc-snap.cow.mem"))
         s2 = fc_fab.fork_seat(snap.snapshot_id, "fc-2")

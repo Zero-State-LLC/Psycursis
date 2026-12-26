@@ -7,13 +7,14 @@ from __future__ import annotations
 
 import json
 import math
+import re
 import subprocess
 import time
 import uuid
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Protocol
+from typing import Protocol, cast
 
 from ._types import as_str_dict, opt_dict, opt_str
 from .native_platform_ext import sha256_hex
@@ -75,6 +76,9 @@ def _default_command_runner(cmd: Sequence[str]) -> CommandResult:
         return CommandResult(returncode=126, stdout="", stderr=str(exc))
 
 
+_PATH_SEGMENT_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,62}$")
+
+
 def _validate_identifier(value: str, field_name: str) -> str:
     clean = value.strip()
     if not clean:
@@ -84,6 +88,48 @@ def _validate_identifier(value: str, field_name: str) -> str:
     if any(ch.isspace() or ord(ch) < 32 for ch in clean):
         raise ValueError(f"{field_name} must not contain whitespace or control characters")
     return clean
+
+
+def _validate_path_segment(value: str, field_name: str) -> str:
+    clean = value.strip()
+    if (
+        not clean
+        or clean in {".", ".."}
+        or ".." in clean
+        or "/" in clean
+        or "\\" in clean
+        or "," in clean
+        or not _PATH_SEGMENT_RE.match(clean)
+    ):
+        raise ValueError(
+            f"{field_name} must match ^[A-Za-z0-9][A-Za-z0-9._-]{{0,62}}$ without '.', '..', '/', '\\', or ','"
+        )
+    return clean
+
+
+def _validate_microvm_path(
+    value: str,
+    field_name: str,
+    overlay_dir: Path,
+    *,
+    confine: bool = True,
+    allow_file_url: bool = False,
+) -> str:
+    if not value:
+        raise ValueError(f"{field_name} must be non-empty")
+    if "," in value or any(ord(ch) < 32 or ord(ch) == 127 for ch in value):
+        raise ValueError(f"{field_name} must not contain ',' or control characters")
+    path_str = value
+    if allow_file_url and path_str.startswith("file://"):
+        path_str = path_str[len("file://") :]
+        if not path_str:
+            raise ValueError(f"{field_name} file:// URL must include a path")
+    if confine:
+        overlay_root = overlay_dir.resolve()
+        resolved = Path(path_str).resolve()
+        if not resolved.is_relative_to(overlay_root):
+            raise ValueError(f"{field_name} {value!r} escapes overlay_dir {overlay_dir}")
+    return value
 
 
 def _safe_labels(raw: object) -> dict[str, str]:
@@ -271,7 +317,7 @@ class InMemorySeatProvider:
         return snap
 
     def fork(self, snap: SeatSnapshot, new_seat_id: str) -> VirtualSeat:
-        nid = _validate_identifier(new_seat_id, "new_seat_id")
+        nid = _validate_path_segment(new_seat_id, "new_seat_id")
         parent = self._seats.get(snap.seat_id)
         base_labels = dict(parent.labels) if parent is not None else {}
         return self.provision(
@@ -357,8 +403,8 @@ class DockerHeadedSeatProvider:
         )
 
     def snapshot(self, seat: VirtualSeat, snapshot_id: str) -> SeatSnapshot:
-        sid = _validate_identifier(snapshot_id, "snapshot_id")
-        seat_id = _validate_identifier(seat.seat_id, "seat_id")
+        sid = _validate_path_segment(snapshot_id, "snapshot_id")
+        seat_id = _validate_path_segment(seat.seat_id, "seat_id")
         image_ref = f"psycursis-seat-snap:{sid}"
         _run_checked(self._runner, [self._binary, "commit", seat_id, image_ref], "commit")
         digest = _canonical_digest(
@@ -374,7 +420,7 @@ class DockerHeadedSeatProvider:
         )
 
     def fork(self, snap: SeatSnapshot, new_seat_id: str) -> VirtualSeat:
-        nid = _validate_identifier(new_seat_id, "new_seat_id")
+        nid = _validate_path_segment(new_seat_id, "new_seat_id")
         image_ref = opt_str(snap.metadata.get("image_ref")) or f"psycursis-seat-snap:{snap.snapshot_id}"
         return self.provision(
             {
@@ -387,7 +433,7 @@ class DockerHeadedSeatProvider:
         )
 
     def retire(self, seat: VirtualSeat) -> None:
-        seat_id = _validate_identifier(seat.seat_id, "seat_id")
+        seat_id = _validate_path_segment(seat.seat_id, "seat_id")
         _run_checked(self._runner, [self._binary, "rm", "-f", seat_id], "rm")
 
     def status(self, seat: VirtualSeat) -> str:
@@ -431,7 +477,11 @@ class MicroVmSeatProvider:
         return self._api_socket_path or f"{self._overlay_path(seat_id)}.sock"
 
     def _overlay_path(self, name: str) -> str:
-        return str(self._overlay_dir / f"{name}.cow")
+        clean = _validate_path_segment(name, "overlay_name")
+        target = self._overlay_dir / f"{clean}.cow"
+        if not target.resolve().is_relative_to(self._overlay_dir.resolve()):
+            raise ValueError(f"Overlay path for {name!r} escapes overlay_dir {self._overlay_dir}")
+        return str(target)
 
     def _build_launch_cmd(
         self,
@@ -460,25 +510,65 @@ class MicroVmSeatProvider:
         return [self._binary, f"{overlay_path}.wsb"]
 
     def provision(self, spec: Mapping[str, object]) -> VirtualSeat:
-        raw_id = opt_str(spec.get("seat_id")) or f"vm-{uuid.uuid4().hex[:8]}"
-        seat_id = _validate_identifier(raw_id, "seat_id")
-        parent_overlay = opt_str(spec.get("parent_overlay"))
+        raw_id_val = spec.get("seat_id")
+        if raw_id_val is None:
+            raw_id = f"vm-{uuid.uuid4().hex[:8]}"
+        elif isinstance(raw_id_val, str):
+            raw_id = raw_id_val
+        else:
+            raise TypeError(f"Expected string for seat_id, got {type(raw_id_val).__name__}")
+        seat_id = _validate_path_segment(raw_id, "seat_id")
+        raw_parent_overlay = opt_str(spec.get("parent_overlay"))
+        parent_overlay = (
+            _validate_microvm_path(raw_parent_overlay, "parent_overlay", self._overlay_dir)
+            if raw_parent_overlay is not None
+            else None
+        )
+        raw_kernel = opt_str(spec.get("kernel_image_path"))
+        kernel_image_path = (
+            _validate_microvm_path(
+                raw_kernel, "kernel_image_path", self._overlay_dir, confine=False
+            )
+            if raw_kernel is not None
+            else "/opt/psycursis/vmlinux"
+        )
+        raw_rootfs = opt_str(spec.get("rootfs_path"))
+        rootfs_path = (
+            _validate_microvm_path(raw_rootfs, "rootfs_path", self._overlay_dir, confine=False)
+            if raw_rootfs is not None
+            else None
+        )
         overlay = self._overlay_path(seat_id)
         if self._use_api_socket and self.backend in {"firecracker", "cloud-hypervisor"}:
             sock = self._socket_for(seat_id)
             if self.backend == "firecracker":
                 fc = FirecrackerApiClient(sock, transport=self._api_transport)
-                snap_path = opt_str(spec.get("snapshot_path"))
-                mem_path = opt_str(spec.get("mem_file_path"))
+                raw_snap = opt_str(spec.get("snapshot_path"))
+                raw_mem = opt_str(spec.get("mem_file_path"))
+                snap_path = (
+                    _validate_microvm_path(raw_snap, "snapshot_path", self._overlay_dir)
+                    if raw_snap is not None
+                    else None
+                )
+                mem_path = (
+                    _validate_microvm_path(raw_mem, "mem_file_path", self._overlay_dir)
+                    if raw_mem is not None
+                    else None
+                )
                 if snap_path and mem_path:
                     fc.load_snapshot(snap_path, mem_path, enable_diff=True, resume=True)
                 else:
-                    vsock_path = opt_str(spec.get("vsock_uds_path")) or f"{overlay}.vsock"
+                    raw_vsock = opt_str(spec.get("vsock_uds_path"))
+                    vsock_path = (
+                        _validate_microvm_path(raw_vsock, "vsock_uds_path", self._overlay_dir)
+                        if raw_vsock is not None
+                        else f"{overlay}.vsock"
+                    )
                     raw_cid = spec.get("guest_cid", 3)
                     guest_cid = int(raw_cid) if isinstance(raw_cid, int) else 3
                     fc.configure_and_start(
-                        opt_str(spec.get("kernel_image_path")) or "/opt/psycursis/vmlinux",
-                        opt_str(spec.get("rootfs_path")) or f"{overlay}.ext4",
+                        kernel_image_path,
+                        rootfs_path or f"{overlay}.ext4",
                         vsock_guest_cid=guest_cid,
                         vsock_uds_path=vsock_path,
                     )
@@ -489,7 +579,17 @@ class MicroVmSeatProvider:
                     }
             else:
                 ch = CloudHypervisorApiClient(sock, transport=self._api_transport)
-                restore_url = opt_str(spec.get("source_url"))
+                raw_restore = opt_str(spec.get("source_url"))
+                restore_url = (
+                    _validate_microvm_path(
+                        raw_restore,
+                        "source_url",
+                        self._overlay_dir,
+                        allow_file_url=True,
+                    )
+                    if raw_restore is not None
+                    else None
+                )
                 if restore_url:
                     ch.restore_snapshot(restore_url)
                 else:
@@ -497,8 +597,8 @@ class MicroVmSeatProvider:
                         {
                             "cpus": {"boot_vcpus": 2, "max_vcpus": 2},
                             "memory": {"size": 1024 * 1024 * 1024},
-                            "payload": {"kernel": opt_str(spec.get("kernel_image_path")) or "/opt/psycursis/vmlinux"},
-                            "disks": [{"path": opt_str(spec.get("rootfs_path")) or f"{overlay}.raw"}],
+                            "payload": {"kernel": kernel_image_path},
+                            "disks": [{"path": rootfs_path or f"{overlay}.raw"}],
                         }
                     )
                     self._api_meta[seat_id] = {"api_socket_path": sock}
@@ -526,8 +626,8 @@ class MicroVmSeatProvider:
         )
 
     def snapshot(self, seat: VirtualSeat, snapshot_id: str) -> SeatSnapshot:
-        sid = _validate_identifier(snapshot_id, "snapshot_id")
-        seat_id = _validate_identifier(seat.seat_id, "seat_id")
+        sid = _validate_path_segment(snapshot_id, "snapshot_id")
+        seat_id = _validate_path_segment(seat.seat_id, "seat_id")
         overlay = self._overlay_path(sid)
         meta: dict[str, object] = {
             "backend": self.backend,
@@ -578,7 +678,7 @@ class MicroVmSeatProvider:
         )
 
     def fork(self, snap: SeatSnapshot, new_seat_id: str) -> VirtualSeat:
-        nid = _validate_identifier(new_seat_id, "new_seat_id")
+        nid = _validate_path_segment(new_seat_id, "new_seat_id")
         parent_overlay = opt_str(snap.metadata.get("overlay_path"))
         spec: dict[str, object] = {
             "seat_id": nid,
@@ -596,7 +696,7 @@ class MicroVmSeatProvider:
         return self.provision(spec)
 
     def retire(self, seat: VirtualSeat) -> None:
-        seat_id = _validate_identifier(seat.seat_id, "seat_id")
+        seat_id = _validate_path_segment(seat.seat_id, "seat_id")
         if self._use_api_socket and self.backend in {"firecracker", "cloud-hypervisor"}:
             sock = self._socket_for(seat_id)
             if self.backend == "firecracker":
@@ -648,8 +748,8 @@ class NocaSeatProvider:
         )
 
     def snapshot(self, seat: VirtualSeat, snapshot_id: str) -> SeatSnapshot:
-        sid = _validate_identifier(snapshot_id, "snapshot_id")
-        seat_id = _validate_identifier(seat.seat_id, "seat_id")
+        sid = _validate_path_segment(snapshot_id, "snapshot_id")
+        seat_id = _validate_path_segment(seat.seat_id, "seat_id")
         _run_checked(self._runner, [self._binary, "seat", "snapshot", seat_id, sid], "seat snapshot")
         digest = _canonical_digest({"provider": self.name, "seat_id": seat_id, "snapshot_id": sid})
         return SeatSnapshot(
@@ -662,7 +762,7 @@ class NocaSeatProvider:
         )
 
     def fork(self, snap: SeatSnapshot, new_seat_id: str) -> VirtualSeat:
-        nid = _validate_identifier(new_seat_id, "new_seat_id")
+        nid = _validate_path_segment(new_seat_id, "new_seat_id")
         sid = _validate_identifier(snap.snapshot_id, "snapshot_id")
         _run_checked(self._runner, [self._binary, "seat", "fork", sid, nid], "seat fork")
         return VirtualSeat(
@@ -675,7 +775,7 @@ class NocaSeatProvider:
         )
 
     def retire(self, seat: VirtualSeat) -> None:
-        seat_id = _validate_identifier(seat.seat_id, "seat_id")
+        seat_id = _validate_path_segment(seat.seat_id, "seat_id")
         _run_checked(self._runner, [self._binary, "seat", "retire", seat_id], "seat retire")
 
     def status(self, seat: VirtualSeat) -> str:
@@ -737,7 +837,7 @@ class RemoteMeshSeatProvider:
         )
 
     def fork(self, snap: SeatSnapshot, new_seat_id: str) -> VirtualSeat:
-        nid = _validate_identifier(new_seat_id, "new_seat_id")
+        nid = _validate_path_segment(new_seat_id, "new_seat_id")
         resp = self._dispatch(
             "seat_fork",
             {"snapshot_id": snap.snapshot_id, "new_seat_id": nid, "parent_seat_id": snap.seat_id},
@@ -958,6 +1058,35 @@ def build_guest_delta_payload(
     return {**core, "digest": digest}
 
 
+def create_seat_provider(
+    provider: str = "in-memory",
+    *,
+    state_dir: Path | None = None,
+    overlay_dir: Path | None = None,
+    rpc_fn: MeshRpcFn | None = None,
+) -> SeatProvider:
+    """Instantiate a concrete SeatProvider by canonical provider name."""
+    key = provider.strip().lower()
+    if key in {"in-memory", "memory", "in_memory"}:
+        return InMemorySeatProvider()
+    if key in {"bwrap-overlay", "bwrap"}:
+        root = state_dir if state_dir is not None else Path.home() / ".psycursis" / "seats" / "bwrap"
+        return cast(SeatProvider, BwrapOverlaySeatProvider(root))
+    if key == "microvm":
+        return MicroVmSeatProvider(backend="firecracker", overlay_dir=overlay_dir)
+    if key in {"firecracker", "cloud-hypervisor", "qemu-kvm"}:
+        return MicroVmSeatProvider(backend=key, overlay_dir=overlay_dir)
+    if key == "docker":
+        return DockerHeadedSeatProvider()
+    if key == "noca":
+        return NocaSeatProvider()
+    if key == "remote-mesh":
+        if rpc_fn is None:
+            raise ValueError("remote-mesh provider requires an rpc_fn callable")
+        return RemoteMeshSeatProvider(rpc_fn)
+    raise ValueError(f"Unsupported seat provider: {provider!r}")
+
+
 __all__ = [
     "BwrapOverlaySeatProvider",
     "CloudHypervisorApiClient",
@@ -976,5 +1105,6 @@ __all__ = [
     "UnixSocketHttpClient",
     "VirtualSeat",
     "build_guest_delta_payload",
+    "create_seat_provider",
     "probe_zero_docker_host",
 ]

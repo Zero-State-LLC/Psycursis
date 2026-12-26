@@ -188,22 +188,22 @@ def test_spatial_graph_cross_surface_refs_diff_find_and_rust_queries() -> None:
     assert [n.ref for n in graph.find("shell", role="textbox")] == ["@wwin_b:e9"]
     assert [n.ref for n in graph.find("button", window_id="win_a")] == ["@wwin_a:e1"]
 
-    # Z-order hit-test ignores disabled higher-z node (@wwin_b:e8) and uses Rust
+    # Z-order hit-test ignores disabled higher-z node (@wwin_b:e8); small N uses python_fallback gate
     hit = graph.hit_test(30.0, 30.0)
     assert hit is not None and hit.ref == "@wwin_b:e7"
-    assert graph.last_backend == "rust_cdylib"
+    assert graph.last_backend == "python_fallback"
 
     hit_win_a = graph.hit_test(30.0, 30.0, window_id="win_a")
     assert hit_win_a is not None and hit_win_a.ref == "@wwin_a:e1"
-    assert graph.last_backend == "rust_cdylib"
+    assert graph.last_backend == "python_fallback"
 
     assert graph.hit_test(999.0, 999.0) is None
-    assert graph.last_backend == "rust_cdylib"
+    assert graph.last_backend == "python_fallback"
 
-    # Nearest uses Rust and returns closest enabled node center
+    # Nearest returns closest enabled node center (small N uses python_fallback gate)
     near = graph.nearest(345.0, 315.0)
     assert near is not None and near.ref == "@wwin_b:e9"
-    assert graph.last_backend == "rust_cdylib"
+    assert graph.last_backend == "python_fallback"
 
     # Verify exact parity with Python fallback
     py_graph = SpatialGraph(force_python=True)

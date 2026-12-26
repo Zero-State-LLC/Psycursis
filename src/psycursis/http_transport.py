@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import asyncio
 import base64
-import hmac
 import json
 import logging
 import urllib.parse
@@ -32,10 +31,24 @@ from .hitl_watch import (
     render_watch_html_bytes,
 )
 from .http_rooms import dispatch_platform_http, format_prometheus_metrics
+from .http_security import (
+    MAX_CONCURRENT_CONNECTIONS,
+    MAX_SSE_SUBSCRIBERS,
+    cors_origin_for_request,
+    format_http_response_head,
+    format_stream_head,
+    has_json_content_type,
+    is_bearer_authorized,
+    is_host_allowed,
+    is_origin_allowed,
+    parse_http_headers,
+    split_http_head_lines,
+)
 from .mcp_schemas import _PROMPT_DEFINITIONS, _RESOURCE_DEFINITIONS, _SUPPORTED_PROTOCOLS
 from .mcp_server import MultiCursorMcpServer
 from .native_bridge import native_status
 from .pawl_bridge import publish_pawl_verdict
+from .policy import redact_sensitive_text
 from .screencast import LiveFrames, viewport_header
 
 logger = logging.getLogger(__name__)
@@ -82,46 +95,16 @@ class StreamableHttpMcpServer:
         self._sessions: OrderedDict[str, None] = OrderedDict()
         self._session_protocols: dict[str, str] = {}
         self._http_requests_total: int = 0
+        self._conn_sem = asyncio.Semaphore(MAX_CONCURRENT_CONNECTIONS)
 
     def _is_origin_allowed(self, origin: str | None) -> bool:
-        if origin is None:
-            return True
-        normalized = origin.strip().rstrip("/")
-        if not normalized or normalized.lower() == "null":
-            return True
-        if "\\" in normalized:
-            return False
-        if normalized in self.allowed_origins:
-            return True
-        try:
-            parsed = urllib.parse.urlparse(normalized)
-        except ValueError:
-            return False
-        if parsed.scheme.lower() not in {"http", "https"}:
-            return False
-        if parsed.username is not None or parsed.password is not None:
-            return False
-        if parsed.path not in ("", "/") or parsed.query or parsed.fragment:
-            return False
-        hostname = (parsed.hostname or "").lower()
-        return hostname in {"127.0.0.1", "localhost", "::1"}
+        return is_origin_allowed(origin, self.allowed_origins)
 
     def _tool_allowed(self, tool_name: str) -> bool:
         return any(str(t.get("name") or "") == tool_name for t in self.mcp_server._tools)
 
     def _is_authorized(self, headers: dict[str, str]) -> bool:
-        if self.auth_token is None:
-            return True
-        auth_header = headers.get("authorization", "").strip()
-        if len(auth_header) < 7 or auth_header[:7].lower() != "bearer ":
-            return False
-        provided = auth_header[7:].strip()
-        if not provided:
-            return False
-        return hmac.compare_digest(
-            provided.encode("utf-8"),
-            self.auth_token.encode("utf-8"),
-        )
+        return is_bearer_authorized(headers, self.auth_token)
 
     async def start(self) -> tuple[str, int]:
         self._sse_stop.clear()
@@ -165,29 +148,12 @@ class StreamableHttpMcpServer:
         content_type: str,
         body: bytes,
         extra_headers: dict[str, str] | None = None,
-        cors_origin: str | None = "*",
+        cors_origin: str | None = None,
     ) -> None:
-        extra = ""
-        has_cc = False
-        if extra_headers:
-            for k, v in extra_headers.items():
-                if k.lower() == "cache-control":
-                    has_cc = True
-                extra += f"{k}: {v}\r\n"
-        cc_line = "" if has_cc else "Cache-Control: no-cache\r\n"
-        cors_line = f"Access-Control-Allow-Origin: {cors_origin}\r\n" if cors_origin is not None else ""
-        header = (
-            f"HTTP/1.1 {status} {reason}\r\n"
-            f"Content-Type: {content_type}\r\n"
-            f"Content-Length: {len(body)}\r\n"
-            f"{cc_line}"
-            f"{cors_line}"
-            "Access-Control-Allow-Methods: GET, POST, DELETE, OPTIONS\r\n"
-            "Access-Control-Allow-Headers: Content-Type, Accept, Authorization, Mcp-Session-Id, Mcp-Protocol-Version\r\n"
-            "Access-Control-Expose-Headers: Mcp-Session-Id, Mcp-Protocol-Version\r\n"
-            f"{extra}"
-            "Connection: close\r\n\r\n"
-        ).encode("ascii")
+        header = format_http_response_head(
+            status, reason, content_type, len(body),
+            extra_headers=extra_headers, cors_origin=cors_origin,
+        )
         writer.write(header + body)
         await writer.drain()
 
@@ -200,8 +166,14 @@ class StreamableHttpMcpServer:
         run_id: str | None = None,
         oneshot: bool = False,
         command_text: str | None = None,
-        cors_origin: str = "*",
+        cors_origin: str | None = None,
     ) -> None:
+        if len(self._sse_writers) >= MAX_SSE_SUBSCRIBERS:
+            await self._write_response(
+                writer, 503, "Service Unavailable", "application/json",
+                b'{"error":"Maximum streaming subscribers reached"}', cors_origin=cors_origin,
+            )
+            return
         coord = self.mcp_server.coordinator
         bus = coord.event_bus
         queue = bus.subscribe()
@@ -209,14 +181,7 @@ class StreamableHttpMcpServer:
         tid = str(thread_id or "psycursis-default")
         rid = str(run_id or uuid.uuid4().hex[:12])
         try:
-            head = (
-                "HTTP/1.1 200 OK\r\n"
-                "Content-Type: text/event-stream\r\n"
-                "Cache-Control: no-cache\r\n"
-                f"Access-Control-Allow-Origin: {cors_origin}\r\n"
-                "Connection: keep-alive\r\n\r\n"
-            ).encode("ascii")
-            writer.write(head)
+            writer.write(format_stream_head("text/event-stream", "no-cache", cors_origin, "keep-alive"))
             if ag_ui_format:
                 writer.write(format_ag_ui_sse(make_run_started(tid, rid)))
                 writer.write(format_ag_ui_sse(make_state_snapshot(build_state_snapshot(coord))))
@@ -282,22 +247,21 @@ class StreamableHttpMcpServer:
         cursor_id: str,
         fps: float = 5.0,
         max_frames: int = 0,
-        cors_origin: str = "*",
+        cors_origin: str | None = None,
     ) -> None:
+        if len(self._sse_writers) >= MAX_SSE_SUBSCRIBERS:
+            await self._write_response(
+                writer, 503, "Service Unavailable", "application/json",
+                b'{"error":"Maximum streaming subscribers reached"}', cors_origin=cors_origin,
+            )
+            return
         coord = self.mcp_server.coordinator
         clamped_fps = max(1.0, min(15.0, float(fps)))
         interval = 1.0 / clamped_fps
         self._sse_writers.add(writer)
         sent = 0
         try:
-            head = (
-                "HTTP/1.1 200 OK\r\n"
-                "Content-Type: multipart/x-mixed-replace; boundary=psyframe\r\n"
-                "Cache-Control: no-store\r\n"
-                f"Access-Control-Allow-Origin: {cors_origin}\r\n"
-                "Connection: close\r\n\r\n"
-            ).encode("ascii")
-            writer.write(head)
+            writer.write(format_stream_head("multipart/x-mixed-replace; boundary=psyframe", "no-store", cors_origin, "close"))
             await writer.drain()
             while not self._sse_stop.is_set() and (max_frames <= 0 or sent < max_frames):
                 cdp = coord.cdp_pool.backend_for_cursor(cursor_id) or coord.cdp_backend
@@ -336,39 +300,14 @@ class StreamableHttpMcpServer:
     def _parse_headers(
         self, lines: list[str]
     ) -> tuple[dict[str, str], int | None, tuple[int, str, bytes] | None]:
-        headers: dict[str, str] = {}
-        content_length_val: int | None = None
-        header_count = 0
-        for line in lines:
-            if ":" not in line:
-                continue
-            header_count += 1
-            if header_count > self.max_header_lines:
-                return headers, None, (431, "Request Header Fields Too Large", b'{"error":"Too many headers"}')
-            k, v = line.split(":", 1)
-            key = k.strip().lower()
-            val = v.strip()
-            if key == "content-length":
-                try:
-                    parsed_len = int(val)
-                except ValueError:
-                    parsed_len = -1
-                if parsed_len < 0:
-                    return headers, None, (400, "Bad Request", b'{"error":"Invalid Content-Length"}')
-                if content_length_val is not None and content_length_val != parsed_len:
-                    return headers, None, (400, "Bad Request", b'{"error":"Conflicting Content-Length headers"}')
-                content_length_val = parsed_len
-            elif key == "transfer-encoding" and "chunked" in val.lower():
-                return headers, None, (501, "Not Implemented", b'{"error":"Chunked Transfer-Encoding not supported"}')
-            headers[key] = val
-        return headers, content_length_val, None
+        return parse_http_headers(lines, self.max_header_lines)
 
     async def _read_body(
         self,
         reader: asyncio.StreamReader,
         writer: asyncio.StreamWriter,
         content_length: int,
-        cors_origin: str,
+        cors_origin: str | None,
     ) -> bytes | None:
         if content_length > self.max_body_bytes:
             await self._write_response(
@@ -429,7 +368,7 @@ class StreamableHttpMcpServer:
             logger.debug("Rejected body drain ended: %s", exc)
 
     async def _handle_health(
-        self, writer: asyncio.StreamWriter, headers: dict[str, str], cors_origin: str
+        self, writer: asyncio.StreamWriter, headers: dict[str, str], cors_origin: str | None
     ) -> None:
         is_authed = (self.auth_token is None) or self._is_authorized(headers)
         if not is_authed:
@@ -450,7 +389,7 @@ class StreamableHttpMcpServer:
             writer, 200, "OK", "application/json", json.dumps(data).encode("utf-8"), cors_origin=cors_origin
         )
 
-    async def _handle_root(self, writer: asyncio.StreamWriter, cors_origin: str) -> None:
+    async def _handle_root(self, writer: asyncio.StreamWriter, cors_origin: str | None) -> None:
         nst = native_status()
         payload = json.dumps(
             {
@@ -476,7 +415,7 @@ class StreamableHttpMcpServer:
         ).encode("utf-8")
         await self._write_response(writer, 200, "OK", "application/json", payload, cors_origin=cors_origin)
 
-    async def _handle_metrics(self, writer: asyncio.StreamWriter, cors_origin: str) -> None:
+    async def _handle_metrics(self, writer: asyncio.StreamWriter, cors_origin: str | None) -> None:
         coord = self.mcp_server.coordinator
         nst = native_status()
         try:
@@ -511,7 +450,7 @@ class StreamableHttpMcpServer:
             body, extra_headers={"Cache-Control": "no-store"}, cors_origin=cors_origin,
         )
 
-    async def _handle_stream_list(self, writer: asyncio.StreamWriter, cors_origin: str) -> None:
+    async def _handle_stream_list(self, writer: asyncio.StreamWriter, cors_origin: str | None) -> None:
         coord = self.mcp_server.coordinator
         ctx_map: dict[str, str] = {}
         try:
@@ -539,7 +478,7 @@ class StreamableHttpMcpServer:
             await live.close()
 
     async def _handle_stream_frame(
-        self, writer: asyncio.StreamWriter, path_only: str, query_str: str, cors_origin: str
+        self, writer: asyncio.StreamWriter, path_only: str, query_str: str, cors_origin: str | None
     ) -> None:
         cid = path_only.split("/stream/", 1)[1].strip()
         qs = urllib.parse.parse_qs(query_str)
@@ -602,7 +541,7 @@ class StreamableHttpMcpServer:
         )
 
     async def _handle_control_json(
-        self, writer: asyncio.StreamWriter, coro: Awaitable[object], cors_origin: str
+        self, writer: asyncio.StreamWriter, coro: Awaitable[object], cors_origin: str | None
     ) -> None:
         res = await coro
         await self._write_response(
@@ -611,7 +550,7 @@ class StreamableHttpMcpServer:
         )
 
     async def _handle_control(
-        self, writer: asyncio.StreamWriter, path: str, body: bytes, cors_origin: str
+        self, writer: asyncio.StreamWriter, path: str, body: bytes, cors_origin: str | None
     ) -> None:
         coord = self.mcp_server.coordinator
         sub = path.split("/control/", 1)[1].strip()
@@ -676,12 +615,12 @@ class StreamableHttpMcpServer:
         )
 
     async def _handle_ag_ui(
-        self, writer: asyncio.StreamWriter, body: bytes, cors_origin: str
+        self, writer: asyncio.StreamWriter, body: bytes, cors_origin: str | None
     ) -> None:
         try:
             ag_input = json.loads(body.decode("utf-8")) if body else {}
         except (UnicodeDecodeError, json.JSONDecodeError) as exc:
-            err_ag = json.dumps({"error": f"Invalid JSON: {exc}"}).encode("utf-8")
+            err_ag = json.dumps({"error": f"Invalid JSON: {redact_sensitive_text(str(exc))}"}).encode("utf-8")
             await self._write_response(writer, 400, "Bad Request", "application/json", err_ag, cors_origin=cors_origin)
             return
         if not isinstance(ag_input, dict):
@@ -693,16 +632,20 @@ class StreamableHttpMcpServer:
         fwd_raw = ag_input.get("forwardedProps")
         fwd: dict[str, object] = fwd_raw if isinstance(fwd_raw, dict) else {}
         cmd_text = str(fwd["psycursis_command"]).strip() if fwd.get("psycursis_command") else None
+        if cmd_text and not self._tool_allowed("swarm_command"):
+            msg = json.dumps({"error": f"Forbidden: tool 'swarm_command' is not enabled in profile '{self.mcp_server.tool_profile}'"}).encode("utf-8")
+            await self._write_response(writer, 403, "Forbidden", "application/json", msg, cors_origin=cors_origin)
+            return
         oneshot = bool(ag_input.get("oneshot", False) or fwd.get("oneshot", False))
         await self._stream_events(
             writer, ag_ui_format=True,
             thread_id=str(ag_input.get("threadId") or "psycursis-default"),
             run_id=str(ag_input.get("runId") or uuid.uuid4().hex[:12]),
-            oneshot=oneshot, command_text=cmd_text, cors_origin=cors_origin or "*",
+            oneshot=oneshot, command_text=cmd_text, cors_origin=cors_origin,
         )
 
     async def _reject_bad_protocol(
-        self, writer: asyncio.StreamWriter, req_proto: str, cors_origin: str
+        self, writer: asyncio.StreamWriter, req_proto: str, cors_origin: str | None
     ) -> bool:
         if not (req_proto and req_proto not in _SUPPORTED_PROTOCOLS):
             return False
@@ -716,7 +659,7 @@ class StreamableHttpMcpServer:
         return True
 
     async def _handle_mcp_delete(
-        self, writer: asyncio.StreamWriter, headers: dict[str, str], cors_origin: str
+        self, writer: asyncio.StreamWriter, headers: dict[str, str], cors_origin: str | None
     ) -> None:
         if await self._reject_bad_protocol(writer, headers.get("mcp-protocol-version", "").strip(), cors_origin):
             return
@@ -728,7 +671,7 @@ class StreamableHttpMcpServer:
         await self._write_response(writer, 200, "OK", "application/json", payload, cors_origin=cors_origin)
 
     async def _handle_mcp_post(
-        self, writer: asyncio.StreamWriter, headers: dict[str, str], body: bytes, cors_origin: str
+        self, writer: asyncio.StreamWriter, headers: dict[str, str], body: bytes, cors_origin: str | None
     ) -> None:
         req_proto = headers.get("mcp-protocol-version", "").strip()
         if await self._reject_bad_protocol(writer, req_proto, cors_origin):
@@ -800,7 +743,7 @@ class StreamableHttpMcpServer:
             )
 
     async def _handle_mjpeg_request(
-        self, writer: asyncio.StreamWriter, path_only: str, query_str: str, cors_origin: str
+        self, writer: asyncio.StreamWriter, path_only: str, query_str: str, cors_origin: str | None
     ) -> None:
         cid = path_only.split("/stream/", 1)[1][: -len("/mjpeg")].strip("/")
         qs = urllib.parse.parse_qs(query_str)
@@ -813,11 +756,11 @@ class StreamableHttpMcpServer:
         except ValueError:
             max_frames = 0
         await self._stream_mjpeg(
-            writer, cid, fps=fps, max_frames=max(0, max_frames), cors_origin=cors_origin or "*"
+            writer, cid, fps=fps, max_frames=max(0, max_frames), cors_origin=cors_origin
         )
 
     async def _handle_events_sse(
-        self, writer: asyncio.StreamWriter, query_str: str, cors_origin: str
+        self, writer: asyncio.StreamWriter, query_str: str, cors_origin: str | None
     ) -> None:
         qs_ev = urllib.parse.parse_qs(query_str)
         req_fmt = (qs_ev.get("format", [""])[0] or "").lower()
@@ -828,15 +771,15 @@ class StreamableHttpMcpServer:
             thread_id=qs_ev.get("threadId", [None])[0],
             run_id=qs_ev.get("runId", [None])[0],
             oneshot=oneshot,
-            cors_origin=cors_origin or "*",
+            cors_origin=cors_origin,
         )
 
-    async def _handle_control_playbooks(self, writer: asyncio.StreamWriter, cors_origin: str) -> None:
+    async def _handle_control_playbooks(self, writer: asyncio.StreamWriter, cors_origin: str | None) -> None:
         items = self.mcp_server.coordinator.playbooks.list_playbooks()
         payload = json.dumps({"ok": True, "count": len(items), "playbooks": items}).encode("utf-8")
         await self._write_response(writer, 200, "OK", "application/json", payload, cors_origin=cors_origin)
 
-    async def _handle_events_recent(self, writer: asyncio.StreamWriter, cors_origin: str) -> None:
+    async def _handle_events_recent(self, writer: asyncio.StreamWriter, cors_origin: str | None) -> None:
         coord = self.mcp_server.coordinator
         payload = json.dumps(
             {
@@ -846,12 +789,17 @@ class StreamableHttpMcpServer:
         ).encode("utf-8")
         await self._write_response(writer, 200, "OK", "application/json", payload, cors_origin=cors_origin)
 
-    async def _handle_watch_page(self, writer: asyncio.StreamWriter, cors_origin: str) -> None:
+    async def _handle_watch_page(self, writer: asyncio.StreamWriter, cors_origin: str | None) -> None:
         cids = list(self.mcp_server.coordinator.slots.keys()) or ["c1"]
         html = render_watch_html_bytes(tuple(cids), auth_required=self.auth_token is not None)
         await self._write_response(
             writer, 200, "OK", "text/html; charset=utf-8", html,
-            extra_headers={"Cache-Control": "no-store"}, cors_origin=cors_origin,
+            extra_headers={
+                "Cache-Control": "no-store",
+                "X-Frame-Options": "DENY",
+                "Content-Security-Policy": "frame-ancestors 'none'",
+            },
+            cors_origin=cors_origin,
         )
 
     async def _route_request(
@@ -861,7 +809,7 @@ class StreamableHttpMcpServer:
         headers: dict[str, str],
         body: bytes,
         writer: asyncio.StreamWriter,
-        cors_origin: str,
+        cors_origin: str | None,
     ) -> None:
         path_only, _qsep, query_str = raw_path.partition("?")
         exact = {
@@ -907,16 +855,25 @@ class StreamableHttpMcpServer:
     async def _handle_client(
         self, reader: asyncio.StreamReader, writer: asyncio.StreamWriter
     ) -> None:
+        async with self._conn_sem:
+            await self._serve_client(reader, writer)
+
+    async def _serve_client(
+        self, reader: asyncio.StreamReader, writer: asyncio.StreamWriter
+    ) -> None:
         try:
             header_bytes = await asyncio.wait_for(reader.readuntil(b"\r\n\r\n"), timeout=10.0)
         except Exception:
             writer.close()
             return
 
-        resp_cors_origin: str | None = "*"
+        resp_cors_origin: str | None = None
         unread: int | None = None  # Body bytes still owed by the client; None = size unknown.
         try:
-            lines = header_bytes.decode("latin1").split("\r\n")
+            lines = split_http_head_lines(header_bytes)
+            if lines is None or not lines:
+                await self._write_response(writer, 400, "Bad Request", "application/json", b'{"error":"Malformed HTTP headers"}')
+                return
             req_parts = lines[0].split(" ")
             if len(req_parts) < 2:
                 await self._write_response(writer, 400, "Bad Request", "text/plain", b"Bad Request")
@@ -928,18 +885,28 @@ class StreamableHttpMcpServer:
             headers, content_length_val, hdr_err = self._parse_headers(lines[1:])
             if hdr_err is not None:
                 st, rsn, msg = hdr_err
-                await self._write_response(writer, st, rsn, "application/json", msg, cors_origin=resp_cors_origin)
+                await self._write_response(writer, st, rsn, "application/json", msg, cors_origin=None)
                 return
             unread = content_length_val or 0
+
+            if "host" in headers and not is_host_allowed(headers.get("host"), self.host):
+                err_host = json.dumps({"error": "Forbidden host"}).encode("utf-8")
+                await self._write_response(writer, 400, "Bad Request", "application/json", err_host, cors_origin=None)
+                return
 
             has_origin = "origin" in headers
             origin = headers.get("origin")
             if has_origin and not self._is_origin_allowed(origin):
-                err_origin = json.dumps({"error": "Forbidden origin", "origin": origin}).encode("utf-8")
+                err_origin = json.dumps({"error": "Forbidden origin", "origin": redact_sensitive_text(origin or "")}).encode("utf-8")
                 await self._write_response(writer, 403, "Forbidden", "application/json", err_origin, cors_origin=None)
                 return
 
-            resp_cors_origin = origin if (has_origin and origin) else "*"
+            is_public_health = method == "GET" and path == "/health" and self.auth_token is None
+            resp_cors_origin = cors_origin_for_request(
+                origin if has_origin else None,
+                method=method,
+                auth_required=(self.auth_token is not None) and not is_public_health,
+            )
             if method == "OPTIONS":
                 await self._write_response(writer, 204, "No Content", "text/plain", b"", cors_origin=resp_cors_origin)
                 return
@@ -949,6 +916,12 @@ class StreamableHttpMcpServer:
             if self.auth_token is not None and not self._is_authorized(headers):
                 await self._write_response(writer, 401, "Unauthorized", "application/json", b'{"error":"Unauthorized"}', extra_headers={"WWW-Authenticate": "Bearer"}, cors_origin=resp_cors_origin)
                 return
+            if has_origin and method == "POST" and not has_json_content_type(headers):
+                await self._write_response(
+                    writer, 415, "Unsupported Media Type", "application/json",
+                    b'{"error":"Content-Type: application/json required"}', cors_origin=resp_cors_origin,
+                )
+                return
 
             if unread <= self.max_body_bytes:
                 unread = 0  # `_read_body` consumes it, under its own `body_read_timeout_s`.
@@ -957,7 +930,7 @@ class StreamableHttpMcpServer:
                 return
             await self._route_request(method, raw_path, headers, body, writer, resp_cors_origin)
         except Exception as exc:
-            err = json.dumps({"error": str(exc)}).encode("utf-8")
+            err = json.dumps({"error": redact_sensitive_text(str(exc))}).encode("utf-8")
             try:
                 await self._write_response(writer, 500, "Internal Server Error", "application/json", err, cors_origin=resp_cors_origin)
             except (OSError, ConnectionError, RuntimeError, TimeoutError) as exc2:

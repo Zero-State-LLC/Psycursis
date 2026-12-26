@@ -17,6 +17,70 @@ const BUBBLE_MARGIN_PX: f64 = 16.0;
 const GOLDEN_ANGLE: f64 = 2.399_963_229_7;
 const MAX_BUBBLE_PASSES: usize = 4;
 
+/// Shared C-ABI validation helper: checks non-null, alignment, and `count * size_of::<T>() <= isize::MAX`.
+///
+/// # Safety
+/// Caller guarantees `ptr` is valid for `count` initialized elements of `T` when non-empty.
+pub(crate) unsafe fn slice_from_raw<'a, T>(ptr: *const T, count: usize) -> Option<&'a [T]> {
+    if count == 0 {
+        return Some(&[]);
+    }
+    if ptr.is_null() || !ptr.is_aligned() {
+        return None;
+    }
+    let bytes = count.checked_mul(std::mem::size_of::<T>())?;
+    if bytes > isize::MAX as usize {
+        return None;
+    }
+    Some(std::slice::from_raw_parts(ptr, count))
+}
+
+/// Shared C-ABI validation helper for mutable slices.
+///
+/// # Safety
+/// Caller guarantees `ptr` is uniquely valid for `count` initialized elements of `T` when non-empty.
+pub(crate) unsafe fn slice_from_raw_mut<'a, T>(ptr: *mut T, count: usize) -> Option<&'a mut [T]> {
+    if count == 0 {
+        return Some(&mut []);
+    }
+    if ptr.is_null() || !ptr.is_aligned() {
+        return None;
+    }
+    let bytes = count.checked_mul(std::mem::size_of::<T>())?;
+    if bytes > isize::MAX as usize {
+        return None;
+    }
+    Some(std::slice::from_raw_parts_mut(ptr, count))
+}
+
+/// Returns `true` if byte ranges `[a, a + a_count * sizeof(T))` and `[b, b + b_count * sizeof(U))`
+/// do not overlap (or if either range is empty). Returns `false` on overlap or arithmetic overflow.
+pub(crate) fn ranges_disjoint<T, U>(
+    a: *const T,
+    a_count: usize,
+    b: *const U,
+    b_count: usize,
+) -> bool {
+    if a_count == 0 || b_count == 0 {
+        return true;
+    }
+    let Some(a_bytes) = a_count.checked_mul(std::mem::size_of::<T>()) else {
+        return false;
+    };
+    let Some(b_bytes) = b_count.checked_mul(std::mem::size_of::<U>()) else {
+        return false;
+    };
+    let a_start = a as usize;
+    let b_start = b as usize;
+    let Some(a_end) = a_start.checked_add(a_bytes) else {
+        return false;
+    };
+    let Some(b_end) = b_start.checked_add(b_bytes) else {
+        return false;
+    };
+    a_end <= b_start || b_end <= a_start
+}
+
 /// C-ABI spatial UI node descriptor for hit-testing and nearest-center lookup.
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -146,18 +210,17 @@ pub fn sha256_bytes_safe(data: &[u8]) -> [u8; 32] {
 /// readable for `len` bytes.
 #[no_mangle]
 pub unsafe extern "C" fn psy_sha256_bytes(data: *const u8, len: usize, out32: *mut u8) -> i32 {
-    if out32.is_null() {
+    if !ranges_disjoint(data, len, out32, 32) {
         return -1;
     }
-    let slice = if len == 0 {
-        &[]
-    } else if data.is_null() {
+    let Some(slice) = slice_from_raw(data, len) else {
         return -1;
-    } else {
-        std::slice::from_raw_parts(data, len)
+    };
+    let Some(out_slice) = slice_from_raw_mut(out32, 32) else {
+        return -1;
     };
     let digest = sha256_bytes_safe(slice);
-    std::slice::from_raw_parts_mut(out32, 32).copy_from_slice(&digest);
+    out_slice.copy_from_slice(&digest);
     0
 }
 
@@ -283,13 +346,34 @@ pub unsafe extern "C" fn psy_foveated_plan_tiles(
         }
         return 0;
     }
-    let slice = std::slice::from_raw_parts(rects, count as usize);
+    if !out_tiles.is_null()
+        && !ranges_disjoint(rects, count as usize, out_tiles, max_tiles as usize)
+    {
+        return 0;
+    }
+    if !out_ratio.is_null() && !ranges_disjoint(rects, count as usize, out_ratio, 1) {
+        return 0;
+    }
+    if !out_tiles.is_null()
+        && !out_ratio.is_null()
+        && !ranges_disjoint(out_tiles, max_tiles as usize, out_ratio, 1)
+    {
+        return 0;
+    }
+    let Some(slice) = slice_from_raw(rects, count as usize) else {
+        if !out_ratio.is_null() && out_ratio.is_aligned() {
+            *out_ratio = 0.0;
+        }
+        return 0;
+    };
     let (tiles, ratio) = foveated_plan_tiles_safe(slice, img_w, img_h, pad_px, max_tiles);
-    if !out_ratio.is_null() {
+    if !out_ratio.is_null() && out_ratio.is_aligned() {
         *out_ratio = ratio;
     }
     if !out_tiles.is_null() && !tiles.is_empty() {
-        let out_slice = std::slice::from_raw_parts_mut(out_tiles, tiles.len());
+        let Some(out_slice) = slice_from_raw_mut(out_tiles, tiles.len()) else {
+            return 0;
+        };
         out_slice.copy_from_slice(&tiles);
     }
     tiles.len() as u32
@@ -395,6 +479,63 @@ pub fn rgb_crop_and_downscale_safe(
     true
 }
 
+/// C-ABI clamped RGB crop and box-filter downscale with explicit buffer length checks.
+///
+/// # Safety
+/// Caller must ensure `rgb` has at least `src_len` readable bytes and `out_rgb` has at least
+/// `dst_len` writable bytes, and that input/output buffers do not overlap.
+#[no_mangle]
+#[allow(clippy::too_many_arguments)]
+pub unsafe extern "C" fn psy_rgb_crop_and_downscale_checked(
+    rgb: *const u8,
+    src_len: usize,
+    w: u32,
+    h: u32,
+    x: u32,
+    y: u32,
+    cw: u32,
+    ch: u32,
+    dst_w: u32,
+    dst_h: u32,
+    out_rgb: *mut u8,
+    dst_len: usize,
+) -> i32 {
+    if w == 0 || h == 0 || dst_w == 0 || dst_h == 0 {
+        return -1;
+    }
+    let src_need = match (w as usize)
+        .checked_mul(h as usize)
+        .and_then(|v| v.checked_mul(3))
+    {
+        Some(v) => v,
+        None => return -1,
+    };
+    let dst_need = match (dst_w as usize)
+        .checked_mul(dst_h as usize)
+        .and_then(|v| v.checked_mul(3))
+    {
+        Some(v) => v,
+        None => return -1,
+    };
+    if src_len < src_need || dst_len < dst_need {
+        return -1;
+    }
+    if !ranges_disjoint(rgb, src_need, out_rgb, dst_need) {
+        return -1;
+    }
+    let Some(src) = slice_from_raw(rgb, src_need) else {
+        return -1;
+    };
+    let Some(dst) = slice_from_raw_mut(out_rgb, dst_need) else {
+        return -1;
+    };
+    if rgb_crop_and_downscale_safe(src, w, h, x, y, cw, ch, dst_w, dst_h, dst) {
+        0
+    } else {
+        -1
+    }
+}
+
 /// C-ABI clamped RGB crop and box-filter downscale (or exact copy when destination matches crop).
 ///
 /// # Safety
@@ -414,9 +555,6 @@ pub unsafe extern "C" fn psy_rgb_crop_and_downscale(
     dst_h: u32,
     out_rgb: *mut u8,
 ) -> i32 {
-    if rgb.is_null() || out_rgb.is_null() || w == 0 || h == 0 || dst_w == 0 || dst_h == 0 {
-        return -1;
-    }
     let src_need = match (w as usize)
         .checked_mul(h as usize)
         .and_then(|v| v.checked_mul(3))
@@ -431,13 +569,9 @@ pub unsafe extern "C" fn psy_rgb_crop_and_downscale(
         Some(v) => v,
         None => return -1,
     };
-    let src = std::slice::from_raw_parts(rgb, src_need);
-    let dst = std::slice::from_raw_parts_mut(out_rgb, dst_need);
-    if rgb_crop_and_downscale_safe(src, w, h, x, y, cw, ch, dst_w, dst_h, dst) {
-        0
-    } else {
-        -1
-    }
+    psy_rgb_crop_and_downscale_checked(
+        rgb, src_need, w, h, x, y, cw, ch, dst_w, dst_h, out_rgb, dst_need,
+    )
 }
 
 /// Safe spatial hit-test: returns index of enabled node with highest `z_order` containing
@@ -483,10 +617,9 @@ pub unsafe extern "C" fn psy_spatial_hit_test(
     px: f64,
     py: f64,
 ) -> i32 {
-    if count == 0 || nodes.is_null() {
+    let Some(slice) = slice_from_raw(nodes, count as usize) else {
         return -1;
-    }
-    let slice = std::slice::from_raw_parts(nodes, count as usize);
+    };
     spatial_hit_test_safe(slice, px, py)
 }
 
@@ -534,10 +667,9 @@ pub unsafe extern "C" fn psy_spatial_nearest(
     px: f64,
     py: f64,
 ) -> i32 {
-    if count == 0 || nodes.is_null() {
+    let Some(slice) = slice_from_raw(nodes, count as usize) else {
         return -1;
-    }
-    let slice = std::slice::from_raw_parts(nodes, count as usize);
+    };
     spatial_nearest_safe(slice, px, py)
 }
 
@@ -569,6 +701,76 @@ pub fn settle_frame_eval_safe(
     Some((settled, ssim, mad))
 }
 
+/// C-ABI frame settle evaluator with explicit buffer length checks.
+///
+/// # Safety
+/// Caller must ensure `prev_rgb` has at least `prev_len` readable bytes, `curr_rgb` has at least
+/// `curr_len` readable bytes, and `out_ssim` / `out_mad` are writable when non-null.
+#[no_mangle]
+#[allow(clippy::too_many_arguments)]
+pub unsafe extern "C" fn psy_settle_frame_eval_checked(
+    prev_rgb: *const u8,
+    prev_len: usize,
+    curr_rgb: *const u8,
+    curr_len: usize,
+    w: u32,
+    h: u32,
+    ssim_threshold: f64,
+    mad_threshold: f64,
+    out_ssim: *mut f64,
+    out_mad: *mut f64,
+) -> i32 {
+    if w == 0 || h == 0 {
+        return -1;
+    }
+    let need = match (w as usize)
+        .checked_mul(h as usize)
+        .and_then(|v| v.checked_mul(3))
+    {
+        Some(v) => v,
+        None => return -1,
+    };
+    if prev_len < need || curr_len < need {
+        return -1;
+    }
+    if !out_ssim.is_null()
+        && (!out_ssim.is_aligned()
+            || !ranges_disjoint(prev_rgb, need, out_ssim, 1)
+            || !ranges_disjoint(curr_rgb, need, out_ssim, 1))
+    {
+        return -1;
+    }
+    if !out_mad.is_null()
+        && (!out_mad.is_aligned()
+            || !ranges_disjoint(prev_rgb, need, out_mad, 1)
+            || !ranges_disjoint(curr_rgb, need, out_mad, 1))
+    {
+        return -1;
+    }
+    let Some(prev) = slice_from_raw(prev_rgb, need) else {
+        return -1;
+    };
+    let Some(curr) = slice_from_raw(curr_rgb, need) else {
+        return -1;
+    };
+    match settle_frame_eval_safe(prev, curr, w, h, ssim_threshold, mad_threshold) {
+        Some((settled, ssim, mad)) => {
+            if !out_ssim.is_null() {
+                *out_ssim = ssim;
+            }
+            if !out_mad.is_null() {
+                *out_mad = mad;
+            }
+            if settled {
+                1
+            } else {
+                0
+            }
+        }
+        None => -1,
+    }
+}
+
 /// C-ABI frame settle evaluator. Returns `1` if settled, `0` if changing, `-1` on invalid input.
 ///
 /// # Safety
@@ -586,9 +788,6 @@ pub unsafe extern "C" fn psy_settle_frame_eval(
     out_ssim: *mut f64,
     out_mad: *mut f64,
 ) -> i32 {
-    if prev_rgb.is_null() || curr_rgb.is_null() || w == 0 || h == 0 {
-        return -1;
-    }
     let need = match (w as usize)
         .checked_mul(h as usize)
         .and_then(|v| v.checked_mul(3))
@@ -596,24 +795,18 @@ pub unsafe extern "C" fn psy_settle_frame_eval(
         Some(v) => v,
         None => return -1,
     };
-    let prev = std::slice::from_raw_parts(prev_rgb, need);
-    let curr = std::slice::from_raw_parts(curr_rgb, need);
-    match settle_frame_eval_safe(prev, curr, w, h, ssim_threshold, mad_threshold) {
-        Some((settled, ssim, mad)) => {
-            if !out_ssim.is_null() {
-                *out_ssim = ssim;
-            }
-            if !out_mad.is_null() {
-                *out_mad = mad;
-            }
-            if settled {
-                1
-            } else {
-                0
-            }
-        }
-        None => -1,
-    }
+    psy_settle_frame_eval_checked(
+        prev_rgb,
+        need,
+        curr_rgb,
+        need,
+        w,
+        h,
+        ssim_threshold,
+        mad_threshold,
+        out_ssim,
+        out_mad,
+    )
 }
 
 /// Safe multi-bubble deflection: iteratively pushes each cursor target outside every active bubble
@@ -692,18 +885,37 @@ pub unsafe extern "C" fn psy_multi_bubble_deflect(
     out_x: *mut f64,
     out_y: *mut f64,
 ) -> u32 {
-    if cursor_count == 0 || cursors.is_null() || out_x.is_null() || out_y.is_null() {
+    let cn = cursor_count as usize;
+    let bn = bubble_count as usize;
+    if cn == 0 {
         return 0;
     }
-    let c_slice = std::slice::from_raw_parts(cursors, cursor_count as usize);
-    let b_slice = if bubble_count == 0 || bubbles.is_null() {
+    if !ranges_disjoint(out_x, cn, out_y, cn)
+        || !ranges_disjoint(cursors, cn, out_x, cn)
+        || !ranges_disjoint(cursors, cn, out_y, cn)
+        || !ranges_disjoint(bubbles, bn, out_x, cn)
+        || !ranges_disjoint(bubbles, bn, out_y, cn)
+    {
+        return 0;
+    }
+    let Some(c_slice) = slice_from_raw(cursors, cn) else {
+        return 0;
+    };
+    let b_slice = if bn == 0 || bubbles.is_null() {
         &[]
     } else {
-        std::slice::from_raw_parts(bubbles, bubble_count as usize)
+        match slice_from_raw(bubbles, bn) {
+            Some(s) => s,
+            None => return 0,
+        }
+    };
+    let Some(ox) = slice_from_raw_mut(out_x, cn) else {
+        return 0;
+    };
+    let Some(oy) = slice_from_raw_mut(out_y, cn) else {
+        return 0;
     };
     let deflected = multi_bubble_deflect_safe(c_slice, b_slice);
-    let ox = std::slice::from_raw_parts_mut(out_x, deflected.len());
-    let oy = std::slice::from_raw_parts_mut(out_y, deflected.len());
     for (i, (x, y)) in deflected.into_iter().enumerate() {
         ox[i] = x;
         oy[i] = y;
@@ -758,10 +970,20 @@ pub unsafe extern "C" fn psy_taint_rate_check(
     max_fanout: u32,
     out_window_count: *mut u32,
 ) -> i32 {
-    let slice = if count == 0 || timestamps_ms.is_null() {
+    let cnt = count as usize;
+    if !out_window_count.is_null()
+        && (!out_window_count.is_aligned()
+            || !ranges_disjoint(timestamps_ms, cnt, out_window_count, 1))
+    {
+        return -1;
+    }
+    let slice = if cnt == 0 || timestamps_ms.is_null() {
         &[]
     } else {
-        std::slice::from_raw_parts(timestamps_ms, count as usize)
+        match slice_from_raw(timestamps_ms, cnt) {
+            Some(s) => s,
+            None => return -1,
+        }
     };
     match taint_rate_check_safe(
         slice,
@@ -786,6 +1008,60 @@ pub unsafe extern "C" fn psy_taint_rate_check(
     }
 }
 
+/// C-ABI shadow SSIM change gate with explicit buffer length checks.
+///
+/// # Safety
+/// Caller must ensure `prev_rgb` has `prev_len` readable bytes, `curr_rgb` has `curr_len`
+/// readable bytes, and `out_ssim` is writable when non-null.
+#[no_mangle]
+#[allow(clippy::too_many_arguments)]
+pub unsafe extern "C" fn psy_shadow_ssim_gate_checked(
+    prev_rgb: *const u8,
+    prev_len: usize,
+    curr_rgb: *const u8,
+    curr_len: usize,
+    w: u32,
+    h: u32,
+    min_change_ssim: f64,
+    out_ssim: *mut f64,
+) -> i32 {
+    if w == 0 || h == 0 || !min_change_ssim.is_finite() {
+        return -1;
+    }
+    let need = match (w as usize)
+        .checked_mul(h as usize)
+        .and_then(|v| v.checked_mul(3))
+    {
+        Some(v) => v,
+        None => return -1,
+    };
+    if prev_len < need || curr_len < need {
+        return -1;
+    }
+    if !out_ssim.is_null()
+        && (!out_ssim.is_aligned()
+            || !ranges_disjoint(prev_rgb, need, out_ssim, 1)
+            || !ranges_disjoint(curr_rgb, need, out_ssim, 1))
+    {
+        return -1;
+    }
+    let Some(prev) = slice_from_raw(prev_rgb, need) else {
+        return -1;
+    };
+    let Some(curr) = slice_from_raw(curr_rgb, need) else {
+        return -1;
+    };
+    let ssim = ssim_diff_rgb(prev, curr, w as usize, h as usize).ssim;
+    if !out_ssim.is_null() {
+        *out_ssim = ssim;
+    }
+    if ssim < min_change_ssim {
+        1
+    } else {
+        0
+    }
+}
+
 /// C-ABI shadow SSIM change gate. Returns `1` if `ssim < min_change_ssim`, `0` if idle, `-1` invalid.
 ///
 /// # Safety
@@ -800,10 +1076,6 @@ pub unsafe extern "C" fn psy_shadow_ssim_gate(
     min_change_ssim: f64,
     out_ssim: *mut f64,
 ) -> i32 {
-    if prev_rgb.is_null() || curr_rgb.is_null() || w == 0 || h == 0 || !min_change_ssim.is_finite()
-    {
-        return -1;
-    }
     let need = match (w as usize)
         .checked_mul(h as usize)
         .and_then(|v| v.checked_mul(3))
@@ -811,17 +1083,16 @@ pub unsafe extern "C" fn psy_shadow_ssim_gate(
         Some(v) => v,
         None => return -1,
     };
-    let prev = std::slice::from_raw_parts(prev_rgb, need);
-    let curr = std::slice::from_raw_parts(curr_rgb, need);
-    let ssim = ssim_diff_rgb(prev, curr, w as usize, h as usize).ssim;
-    if !out_ssim.is_null() {
-        *out_ssim = ssim;
-    }
-    if ssim < min_change_ssim {
-        1
-    } else {
-        0
-    }
+    psy_shadow_ssim_gate_checked(
+        prev_rgb,
+        need,
+        curr_rgb,
+        need,
+        w,
+        h,
+        min_change_ssim,
+        out_ssim,
+    )
 }
 
 #[cfg(test)]
@@ -1232,5 +1503,74 @@ mod tests {
             3
         );
         assert_eq!(cnt, 4);
+    }
+
+    #[test]
+    fn ffi_helpers_reject_overlap_and_short_checked_buffers() {
+        let mut buf = [0u8; 64];
+        unsafe {
+            // Overlapping src and out in psy_sha256_bytes must fail.
+            assert_eq!(psy_sha256_bytes(buf.as_ptr(), 32, buf.as_mut_ptr()), -1);
+
+            // Short checked buffers must fail cleanly.
+            let mut out = [0u8; 12];
+            assert_eq!(
+                psy_rgb_crop_and_downscale_checked(
+                    buf.as_ptr(),
+                    4,
+                    4,
+                    4,
+                    0,
+                    0,
+                    2,
+                    2,
+                    2,
+                    2,
+                    out.as_mut_ptr(),
+                    out.len(),
+                ),
+                -1
+            );
+            assert_eq!(
+                psy_settle_frame_eval_checked(
+                    buf.as_ptr(),
+                    4,
+                    buf.as_ptr(),
+                    4,
+                    4,
+                    4,
+                    0.99,
+                    1.0,
+                    std::ptr::null_mut(),
+                    std::ptr::null_mut(),
+                ),
+                -1
+            );
+            assert_eq!(
+                psy_shadow_ssim_gate_checked(
+                    buf.as_ptr(),
+                    4,
+                    buf.as_ptr(),
+                    4,
+                    4,
+                    4,
+                    0.98,
+                    std::ptr::null_mut(),
+                ),
+                -1
+            );
+        }
+        assert!(ranges_disjoint(
+            buf.as_ptr(),
+            16,
+            unsafe { buf.as_ptr().add(16) },
+            16
+        ));
+        assert!(!ranges_disjoint(
+            buf.as_ptr(),
+            16,
+            unsafe { buf.as_ptr().add(8) },
+            16
+        ));
     }
 }

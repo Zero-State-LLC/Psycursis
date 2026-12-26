@@ -19,6 +19,31 @@ _BUBBLE_MARGIN_PX = 16.0
 _GOLDEN_ANGLE = 2.399_963_229_7
 _MAX_BUBBLE_PASSES = 4
 _EXPECTED_ABI_VERSION = 800
+_MAX_CACHED_CROP_BYTES = 8 * 1024 * 1024
+_U32_MAX = 0xFFFF_FFFF
+_I32_MIN = -(1 << 31)
+_I32_MAX = (1 << 31) - 1
+_MIN_RUST_SPATIAL_N = 256
+_MIN_RUST_TAINT_N = 512
+_MIN_RUST_BUBBLE_N = 64
+
+
+def _clamp_u32(val: int) -> int:
+    ival = int(val)
+    if ival < 0:
+        return 0
+    if ival > _U32_MAX:
+        return _U32_MAX
+    return ival
+
+
+def _clamp_i32(val: int) -> int:
+    ival = int(val)
+    if ival < _I32_MIN:
+        return _I32_MIN
+    if ival > _I32_MAX:
+        return _I32_MAX
+    return ival
 
 PLATFORM_SYMBOL_NAMES: tuple[str, ...] = (
     "psy_sha256_bytes",
@@ -128,6 +153,24 @@ def optional_platform_ffi_specs() -> list[tuple[str, list[object], object]]:
             ctypes.c_int32,
         ),
         (
+            "psy_rgb_crop_and_downscale_checked",
+            [
+                ctypes.c_char_p,
+                ctypes.c_size_t,
+                ctypes.c_uint32,
+                ctypes.c_uint32,
+                ctypes.c_uint32,
+                ctypes.c_uint32,
+                ctypes.c_uint32,
+                ctypes.c_uint32,
+                ctypes.c_uint32,
+                ctypes.c_uint32,
+                ctypes.c_char_p,
+                ctypes.c_size_t,
+            ],
+            ctypes.c_int32,
+        ),
+        (
             "psy_spatial_hit_test",
             [ctypes.POINTER(_PsySpatialNode), ctypes.c_uint32, ctypes.c_double, ctypes.c_double],
             ctypes.c_int32,
@@ -142,6 +185,22 @@ def optional_platform_ffi_specs() -> list[tuple[str, list[object], object]]:
             [
                 ctypes.c_char_p,
                 ctypes.c_char_p,
+                ctypes.c_uint32,
+                ctypes.c_uint32,
+                ctypes.c_double,
+                ctypes.c_double,
+                ctypes.POINTER(ctypes.c_double),
+                ctypes.POINTER(ctypes.c_double),
+            ],
+            ctypes.c_int32,
+        ),
+        (
+            "psy_settle_frame_eval_checked",
+            [
+                ctypes.c_char_p,
+                ctypes.c_size_t,
+                ctypes.c_char_p,
+                ctypes.c_size_t,
                 ctypes.c_uint32,
                 ctypes.c_uint32,
                 ctypes.c_double,
@@ -182,6 +241,20 @@ def optional_platform_ffi_specs() -> list[tuple[str, list[object], object]]:
             [
                 ctypes.c_char_p,
                 ctypes.c_char_p,
+                ctypes.c_uint32,
+                ctypes.c_uint32,
+                ctypes.c_double,
+                ctypes.POINTER(ctypes.c_double),
+            ],
+            ctypes.c_int32,
+        ),
+        (
+            "psy_shadow_ssim_gate_checked",
+            [
+                ctypes.c_char_p,
+                ctypes.c_size_t,
+                ctypes.c_char_p,
+                ctypes.c_size_t,
                 ctypes.c_uint32,
                 ctypes.c_uint32,
                 ctypes.c_double,
@@ -248,11 +321,15 @@ def _get_rect_bufs(
 
 
 def _get_crop_out_buf(size: int) -> ctypes.Array[ctypes.c_char]:
+    if size > _MAX_CACHED_CROP_BYTES:
+        return ctypes.create_string_buffer(size)
     cached: tuple[int, ctypes.Array[ctypes.c_char]] | None = getattr(_TLS_PLATFORM_BUFFERS, "crop_out", None)
     if cached is None or cached[0] < size:
-        cap = _next_cap(size, floor=4096)
-        cached = (cap, ctypes.create_string_buffer(cap))
-        _TLS_PLATFORM_BUFFERS.crop_out = cached
+        cap = min(_next_cap(size, floor=4096), _MAX_CACHED_CROP_BYTES)
+        buf = ctypes.create_string_buffer(max(cap, size))
+        if max(cap, size) <= _MAX_CACHED_CROP_BYTES:
+            _TLS_PLATFORM_BUFFERS.crop_out = (cap, buf)
+        return buf
     return cached[1]
 
 
@@ -339,9 +416,9 @@ def platform_rust_status() -> dict[str, object]:
     }
 
 
-def sha256_bytes(data: bytes, *, force_python: bool = False) -> bytes:
-    """Compute SHA-256 digest bytes via Rust cdylib by default or stdlib hashlib fallback."""
-    if _can_call("psy_sha256_bytes", force_python) and _NATIVE_LIB is not None:
+def sha256_bytes(data: bytes, *, force_python: bool = False, force_rust: bool = False) -> bytes:
+    """Compute SHA-256 digest bytes via OpenSSL hashlib by default (or Rust cdylib with force_rust=True)."""
+    if force_rust and _can_call("psy_sha256_bytes", force_python) and _NATIVE_LIB is not None:
         out = _get_sha_buf()
         src = data if data else None
         rc = int(_NATIVE_LIB.psy_sha256_bytes(src, len(data), out))
@@ -350,9 +427,9 @@ def sha256_bytes(data: bytes, *, force_python: bool = False) -> bytes:
     return hashlib.sha256(data).digest()
 
 
-def sha256_hex(data: bytes, *, force_python: bool = False) -> str:
+def sha256_hex(data: bytes, *, force_python: bool = False, force_rust: bool = False) -> str:
     """Compute lowercase hexadecimal SHA-256 digest."""
-    return sha256_bytes(data, force_python=force_python).hex()
+    return sha256_bytes(data, force_python=force_python, force_rust=force_rust).hex()
 
 
 def _boxes_overlap_or_touch(a: RectTuple, b: RectTuple) -> bool:
@@ -443,11 +520,11 @@ def foveated_plan_tiles(
         emitted = int(
             _NATIVE_LIB.psy_foveated_plan_tiles(
                 in_buf,
-                n,
-                int(img_w),
-                int(img_h),
-                max(0, int(pad_px)),
-                int(max_tiles),
+                _clamp_u32(n),
+                _clamp_u32(img_w),
+                _clamp_u32(img_h),
+                _clamp_u32(pad_px),
+                _clamp_u32(max_tiles),
                 out_buf,
                 ctypes.byref(ratio_box),
             )
@@ -536,19 +613,41 @@ def rgb_crop_and_downscale(
     if len(rgb) < src_need:
         raise ValueError(f"Expected at least {src_need} RGB bytes, got {len(rgb)}")
 
+    if _can_call("psy_rgb_crop_and_downscale_checked", force_python) and _NATIVE_LIB is not None:
+        out_buf = _get_crop_out_buf(dst_need)
+        rc = int(
+            _NATIVE_LIB.psy_rgb_crop_and_downscale_checked(
+                rgb,
+                len(rgb),
+                _clamp_u32(w),
+                _clamp_u32(h),
+                _clamp_u32(x),
+                _clamp_u32(y),
+                _clamp_u32(cw),
+                _clamp_u32(ch),
+                _clamp_u32(dst_w),
+                _clamp_u32(dst_h),
+                out_buf,
+                dst_need,
+            )
+        )
+        if rc != 0:
+            raise ValueError("Crop region lies outside image bounds")
+        return ctypes.string_at(out_buf, dst_need), "rust_cdylib"
+
     if _can_call("psy_rgb_crop_and_downscale", force_python) and _NATIVE_LIB is not None:
         out_buf = _get_crop_out_buf(dst_need)
         rc = int(
             _NATIVE_LIB.psy_rgb_crop_and_downscale(
                 rgb,
-                int(w),
-                int(h),
-                max(0, int(x)),
-                max(0, int(y)),
-                int(cw),
-                int(ch),
-                int(dst_w),
-                int(dst_h),
+                _clamp_u32(w),
+                _clamp_u32(h),
+                _clamp_u32(x),
+                _clamp_u32(y),
+                _clamp_u32(cw),
+                _clamp_u32(ch),
+                _clamp_u32(dst_w),
+                _clamp_u32(dst_h),
                 out_buf,
             )
         )
@@ -566,7 +665,7 @@ def _unpack_node(node: SpatialNodeInput) -> tuple[float, float, float, float, in
             as_float(node.get("y", 0.0)),
             as_float(node.get("w", 0.0)),
             as_float(node.get("h", 0.0)),
-            as_int(node.get("z_order", 0)),
+            _clamp_i32(as_int(node.get("z_order", 0))),
             1 if node.get("enabled", True) else 0,
         )
     return (
@@ -574,8 +673,8 @@ def _unpack_node(node: SpatialNodeInput) -> tuple[float, float, float, float, in
         float(node[1]),
         float(node[2]),
         float(node[3]),
-        int(node[4]),
-        int(node[5]),
+        _clamp_i32(int(node[4])),
+        1 if node[5] else 0,
     )
 
 
@@ -585,10 +684,12 @@ def spatial_hit_test(
     py: float,
     *,
     force_python: bool = False,
+    force_rust: bool = False,
 ) -> tuple[int, str]:
     """Return index of enabled node with highest z_order containing (px, py), else -1."""
     n = len(nodes)
-    if _can_call("psy_spatial_hit_test", force_python) and _NATIVE_LIB is not None:
+    use_rust = (force_rust or n >= _MIN_RUST_SPATIAL_N) and _can_call("psy_spatial_hit_test", force_python)
+    if use_rust and _NATIVE_LIB is not None:
         if n == 0:
             return -1, "rust_cdylib"
         buf = _get_node_buf(n)
@@ -600,12 +701,12 @@ def spatial_hit_test(
             buf[i].h = h
             buf[i].z_order = z
             buf[i].enabled = en
-        return int(_NATIVE_LIB.psy_spatial_hit_test(buf, n, float(px), float(py))), "rust_cdylib"
+        return int(_NATIVE_LIB.psy_spatial_hit_test(buf, _clamp_u32(n), float(px), float(py))), "rust_cdylib"
 
     if n == 0 or not math.isfinite(px) or not math.isfinite(py):
         return -1, "python_fallback"
     best_idx = -1
-    best_z = -(1 << 31)
+    best_z = _I32_MIN
     for i, node in enumerate(nodes):
         x, y, w, h, z, en = _unpack_node(node)
         if en == 0 or not (math.isfinite(x) and math.isfinite(y) and math.isfinite(w) and math.isfinite(h)):
@@ -624,10 +725,12 @@ def spatial_nearest(
     py: float,
     *,
     force_python: bool = False,
+    force_rust: bool = False,
 ) -> tuple[int, str]:
     """Return index of enabled node whose rect center is closest to (px, py), else -1."""
     n = len(nodes)
-    if _can_call("psy_spatial_nearest", force_python) and _NATIVE_LIB is not None:
+    use_rust = (force_rust or n >= _MIN_RUST_SPATIAL_N) and _can_call("psy_spatial_nearest", force_python)
+    if use_rust and _NATIVE_LIB is not None:
         if n == 0:
             return -1, "rust_cdylib"
         buf = _get_node_buf(n)
@@ -639,7 +742,7 @@ def spatial_nearest(
             buf[i].h = h
             buf[i].z_order = z
             buf[i].enabled = en
-        return int(_NATIVE_LIB.psy_spatial_nearest(buf, n, float(px), float(py))), "rust_cdylib"
+        return int(_NATIVE_LIB.psy_spatial_nearest(buf, _clamp_u32(n), float(px), float(py))), "rust_cdylib"
 
     if n == 0 or not math.isfinite(px) or not math.isfinite(py):
         return -1, "python_fallback"
@@ -730,14 +833,39 @@ def settle_frame_eval(
     if len(prev_rgb) < need or len(curr_rgb) < need:
         raise ValueError(f"Expected at least {need} RGB bytes for both frames")
 
+    if _can_call("psy_settle_frame_eval_checked", force_python) and _NATIVE_LIB is not None:
+        out_ssim, out_mad = _get_pair_doubles()
+        rc = int(
+            _NATIVE_LIB.psy_settle_frame_eval_checked(
+                prev_rgb,
+                len(prev_rgb),
+                curr_rgb,
+                len(curr_rgb),
+                _clamp_u32(w),
+                _clamp_u32(h),
+                float(ssim_threshold),
+                float(mad_threshold),
+                ctypes.byref(out_ssim),
+                ctypes.byref(out_mad),
+            )
+        )
+        if rc < 0:
+            raise ValueError("Invalid inputs passed to psy_settle_frame_eval_checked")
+        return {
+            "settled": rc == 1,
+            "ssim": float(out_ssim.value),
+            "mad": float(out_mad.value),
+            "backend": "rust_cdylib",
+        }
+
     if _can_call("psy_settle_frame_eval", force_python) and _NATIVE_LIB is not None:
         out_ssim, out_mad = _get_pair_doubles()
         rc = int(
             _NATIVE_LIB.psy_settle_frame_eval(
                 prev_rgb,
                 curr_rgb,
-                int(w),
-                int(h),
+                _clamp_u32(w),
+                _clamp_u32(h),
                 float(ssim_threshold),
                 float(mad_threshold),
                 ctypes.byref(out_ssim),
@@ -786,7 +914,7 @@ def _unpack_cursor(c: CursorInput) -> tuple[float, float, float, float, float, f
         float(c[5]),
         float(c[6]),
         float(c[7]),
-        int(c[8]),
+        1 if c[8] else 0,
     )
 
 
@@ -798,7 +926,7 @@ def _unpack_bubble(b: BubbleInput) -> tuple[float, float, float, int]:
             as_float(b.get("radius", 0.0)),
             1 if b.get("active", True) else 0,
         )
-    return (float(b[0]), float(b[1]), float(b[2]), int(b[3]))
+    return (float(b[0]), float(b[1]), float(b[2]), 1 if b[3] else 0)
 
 
 def multi_bubble_deflect(
@@ -806,11 +934,13 @@ def multi_bubble_deflect(
     bubbles: Sequence[BubbleInput],
     *,
     force_python: bool = False,
+    force_rust: bool = False,
 ) -> tuple[list[tuple[float, float]], str]:
     """Iteratively deflect cursor targets outside all active bubbles and clamp to leases."""
     cn = len(cursors)
     bn = len(bubbles)
-    if _can_call("psy_multi_bubble_deflect", force_python) and _NATIVE_LIB is not None:
+    use_rust = (force_rust or cn >= _MIN_RUST_BUBBLE_N) and _can_call("psy_multi_bubble_deflect", force_python)
+    if use_rust and _NATIVE_LIB is not None:
         if cn == 0:
             return [], "rust_cdylib"
         c_buf, b_buf, out_x, out_y = _get_bubble_bufs(cn, bn)
@@ -833,7 +963,11 @@ def multi_bubble_deflect(
             b_buf[j].radius = br
             b_buf[j].active = active
             b_buf[j]._pad = 0
-        emitted = int(_NATIVE_LIB.psy_multi_bubble_deflect(c_buf, cn, b_buf if bn > 0 else None, bn, out_x, out_y))
+        emitted = int(
+            _NATIVE_LIB.psy_multi_bubble_deflect(
+                c_buf, _clamp_u32(cn), b_buf if bn > 0 else None, _clamp_u32(bn), out_x, out_y
+            )
+        )
         return [(float(out_x[i]), float(out_y[i])) for i in range(emitted)], "rust_cdylib"
 
     unpacked_bubbles = [_unpack_bubble(b) for b in bubbles]
@@ -881,24 +1015,29 @@ def taint_rate_check(
     max_fanout: int = 16,
     *,
     force_python: bool = False,
+    force_rust: bool = False,
 ) -> dict[str, object]:
     """Evaluate sliding-window rate and parallel fanout breach bitmask."""
     if not math.isfinite(now_ms) or not math.isfinite(window_ms) or window_ms < 0.0:
         raise ValueError("now_ms and window_ms must be finite with window_ms >= 0")
     n = len(timestamps_ms)
-    if _can_call("psy_taint_rate_check", force_python) and _NATIVE_LIB is not None:
+    clamped_max_actions = _clamp_u32(max_actions)
+    clamped_fanout = _clamp_u32(parallel_fanout)
+    clamped_max_fanout = _clamp_u32(max_fanout)
+    use_rust = (force_rust or n >= _MIN_RUST_TAINT_N) and _can_call("psy_taint_rate_check", force_python)
+    if use_rust and _NATIVE_LIB is not None:
         ts_buf, cnt_box = _get_taint_bufs(n)
         for i, ts in enumerate(timestamps_ms):
             ts_buf[i] = float(ts)
         code = int(
             _NATIVE_LIB.psy_taint_rate_check(
                 ts_buf if n > 0 else None,
-                n,
+                _clamp_u32(n),
                 float(now_ms),
                 float(window_ms),
-                max(0, int(max_actions)),
-                max(0, int(parallel_fanout)),
-                max(0, int(max_fanout)),
+                clamped_max_actions,
+                clamped_fanout,
+                clamped_max_fanout,
                 ctypes.byref(cnt_box),
             )
         )
@@ -915,9 +1054,9 @@ def taint_rate_check(
     start_ms = now_ms - window_ms
     win_cnt = sum(1 for ts in timestamps_ms if math.isfinite(ts) and start_ms <= ts <= now_ms)
     code = 0
-    if win_cnt >= max(0, int(max_actions)):
+    if win_cnt >= clamped_max_actions:
         code |= 1
-    if max(0, int(parallel_fanout)) > max(0, int(max_fanout)):
+    if clamped_fanout > clamped_max_fanout:
         code |= 2
     return {
         "code": code,
@@ -944,14 +1083,36 @@ def shadow_ssim_gate(
     if len(prev_rgb) < need or len(curr_rgb) < need:
         raise ValueError(f"Expected at least {need} RGB bytes for both frames")
 
+    if _can_call("psy_shadow_ssim_gate_checked", force_python) and _NATIVE_LIB is not None:
+        out_ssim, _unused = _get_pair_doubles()
+        rc = int(
+            _NATIVE_LIB.psy_shadow_ssim_gate_checked(
+                prev_rgb,
+                len(prev_rgb),
+                curr_rgb,
+                len(curr_rgb),
+                _clamp_u32(w),
+                _clamp_u32(h),
+                float(min_change_ssim),
+                ctypes.byref(out_ssim),
+            )
+        )
+        if rc < 0:
+            raise ValueError("Invalid inputs passed to psy_shadow_ssim_gate_checked")
+        return {
+            "capture": rc == 1,
+            "ssim": float(out_ssim.value),
+            "backend": "rust_cdylib",
+        }
+
     if _can_call("psy_shadow_ssim_gate", force_python) and _NATIVE_LIB is not None:
         out_ssim, _unused = _get_pair_doubles()
         rc = int(
             _NATIVE_LIB.psy_shadow_ssim_gate(
                 prev_rgb,
                 curr_rgb,
-                int(w),
-                int(h),
+                _clamp_u32(w),
+                _clamp_u32(h),
                 float(min_change_ssim),
                 ctypes.byref(out_ssim),
             )

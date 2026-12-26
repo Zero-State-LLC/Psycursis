@@ -213,10 +213,24 @@ pub unsafe extern "C" fn psy_plan_swarm_step(
     out_x: *mut f64,
     out_y: *mut f64,
 ) -> usize {
-    if count == 0 || cursors_ptr.is_null() || out_x.is_null() || out_y.is_null() {
+    if count == 0 {
         return 0;
     }
-    let slice = std::slice::from_raw_parts(cursors_ptr, count);
+    if !ranges_disjoint(out_x, count, out_y, count)
+        || !ranges_disjoint(cursors_ptr, count, out_x, count)
+        || !ranges_disjoint(cursors_ptr, count, out_y, count)
+    {
+        return 0;
+    }
+    let Some(slice) = slice_from_raw(cursors_ptr, count) else {
+        return 0;
+    };
+    let Some(ox) = slice_from_raw_mut(out_x, count) else {
+        return 0;
+    };
+    let Some(oy) = slice_from_raw_mut(out_y, count) else {
+        return 0;
+    };
     let results = plan_swarm_step_slice(
         slice,
         hx,
@@ -226,8 +240,6 @@ pub unsafe extern "C" fn psy_plan_swarm_step(
         repulsion_radius,
         step_fraction,
     );
-    let ox = std::slice::from_raw_parts_mut(out_x, count);
-    let oy = std::slice::from_raw_parts_mut(out_y, count);
     for (i, (x, y)) in results.into_iter().enumerate() {
         ox[i] = x;
         oy[i] = y;
@@ -873,7 +885,7 @@ pub fn render_overlay_rgba_into(
     };
 
     // Dashed Co-Op Shield circle
-    if bubble_active && hr.is_finite() && hr > 4.0 {
+    if bubble_active && hx.is_finite() && hy.is_finite() && hr.is_finite() && hr > 4.0 {
         let steps = ((hr.min(4096.0) * std::f64::consts::TAU) as i32).clamp(64, 4096);
         for s in 0..steps {
             if (s / 8) % 2 == 1 {
@@ -884,7 +896,15 @@ pub fn render_overlay_rgba_into(
             let py = (hy + ang.sin() * hr).round() as i32;
             for oy in -1..=1 {
                 for ox in -1..=1 {
-                    blend_px(frame, px + ox, py + oy, 34, 211, 238, 0.72);
+                    blend_px(
+                        frame,
+                        px.saturating_add(ox),
+                        py.saturating_add(oy),
+                        34,
+                        211,
+                        238,
+                        0.72,
+                    );
                 }
             }
         }
@@ -892,6 +912,9 @@ pub fn render_overlay_rgba_into(
 
     // Glowing halo + crisp pointer marker for every cursor
     for c in cursors {
+        if !c.x.is_finite() || !c.y.is_finite() {
+            continue;
+        }
         let (cx, cy) = (c.x.round() as i32, c.y.round() as i32);
         let (cr, cg, cb) = if c.is_esc != 0 {
             (245, 158, 11)
@@ -903,7 +926,15 @@ pub fn render_overlay_rgba_into(
                 let d2 = (dx * dx + dy * dy) as f32;
                 if d2 <= 324.0 {
                     let fall = (1.0 - d2.sqrt() / 18.0).powi(2) * 0.45;
-                    blend_px(frame, cx + dx, cy + dy, cr, cg, cb, fall);
+                    blend_px(
+                        frame,
+                        cx.saturating_add(dx),
+                        cy.saturating_add(dy),
+                        cr,
+                        cg,
+                        cb,
+                        fall,
+                    );
                 }
             }
         }
@@ -913,9 +944,25 @@ pub fn render_overlay_rgba_into(
             for dx in 0..=max_dx {
                 let edge = dx == 0 || dx == max_dx || dy == 15;
                 if edge {
-                    blend_px(frame, cx + dx, cy + dy, 248, 250, 252, 0.98);
+                    blend_px(
+                        frame,
+                        cx.saturating_add(dx),
+                        cy.saturating_add(dy),
+                        248,
+                        250,
+                        252,
+                        0.98,
+                    );
                 } else {
-                    blend_px(frame, cx + dx, cy + dy, cr, cg, cb, 0.95);
+                    blend_px(
+                        frame,
+                        cx.saturating_add(dx),
+                        cy.saturating_add(dy),
+                        cr,
+                        cg,
+                        cb,
+                        0.95,
+                    );
                 }
             }
         }
@@ -2155,5 +2202,38 @@ mod tests {
             let written = render_overlay_rgba_into(64, 48, &[], 32.0, 24.0, hr, true, &mut buf);
             assert_eq!(written, buf.len());
         }
+        let bad_cursors = [
+            PsyOverlayCursor {
+                x: f64::NAN,
+                y: 10.0,
+                r: 255,
+                g: 0,
+                b: 0,
+                is_esc: 0,
+                _pad: 0,
+            },
+            PsyOverlayCursor {
+                x: 1e12,
+                y: -1e12,
+                r: 0,
+                g: 255,
+                b: 0,
+                is_esc: 0,
+                _pad: 0,
+            },
+        ];
+        assert_eq!(
+            render_overlay_rgba_into(
+                64,
+                48,
+                &bad_cursors,
+                f64::NAN,
+                f64::INFINITY,
+                20.0,
+                true,
+                &mut buf
+            ),
+            buf.len()
+        );
     }
 }

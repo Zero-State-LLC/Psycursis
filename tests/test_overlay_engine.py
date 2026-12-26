@@ -892,22 +892,26 @@ def _check_watch_multiplayer_rooms(cdp_url: str) -> None:
             )
             deadline = time.monotonic() + 6.0
             room = coord.room_manager.get_room("default")
+            badge_ctrl: object = None
             while time.monotonic() < deadline:
-                if room.messages and "c1" in room.takeovers:
+                badge_ctrl = await _eval("document.getElementById('receipt-badge').dataset.control")
+                if room.messages and "c1" in room.takeovers and badge_ctrl == "human":
                     break
                 await asyncio.sleep(0.1)
             assert any("Check spacing here" in m.text for m in room.messages), room.messages
             assert "c1" in room.takeovers
-            assert await _eval("document.getElementById('receipt-badge').dataset.control") == "human"
+            assert badge_ctrl == "human"
 
             await _eval("document.getElementById('room-handback-btn').click()")
             deadline = time.monotonic() + 6.0
+            badge_ctrl = None
             while time.monotonic() < deadline:
-                if "c1" not in room.takeovers:
+                badge_ctrl = await _eval("document.getElementById('receipt-badge').dataset.control")
+                if "c1" not in room.takeovers and badge_ctrl == "agent":
                     break
                 await asyncio.sleep(0.1)
             assert "c1" not in room.takeovers
-            assert await _eval("document.getElementById('receipt-badge').dataset.control") == "agent"
+            assert badge_ctrl == "agent"
 
             tel = cdp.get_telemetry()
             assert tel["console_errors"] == [], f"Unexpected console errors on /watch: {tel['console_errors']}"

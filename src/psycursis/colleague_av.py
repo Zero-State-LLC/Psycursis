@@ -2,14 +2,20 @@
 
 from __future__ import annotations
 
+import json
 import os
+import re
 import shutil
 import subprocess
 import sys
+from collections import deque
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 
 from .policy import redact_sensitive_data, redact_sensitive_text
+
+_NODE_NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$")
+_MAX_AV_EVENTS = 1000
 
 JsEvalFn = Callable[[str], object]
 AvRunnerFn = Callable[[Sequence[str]], "AvCmdResult"]
@@ -133,6 +139,7 @@ WEBRTC_AV_PIPE_JS: str = """(() => {
     },
     pushTranscript: (text) => {
       const clean = String(text || '').slice(0, 500);
+      if (api.transcripts.length >= 1000) api.transcripts.shift();
       api.transcripts.push(clean);
       return api.transcripts.length;
     },
@@ -173,7 +180,7 @@ class WebRtcBrowserAvPipe:
         self._video_y4m_path = video_y4m_path
         self._audio_wav_path = audio_wav_path
         self.joined_calls: dict[str, str] = {}
-        self.events: list[dict[str, object]] = []
+        self.events: deque[dict[str, object]] = deque(maxlen=_MAX_AV_EVENTS)
 
     def chromium_flags(self) -> list[str]:
         return chromium_media_flags(
@@ -222,10 +229,11 @@ class WebRtcBrowserAvPipe:
         frame_meta: Mapping[str, object],
     ) -> dict[str, object]:
         safe_meta = _redact_obj(frame_meta)
-        label = str(safe_meta.get("label") or f"{colleague_id}:{call_id}")
+        fallback_label = redact_sensitive_text(f"{colleague_id}:{call_id}")
+        label = str(safe_meta.get("label") or fallback_label)
         if self._js_eval is not None:
-            safe_label = label.replace("\\", "\\\\").replace("'", "\\'").replace("\n", " ")[:120]
-            self._js_eval(f"window.__psyAvPipe && window.__psyAvPipe.pushFrame('{safe_label}')")
+            safe_label_js = json.dumps(label[:120], ensure_ascii=True)
+            self._js_eval(f"window.__psyAvPipe && window.__psyAvPipe.pushFrame({safe_label_js})")
         event: dict[str, object] = {
             "event": "share_seat_frame",
             "adapter": "webrtc_browser",
@@ -251,8 +259,8 @@ class WebRtcBrowserAvPipe:
     ) -> dict[str, object]:
         safe_text = redact_sensitive_text(text)
         if self._js_eval is not None:
-            safe_js = safe_text.replace("\\", "\\\\").replace("'", "\\'").replace("\n", " ")[:400]
-            self._js_eval(f"window.__psyAvPipe && window.__psyAvPipe.pushTranscript('{safe_js}')")
+            safe_js = json.dumps(safe_text[:400], ensure_ascii=True)
+            self._js_eval(f"window.__psyAvPipe && window.__psyAvPipe.pushTranscript({safe_js})")
         event: dict[str, object] = {
             "event": "push_audio_transcript",
             "adapter": "webrtc_browser",
@@ -309,6 +317,9 @@ class PipeWireUserspaceAvPipe:
         self._runner = runner if runner is not None else _default_av_runner
 
     def build_gst_video_cmd(self, node_name: str = "psycursis-seat-cam") -> list[str]:
+        clean = node_name.strip()
+        if not _NODE_NAME_RE.match(clean):
+            raise ValueError(f"Invalid PipeWire node_name: {node_name!r}")
         return [
             "gst-launch-1.0",
             "videotestsrc",
@@ -317,7 +328,7 @@ class PipeWireUserspaceAvPipe:
             "videoconvert",
             "!",
             "pipewiresink",
-            f"target-object={node_name}",
+            f"target-object={clean}",
         ]
 
     def probe(self) -> dict[str, object]:
@@ -364,13 +375,14 @@ class PipeWireUserspaceAvPipe:
         if not bool(info["available"]):
             return self._unavailable(colleague_id, call_id)
         res = self._runner(["pw-cli", "info", "0"])
+        err_text = redact_sensitive_text(res.stderr.strip())
         return {
             "ok": res.returncode == 0,
             "available": True,
             "adapter": "pipewire_userspace",
             "colleague_id": colleague_id,
             "call_id": call_id,
-            "reason": "ok" if res.returncode == 0 else (res.stderr.strip() or "pipewire_probe_failed"),
+            "reason": "ok" if res.returncode == 0 else (err_text or "pipewire_probe_failed"),
         }
 
     def share_seat_frame(

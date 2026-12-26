@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import logging
 import os
+import tempfile
 from pathlib import Path
 from typing import Any
 
@@ -17,21 +18,23 @@ def atomic_write_bytes(
     *,
     mode: int | None = None,
 ) -> Path:
-    """Atomically write bytes to `path` via a PID-scoped sibling temp file."""
+    """Atomically write bytes to `path` via a secure sibling temp file (O_CREAT|O_EXCL|O_NOFOLLOW)."""
     target = Path(path)
     target.parent.mkdir(parents=True, exist_ok=True)
-    tmp = target.with_name(f".{target.name}.{os.getpid()}.tmp")
+    fd, tmp_name = tempfile.mkstemp(
+        prefix=f".{target.name}.",
+        suffix=".tmp",
+        dir=target.parent,
+    )
+    tmp = Path(tmp_name)
     try:
-        if mode is not None:
-            fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, mode)
-            with os.fdopen(fd, "wb") as fh:
+        with os.fdopen(fd, "wb") as fh:
+            if mode is not None:
                 try:
                     os.fchmod(fh.fileno(), mode)
                 except (OSError, AttributeError) as exc:
                     logger.debug("fchmod temp file %s failed: %s", tmp, exc)
-                fh.write(data)
-        else:
-            tmp.write_bytes(data)
+            fh.write(data)
         os.replace(tmp, target)
     except Exception:
         try:
