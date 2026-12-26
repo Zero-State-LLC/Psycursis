@@ -49,7 +49,7 @@ def _req(
 
 
 def test_version_is_9_1_0() -> None:
-    assert __version__ == "9.2.1"
+    assert __version__ == "9.2.4"
 
 
 def test_watch_mesh_clearance_uses_list_nodes() -> None:

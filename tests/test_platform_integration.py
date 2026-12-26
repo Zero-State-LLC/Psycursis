@@ -336,6 +336,7 @@ def test_mcp_trace_receipts_shadow_policy_tx_room_spatial(tmp_path: Path) -> Non
                 "mode": "tx",
                 "on_fail": "delta_snap",
                 "settle": False,
+                "target_origin": "https://app.example.test",
                 "actions": [
                     {"cursor_id": "c1", "action": "move", "x": 120, "y": 240},
                     {"cursor_id": "c2", "action": "click", "x": 300, "y": 150},
@@ -365,6 +366,7 @@ def test_mcp_trace_receipts_shadow_policy_tx_room_spatial(tmp_path: Path) -> Non
         verified = await _mcp_call(srv, "trace_control", {"action": "verify_receipts"})
         assert verified["ok"] is True
         proof_path = tmp_path / "proof.json"
+        coord._proof_export_root = tmp_path  # type: ignore[attr-defined]
         exported = await _mcp_call(
             srv, "trace_control", {"action": "export_proof", "path": str(proof_path)}
         )

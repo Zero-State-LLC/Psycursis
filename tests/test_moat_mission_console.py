@@ -135,10 +135,11 @@ def test_watch_ui_zero_unsafe_sinks_zero_external_urls_and_invariants() -> None:
 
 
 def test_watch_ui_escapes_script_tag_xss_in_cursor_ids() -> None:
-    payload = '</script><script>window.__xss=1</script>'
+    payload = '</script><script>window.__xss=1</script><!--&-->'
     html = build_watch_html([payload, "c2"], auth_required=False)
     assert "</script><script>window.__xss=1</script>" not in html
-    assert "<\\/script>" in html
+    assert "\\u003c/script\\u003e" in html
+    assert "\\u003c!--\\u0026--\\u003e" in html
     assert "HITL WATCH" in html
 
 

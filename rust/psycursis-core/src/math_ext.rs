@@ -1011,15 +1011,35 @@ pub unsafe extern "C" fn psy_nematic_dispersion_step(
     dt: f64,
     out_energy: *mut f64,
 ) -> i32 {
-    if n == 0 || px_ptr.is_null() || py_ptr.is_null() || headings_ptr.is_null() {
-        if !out_energy.is_null() {
+    if n == 0 {
+        if !out_energy.is_null() && out_energy.is_aligned() {
             *out_energy = 0.0;
         }
-        return if n == 0 { 0 } else { -1 };
+        return 0;
     }
-    let pxs = std::slice::from_raw_parts_mut(px_ptr, n);
-    let pys = std::slice::from_raw_parts_mut(py_ptr, n);
-    let hs = std::slice::from_raw_parts_mut(headings_ptr, n);
+    if !crate::platform_ext::ranges_disjoint(px_ptr, n, py_ptr, n)
+        || !crate::platform_ext::ranges_disjoint(px_ptr, n, headings_ptr, n)
+        || !crate::platform_ext::ranges_disjoint(py_ptr, n, headings_ptr, n)
+    {
+        return -1;
+    }
+    if !out_energy.is_null()
+        && (!out_energy.is_aligned()
+            || !crate::platform_ext::ranges_disjoint(px_ptr, n, out_energy, 1)
+            || !crate::platform_ext::ranges_disjoint(py_ptr, n, out_energy, 1)
+            || !crate::platform_ext::ranges_disjoint(headings_ptr, n, out_energy, 1))
+    {
+        return -1;
+    }
+    let Some(pxs) = crate::platform_ext::slice_from_raw_mut(px_ptr, n) else {
+        return -1;
+    };
+    let Some(pys) = crate::platform_ext::slice_from_raw_mut(py_ptr, n) else {
+        return -1;
+    };
+    let Some(hs) = crate::platform_ext::slice_from_raw_mut(headings_ptr, n) else {
+        return -1;
+    };
     let pos: Vec<(f64, f64)> = pxs.iter().copied().zip(pys.iter().copied()).collect();
     let (new_pos, new_h, energy) = nematic_dispersion_step(&pos, hs, strength, dt);
     for i in 0..n {

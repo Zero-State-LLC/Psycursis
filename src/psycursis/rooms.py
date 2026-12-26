@@ -16,6 +16,15 @@ from .native_platform_ext import CursorInput, multi_bubble_deflect
 from .policy import redact_sensitive_text
 
 VALID_ROLES: tuple[str, ...] = ("operator", "reviewer", "observer")
+MAX_ROOMS = 256
+MAX_PARTICIPANTS_PER_ROOM = 128
+MAX_MESSAGES_PER_ROOM = 2000
+MAX_ESCALATIONS_PER_ROOM = 256
+MAX_TAKEOVER_TTL_S = 300.0
+
+
+class RoomAccessDeniedError(PermissionError):
+    """Raised when Room RBAC rejects an unregistered or observer participant."""
 
 
 @dataclass
@@ -32,8 +41,14 @@ class HumanParticipant:
     role: str = "operator"
 
     def __post_init__(self) -> None:
+        if not self.human_id or not self.human_id.strip():
+            raise ValueError("human_id must be non-empty")
         if self.role not in VALID_ROLES:
             raise ValueError(f"Invalid role {self.role!r}; expected one of {VALID_ROLES}")
+        if not (math.isfinite(self.cursor_x) and math.isfinite(self.cursor_y) and math.isfinite(self.bubble_radius)):
+            raise ValueError("cursor_x, cursor_y, and bubble_radius must be finite numbers")
+        if self.bubble_radius < 0.0:
+            raise ValueError("bubble_radius must be non-negative")
 
 
 @dataclass
@@ -85,6 +100,7 @@ class RoomState:
     escalations: dict[str, MultiSigEscalation] = field(default_factory=dict)
     created_at: float = 0.0
     last_deflect_backend: str = ""
+    _msg_seq: int = 0
 
 
 class RoomManager:
@@ -100,6 +116,8 @@ class RoomManager:
             raise ValueError("room_id must be non-empty")
         if rid in self._rooms:
             raise ValueError(f"Room {rid!r} already exists")
+        if len(self._rooms) >= MAX_ROOMS:
+            raise ValueError(f"Maximum room count ({MAX_ROOMS}) reached")
         room = RoomState(
             room_id=rid,
             title=redact_sensitive_text(title),
@@ -120,17 +138,27 @@ class RoomManager:
         return list(self._rooms.values())
 
     def update_presence(self, room_id: str, participant: HumanParticipant) -> HumanParticipant:
-        """Insert or update a human participant's cursor position, Yield Field, and role."""
+        """Insert or update a human participant's cursor position and Yield Field.
+
+        Existing participants NEVER have their stored role overwritten or escalated.
+        """
         room = self.get_room(room_id)
+        hid = participant.human_id.strip()
+        if not hid:
+            raise ValueError("human_id must be non-empty")
+        existing = room.participants.get(hid)
+        if existing is None and len(room.participants) >= MAX_PARTICIPANTS_PER_ROOM:
+            raise ValueError(f"Maximum participants ({MAX_PARTICIPANTS_PER_ROOM}) reached for room {room_id!r}")
+        stored_role = existing.role if existing is not None else participant.role
         safe_participant = HumanParticipant(
-            human_id=participant.human_id,
+            human_id=hid,
             display_name=redact_sensitive_text(participant.display_name),
             color=participant.color,
             cursor_x=participant.cursor_x,
             cursor_y=participant.cursor_y,
             bubble_radius=participant.bubble_radius,
             active=participant.active,
-            role=participant.role,
+            role=stored_role,
         )
         room.participants[safe_participant.human_id] = safe_participant
         return safe_participant
@@ -171,8 +199,13 @@ class RoomManager:
     ) -> SpatialThreadMessage:
         """Append a secret-redacted spatial thread message to ``room_id``."""
         room = self.get_room(room_id)
+        if x is not None and not math.isfinite(x):
+            raise ValueError("message x coordinate must be finite")
+        if y is not None and not math.isfinite(y):
+            raise ValueError("message y coordinate must be finite")
+        room._msg_seq += 1
         message = SpatialThreadMessage(
-            msg_id=msg_id if msg_id is not None else f"msg-{len(room.messages) + 1}",
+            msg_id=msg_id if msg_id is not None else f"msg-{room._msg_seq}",
             author_id=author_id,
             author_kind=author_kind,
             text=redact_sensitive_text(text),
@@ -183,6 +216,8 @@ class RoomManager:
             ts=time.time() if ts is None else float(ts),
         )
         room.messages.append(message)
+        if len(room.messages) > MAX_MESSAGES_PER_ROOM:
+            del room.messages[: len(room.messages) - MAX_MESSAGES_PER_ROOM]
         return message
 
     def request_takeover(
@@ -195,24 +230,29 @@ class RoomManager:
         *,
         prior_escalation_id: str | None = None,
     ) -> TakeoverLease:
-        """Grant a bounded cursor takeover lease, enforcing observer RBAC and exclusivity."""
-        if ttl_s <= 0.0 or not math.isfinite(ttl_s):
-            raise ValueError("ttl_s must be a positive finite number")
+        """Grant a bounded cursor takeover lease, enforcing registered non-observer RBAC and exclusivity."""
+        if not math.isfinite(ttl_s) or ttl_s <= 0.0 or ttl_s > MAX_TAKEOVER_TTL_S:
+            raise ValueError(f"ttl_s must be a finite number in (0, {MAX_TAKEOVER_TTL_S}]")
+        hid = human_id.strip()
+        if not hid:
+            raise ValueError("human_id must be non-empty")
         room = self.get_room(room_id)
-        participant = room.participants.get(human_id)
-        if participant is not None and participant.role == "observer":
-            raise PermissionError(f"Observer {human_id!r} cannot acquire cursor takeover lease")
+        participant = room.participants.get(hid)
+        if participant is None:
+            raise RoomAccessDeniedError(f"Unregistered participant {hid!r} cannot acquire cursor takeover lease")
+        if participant.role == "observer":
+            raise RoomAccessDeniedError(f"Observer {hid!r} cannot acquire cursor takeover lease")
 
         current_time = time.time() if now is None else float(now)
         existing = room.takeovers.get(cursor_id)
-        if existing is not None and existing.expires_at > current_time and existing.human_id != human_id:
+        if existing is not None and existing.expires_at > current_time and existing.human_id != hid:
             raise PermissionError(
                 f"Cursor {cursor_id!r} is leased by {existing.human_id!r} until {existing.expires_at}"
             )
 
         lease = TakeoverLease(
             cursor_id=cursor_id,
-            human_id=human_id,
+            human_id=hid,
             expires_at=current_time + float(ttl_s),
             prior_escalation_id=prior_escalation_id,
         )
@@ -258,6 +298,8 @@ class RoomManager:
             raise ValueError("esc_id must be non-empty")
         if eid in room.escalations:
             raise ValueError(f"Escalation {eid!r} already exists in room {room_id!r}")
+        if len(room.escalations) >= MAX_ESCALATIONS_PER_ROOM:
+            raise ValueError(f"Maximum escalations ({MAX_ESCALATIONS_PER_ROOM}) reached for room {room_id!r}")
         esc = MultiSigEscalation(
             esc_id=eid,
             summary=redact_sensitive_text(summary),
@@ -276,24 +318,26 @@ class RoomManager:
         human_id: str,
         role: str | None = None,
     ) -> MultiSigEscalation:
-        """Record a deduplicated human approval and flip status to ``approved`` at ``required_k``."""
+        """Record a deduplicated human approval and flip status to ``approved`` at ``required_k``.
+
+        Requires an existing escalation and a registered non-observer participant. Any
+        caller-supplied ``role`` is ignored in favor of the participant's stored role.
+        """
+        _ = role
         room = self.get_room(room_id)
         esc = room.escalations.get(esc_id)
         if esc is None:
             raise KeyError(f"Unknown escalation {esc_id!r} in room {room_id!r}")
-        if role is None:
-            participant = room.participants.get(human_id)
-            if participant is None:
-                raise ValueError(f"role is required for unregistered participant {human_id!r}")
-            effective_role = participant.role
-        else:
-            effective_role = role
-        if effective_role not in VALID_ROLES:
-            raise ValueError(f"Invalid role {effective_role!r}; expected one of {VALID_ROLES}")
-        if effective_role == "observer":
-            raise PermissionError(f"Observer {human_id!r} cannot approve escalations")
-        if human_id not in esc.approvals:
-            esc.approvals.append(human_id)
+        hid = human_id.strip()
+        if not hid:
+            raise ValueError("human_id must be non-empty")
+        participant = room.participants.get(hid)
+        if participant is None:
+            raise RoomAccessDeniedError(f"Unregistered participant {hid!r} cannot approve escalations")
+        if participant.role == "observer":
+            raise RoomAccessDeniedError(f"Observer {hid!r} cannot approve escalations")
+        if hid not in esc.approvals:
+            esc.approvals.append(hid)
         if len(esc.approvals) >= esc.required_k:
             esc.status = "approved"
         return esc
