@@ -527,7 +527,7 @@ impl<'a> Reader<'a> {
                 self.pos += 1;
                 Ok(0)
             }
-            0x7F | 0x7E | 0x7D | 0x7C => {
+            0x7C..=0x7F => {
                 self.pos += 1;
                 Ok(1)
             }
@@ -989,7 +989,7 @@ impl WasmModule {
                             if locals
                                 .len()
                                 .checked_add(n)
-                                .map_or(true, |tot| tot > WASM_MAX_LOCALS_PER_FUNC)
+                                .is_none_or(|tot| tot > WASM_MAX_LOCALS_PER_FUNC)
                             {
                                 return Err(WasmError::Validation);
                             }
