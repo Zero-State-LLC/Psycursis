@@ -1,12 +1,12 @@
 # PSYCURSIS ATLAS
 
-Architecture and parity atlas for **Zero-State-LLC/Psycursis** (`v9.2.4` + unreleased `ADR-0007` / Spec 07 on `feat/adr-0007-sovereign-reflex`). Companion native edition: [`Psycursis-blood/docs/ATLAS.md`](https://github.com/Zero-State-LLC/Psycursis-blood/blob/feat/adr-0007-sovereign-reflex/docs/ATLAS.md).
+Architecture and parity atlas for **Zero-State-LLC/Psycursis** (`v9.3.0`, shipping `ADR-0007` / Spec 07). Companion native edition: [`Psycursis-blood/docs/ATLAS.md`](https://github.com/Zero-State-LLC/Psycursis-blood/blob/main/docs/ATLAS.md).
 
 ## Identity
 
 - **What it is:** Zero-dependency Python `3.10+` + zero-crate Rust (`abi=800`) MCP server orchestrating **1–64 parallel labeled cursors** (`AI-01`..`AI-64`) across Chromium/Electron CDP, native desktops, and headless CoW Seats — extended by the vendor-neutral **Sovereign Visual Reflex Engine** (`Starlark-Core` + `WASM` MVP cartridges, conformal dual-axis `VisualGrounder`, universal cross-OS capture/input, and Dual-Polarity Swarmsight `/watch`).
 - **What it is not:** A proprietary decision-model wrapper, a Python/PyTorch GPU sidecar, a vendored JavaScript/TypeScript VM, a wlroots-only Wayland tool, or an ungoverned "god-mode" executor.
-- **Evidence paths:** `VERSION` (`9.2.4`), `pawl.toml`, `pawl.baseline.json`, `docs/adr/0001..0007`, `docs/specs/01..07`, `docs/BENCHMARKS.md`, `tests/test_architecture_governance.py`.
+- **Evidence paths:** `VERSION` (`9.3.0`), `pawl.toml`, `pawl.baseline.json`, `docs/adr/0001..0007`, `docs/specs/01..07`, `docs/BENCHMARKS.md`, `tests/test_architecture_governance.py`.
 - **Governance posture:** Fail-closed defaults, always-on `TAINT_UNTRUSTED_VISUAL` tracking and secret redaction (even under `--mode fast`, which skips interactive approval pauses only), strict HTTP `Origin`/`Host`/Bearer-only auth, and downward-only Pawl ratchets.
 - **Status vocabulary:** `OBSERVED` (measured/verified) / `NOT_COMPUTABLE` (honest missing observation) / `UNAVAILABLE` (honest OS capability gap, e.g. `serialized_fallback`) / `UNRELEASED` (landed on feature branch, awaiting release cut).
 

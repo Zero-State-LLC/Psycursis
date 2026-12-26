@@ -1,4 +1,4 @@
-# MCP Tools, Resources & Prompts Reference (v9.2.4)
+# MCP Tools, Resources & Prompts Reference (v9.3.0)
 
 Psycursis exposes **75 tools**, **14 live MCP resources**, and **5 workflow prompts** over both newline-delimited JSON-RPC 2.0 (`stdio`) and Streamable HTTP/SSE (`--transport http`). All tool arguments are validated against `TOOL_DEFINITIONS` schemas before execution, and every tool carries MCP `annotations` (`readOnlyHint`, `destructiveHint`, `idempotentHint`, `openWorldHint`). Use `--tool-profile core|browser|qa|full` (**15 / 35 / 47 / 75** tools) or the lean additive projections `cua` (**12**) and `reflex` (**5**) to trim prompt tokens.
 

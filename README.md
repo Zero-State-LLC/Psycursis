@@ -4,7 +4,7 @@
 
 ### Let AI agents use browsers and apps in parallel — with up to 64 labeled cursors
 
-[![Version](https://img.shields.io/badge/version-9.2.4-ec4899?style=for-the-badge)](./VERSION)
+[![Version](https://img.shields.io/badge/version-9.3.0-ec4899?style=for-the-badge)](./VERSION)
 [![CI](https://img.shields.io/github/actions/workflow/status/Zero-State-LLC/Psycursis/ci.yml?branch=main&label=CI&style=for-the-badge)](./.github/workflows/ci.yml)
 [![Pawl Ratchet](https://img.shields.io/github/actions/workflow/status/Zero-State-LLC/Psycursis/pawl.yml?branch=main&label=Pawl%20Ratchet&style=for-the-badge)](./.github/workflows/pawl.yml)
 [![AG-UI 1.0](https://img.shields.io/badge/AG--UI-1.0%20SSE-6366f1?style=for-the-badge)](./docs/AG_UI_AND_PAWL.md)
@@ -23,7 +23,7 @@
 
 It works across Chrome, Edge, Chromium, Electron, and native desktop apps on Linux, macOS, and Windows. Every action can verify its own result, risky actions can be blocked before they run, and an optional Rust engine (`abi=800`) accelerates vision diffs and cursor physics.
 
-**Official MCP Registry:** `io.github.Zero-State-LLC/psycursis` (`server.json`) · **Blood Edition (`v9.2.4`):** [`Zero-State-LLC/Psycursis-blood`](https://github.com/Zero-State-LLC/Psycursis-blood) (single pure-Blood native binary, `3.81 MiB` `-O3`, 0 runtime deps, `181/181` release tests, `g1..g9` green)
+**Official MCP Registry:** `io.github.Zero-State-LLC/psycursis` (`server.json`) · **Blood Edition (`v9.3.0`):** [`Zero-State-LLC/Psycursis-blood`](https://github.com/Zero-State-LLC/Psycursis-blood) (single pure-Blood native binary, `3.81 MiB` `-O3`, 0 runtime deps, `181/181` release tests, `g1..g9` green)
 
 [For Humans](#for-humans) · [Install](#install) · [For AI Agents](#for-ai-agents) · [Features](#features) · [Benchmarks](#benchmarks) · [Docs](#documentation)
 
@@ -81,8 +81,8 @@ cargo build --release --manifest-path rust/psycursis-overlay/Cargo.toml
 #### Option 3 — Docker
 
 ```bash
-docker build -t psycursis:9.2.4 .
-docker run --rm -p 8790:8790 psycursis:9.2.4
+docker build -t psycursis:9.3.0 .
+docker run --rm -p 8790:8790 psycursis:9.3.0
 ```
 
 #### Check That Everything Works
@@ -258,7 +258,7 @@ Run the benchmark suite or obstacle course directly:
 
 An honest look at how Psycursis compares with other browser and computer-use tools:
 
-| Capability | **Psycursis v9.2.4** | Playwright MCP | Chrome DevTools MCP | Browser-Use | Single-Cursor CUA |
+| Capability | **Psycursis v9.3.0** | Playwright MCP | Chrome DevTools MCP | Browser-Use | Single-Cursor CUA |
 |---|:---:|:---:|:---:|:---:|:---:|
 | True Multi-Cursor Swarm (`AI-01`..`AI-64`) | **Yes** (1–64) | No (1) | No (1) | No (1) | No (1) |
 | 1-Turn Parallel Form Fill / Multi-Drag | **Yes** (`fill_form_parallel` / `cursor_parallel_drag`) | Sequential | Sequential | Agent loop | Sequential |
@@ -370,6 +370,14 @@ Six-pillar upgrade adding headed virtual seats, unified cross-surface control, r
 - **Shadow Capture & Cognitive Cascade (`src/psycursis/shadow_learn.py`, `src/psycursis/cascade.py`):** Pre-disk excluded-app/host filtering and secret redaction, Rust SSIM idle-frame gating, parameterized reflex distillation, DAgger SFT/DPO JSONL export, and 3-tier `System-0 → local System-1 → System-2` routing with `local_sovereignty_ratio`.
 - **Multiplayer Swarmsight Rooms & Colleague Seats (`src/psycursis/rooms.py`, `src/psycursis/colleague_seat.py`, `src/psycursis/http_rooms.py`, `src/psycursis/watch_ui.py`):** N-human Rust `Yield Field` deflection, spatial screen-pinned thread, 5s takeover/hand-back, `K-of-N` multi-sig escalations (`404` on unknown escalation — no single-signer bypass), durable Colleagues (`InMemoryAvPipe` + honest `HostAvPipe`), Bearer-only `tool_profile`-gated `/rooms/*`, `/control/{receipts,colleagues,seats}`, `/guest/{delta,act}` routes (`http_transport.py` trimmed `997 → 974` LOC), and safe `#rooms-bar` / `#receipt-badge` chrome (`0` unsafe DOM sinks, `0` forbidden UI labels).
 - **Matt Pocock Engineering Setup:** Added [`GLOSSARY.md`](./GLOSSARY.md), [`CODING_STANDARDS.md`](./CODING_STANDARDS.md), [`docs/adr/0001..0005`](./docs/adr/), [`docs/specs/01..06`](./docs/specs/), `.claude/hooks/block-dangerous-git.sh` + `.claude/settings.json`, and opt-in `.githooks/pre-commit`.
+
+### What's New in v9.3.0 ("Sovereign Visual Reflex Engine, Sandboxed Cartridges & Universal Capture")
+
+Ships **ADR-0007 / Spec 07** ([PR #63](https://github.com/Zero-State-LLC/Psycursis/pull/63), parity with [Psycursis-blood#21](https://github.com/Zero-State-LLC/Psycursis-blood/pull/21)), `docs/ATLAS.md`, and typing tightening (**`ast_any_count: 145 → 76`**) alongside the Zero-Docker Seat Fabric, 2027 CUA Platform (#57), and `v9.2.4` security hardening (#62):
+
+- **Perceptual freshness & `VisualGrounder` (`reflex_ext.rs`, `reflex_core.py`, `visual_grounder.py`):** 5 zero-crate Rust `abi=800` kernels (`psy_tile_dhash_grid`, `psy_loop_ring_check`, `psy_optical_noise_mask`, `psy_roi_verify_stage1`, `psy_adaptive_path_sample`), conformal dual-axis gate (`W=256`, `alpha=0.05`, `0.00%` absent-target FPR), 3-stage `expect` ladder, and Kahn DAG + Relay Bridge execution.
+- **Sandboxed `Starlark-Core` + `WASM` MVP cartridges & `S1 → S0` Auto-Distillation (`reflex_vm.py`, `wasm_vm.rs`, `shadow_learn.py`):** Fuel-metered hermetic VMs, `AutoDistillEngine` (`0.1902 ms` median warm `S0`, `0` model calls, `$0.00`), and always-on `TAINT_UNTRUSTED_VISUAL` / redaction / SSRF / loop-ring invariants under `--mode fast | governed`.
+- **Lean `reflex` profile, universal surface adapters & Reflex Observatory:** 5-tool `--tool-profile reflex` (`len(TOOL_DEFINITIONS) == 75`), `backends/universal_surface.py` (`16/16` `DesktopReplay` fixtures passing), `psycursis do run|eval|goal|conformance`, `AG-UI 1.0` `reflex.*` events, and `Aperture`-gated Swarmsight `/watch` Observatory (`0` unsafe DOM sinks, `0` CDNs, `0` forbidden labels). See [`docs/BENCHMARKS.md`](./docs/BENCHMARKS.md) and [`docs/ATLAS.md`](./docs/ATLAS.md).
 
 ### What's New in v9.2.4 ("P0/P1/P2 Security Hardening, FFI Policy & Modular Watch UI")
 
