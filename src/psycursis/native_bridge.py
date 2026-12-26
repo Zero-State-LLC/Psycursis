@@ -35,6 +35,7 @@ from .native_math_ext import (
     step_coherence_ascent,
 )
 from .native_platform_ext import bind_native_platform_lib, optional_platform_ffi_specs
+from .native_reflex_ext import bind_native_reflex_lib, optional_reflex_ffi_specs
 
 logger = logging.getLogger(__name__)
 
@@ -348,6 +349,7 @@ def _load_native_lib() -> tuple[ctypes.CDLL | None, str | None, str | None]:
                 ),
                 *optional_math_ffi_specs(),
                 *optional_platform_ffi_specs(),
+                *optional_reflex_ffi_specs(),
             ]
             _CHECKED_FFI_SYMBOLS.clear()
             for sym, argtypes, restype in _optional_specs:
@@ -454,6 +456,7 @@ def _load_native_lib() -> tuple[ctypes.CDLL | None, str | None, str | None]:
 _NATIVE_LIB, _NATIVE_PATH, _NATIVE_ERROR = _load_native_lib()
 bind_native_math_lib(_NATIVE_LIB, _CHECKED_FFI_SYMBOLS)
 bind_native_platform_lib(_NATIVE_LIB, _CHECKED_FFI_SYMBOLS)
+bind_native_reflex_lib(_NATIVE_LIB, _CHECKED_FFI_SYMBOLS)
 
 
 def _cli_binary_path() -> str | None:
