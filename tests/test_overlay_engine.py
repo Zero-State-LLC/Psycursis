@@ -659,6 +659,7 @@ def test_live_chromium_overlay_matrix() -> None:
         asyncio.run(_run())
         _check_self_checking_actions(browser["cdp_url"])
         _check_watch_multiplayer_rooms(browser["cdp_url"])
+        _check_webrtc_av_pipe(browser["cdp_url"], base_url)
     finally:
         proc.terminate()
         try:
@@ -914,5 +915,61 @@ def _check_watch_multiplayer_rooms(cdp_url: str) -> None:
             await cdp.close()
             await http_srv.stop()
             await coord.close_pool()
+
+    asyncio.run(_run())
+
+
+def _check_webrtc_av_pipe(cdp_url: str, base_url: str) -> None:
+    """Inject WebRtcBrowserAvPipe JS in live Chromium and verify synthetic MediaStream tracks."""
+    from psycursis.colleague_av import WEBRTC_AV_PIPE_JS
+
+    async def _run() -> None:
+        cdp = CdpMultiPointerBackend(cdp_url, mode="pointer")
+        try:
+            await cdp.start()
+            await cdp.send("Runtime.enable", {})
+            await cdp.navigate(f"{base_url}/dark")
+
+            async def _eval(expr: str) -> Any:
+                resp = await cdp.send(
+                    "Runtime.evaluate",
+                    {"expression": expr, "returnByValue": True, "awaitPromise": True},
+                )
+                if "exceptionDetails" in resp:
+                    raise AssertionError(f"JS error evaluating {expr!r}: {resp['exceptionDetails']}")
+                return resp["result"].get("value")
+
+            init_state = await _eval(WEBRTC_AV_PIPE_JS)
+            assert init_state["active"] is True
+            assert init_state["video_tracks"] >= 1
+
+            check = await _eval(
+                """(async () => {
+                    const stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: true });
+                    const v = stream.getVideoTracks();
+                    const a = stream.getAudioTracks();
+                    const videoState = v[0] ? v[0].readyState : 'none';
+                    const frames = window.__psyAvPipe.pushFrame('Live Seat');
+                    const tx = window.__psyAvPipe.pushTranscript('Hello room');
+                    const stopped = window.__psyAvPipe.stop();
+                    return {
+                        video_count: v.length,
+                        video_state: videoState,
+                        audio_count: a.length,
+                        frames,
+                        tx,
+                        stopped: stopped.active,
+                        stopped_state: v[0] ? v[0].readyState : 'none',
+                    };
+                })()"""
+            )
+            assert check["video_count"] >= 1
+            assert check["video_state"] == "live"
+            assert check["frames"] == 1
+            assert check["tx"] == 1
+            assert check["stopped"] is False
+            assert cdp.get_telemetry()["console_errors"] == []
+        finally:
+            await cdp.close()
 
     asyncio.run(_run())

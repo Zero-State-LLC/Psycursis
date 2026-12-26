@@ -111,3 +111,8 @@ file. A human reviews every entry marked LOOSENED.
 - Reason: 2027 CLI/AX parity, live /watch E2E, benchmarks, and Any paydown
 - tightened python-unit: collected 617 -> 619
 - tightened ast_any_count: 180 -> 145
+
+## 2026-12-26 07:12 PST: update (tightened)
+
+- Reason: Add zero-Docker Seat Fabric (bwrap overlay, Firecracker/Cloud Hypervisor API) and userspace A/V
+- tightened python-unit: collected 619 -> 625

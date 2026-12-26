@@ -16,6 +16,12 @@ from pathlib import Path
 from typing import Protocol
 
 from ._types import opt_str
+from .colleague_av import (
+    WEBRTC_AV_PIPE_JS,
+    PipeWireUserspaceAvPipe,
+    WebRtcBrowserAvPipe,
+    chromium_media_flags,
+)
 from .policy import redact_sensitive_data, redact_sensitive_text
 from .storage import atomic_write_json, read_json_safe
 
@@ -545,4 +551,8 @@ __all__ = [
     "ColleagueSeat",
     "HostAvPipe",
     "InMemoryAvPipe",
+    "PipeWireUserspaceAvPipe",
+    "WEBRTC_AV_PIPE_JS",
+    "WebRtcBrowserAvPipe",
+    "chromium_media_flags",
 ]

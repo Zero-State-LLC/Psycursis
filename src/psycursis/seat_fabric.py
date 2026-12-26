@@ -18,12 +18,20 @@ from typing import Protocol
 from ._types import as_str_dict, opt_dict, opt_str
 from .native_platform_ext import sha256_hex
 from .policy import redact_sensitive_data, redact_sensitive_text
+from .seat_fabric_bwrap import BwrapOverlaySeatProvider, probe_zero_docker_host
+from .seat_fabric_microvm import (
+    ApiRequestFn,
+    CloudHypervisorApiClient,
+    FirecrackerApiClient,
+    UnixSocketHttpClient,
+)
 
 _MICROVM_BACKENDS: frozenset[str] = frozenset(
-    {"firecracker", "qemu-kvm", "lume", "windows-sandbox"}
+    {"firecracker", "cloud-hypervisor", "qemu-kvm", "lume", "windows-sandbox"}
 )
 _DEFAULT_MICROVM_BINARIES: dict[str, str] = {
     "firecracker": "firecracker",
+    "cloud-hypervisor": "cloud-hypervisor",
     "qemu-kvm": "qemu-system-x86_64",
     "lume": "lume",
     "windows-sandbox": "WindowsSandbox",
@@ -391,7 +399,7 @@ class DockerHeadedSeatProvider:
 
 
 class MicroVmSeatProvider:
-    """Descriptor and CoW overlay adapter for Firecracker, QEMU-KVM, lume, and Windows Sandbox."""
+    """Descriptor, CoW overlay, and Unix-socket API adapter for microVMs."""
 
     def __init__(
         self,
@@ -400,6 +408,9 @@ class MicroVmSeatProvider:
         binary: str | None = None,
         overlay_dir: Path | None = None,
         runner: CommandRunner | None = None,
+        use_api_socket: bool = False,
+        api_socket_path: str | None = None,
+        api_transport: ApiRequestFn | None = None,
     ) -> None:
         if backend not in _MICROVM_BACKENDS:
             raise ValueError(
@@ -410,7 +421,14 @@ class MicroVmSeatProvider:
         self._binary = _validate_identifier(binary or _DEFAULT_MICROVM_BINARIES[backend], "binary")
         self._overlay_dir = overlay_dir or Path("seats/overlays")
         self._runner: CommandRunner = runner if runner is not None else _default_command_runner
+        self._use_api_socket = bool(use_api_socket)
+        self._api_socket_path = api_socket_path
+        self._api_transport = api_transport
         self._states: dict[str, str] = {}
+        self._api_meta: dict[str, dict[str, object]] = {}
+
+    def _socket_for(self, seat_id: str) -> str:
+        return self._api_socket_path or f"{self._overlay_path(seat_id)}.sock"
 
     def _overlay_path(self, name: str) -> str:
         return str(self._overlay_dir / f"{name}.cow")
@@ -425,6 +443,11 @@ class MicroVmSeatProvider:
             cmd = [self._binary, "--id", seat_id, "--api-sock", f"{overlay_path}.sock"]
             if parent_overlay:
                 cmd.extend(["--config-file", f"{parent_overlay}.json"])
+            return cmd
+        if self.backend == "cloud-hypervisor":
+            cmd = [self._binary, "--api-socket", f"{overlay_path}.sock"]
+            if parent_overlay:
+                cmd.extend(["--restore", f"source_url=file://{parent_overlay}"])
             return cmd
         if self.backend == "qemu-kvm":
             drive = f"file={overlay_path},if=virtio,cache=writeback"
@@ -441,11 +464,50 @@ class MicroVmSeatProvider:
         seat_id = _validate_identifier(raw_id, "seat_id")
         parent_overlay = opt_str(spec.get("parent_overlay"))
         overlay = self._overlay_path(seat_id)
-        _run_checked(
-            self._runner,
-            self._build_launch_cmd(seat_id, overlay, parent_overlay=parent_overlay),
-            "provision",
-        )
+        if self._use_api_socket and self.backend in {"firecracker", "cloud-hypervisor"}:
+            sock = self._socket_for(seat_id)
+            if self.backend == "firecracker":
+                fc = FirecrackerApiClient(sock, transport=self._api_transport)
+                snap_path = opt_str(spec.get("snapshot_path"))
+                mem_path = opt_str(spec.get("mem_file_path"))
+                if snap_path and mem_path:
+                    fc.load_snapshot(snap_path, mem_path, enable_diff=True, resume=True)
+                else:
+                    vsock_path = opt_str(spec.get("vsock_uds_path")) or f"{overlay}.vsock"
+                    raw_cid = spec.get("guest_cid", 3)
+                    guest_cid = int(raw_cid) if isinstance(raw_cid, int) else 3
+                    fc.configure_and_start(
+                        opt_str(spec.get("kernel_image_path")) or "/opt/psycursis/vmlinux",
+                        opt_str(spec.get("rootfs_path")) or f"{overlay}.ext4",
+                        vsock_guest_cid=guest_cid,
+                        vsock_uds_path=vsock_path,
+                    )
+                    self._api_meta[seat_id] = {
+                        "api_socket_path": sock,
+                        "vsock_uds_path": vsock_path,
+                        "guest_cid": guest_cid,
+                    }
+            else:
+                ch = CloudHypervisorApiClient(sock, transport=self._api_transport)
+                restore_url = opt_str(spec.get("source_url"))
+                if restore_url:
+                    ch.restore_snapshot(restore_url)
+                else:
+                    ch.create_and_boot(
+                        {
+                            "cpus": {"boot_vcpus": 2, "max_vcpus": 2},
+                            "memory": {"size": 1024 * 1024 * 1024},
+                            "payload": {"kernel": opt_str(spec.get("kernel_image_path")) or "/opt/psycursis/vmlinux"},
+                            "disks": [{"path": opt_str(spec.get("rootfs_path")) or f"{overlay}.raw"}],
+                        }
+                    )
+                    self._api_meta[seat_id] = {"api_socket_path": sock}
+        else:
+            _run_checked(
+                self._runner,
+                self._build_launch_cmd(seat_id, overlay, parent_overlay=parent_overlay),
+                "provision",
+            )
         self._states[seat_id] = "running"
         raw_created = spec.get("created_at", 0.0)
         created_at = float(raw_created) if isinstance(raw_created, (int, float)) else 0.0
@@ -467,11 +529,35 @@ class MicroVmSeatProvider:
         sid = _validate_identifier(snapshot_id, "snapshot_id")
         seat_id = _validate_identifier(seat.seat_id, "seat_id")
         overlay = self._overlay_path(sid)
-        _run_checked(
-            self._runner,
-            [self._binary, "snapshot", "--id", seat_id, "--out", overlay],
-            "snapshot",
-        )
+        meta: dict[str, object] = {
+            "backend": self.backend,
+            "cow_overlay": True,
+            "overlay_path": overlay,
+        }
+        if self._use_api_socket and self.backend in {"firecracker", "cloud-hypervisor"}:
+            sock = self._socket_for(seat_id)
+            if self.backend == "firecracker":
+                snap_path = f"{overlay}.vmstate"
+                mem_path = f"{overlay}.mem"
+                FirecrackerApiClient(sock, transport=self._api_transport).create_snapshot(
+                    snap_path, mem_path, diff=False
+                )
+                meta["snapshot_path"] = snap_path
+                meta["mem_file_path"] = mem_path
+                meta.update(self._api_meta.get(seat_id, {}))
+            else:
+                dest_url = f"file://{overlay}"
+                CloudHypervisorApiClient(sock, transport=self._api_transport).create_snapshot(
+                    dest_url
+                )
+                meta["source_url"] = dest_url
+                meta["api_socket_path"] = sock
+        else:
+            _run_checked(
+                self._runner,
+                [self._binary, "snapshot", "--id", seat_id, "--out", overlay],
+                "snapshot",
+            )
         digest = _canonical_digest(
             {
                 "provider": self.name,
@@ -481,36 +567,44 @@ class MicroVmSeatProvider:
                 "overlay_path": overlay,
             }
         )
+        meta["digest"] = digest
         return SeatSnapshot(
             snapshot_id=sid,
             seat_id=seat_id,
             provider=self.name,
             parent_snapshot_id=seat.snapshot_id,
             created_at=seat.created_at,
-            metadata={
-                "backend": self.backend,
-                "cow_overlay": True,
-                "overlay_path": overlay,
-                "digest": digest,
-            },
+            metadata=meta,
         )
 
     def fork(self, snap: SeatSnapshot, new_seat_id: str) -> VirtualSeat:
         nid = _validate_identifier(new_seat_id, "new_seat_id")
         parent_overlay = opt_str(snap.metadata.get("overlay_path"))
-        return self.provision(
-            {
-                "seat_id": nid,
-                "parent_overlay": parent_overlay,
-                "snapshot_id": snap.snapshot_id,
-                "parent_seat_id": snap.seat_id,
-                "created_at": snap.created_at,
-            }
-        )
+        spec: dict[str, object] = {
+            "seat_id": nid,
+            "parent_overlay": parent_overlay,
+            "snapshot_id": snap.snapshot_id,
+            "parent_seat_id": snap.seat_id,
+            "created_at": snap.created_at,
+        }
+        if "snapshot_path" in snap.metadata:
+            spec["snapshot_path"] = snap.metadata["snapshot_path"]
+        if "mem_file_path" in snap.metadata:
+            spec["mem_file_path"] = snap.metadata["mem_file_path"]
+        if "source_url" in snap.metadata:
+            spec["source_url"] = snap.metadata["source_url"]
+        return self.provision(spec)
 
     def retire(self, seat: VirtualSeat) -> None:
         seat_id = _validate_identifier(seat.seat_id, "seat_id")
-        _run_checked(self._runner, [self._binary, "stop", seat_id], "stop")
+        if self._use_api_socket and self.backend in {"firecracker", "cloud-hypervisor"}:
+            sock = self._socket_for(seat_id)
+            if self.backend == "firecracker":
+                FirecrackerApiClient(sock, transport=self._api_transport).shutdown()
+            else:
+                CloudHypervisorApiClient(sock, transport=self._api_transport).shutdown()
+        else:
+            _run_checked(self._runner, [self._binary, "stop", seat_id], "stop")
         self._states[seat_id] = "retired"
 
     def status(self, seat: VirtualSeat) -> str:
@@ -865,9 +959,12 @@ def build_guest_delta_payload(
 
 
 __all__ = [
+    "BwrapOverlaySeatProvider",
+    "CloudHypervisorApiClient",
     "CommandResult",
     "CommandRunner",
     "DockerHeadedSeatProvider",
+    "FirecrackerApiClient",
     "InMemorySeatProvider",
     "MeshRpcFn",
     "MicroVmSeatProvider",
@@ -876,6 +973,8 @@ __all__ = [
     "SeatFabric",
     "SeatProvider",
     "SeatSnapshot",
+    "UnixSocketHttpClient",
     "VirtualSeat",
     "build_guest_delta_payload",
+    "probe_zero_docker_host",
 ]

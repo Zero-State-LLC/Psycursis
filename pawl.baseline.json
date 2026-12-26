@@ -24,7 +24,7 @@
     "python-unit": {
       "failures": 0,
       "failing_ids": [],
-      "collected": 619,
+      "collected": 625,
       "identity": "ids",
       "confirmed_orders": 2,
       "collected_ids": [
@@ -443,6 +443,12 @@
         "tests/test_platform_taint_firewall.py::test_taint_firewall_module_has_zero_any_and_live_rust",
         "tests/test_platform_taint_firewall.py::test_trusted_and_internal_inputs_allowed_on_privileged_sink",
         "tests/test_platform_taint_firewall.py::test_untrusted_and_external_taint_blocked_on_all_privileged_sinks",
+        "tests/test_platform_zero_docker.py::test_bwrap_cmd_builder_and_cow_fork_lineage",
+        "tests/test_platform_zero_docker.py::test_coordinator_seat_probe_and_colleague_av_pipe_selection",
+        "tests/test_platform_zero_docker.py::test_firecracker_and_cloud_hypervisor_unix_socket_apis",
+        "tests/test_platform_zero_docker.py::test_probe_zero_docker_host_honest_reporting",
+        "tests/test_platform_zero_docker.py::test_webrtc_and_pipewire_userspace_av_pipes",
+        "tests/test_platform_zero_docker.py::test_zero_any_in_zero_docker_modules",
         "tests/test_semantic_visual_feedback.py::test_expired_and_reset_leases_clear_their_visuals",
         "tests/test_semantic_visual_feedback.py::test_lease_and_release_emit_visual_signals",
         "tests/test_semantic_visual_feedback.py::test_lease_visuals_are_resent_when_the_overlay_is_injected_again",

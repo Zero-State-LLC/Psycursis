@@ -15,13 +15,24 @@ from typing import TYPE_CHECKING
 
 from ._types import as_dict_list, as_float, as_int, opt_dict, opt_str
 from .cascade import CognitiveCascade, InMemorySystem1Oracle
-from .colleague_seat import ColleagueRegistry, InMemoryAvPipe
+from .colleague_seat import (
+    ColleagueRegistry,
+    HostAvPipe,
+    InMemoryAvPipe,
+    PipeWireUserspaceAvPipe,
+    WebRtcBrowserAvPipe,
+)
 from .models import CursorSlot, TargetWindow
 from .native_platform_ext import RectTuple, platform_rust_status
 from .policy import redact_sensitive_text
 from .receipt_chain import ReceiptChain
 from .rooms import HumanParticipant, RoomManager
-from .seat_fabric import InMemorySeatProvider, SeatFabric, build_guest_delta_payload
+from .seat_fabric import (
+    InMemorySeatProvider,
+    SeatFabric,
+    build_guest_delta_payload,
+    probe_zero_docker_host,
+)
 from .shadow_learn import DaggerCorrectionLog, ShadowCapture
 from .singularity import dag_to_sketch, plan_dag_waves
 from .spatial_graph import (
@@ -241,11 +252,16 @@ class CoordinatorPlatformMixin:
         """Dispatch Seat Fabric lifecycle actions (``seat_*``)."""
         act = action.strip().lower()
         fabric = self.seat_fabric
+        if act == "seat_probe":
+            return {"ok": True, "action": act, **probe_zero_docker_host()}
         if act == "seat_provision":
             sid = opt_str(params.get("seat_id")) or opt_str(params.get("name")) or f"seat-{len(fabric.list_seats(include_retired=True)) + 1}"
             raw_spec = opt_dict(params.get("spec"))
             raw_labels = opt_dict(params.get("labels"))
             labels = {str(k): str(v) for k, v in raw_labels.items()} if raw_labels else None
+            provider_hint = opt_str(params.get("provider"))
+            if provider_hint:
+                labels = {**(labels or {}), "provider_hint": provider_hint}
             seat = fabric.provision_seat(sid, labels=labels, spec=raw_spec)
             return {"ok": True, "action": act, "seat": seat.to_dict()}
         if act == "seat_snapshot":
@@ -355,6 +371,27 @@ class CoordinatorPlatformMixin:
         if act == "colleague_call":
             cid = opt_str(params.get("colleague_id")) or opt_str(params.get("name")) or ""
             call_act = (opt_str(params.get("call_action")) or "join").strip().lower()
+            pipe_choice = (opt_str(params.get("av_pipe")) or "").strip().lower()
+            if pipe_choice == "webrtc_browser":
+                selected_pipe = WebRtcBrowserAvPipe()
+                call_id = opt_str(params.get("call_id")) or "call-default"
+                if call_act == "join":
+                    return {"ok": True, "action": act, "call": selected_pipe.join_call(cid, call_id), "av_pipe": selected_pipe.probe()}
+                if call_act == "share":
+                    meta = opt_dict(params.get("frame_meta")) or {}
+                    return {"ok": True, "action": act, "call": selected_pipe.share_seat_frame(cid, call_id, meta), "av_pipe": selected_pipe.probe()}
+                if call_act == "leave":
+                    return {"ok": True, "action": act, "call": selected_pipe.leave_call(cid, call_id), "av_pipe": selected_pipe.probe()}
+            elif pipe_choice == "pipewire":
+                pw_pipe = PipeWireUserspaceAvPipe()
+                call_id = opt_str(params.get("call_id")) or "call-default"
+                pw_res = pw_pipe.join_call(cid, call_id) if call_act == "join" else pw_pipe.leave_call(cid, call_id)
+                return {"ok": bool(pw_res.get("ok", False)), "action": act, "call": pw_res, "av_pipe": pw_pipe.probe()}
+            elif pipe_choice == "host":
+                h_pipe = HostAvPipe()
+                call_id = opt_str(params.get("call_id")) or "call-default"
+                h_res = h_pipe.join_call(cid, call_id) if call_act == "join" else h_pipe.leave_call(cid, call_id)
+                return {"ok": bool(h_res.get("ok", False)), "action": act, "call": h_res, "av_pipe": h_pipe.probe()}
             if call_act == "join":
                 call_id = opt_str(params.get("call_id")) or "call-default"
                 res = reg.join_call(cid, call_id)
