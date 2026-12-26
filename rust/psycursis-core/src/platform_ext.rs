@@ -346,7 +346,8 @@ pub unsafe extern "C" fn psy_foveated_plan_tiles(
         }
         return 0;
     }
-    if !out_tiles.is_null() && !ranges_disjoint(rects, count as usize, out_tiles, max_tiles as usize)
+    if !out_tiles.is_null()
+        && !ranges_disjoint(rects, count as usize, out_tiles, max_tiles as usize)
     {
         return 0;
     }
@@ -732,10 +733,18 @@ pub unsafe extern "C" fn psy_settle_frame_eval_checked(
     if prev_len < need || curr_len < need {
         return -1;
     }
-    if !out_ssim.is_null() && (!out_ssim.is_aligned() || !ranges_disjoint(prev_rgb, need, out_ssim, 1) || !ranges_disjoint(curr_rgb, need, out_ssim, 1)) {
+    if !out_ssim.is_null()
+        && (!out_ssim.is_aligned()
+            || !ranges_disjoint(prev_rgb, need, out_ssim, 1)
+            || !ranges_disjoint(curr_rgb, need, out_ssim, 1))
+    {
         return -1;
     }
-    if !out_mad.is_null() && (!out_mad.is_aligned() || !ranges_disjoint(prev_rgb, need, out_mad, 1) || !ranges_disjoint(curr_rgb, need, out_mad, 1)) {
+    if !out_mad.is_null()
+        && (!out_mad.is_aligned()
+            || !ranges_disjoint(prev_rgb, need, out_mad, 1)
+            || !ranges_disjoint(curr_rgb, need, out_mad, 1))
+    {
         return -1;
     }
     let Some(prev) = slice_from_raw(prev_rgb, need) else {
@@ -963,7 +972,8 @@ pub unsafe extern "C" fn psy_taint_rate_check(
 ) -> i32 {
     let cnt = count as usize;
     if !out_window_count.is_null()
-        && (!out_window_count.is_aligned() || !ranges_disjoint(timestamps_ms, cnt, out_window_count, 1))
+        && (!out_window_count.is_aligned()
+            || !ranges_disjoint(timestamps_ms, cnt, out_window_count, 1))
     {
         return -1;
     }
@@ -1073,7 +1083,16 @@ pub unsafe extern "C" fn psy_shadow_ssim_gate(
         Some(v) => v,
         None => return -1,
     };
-    psy_shadow_ssim_gate_checked(prev_rgb, need, curr_rgb, need, w, h, min_change_ssim, out_ssim)
+    psy_shadow_ssim_gate_checked(
+        prev_rgb,
+        need,
+        curr_rgb,
+        need,
+        w,
+        h,
+        min_change_ssim,
+        out_ssim,
+    )
 }
 
 #[cfg(test)]
@@ -1541,7 +1560,17 @@ mod tests {
                 -1
             );
         }
-        assert!(ranges_disjoint(buf.as_ptr(), 16, unsafe { buf.as_ptr().add(16) }, 16));
-        assert!(!ranges_disjoint(buf.as_ptr(), 16, unsafe { buf.as_ptr().add(8) }, 16));
+        assert!(ranges_disjoint(
+            buf.as_ptr(),
+            16,
+            unsafe { buf.as_ptr().add(16) },
+            16
+        ));
+        assert!(!ranges_disjoint(
+            buf.as_ptr(),
+            16,
+            unsafe { buf.as_ptr().add(8) },
+            16
+        ));
     }
 }

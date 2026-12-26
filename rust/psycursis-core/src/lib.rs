@@ -2223,7 +2223,16 @@ mod tests {
             },
         ];
         assert_eq!(
-            render_overlay_rgba_into(64, 48, &bad_cursors, f64::NAN, f64::INFINITY, 20.0, true, &mut buf),
+            render_overlay_rgba_into(
+                64,
+                48,
+                &bad_cursors,
+                f64::NAN,
+                f64::INFINITY,
+                20.0,
+                true,
+                &mut buf
+            ),
             buf.len()
         );
     }

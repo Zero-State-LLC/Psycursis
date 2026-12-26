@@ -14,7 +14,7 @@ import uuid
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Protocol
+from typing import Protocol, cast
 
 from ._types import as_str_dict, opt_dict, opt_str
 from .native_platform_ext import sha256_hex
@@ -1071,7 +1071,7 @@ def create_seat_provider(
         return InMemorySeatProvider()
     if key in {"bwrap-overlay", "bwrap"}:
         root = state_dir if state_dir is not None else Path.home() / ".psycursis" / "seats" / "bwrap"
-        return BwrapOverlaySeatProvider(root)
+        return cast(SeatProvider, BwrapOverlaySeatProvider(root))
     if key == "microvm":
         return MicroVmSeatProvider(backend="firecracker", overlay_dir=overlay_dir)
     if key in {"firecracker", "cloud-hypervisor", "qemu-kvm"}:

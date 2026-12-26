@@ -1037,7 +1037,10 @@ mod tests {
             "http://127.0.0.1/\u{00e9}",
             "ftp://127.0.0.1",
         ] {
-            assert!(!is_origin_allowed(Some(bad)), "expected rejected origin: {bad:?}");
+            assert!(
+                !is_origin_allowed(Some(bad)),
+                "expected rejected origin: {bad:?}"
+            );
         }
 
         assert!(is_host_allowed(Some("127.0.0.1:8080"), None));

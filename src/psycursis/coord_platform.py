@@ -212,8 +212,9 @@ class CoordinatorPlatformMixin:
     def _seat_fabric_cache(self) -> dict[str, SeatFabric]:
         raw: object = getattr(self, "_seat_fabrics", None)
         if not isinstance(raw, dict):
-            raw = {}
-            self._seat_fabrics = raw
+            created: dict[str, SeatFabric] = {}
+            self._seat_fabrics: dict[str, SeatFabric] = created
+            return created
         return raw
 
     def _seat_fabric_for_provider(self, provider: str | None) -> SeatFabric:
