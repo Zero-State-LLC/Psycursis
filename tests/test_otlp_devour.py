@@ -254,3 +254,22 @@ def test_expanded_prometheus_metrics_and_devour_example() -> None:
     uptime_doc = json.loads(uptime_path.read_text(encoding="utf-8"))
     assert uptime_doc["scrape"][0]["url"].endswith("/metrics")
     assert uptime_doc["checks"][0]["url"].endswith("/health")
+
+
+def test_hitl_telemetry_exposes_otlp_status() -> None:
+    from psycursis.hitl_watch import handle_hitl_telemetry
+
+    async def _run() -> None:
+        coord = MultiCursorCoordinator(MockMultiCursorBackend(latency_ms=0.0))
+        tel_off = await handle_hitl_telemetry(coord)
+        assert tel_off["otlp"] == {"enabled": False}
+
+        coord._otlp_exporter = OtlpJsonExporter(OtlpConfig(endpoint="http://127.0.0.1:4318"))
+        tel_on = await handle_hitl_telemetry(coord)
+        otlp_info = tel_on["otlp"]
+        assert isinstance(otlp_info, dict)
+        assert otlp_info["enabled"] is True
+        assert otlp_info["endpoint"] == "http://127.0.0.1:4318"
+        assert otlp_info["exported_spans"] == 0
+
+    asyncio.run(_run())

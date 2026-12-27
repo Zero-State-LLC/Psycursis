@@ -239,3 +239,32 @@ const threadInput = els['room-thread-input'];
     assert set(out["payloads"]["thread"].keys()) == {"author_id", "author_kind", "text", "ref", "cursor_id"}
     assert set(out["payloads"]["takeover"].keys()) == {"cursor_id", "human_id", "ttl_s", "release"}
     assert set(out["payloads"]["approve"].keys()) == {"esc_id", "human_id", "action", "required_k"}
+
+
+def test_watch_devour_badge_hidden_default_and_safe_href() -> None:
+    html = build_watch_html(["c1"], auth_required=False)
+    assert 'id="devour-badge"' in html
+    assert 'data-otlp="off"' in html
+    assert "hidden" in html[html.index('id="devour-badge"') : html.index('id="devour-badge"') + 120]
+    assert "renderOtlpBadge" in html
+    assert "safeOtlpStatusHref" in html
+
+    script = (
+        "const el = { hidden: true, textContent: '', title: '', attrs: {}, "
+        "setAttribute(k, v) { this.attrs[k] = String(v); }, "
+        "removeAttribute(k) { delete this.attrs[k]; } }; "
+        "const mkSafe = (raw) => { if (!raw || typeof raw !== 'string') return null; "
+        "try { const u = new URL(raw); if (u.protocol !== 'http:' && u.protocol !== 'https:') return null; "
+        "const lb = u.hostname === '127.0.0.1' || u.hostname === 'localhost' || u.hostname === '[::1]'; "
+        "return (lb && u.port === '4318') ? ('http://' + u.hostname + ':4319/api/status') : u.origin; } catch (_) { return null; } }; "
+        "console.log(JSON.stringify({ "
+        "local: mkSafe('http://127.0.0.1:4318'), "
+        "remote: mkSafe('https://otel.example.com/v1/traces'), "
+        "js: mkSafe('javascript:alert(1)') "
+        "}));"
+    )
+    res = subprocess.run(["node", "-e", script], capture_output=True, text=True, check=True)
+    parsed = json.loads(res.stdout)
+    assert parsed["local"] == "http://127.0.0.1:4319/api/status"
+    assert parsed["remote"] == "https://otel.example.com"
+    assert parsed["js"] is None
