@@ -530,7 +530,7 @@ def test_live_chromium_multi_window_spawn_and_session_wormhole() -> None:
             self.end_headers()
             self.wfile.write(body)
 
-        def log_message(self, format: str, *args: Any) -> None:  # noqa: A002
+        def log_message(self, format: str, *args: Any) -> None:
             return
 
     class _Srv(socketserver.ThreadingTCPServer):

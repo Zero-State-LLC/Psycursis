@@ -223,7 +223,7 @@ def test_discover_running_cdp_and_cli_auto_connect_flag() -> None:
     assert args.auto_connect is True
 
     class _VersionHandler(http.server.BaseHTTPRequestHandler):
-        def do_GET(self) -> None:  # noqa: N802
+        def do_GET(self) -> None:
             if self.path == "/json/version":
                 body = json.dumps(
                     {
@@ -240,7 +240,7 @@ def test_discover_running_cdp_and_cli_auto_connect_flag() -> None:
                 self.send_response(404)
                 self.end_headers()
 
-        def log_message(self, format: str, *args: object) -> None:  # noqa: A002
+        def log_message(self, format: str, *args: object) -> None:
             return None
 
     class _ReusableTCPServer(socketserver.TCPServer):
@@ -270,7 +270,7 @@ def test_discover_running_cdp_and_cli_auto_connect_flag() -> None:
 def test_discover_running_cdp_prefers_real_page_over_about_blank() -> None:
     def _make_handler(tabs: list[dict[str, str]]) -> type[http.server.BaseHTTPRequestHandler]:
         class _Handler(http.server.BaseHTTPRequestHandler):
-            def do_GET(self) -> None:  # noqa: N802
+            def do_GET(self) -> None:
                 if self.path == "/json/version":
                     payload: object = {
                         "Browser": "Chrome/130.0.0.0",
@@ -289,7 +289,7 @@ def test_discover_running_cdp_prefers_real_page_over_about_blank() -> None:
                 self.end_headers()
                 self.wfile.write(body)
 
-            def log_message(self, format: str, *args: object) -> None:  # noqa: A002
+            def log_message(self, format: str, *args: object) -> None:
                 return None
 
         return _Handler

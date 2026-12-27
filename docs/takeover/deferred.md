@@ -4,8 +4,8 @@ Items intentionally **not** changed in this pass, with explicit reasons grounded
 
 ## Deferred (Requires Approval or Out of Scope)
 
-1. **`F-018` — Rename release-versioned test files (`test_v1_*` .. `test_v8_*`) & clean 6 unused `# noqa` comments in existing tests:**
-   - *Reason:* Pawl tracks tests by ID; renaming/moving triggers `REMOVED_TEST`, and editing existing test files triggers `TEST_MODIFIED` in `pawl guard`.
+1. **`F-018` — Rename release-versioned test files (`test_v1_*` .. `test_v8_*`) & clean unused `# noqa` comments in existing tests:**
+   - *Done post-`v9.3.0`:* Renamed all 17 `test_v1_*..test_v8_*` files to semantic names (`test_cdp_hardening.py`, `test_mcp_http_and_launcher.py`, `test_policy_leases_trace.py`, `test_flagship_swarm.py`, `test_hyperswarm.py`, `test_orbital.py`, `test_dimension11.py`, `test_harness.py`, `test_singularity.py`, `test_autonomy.py`, `test_isolation_and_stream.py`, `test_mjpeg_and_healing.py`, `test_kinematics_and_metrics.py`, `test_apex_features.py`, `test_hardening_and_resilience.py`, `test_cdp_perf_and_annotations.py`, `test_launch_hardening.py`) and removed all 7 unused `# noqa` comments across `tests/`. Zero tests dropped (`python-unit: 678/678`).
 2. **`F-023` — Silent `except` cleanup 100% complete (`99 → 0`); `Any` typing paydown complete (`1,254 → 181` AST refs across `47` files); secondary hotspots (`coord_qa.py:823`, `coord_swarm.py:23`) remain:**
    - *Done in `#46`:* Eliminated `55` → `0` silent `except ...: pass/continue` blocks across 11 hotspot modules (`cdp_diagnostics.py`: 9, `http_transport.py`: 8, `backends/cdp.py`: 7, `hitl_watch.py`: 5, `screencast.py`: 5, `coord_cdp.py`: 5, `pawl_bridge.py`: 4, `ag_ui.py`: 3, `auth_profiles.py`: 3, `backends/cdp_faults.py`: 3, `backends/cdp_ws.py`: 3), narrowing broad `except Exception:` clauses and logging via `logger.debug(...)`.
    - *Done in `v9.0.1`:* Eliminated the final `44` → `0` silent `except ...: pass/continue` blocks across all 25 remaining modules (including `_version.py:17`, `browser_launcher.py`: 3, `cli.py`: 3, `coord_swarm.py`: 3, `coord_vision.py`: 3, `desktop_sort.py`: 3, `backends/cua_driver.py`: 2, `backends/multitouch.py`: 2, `cli_daemon.py`: 2, `coord_fleet.py`: 2, `coordinator.py`: 2, `fleet.py`: 2, `orbital.py`: 2, `smart_act.py`: 2, `win_com.py`: 2, `backends/mpx_x11.py`: 1, `backends/noca_lite.py`: 1, `coord_qa.py`: 1, `desktop_lanes.py`: 1, `jev.py`: 1, `native_bridge.py`: 1, `storage.py`: 1, `store_apps.py`: 1, `win_desktop.py`: 1, `wsl_bridge.py`: 1). AST scan across all `src/psycursis/**/*.py` now reports **`0`** silent `except ...: pass/continue` handlers.
@@ -21,6 +21,6 @@ Items intentionally **not** changed in this pass, with explicit reasons grounded
 
 ## Accepted As Is
 
-- **`F-022` — `Origin: null` allowed on `StreamableHttpMcpServer`:** Intentionally pinned by `tests/test_v8_launch_hardening.py:53-57` to support `file://` and sandboxed local demo decks. Revisit only if exposed beyond loopback.
+- **`F-022` — `Origin: null` allowed on `StreamableHttpMcpServer`:** Intentionally pinned by `tests/test_launch_hardening.py:53-57` to support `file://` and sandboxed local demo decks. Revisit only if exposed beyond loopback.
 - **Rust vs Python fallback duplication (`native_bridge.py` vs `rust/psycursis-core/`):** Intentional per `CONTRIBUTING.md` and parity tests.
 - **Zero-dependency stdlib HTTP server in `http_transport.py`:** Intentional per `T-01`; hardened in this pass rather than replaced with a third-party framework.
