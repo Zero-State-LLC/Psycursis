@@ -199,6 +199,31 @@ def format_prometheus_metrics(
     return "\n".join(lines_out).encode("utf-8")
 
 
+def format_prometheus_metrics_for_coord(
+    coord: object, *, version: str, abi_version: str, tool_profile: str,
+    active_cursors: int, paused: bool, pending_escalations: int, sse_subscribers: int,
+    playbooks_total: int, watchers_active: int, contexts_total: int, heatmap_points: int,
+    http_requests_total: int,
+) -> bytes:
+    """Collect platform/OTLP gauges from ``coord`` and render Prometheus exposition bytes."""
+    pm = collect_platform_metrics(coord)
+    return format_prometheus_metrics(
+        version=version, abi_version=abi_version, tool_profile=tool_profile,
+        active_cursors=active_cursors, paused=paused, pending_escalations=pending_escalations,
+        sse_subscribers=sse_subscribers, playbooks_total=playbooks_total,
+        watchers_active=watchers_active, contexts_total=contexts_total,
+        heatmap_points=heatmap_points, http_requests_total=http_requests_total,
+        pawl_caged=bool(pm["pawl_caged"]), active_seats=as_int(pm["active_seats"]),
+        receipts_total=as_int(pm["receipts_total"]), cascade_s0_hits=as_int(pm["cascade_s0_hits"]),
+        cascade_s1_hits=as_int(pm["cascade_s1_hits"]), cascade_s2_hits=as_int(pm["cascade_s2_hits"]),
+        taint_blocks_total=as_int(pm["taint_blocks_total"]),
+        room_takeovers_active=as_int(pm["room_takeovers_active"]),
+        foveated_token_ratio=as_float(pm["foveated_token_ratio"]),
+        otlp_exported_spans_total=as_int(pm["otlp_exported_spans_total"]),
+        otlp_dropped_spans_total=as_int(pm["otlp_dropped_spans_total"]),
+    )
+
+
 def _serialize_room(room: RoomState) -> dict[str, object]:
     return {
         "room_id": room.room_id,
