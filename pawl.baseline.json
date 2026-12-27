@@ -24,7 +24,7 @@
     "python-unit": {
       "failures": 0,
       "failing_ids": [],
-      "collected": 678,
+      "collected": 683,
       "identity": "ids",
       "confirmed_orders": 2,
       "collected_ids": [
@@ -483,6 +483,11 @@
         "tests/test_orbital.py::test_conductor_orbital_intents_csp_and_assets",
         "tests/test_orbital.py::test_event_bus_and_live_sse_mission_control",
         "tests/test_orbital.py::test_swarm_matrix_diffs_and_playbooks",
+        "tests/test_otlp_devour.py::test_expanded_prometheus_metrics_and_devour_example",
+        "tests/test_otlp_devour.py::test_exporter_drop_oldest_retry_and_unreachable_tolerance",
+        "tests/test_otlp_devour.py::test_live_loopback_otlp_receiver_from_mcp_tool_calls",
+        "tests/test_otlp_devour.py::test_otlp_h3_schema_and_redaction",
+        "tests/test_otlp_devour.py::test_validate_otlp_endpoint_rules",
         "tests/test_pawl_bridge.py::test_export_trace_cinema_bundle",
         "tests/test_pawl_bridge.py::test_normalize_pawl_report_check_guard_and_redaction",
         "tests/test_pawl_bridge.py::test_pawl_report_watcher_deduplicates_unchanged_files",
