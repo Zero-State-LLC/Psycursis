@@ -798,21 +798,39 @@ class MultiCursorMcpServer:
         )
 
     async def _call_tool(self, name: str, args: dict[str, object]) -> dict[str, object]:
+        import time
+
+        from .otlp_export import new_span_id, new_trace_id, record_tool_otlp
+
+        otlp_active = getattr(self.coordinator, "_otlp_exporter", None) is not None
+        start_ns = time.time_ns() if otlp_active else 0
+        trace_id = new_trace_id() if otlp_active else ""
+        span_id = new_span_id() if otlp_active else ""
         target = TargetWindow.from_dict(opt_dict(args.get("target")))
-        if args.get("expect") is not None:
-            return await self._call_checked(name, args, target)
-        for dispatcher in (
-            self._call_pool_cursor_tool,
-            self._call_cdp_core_tool,
-            self._call_cdp_advanced_tool,
-            self._call_swarm_tool,
-            self._call_qa_vision_tool,
-            self._call_ops_fleet_tool,
-        ):
-            res = await dispatcher(name, args, target)
-            if res is not None:
+        try:
+            if args.get("expect") is not None:
+                res = await self._call_checked(name, args, target)
+                if otlp_active:
+                    record_tool_otlp(self.coordinator, name, args, start_ns, trace_id, span_id, result=res)
                 return res
-        raise KeyError(f"Unknown tool: {name!r}")
+            for dispatcher in (
+                self._call_pool_cursor_tool,
+                self._call_cdp_core_tool,
+                self._call_cdp_advanced_tool,
+                self._call_swarm_tool,
+                self._call_qa_vision_tool,
+                self._call_ops_fleet_tool,
+            ):
+                dispatched = await dispatcher(name, args, target)
+                if dispatched is not None:
+                    if otlp_active:
+                        record_tool_otlp(self.coordinator, name, args, start_ns, trace_id, span_id, result=dispatched)
+                    return dispatched
+            raise KeyError(f"Unknown tool: {name!r}")
+        except Exception as exc:
+            if otlp_active:
+                record_tool_otlp(self.coordinator, name, args, start_ns, trace_id, span_id, error_message=str(exc))
+            raise
 
     def _read_resource(self, uri: str) -> dict[str, object]:
         if uri == "psycursis://status":

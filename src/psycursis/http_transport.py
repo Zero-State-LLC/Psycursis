@@ -30,7 +30,7 @@ from .hitl_watch import (
     handle_hitl_webmcp,
     render_watch_html_bytes,
 )
-from .http_rooms import dispatch_platform_http, format_prometheus_metrics
+from .http_rooms import dispatch_platform_http, format_prometheus_metrics_for_coord
 from .http_security import (
     MAX_CONCURRENT_CONNECTIONS,
     MAX_SSE_SUBSCRIBERS,
@@ -436,7 +436,8 @@ class StreamableHttpMcpServer:
             heatmap_points = int(hp) if isinstance((hp := heatmap_snap.get("total_points")), (int, float, str)) else (len(hc) if isinstance((hc := heatmap_snap.get("cells")), list) else 0)
         except Exception:
             heatmap_points = 0
-        body = format_prometheus_metrics(
+        body = format_prometheus_metrics_for_coord(
+            coord,
             version=__version__, abi_version=str(nst.get("abi_version") or "none"),
             tool_profile=self.mcp_server.tool_profile, active_cursors=len(coord.slots),
             paused=bool(getattr(coord, "paused", False)),
