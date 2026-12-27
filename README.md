@@ -4,7 +4,7 @@
 
 ### Let AI agents use browsers and apps in parallel — with up to 64 labeled cursors
 
-[![Version](https://img.shields.io/badge/version-9.3.0-ec4899?style=for-the-badge)](./VERSION)
+[![Version](https://img.shields.io/badge/version-9.3.1-ec4899?style=for-the-badge)](./VERSION)
 [![CI](https://img.shields.io/github/actions/workflow/status/Zero-State-LLC/Psycursis/ci.yml?branch=main&label=CI&style=for-the-badge)](./.github/workflows/ci.yml)
 [![Pawl Ratchet](https://img.shields.io/github/actions/workflow/status/Zero-State-LLC/Psycursis/pawl.yml?branch=main&label=Pawl%20Ratchet&style=for-the-badge)](./.github/workflows/pawl.yml)
 [![AG-UI 1.0](https://img.shields.io/badge/AG--UI-1.0%20SSE-6366f1?style=for-the-badge)](./docs/AG_UI_AND_PAWL.md)
@@ -23,7 +23,7 @@
 
 It works across Chrome, Edge, Chromium, Electron, and native desktop apps on Linux, macOS, and Windows. Every action can verify its own result, risky actions can be blocked before they run, and an optional Rust engine (`abi=800`) accelerates vision diffs and cursor physics.
 
-**Official MCP Registry:** `io.github.Zero-State-LLC/psycursis` (`server.json`) · **Blood Edition (`v9.3.0`):** [`Zero-State-LLC/Psycursis-blood`](https://github.com/Zero-State-LLC/Psycursis-blood) (single pure-Blood native binary, `3.81 MiB` `-O3`, 0 runtime deps, `181/181` release tests, `g1..g9` green)
+**Official MCP Registry:** `io.github.Zero-State-LLC/psycursis` (`server.json`) · **Blood Edition (`v9.3.1`):** [`Zero-State-LLC/Psycursis-blood`](https://github.com/Zero-State-LLC/Psycursis-blood) (single pure-Blood native binary, `3.82 MiB` `-O3`, 0 runtime deps, `183/183` release tests, `g1..g10` green)
 
 [For Humans](#for-humans) · [Install](#install) · [For AI Agents](#for-ai-agents) · [Features](#features) · [Benchmarks](#benchmarks) · [Docs](#documentation)
 
@@ -81,8 +81,8 @@ cargo build --release --manifest-path rust/psycursis-overlay/Cargo.toml
 #### Option 3 — Docker
 
 ```bash
-docker build -t psycursis:9.3.0 .
-docker run --rm -p 8790:8790 psycursis:9.3.0
+docker build -t psycursis:9.3.1 .
+docker run --rm -p 8790:8790 psycursis:9.3.1
 ```
 
 #### Check That Everything Works
@@ -258,7 +258,7 @@ Run the benchmark suite or obstacle course directly:
 
 An honest look at how Psycursis compares with other browser and computer-use tools:
 
-| Capability | **Psycursis v9.3.0** | Playwright MCP | Chrome DevTools MCP | Browser-Use | Single-Cursor CUA |
+| Capability | **Psycursis v9.3.1** | Playwright MCP | Chrome DevTools MCP | Browser-Use | Single-Cursor CUA |
 |---|:---:|:---:|:---:|:---:|:---:|
 | True Multi-Cursor Swarm (`AI-01`..`AI-64`) | **Yes** (1–64) | No (1) | No (1) | No (1) | No (1) |
 | 1-Turn Parallel Form Fill / Multi-Drag | **Yes** (`fill_form_parallel` / `cursor_parallel_drag`) | Sequential | Sequential | Agent loop | Sequential |
@@ -370,6 +370,15 @@ Six-pillar upgrade adding headed virtual seats, unified cross-surface control, r
 - **Shadow Capture & Cognitive Cascade (`src/psycursis/shadow_learn.py`, `src/psycursis/cascade.py`):** Pre-disk excluded-app/host filtering and secret redaction, Rust SSIM idle-frame gating, parameterized reflex distillation, DAgger SFT/DPO JSONL export, and 3-tier `System-0 → local System-1 → System-2` routing with `local_sovereignty_ratio`.
 - **Multiplayer Swarmsight Rooms & Colleague Seats (`src/psycursis/rooms.py`, `src/psycursis/colleague_seat.py`, `src/psycursis/http_rooms.py`, `src/psycursis/watch_ui.py`):** N-human Rust `Yield Field` deflection, spatial screen-pinned thread, 5s takeover/hand-back, `K-of-N` multi-sig escalations (`404` on unknown escalation — no single-signer bypass), durable Colleagues (`InMemoryAvPipe` + honest `HostAvPipe`), Bearer-only `tool_profile`-gated `/rooms/*`, `/control/{receipts,colleagues,seats}`, `/guest/{delta,act}` routes (`http_transport.py` trimmed `997 → 974` LOC), and safe `#rooms-bar` / `#receipt-badge` chrome (`0` unsafe DOM sinks, `0` forbidden UI labels).
 - **Matt Pocock Engineering Setup:** Added [`GLOSSARY.md`](./GLOSSARY.md), [`CODING_STANDARDS.md`](./CODING_STANDARDS.md), [`docs/adr/0001..0005`](./docs/adr/), [`docs/specs/01..06`](./docs/specs/), `.claude/hooks/block-dangerous-git.sh` + `.claude/settings.json`, and opt-in `.githooks/pre-commit`.
+
+### What's New in v9.3.1 ("Tailscale Parity, Typing Paydown, Live KVM Smoke & F-018 Cleanup")
+
+Patch release following `v9.3.0` shipping PRs [#65](https://github.com/Zero-State-LLC/Psycursis/pull/65)–[#68](https://github.com/Zero-State-LLC/Psycursis/pull/68) (parity with [Psycursis-blood#23](https://github.com/Zero-State-LLC/Psycursis-blood/pull/23)–[#24](https://github.com/Zero-State-LLC/Psycursis-blood/pull/24)):
+
+- **Tailscale / non-KVM remote seats (`#65`):** Added `is_tailscale_host`, `is_host_allowed(..., allowed_origins=...)`, `FleetMesh(trust_tailscale_wireguard=...)`, `tests/test_tailscale_and_remote_seats.py`, and [`docs/REMOTE_SEATS_AND_TAILSCALE.md`](./docs/REMOTE_SEATS_AND_TAILSCALE.md).
+- **Typing paydown (`#65`):** Cut `ast_any_count` from **`76 → 19`** (`-98.5%` from `1,254`, `0` `# type: ignore` added). Only genuine dynamic boundaries remain (`TYPE_CHECKING __getattr__`, Windows `ctypes`/COM/GL handles, `json.loads`).
+- **Live `/dev/kvm` smoke workflow (`#66`, `#67`):** Added manual `workflow_dispatch` `.github/workflows/kvm-smoke.yml` and `scripts/verify_kvm_smoke.py` (`0 Any`, stdlib-only); updated Firecracker to `v1.15.0` + `vmlinux-5.10.245` with `vsock1.unlink(missing_ok=True)`. Verified live on `ubuntu-latest` (`kvm_api_version: 12`, `bwrap_overlay`, Firecracker snapshot/restore `204`, Cloud Hypervisor `43.0.0` ping `200`).
+- **Legacy test cleanup (`F-018`, `#68`):** Renamed all 17 `tests/test_v1_*..test_v8_*` files to semantic names (`0` tests dropped, `python-unit: 678/678`) and removed all 7 unused `# noqa` comments across `tests/`.
 
 ### What's New in v9.3.0 ("Sovereign Visual Reflex Engine, Sandboxed Cartridges & Universal Capture")
 

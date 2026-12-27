@@ -1,12 +1,12 @@
 # PSYCURSIS ATLAS
 
-Architecture and parity atlas for **Zero-State-LLC/Psycursis** (`v9.3.0`, shipping `ADR-0007` / Spec 07). Companion native edition: [`Psycursis-blood/docs/ATLAS.md`](https://github.com/Zero-State-LLC/Psycursis-blood/blob/main/docs/ATLAS.md).
+Architecture and parity atlas for **Zero-State-LLC/Psycursis** (`v9.3.1`, shipping `ADR-0007` / Spec 07). Companion native edition: [`Psycursis-blood/docs/ATLAS.md`](https://github.com/Zero-State-LLC/Psycursis-blood/blob/main/docs/ATLAS.md).
 
 ## Identity
 
 - **What it is:** Zero-dependency Python `3.10+` + zero-crate Rust (`abi=800`) MCP server orchestrating **1–64 parallel labeled cursors** (`AI-01`..`AI-64`) across Chromium/Electron CDP, native desktops, and headless CoW Seats — extended by the vendor-neutral **Sovereign Visual Reflex Engine** (`Starlark-Core` + `WASM` MVP cartridges, conformal dual-axis `VisualGrounder`, universal cross-OS capture/input, and Dual-Polarity Swarmsight `/watch`).
 - **What it is not:** A proprietary decision-model wrapper, a Python/PyTorch GPU sidecar, a vendored JavaScript/TypeScript VM, a wlroots-only Wayland tool, or an ungoverned "god-mode" executor.
-- **Evidence paths:** `VERSION` (`9.3.0`), `pawl.toml`, `pawl.baseline.json`, `docs/adr/0001..0007`, `docs/specs/01..07`, `docs/BENCHMARKS.md`, `tests/test_architecture_governance.py`.
+- **Evidence paths:** `VERSION` (`9.3.1`), `pawl.toml`, `pawl.baseline.json`, `docs/adr/0001..0007`, `docs/specs/01..07`, `docs/BENCHMARKS.md`, `tests/test_architecture_governance.py`.
 - **Governance posture:** Fail-closed defaults, always-on `TAINT_UNTRUSTED_VISUAL` tracking and secret redaction (even under `--mode fast`, which skips interactive approval pauses only), strict HTTP `Origin`/`Host`/Bearer-only auth, and downward-only Pawl ratchets.
 - **Status vocabulary:** `OBSERVED` (measured/verified) / `NOT_COMPUTABLE` (honest missing observation) / `UNAVAILABLE` (honest OS capability gap, e.g. `serialized_fallback`) / `UNRELEASED` (landed on feature branch, awaiting release cut).
 
@@ -113,7 +113,7 @@ flowchart LR
 
 ## Governance & Ratchet Seals (`OBSERVED`)
 
-| Invariant | Target | Measured (`v9.3.0` + Tailscale/hygiene) | Enforcement |
+| Invariant | Target | Measured (`v9.3.1`) | Enforcement |
 |---|---:|---:|---|
 | MCP tool count | `== 75` | `75` (`core:15`, `browser:35`, `qa:47`, `full:75`; projections: `cua:12`, `reflex:5`) | `pawl.toml` + `test_architecture_governance.py` |
 | Runtime dependencies | `0` | `0` Python deps, `0` Rust crates (`abi=800`) | `pyproject.toml`, `Cargo.toml` |
@@ -121,8 +121,8 @@ flowchart LR
 | Unsafe DOM sinks (`/watch` + overlay JS) | `0` | `0` | `pawl.toml` + governance tests |
 | Forbidden UI labels (`Mission Control`, `Blood`) | `0` | `0` | `pawl.toml` |
 | Circular imports in `src/psycursis/` | `0` | `0` | `test_architecture_governance.py` |
-| Test suite counts | monotonic up | `674` baselined `python-unit` (`686` total pytest), `45` Rust core, `4` Rust overlay | `pawl.baseline.json` |
-| Release binary (companion Blood `-O3`) | `< 5,242,880 B` | `3,998,832 B` (`3.81 MiB`) | `g9_quality.sh` |
+| Test suite counts | monotonic up | `678` baselined `python-unit` (`690` total pytest), `45` Rust core, `4` Rust overlay | `pawl.baseline.json` |
+| Release binary (companion Blood `-O3`) | `< 5,242,880 B` | `4,008,232 B` (`3.82 MiB`) | `g9_quality.sh` |
 
 ## Navigation Map
 
