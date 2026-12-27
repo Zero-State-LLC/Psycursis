@@ -50,6 +50,60 @@ def _prom_escape(val: object) -> str:
     return str(val).replace("\\", "\\\\").replace('"', '\\"').replace("\n", "\\n")
 
 
+def _safe_len(obj: object) -> int:
+    if isinstance(obj, (list, tuple, dict, set, frozenset)):
+        return len(obj)
+    return 0
+
+
+def collect_platform_metrics(coord: object) -> dict[str, object]:
+    """Collect additive 2027 platform and OTLP counters/gauges without failing scrapes."""
+    pawl_caged = bool(getattr(coord, "pawl_caged", False))
+    active_seats = 0
+    fabric = getattr(coord, "_seat_fabric", None)
+    if fabric is not None and callable(getattr(fabric, "list_seats", None)):
+        try:
+            active_seats = len(fabric.list_seats(include_retired=False))
+        except (AttributeError, TypeError, ValueError, RuntimeError):
+            active_seats = 0
+    receipts_total = 0
+    chain = getattr(coord, "_receipt_chain", None)
+    if chain is not None:
+        receipts_total = _safe_len(getattr(chain, "records", None))
+    cascade = getattr(coord, "_cognitive_cascade", None)
+    s0_hits = int(getattr(cascade, "system0_hits", 0) or 0) if cascade is not None else 0
+    s1_hits = int(getattr(cascade, "system1_hits", 0) or 0) if cascade is not None else 0
+    s2_hits = int(getattr(cascade, "system2_hits", 0) or 0) if cascade is not None else 0
+    firewall = getattr(coord, "_taint_firewall", None)
+    taint_blocks = int(getattr(firewall, "blocks_total", 0) or 0) if firewall is not None else 0
+    room_takeovers = 0
+    rmgr = getattr(coord, "_room_manager", None)
+    if rmgr is not None and callable(getattr(rmgr, "list_rooms", None)):
+        try:
+            for room in rmgr.list_rooms():
+                room_takeovers += _safe_len(getattr(room, "takeovers", None))
+        except (AttributeError, TypeError, ValueError, RuntimeError):
+            room_takeovers = 0
+    ratio_raw = getattr(coord, "_last_token_ratio", 0.0)
+    foveated_ratio = float(ratio_raw) if isinstance(ratio_raw, (int, float)) else 0.0
+    otlp = getattr(coord, "_otlp_exporter", None)
+    otlp_exp = int(getattr(otlp, "exported_spans", 0) or 0) if otlp is not None else 0
+    otlp_drop = int(getattr(otlp, "dropped_spans", 0) or 0) if otlp is not None else 0
+    return {
+        "pawl_caged": pawl_caged,
+        "active_seats": active_seats,
+        "receipts_total": receipts_total,
+        "cascade_s0_hits": s0_hits,
+        "cascade_s1_hits": s1_hits,
+        "cascade_s2_hits": s2_hits,
+        "taint_blocks_total": taint_blocks,
+        "room_takeovers_active": room_takeovers,
+        "foveated_token_ratio": foveated_ratio,
+        "otlp_exported_spans_total": otlp_exp,
+        "otlp_dropped_spans_total": otlp_drop,
+    }
+
+
 def format_prometheus_metrics(
     *,
     version: str,
@@ -64,6 +118,17 @@ def format_prometheus_metrics(
     contexts_total: int,
     heatmap_points: int,
     http_requests_total: int,
+    pawl_caged: bool = False,
+    active_seats: int = 0,
+    receipts_total: int = 0,
+    cascade_s0_hits: int = 0,
+    cascade_s1_hits: int = 0,
+    cascade_s2_hits: int = 0,
+    taint_blocks_total: int = 0,
+    room_takeovers_active: int = 0,
+    foveated_token_ratio: float = 0.0,
+    otlp_exported_spans_total: int = 0,
+    otlp_dropped_spans_total: int = 0,
 ) -> bytes:
     """Format Prometheus exposition text for ``GET /metrics``."""
     ver_s = _prom_escape(version)
@@ -100,6 +165,35 @@ def format_prometheus_metrics(
         "# HELP psycursis_http_requests_total Total HTTP requests handled since startup.",
         "# TYPE psycursis_http_requests_total counter",
         f"psycursis_http_requests_total {http_requests_total}",
+        "# HELP psycursis_pawl_caged Whether Pawl Catch cage is engaged (1=caged).",
+        "# TYPE psycursis_pawl_caged gauge",
+        f"psycursis_pawl_caged {1 if pawl_caged else 0}",
+        "# HELP psycursis_active_seats Number of active Seat Fabric seats.",
+        "# TYPE psycursis_active_seats gauge",
+        f"psycursis_active_seats {active_seats}",
+        "# HELP psycursis_receipts_total Total tamper-evident receipt chain entries.",
+        "# TYPE psycursis_receipts_total counter",
+        f"psycursis_receipts_total {receipts_total}",
+        "# HELP psycursis_cascade_hits_total Cognitive cascade routing hits by tier.",
+        "# TYPE psycursis_cascade_hits_total counter",
+        f'psycursis_cascade_hits_total{{tier="s0"}} {cascade_s0_hits}',
+        f'psycursis_cascade_hits_total{{tier="s1"}} {cascade_s1_hits}',
+        f'psycursis_cascade_hits_total{{tier="s2"}} {cascade_s2_hits}',
+        "# HELP psycursis_taint_blocks_total Total actions blocked by the taint firewall.",
+        "# TYPE psycursis_taint_blocks_total counter",
+        f"psycursis_taint_blocks_total {taint_blocks_total}",
+        "# HELP psycursis_room_takeovers_active Active human cursor takeover leases across rooms.",
+        "# TYPE psycursis_room_takeovers_active gauge",
+        f"psycursis_room_takeovers_active {room_takeovers_active}",
+        "# HELP psycursis_foveated_token_ratio Latest foveated observation token reduction ratio.",
+        "# TYPE psycursis_foveated_token_ratio gauge",
+        f"psycursis_foveated_token_ratio {foveated_token_ratio:.6f}",
+        "# HELP psycursis_otlp_exported_spans_total Total spans exported via OTLP/HTTP JSON.",
+        "# TYPE psycursis_otlp_exported_spans_total counter",
+        f"psycursis_otlp_exported_spans_total {otlp_exported_spans_total}",
+        "# HELP psycursis_otlp_dropped_spans_total Total spans dropped by the OTLP exporter.",
+        "# TYPE psycursis_otlp_dropped_spans_total counter",
+        f"psycursis_otlp_dropped_spans_total {otlp_dropped_spans_total}",
         "",
     ]
     return "\n".join(lines_out).encode("utf-8")

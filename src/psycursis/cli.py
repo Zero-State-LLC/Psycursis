@@ -320,24 +320,14 @@ def build_parser() -> argparse.ArgumentParser:
         default="auto",
         help="Overlay visual engine profile (default: auto).",
     )
-    parser.add_argument(
-        "--watch-ag-ui",
-        default=None,
-        help="Optional AG-UI 1.0 SSE endpoint URL to mirror onto the live WebGL2 overlay.",
-    )
-    parser.add_argument(
-        "--ag-ui-token",
-        default=None,
-        help="Optional Bearer token for --watch-ag-ui (falls back to PSYCURSIS_AG_UI_TOKEN).",
-    )
-    parser.add_argument(
-        "--watch-pawl",
-        default=None,
-        help="Optional directory to watch for Pawl JSON reports (.pawl/last-report.json, pawl-check.json).",
-    )
+    parser.add_argument("--watch-ag-ui", default=None, help="Optional AG-UI 1.0 SSE endpoint URL to mirror onto the live WebGL2 overlay.")
+    parser.add_argument("--ag-ui-token", default=None, help="Optional Bearer token for --watch-ag-ui (falls back to PSYCURSIS_AG_UI_TOKEN).")
+    parser.add_argument("--watch-pawl", default=None, help="Optional directory to watch for Pawl JSON reports (.pawl/last-report.json, pawl-check.json).")
     from .cli_reflex import register_reflex_cli_flags
+    from .otlp_export import add_otlp_args
 
     register_reflex_cli_flags(parser)
+    add_otlp_args(parser)
     return parser
 
 
@@ -575,6 +565,11 @@ def _start_background_watchers(
 
         pawl_watcher = PawlReportWatcher(coordinator, Path(str(args.watch_pawl)))
         tasks.append(asyncio.create_task(pawl_watcher.run(stop_event=bg_stop)))
+    from .otlp_export import attach_otlp_exporter
+
+    otlp_task = attach_otlp_exporter(args, coordinator, bg_stop)
+    if otlp_task is not None:
+        tasks.append(otlp_task)
     return tasks
 
 

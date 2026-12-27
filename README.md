@@ -525,6 +525,25 @@ python3 -m venv /tmp/pawl-venv && /tmp/pawl-venv/bin/pip install --quiet pawl-ga
 
 ---
 
+## Observability with Devour (OTLP + Prometheus)
+
+Psycursis exports **opt-in, zero-dependency OTLP/HTTP JSON** traces, logs, and metrics compatible with [`fahmiirsyadk/devour`](https://github.com/fahmiirsyadk/devour) (a 6.7 MB Blood `0.0.23` sidecar on `127.0.0.1:4318`) or any standard OTLP collector:
+
+```bash
+# 1. Start Devour scraping GET /metrics and checking GET /health
+devour serve --uptime examples/devour-uptime.json
+
+# 2. Start Psycursis with OTLP export enabled (or set PSYCURSIS_OTLP_ENDPOINT / OTEL_EXPORTER_OTLP_ENDPOINT)
+psycursis --transport http --port 8787 --otlp-endpoint http://127.0.0.1:4318
+
+# 3. Inspect live traces, critical paths, error clusters & metrics
+devour tui
+```
+
+All attributes and log bodies are redacted before egress and queued in a bounded `drop_oldest` ring buffer so an unreachable collector never stalls cursor actions.
+
+---
+
 ## Documentation
 
 - [Domain Glossary (`GLOSSARY.md`)](./GLOSSARY.md)

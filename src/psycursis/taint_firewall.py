@@ -274,6 +274,7 @@ class TaintFirewall:
         )
         self._manifests: dict[str, CapabilityManifest] = {}
         self._timestamps_ms: OrderedDict[str, list[float]] = OrderedDict()
+        self.blocks_total: int = 0
 
     def set_manifest(self, actor_id: str, manifest: CapabilityManifest) -> None:
         """Bind a CapabilityManifest to a specific actor."""
@@ -301,7 +302,29 @@ class TaintFirewall:
         parallel_fanout: int = 1,
         now_ms: float | None = None,
     ) -> FirewallDecision:
-        """Evaluate whether an actor may execute an action under its manifest and taint rules."""
+        decision = self._evaluate_raw(
+            actor_id=actor_id,
+            action_class=action_class,
+            target_origin=target_origin,
+            target_app=target_app,
+            tainted_inputs=tainted_inputs,
+            parallel_fanout=parallel_fanout,
+            now_ms=now_ms,
+        )
+        if not decision.allowed:
+            self.blocks_total += 1
+        return decision
+
+    def _evaluate_raw(
+        self,
+        actor_id: str,
+        action_class: str,
+        target_origin: str | None = None,
+        target_app: str | None = None,
+        tainted_inputs: Sequence[TaintedValue] = (),
+        parallel_fanout: int = 1,
+        now_ms: float | None = None,
+    ) -> FirewallDecision:
         manifest = self.get_manifest(actor_id)
         ts_ms = float(now_ms) if now_ms is not None else time.time() * 1000.0
         history = self._timestamps_ms.get(actor_id, [])

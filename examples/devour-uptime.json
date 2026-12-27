@@ -1,0 +1,31 @@
+{
+  "allow_private_addresses": true,
+  "scrape": [
+    {
+      "name": "psycursis",
+      "url": "http://127.0.0.1:8787/metrics"
+    }
+  ],
+  "checks": [
+    {
+      "name": "psycursis-health",
+      "url": "http://127.0.0.1:8787/health",
+      "every_seconds": 30,
+      "fail_after": 3
+    }
+  ],
+  "alerts": [
+    {
+      "name": "psycursis-errors",
+      "service": "psycursis",
+      "severity": "error",
+      "at_least": 5
+    },
+    {
+      "name": "psycursis-slow-p95",
+      "service": "psycursis",
+      "requests": "p95_ms",
+      "above": 1000
+    }
+  ]
+}

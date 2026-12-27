@@ -12,6 +12,7 @@ from collections import OrderedDict
 from collections.abc import Awaitable
 
 from . import __version__
+from ._types import as_float, as_int
 from .ag_ui import (
     AG_UI_PROTOCOL_VERSION,
     build_state_snapshot,
@@ -30,7 +31,7 @@ from .hitl_watch import (
     handle_hitl_webmcp,
     render_watch_html_bytes,
 )
-from .http_rooms import dispatch_platform_http, format_prometheus_metrics
+from .http_rooms import collect_platform_metrics, dispatch_platform_http, format_prometheus_metrics
 from .http_security import (
     MAX_CONCURRENT_CONNECTIONS,
     MAX_SSE_SUBSCRIBERS,
@@ -436,6 +437,7 @@ class StreamableHttpMcpServer:
             heatmap_points = int(hp) if isinstance((hp := heatmap_snap.get("total_points")), (int, float, str)) else (len(hc) if isinstance((hc := heatmap_snap.get("cells")), list) else 0)
         except Exception:
             heatmap_points = 0
+        pm = collect_platform_metrics(coord)
         body = format_prometheus_metrics(
             version=__version__, abi_version=str(nst.get("abi_version") or "none"),
             tool_profile=self.mcp_server.tool_profile, active_cursors=len(coord.slots),
@@ -444,6 +446,14 @@ class StreamableHttpMcpServer:
             sse_subscribers=coord.event_bus.subscriber_count, playbooks_total=playbooks_total,
             watchers_active=watchers_active, contexts_total=contexts_total,
             heatmap_points=heatmap_points, http_requests_total=self._http_requests_total,
+            pawl_caged=bool(pm["pawl_caged"]), active_seats=as_int(pm["active_seats"]),
+            receipts_total=as_int(pm["receipts_total"]), cascade_s0_hits=as_int(pm["cascade_s0_hits"]),
+            cascade_s1_hits=as_int(pm["cascade_s1_hits"]), cascade_s2_hits=as_int(pm["cascade_s2_hits"]),
+            taint_blocks_total=as_int(pm["taint_blocks_total"]),
+            room_takeovers_active=as_int(pm["room_takeovers_active"]),
+            foveated_token_ratio=as_float(pm["foveated_token_ratio"]),
+            otlp_exported_spans_total=as_int(pm["otlp_exported_spans_total"]),
+            otlp_dropped_spans_total=as_int(pm["otlp_dropped_spans_total"]),
         )
         await self._write_response(
             writer, 200, "OK", "text/plain; version=0.0.4; charset=utf-8",
