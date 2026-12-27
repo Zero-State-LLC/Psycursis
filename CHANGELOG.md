@@ -4,6 +4,16 @@ All notable changes to **Psycursis** are documented in this file.
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [9.3.1] - 2026-12-27 — Tailscale Parity, Typing Paydown, Live KVM Smoke & F-018 Cleanup
+
+### Added
+- **Tailscale / non-KVM remote seats (PR #65):** Added `is_tailscale_host` (`100.64.0.0/10`, `fd7a:115c:a1e0::/48`, `*.ts.net` MagicDNS), `is_host_allowed(..., allowed_origins=...)` wired in `http_transport.py`, `FleetMesh(trust_tailscale_wireguard=...)`, `tests/test_tailscale_and_remote_seats.py`, and `docs/REMOTE_SEATS_AND_TAILSCALE.md` (matching `Psycursis-blood` PR #23).
+- **Manual real `/dev/kvm` smoke workflow (PR #66, PR #67):** Added `workflow_dispatch` `.github/workflows/kvm-smoke.yml` and stdlib-only `0 Any` `scripts/verify_kvm_smoke.py`; updated Firecracker to `v1.15.0` / `vmlinux-5.10.245` with `vsock1.unlink(missing_ok=True)`. Verified live on `ubuntu-latest` (`run #52005451722`: `kvm_api_version: 12`, `bwrap_overlay`, Firecracker snapshot/restore `204`, Cloud Hypervisor `43.0.0` `vmm.ping` `200`).
+
+### Changed
+- **Typing paydown (PR #65):** Tightened `ast_any_count` from **`76 → 19`** (`-98.5%` from `1,254`, `0` `# type: ignore` added; `mypy src/psycursis` clean on `107` files). Only genuine dynamic boundaries remain (`5× TYPE_CHECKING __getattr__`, `13×` Windows `ctypes`/COM/GL handles, `1× json.loads`).
+- **Legacy test cleanup — `F-018` (PR #68):** Renamed all 17 `tests/test_v1_*..test_v8_*` files to semantic names (`0` tests dropped, `python-unit: 678/678`), removed all 7 unused `# noqa` comments across `tests/`, and updated `pawl.baseline.json`, `PAWL_DEBT.md`, and `docs/takeover/deferred.md`.
+
 ## [9.3.0] - 2026-12-26 — Sovereign Visual Reflex Engine (ADR-0007 / Spec 07)
 
 ### Added — ADR-0007 / Spec 07 (PR #63): Sovereign Visual Reflex Engine & Universal Capture
