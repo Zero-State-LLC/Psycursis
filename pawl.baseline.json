@@ -24,7 +24,7 @@
     "python-unit": {
       "failures": 0,
       "failing_ids": [],
-      "collected": 683,
+      "collected": 685,
       "identity": "ids",
       "confirmed_orders": 2,
       "collected_ids": [
@@ -485,6 +485,7 @@
         "tests/test_orbital.py::test_swarm_matrix_diffs_and_playbooks",
         "tests/test_otlp_devour.py::test_expanded_prometheus_metrics_and_devour_example",
         "tests/test_otlp_devour.py::test_exporter_drop_oldest_retry_and_unreachable_tolerance",
+        "tests/test_otlp_devour.py::test_hitl_telemetry_exposes_otlp_status",
         "tests/test_otlp_devour.py::test_live_loopback_otlp_receiver_from_mcp_tool_calls",
         "tests/test_otlp_devour.py::test_otlp_h3_schema_and_redaction",
         "tests/test_otlp_devour.py::test_validate_otlp_endpoint_rules",
@@ -639,6 +640,7 @@
         "tests/test_watch_live_frames_unchanged.py::test_stream_says_that_a_page_on_screen_has_not_changed",
         "tests/test_watch_live_frames_unchanged.py::test_watch_page_runs_one_picture_loop_and_takes_no_screenshots_of_a_still_page",
         "tests/test_watch_ui.py::test_boot_json_escapes_html_and_script_breakouts",
+        "tests/test_watch_ui.py::test_watch_devour_badge_hidden_default_and_safe_href",
         "tests/test_watch_ui.py::test_watch_modules_zero_unsafe_sinks_zero_any_and_clean_copy",
         "tests/test_watch_ui.py::test_watch_room_discovery_error_handling_and_canonical_fields_in_node",
         "tests/test_watch_view_and_telemetry.py::test_control_view_forwards_best_effort_to_cdp_and_enforces_auth",

@@ -279,6 +279,7 @@ _WATCH_HTML_BODY = r"""</style>
             <h2 class="section-heading">Ledger</h2>
             <span class="section-badge">AG-UI 1.0</span>
             <span id="receipt-badge" class="section-badge" title="SHA-256 Receipt Chain status">Receipts unverified</span>
+            <a id="devour-badge" class="section-badge" data-otlp="off" hidden target="_blank" rel="noopener noreferrer"></a>
             <span id="event-count" class="section-count">0</span>
           </div>
           <div class="table-head-group">

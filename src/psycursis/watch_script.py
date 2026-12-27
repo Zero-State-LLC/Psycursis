@@ -1583,6 +1583,7 @@ WATCH_JS: str = r"""
       state.connected = true;
       state.lastSyncLabel = new Date().toISOString().slice(11, 19);
       setConn('live', 'Live', 'Bearer header active');
+      renderOtlpBadge(data.otlp);
       renderTelemetry();
       renderActiveView();
       return true;
@@ -1953,6 +1954,48 @@ WATCH_JS: str = r"""
   });
   const roomsBar = document.getElementById('rooms-bar');
   const receiptBadge = document.getElementById('receipt-badge');
+  const devourBadge = document.getElementById('devour-badge');
+  const safeOtlpStatusHref = (rawEndpoint) => {
+    if (!rawEndpoint || typeof rawEndpoint !== 'string') return null;
+    try {
+      const u = new URL(rawEndpoint);
+      if (u.protocol !== 'http:' && u.protocol !== 'https:') return null;
+      const isLoopback = u.hostname === '127.0.0.1' || u.hostname === 'localhost' || u.hostname === '[::1]';
+      if (isLoopback && u.port === '4318') {
+        return u.protocol + '//' + u.hostname + ':4319/api/status';
+      }
+      return u.origin;
+    } catch (_) {
+      return null;
+    }
+  };
+  const renderOtlpBadge = (otlp) => {
+    if (!devourBadge) return;
+    if (!otlp || !otlp.enabled) {
+      devourBadge.hidden = true;
+      devourBadge.setAttribute('data-otlp', 'off');
+      devourBadge.removeAttribute('href');
+      devourBadge.textContent = '';
+      return;
+    }
+    const exported = Number(otlp.exported_spans || 0);
+    const dropped = Number(otlp.dropped_spans || 0);
+    const errors = Number(otlp.export_errors || 0);
+    const degraded = dropped > 0 || errors > 0;
+    const notes = [];
+    if (dropped > 0) notes.push(dropped + ' dropped');
+    if (errors > 0) notes.push(errors + (errors === 1 ? ' error' : ' errors'));
+    devourBadge.textContent = 'OTLP ' + exported + (exported === 1 ? ' span' : ' spans') + (notes.length > 0 ? ' (' + notes.join(', ') + ')' : '');
+    devourBadge.setAttribute('data-otlp', degraded ? 'degraded' : 'ok');
+    devourBadge.title = 'OTLP endpoint: ' + String(otlp.endpoint || '');
+    const href = safeOtlpStatusHref(otlp.endpoint);
+    if (href) {
+      devourBadge.setAttribute('href', href);
+    } else {
+      devourBadge.removeAttribute('href');
+    }
+    devourBadge.hidden = false;
+  };
   const threadList = document.getElementById('room-thread-list');
   const threadInput = document.getElementById('room-thread-input');
   const readHttpError = async (resp) => {
@@ -2206,6 +2249,8 @@ WATCH_JS: str = r"""
       sendTakeover: (opts) => postRoomControl('takeover', buildTakeoverPayload(opts)),
       sendApprove: (opts) => postRoomControl('approve', buildApprovePayload(opts)),
     },
+    renderOtlpBadge,
+    safeOtlpStatusHref,
     getState: () => ({
       view: state.view,
       mode: state.mode,

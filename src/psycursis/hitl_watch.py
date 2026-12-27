@@ -604,4 +604,10 @@ async def handle_hitl_telemetry(coord: object) -> dict[str, object]:
         "interference_mode": str(getattr(coord, "interference_mode", None) or "NONE"),
         "transfer_status": str(getattr(coord, "transfer_status", None) or "OK"),
         "bootstrap_ci": bootstrap_ci,
+        "otlp": (
+            otlp_exp.stats()
+            if (otlp_exp := getattr(coord, "_otlp_exporter", None)) is not None
+            and callable(getattr(otlp_exp, "stats", None))
+            else {"enabled": False}
+        ),
     }
