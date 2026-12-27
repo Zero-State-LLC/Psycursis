@@ -160,7 +160,7 @@ def test_annotator_jev_heuristic_direct_and_llm_mock_steering() -> None:
             self.end_headers()
             self.wfile.write(reply)
 
-        def log_message(self, format: str, *args: Any) -> None:  # noqa: A002
+        def log_message(self, format: str, *args: Any) -> None:
             return
 
     socketserver.TCPServer.allow_reuse_address = True

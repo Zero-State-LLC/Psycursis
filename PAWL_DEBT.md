@@ -136,3 +136,8 @@ file. A human reviews every entry marked LOOSENED.
 - Reason: Tighten ast_any_count 76->19 and add Tailscale/remote-seat tests
 - tightened python-unit: collected 674 -> 678
 - tightened ast_any_count: 76 -> 19
+
+## 2026-12-27 00:22 PST: update (LOOSENED)
+
+- Reason: F-018: rename 17 legacy test_v1..v8 files to semantic names and remove 7 unused noqa comments (0 tests dropped)
+- LOOSENED python-unit: tests removed: tests/test_v1_cdp_hardening.py::test_oopif_dialog_telemetry_and_hybrid_focus_lock, tests/test_v1_cdp_hardening.py::test_overlay_js_is_csp_safe_and_masks_passwords, tests/test_v1_cdp_hardening.py::test_ws_fragmented_frames_and_ping_pong, tests/test_v1_mcp_http_and_launcher.py::test_schema_validation_and_helpers, tests/test_v1_mcp_http_and_launcher.py::test_streamable_http_mcp_health_json_sse_and_resources, tests/test_v1_policy_leases_trace.py::test_coordinator_policy_blocking_and_lease_ttl, tests/test_v1_policy_leases_trace.py::test_secret_redaction_and_invisible_char_stripping, tests/test_v1_policy_leases_trace.py::test_swarm_resume_and_trace_replay (+63 more)
