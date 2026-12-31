@@ -1,0 +1,12 @@
+name: Proofmark
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+jobs:
+  proofmark:
+    uses: Zero-State-LLC/proofmark/.github/workflows/proofmark.yml@b7d563756b782bed528f2cf83dffadfa79364ed6
+    with:
+      config: proofmark.toml
