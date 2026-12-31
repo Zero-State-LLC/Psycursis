@@ -1,0 +1,16 @@
+[proofmark]
+include = ["."]
+exclude = ["**/*.min.js"]
+fail_on_warning = false
+
+[proofmark.rules]
+PM001 = "warning"
+PM002 = "warning"
+PM003 = "warning"
+PM004 = "warning"
+PM005 = "warning"
+PM006 = "warning"
+PM007 = "warning"
+PM008 = "warning"
+PM009 = "warning"
+PM010 = "warning"
